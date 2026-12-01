@@ -2348,6 +2348,9 @@ pub trait World: Send {
     /// talent point count after a talent spell has been learned.
     fn bot_update_free_talent_points(&mut self) {}
 
+    /// Wipe the bot's talents when it holds more than its level allows (`UpdateFreeTalentPoints(true)`).
+    fn bot_reset_talents_if_over_budget(&mut self) {}
+
     /// Pick (or recall) the bot's talent spec tab (0..=2). See the matching
     /// doc comment on `bot_pick_spec_no` in `botffi.h` for the full policy.
     fn bot_pick_spec_no(&mut self, _incremental: bool) -> u32 {

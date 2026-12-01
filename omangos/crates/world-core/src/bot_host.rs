@@ -1768,6 +1768,11 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// upstream: `Player::UpdateFreeTalentPoints` / `InitTalentForLevel`.
     fn bot_update_free_talent_points(&mut self, guid: u64);
 
+    /// Wipe the bot's talents when it holds more than its level allows, so they can be spent again
+    /// within budget. upstream: `Player::UpdateFreeTalentPoints(true)` (`resetTalents(true)` when
+    /// `m_usedTalentCount > talentPointsForLevel`)
+    fn bot_reset_talents_if_over_budget(&mut self, guid: u64);
+
     /// Every talent in the bot's class `spec_no` tab as `(row, [rank spell ids; 5])`. upstream:
     /// `PlayerbotFactory::InitTalents` (`Talent.dbc` filtered to the class spec tab).
     fn bot_class_talents(&self, guid: u64, spec_no: u8) -> Vec<(u32, [u32; 5])>;

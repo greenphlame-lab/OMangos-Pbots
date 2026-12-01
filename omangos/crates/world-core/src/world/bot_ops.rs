@@ -4696,6 +4696,10 @@ impl crate::bot_host::MapAccess for MapState {
         self.sim.bot_free_talent_points(guid)
     }
 
+    fn bot_reset_talents_if_over_budget(&mut self, guid: u64) {
+        self.update_free_talent_points(ObjectGuid::from_raw(guid), true);
+    }
+
     fn bot_update_free_talent_points(&mut self, guid: u64) {
         // `false`, matching upstream's bot factory — it does NOT want the over-budget wipe firing
         // while it is mid-build. upstream: PlayerbotFactory.cpp:4492 `bot->UpdateFreeTalentPoints(false)`
