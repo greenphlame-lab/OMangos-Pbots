@@ -175,6 +175,13 @@ pub enum Key {
     StruggleStartPos,    // vec3
     StruggleStartMap,    // u32
     StruggleHearthTryMs, // u64
+    // Silvermoon world PvP avoidance: the zone a bot avoids after dying to players there twice in 30
+    // minutes, the map, and its two latest death spots there (x, y). Unset when not avoiding.
+    // upstream: greenbots playerbot/TravelNode.cpp [SilvermoonAvoidedZone]
+    AvoidZone,  // u32
+    AvoidMap,   // u32
+    AvoidSpot1, // vec3 (x, y, 0)
+    AvoidSpot2, // vec3 (x, y, 0)
 
     // ── Guild meeting (GuildMeetingTrigger / "guild meeting" travel) ──
     // Cached parse of the guild MOTD's `Meeting: <loc> <start> <end>`, refreshed every 60s (the
@@ -395,6 +402,10 @@ impl Key {
         Key::StruggleStartPos,
         Key::StruggleStartMap,
         Key::StruggleHearthTryMs,
+        Key::AvoidZone,
+        Key::AvoidMap,
+        Key::AvoidSpot1,
+        Key::AvoidSpot2,
         Key::GuildMeetingEndSecs,
         Key::GuildMeetingMap,
         Key::GuildMeetingPos,

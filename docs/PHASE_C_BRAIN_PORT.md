@@ -34,7 +34,7 @@ On Dec 1 the stock AI ran at about 1,720 deaths an hour with 800 bots (old bar u
 | ◐ Cash-out when broke with broken gear | `SilvermoonCashOut`, `SilvermoonBagSellValue` | `maintenance/cash_out.rs` (before `repair.rs`) | Ported: broken score ≥ 3 and money under a full repair → sell spare bag loot at the nearest vendor, then repair. The trip itself rides the stock repair need. Not measured yet |
 | ☐ Ground guard, disengage, ghost rescue, fall-through rescue | `SilvermoonGroundGuard`, `SilvermoonDisengage`, `SilvermoonGhostRescue` | `step_out_of_collision.rs`, death recovery | Partial |
 | ◐ Food and water restock | `SilvermoonBuySupplies`, `SilvermoonSupplies`, `SilvermoonSupplyBudget` | `maintenance/restock_supplies.rs` (world-core `bot_vendor_food_drink`, `bot_food_drink_count`) | Ported: buys from a vendor in 30y, water first for mana users, 10% of money per hour, never the repair fund. Grouped bots also shop (Silvermoon skipped them). Not measured yet |
-| ☐ World PvP avoidance (2 PvP deaths in a zone in 30 min → avoid 1h) | `SilvermoonZoneSafeFor` + deaths table | none | Missing |
+| ◐ World PvP avoidance (2 PvP deaths in a zone in 30 min → avoid 1h) | `SilvermoonNotePvpDeath`, `SilvermoonAvoidedZone` | `bot/recovery.rs`, `struggle_hearth.rs` (hearth out), `travel_select.rs` (skip destinations within 600y of the death spots), world-core `bot_died_to_player` | Ported per bot. Server-wide PvP deaths per zone (relocation weighting, home-hotspot check) not yet. Not measured |
 
 ### 2. Economy
 | System | Silvermoon source | OMaNGOS counterpart |

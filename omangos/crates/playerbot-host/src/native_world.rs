@@ -1236,6 +1236,10 @@ impl World for NativeWorld {
         ItemId(self.access().bot_find_food_drink(self.bot, category))
     }
 
+    fn bot_died_to_player(&self) -> bool {
+        self.access().bot_died_to_player(self.bot)
+    }
+
     fn food_drink_count(&self, category: u32) -> u32 {
         self.access().bot_food_drink_count(self.bot, category)
     }
