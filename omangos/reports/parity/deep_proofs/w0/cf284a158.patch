@@ -1,0 +1,47 @@
+diff --git a/crates/content/src/lib.rs b/crates/content/src/lib.rs
+index 3fdf916a..01c0483b 100644
+--- a/crates/content/src/lib.rs
++++ b/crates/content/src/lib.rs
+@@ -1158,9 +1158,6 @@ auras {
+     // upstream: world/spell_scripts.cpp Stoned (10255 — petrify: flags+root on apply, recast 10254
+     // on remove).
+     10_255 => world_scripts::spell_scripts::Stoned,
+-    // upstream: world/spell_scripts.cpp InvisibleForAlive / "spell_shroud_of_death" (27978 — toggles
+-    // the holder's alive-invisible flag).
+-    27_978 => world_scripts::spell_scripts::ShroudOfDeath,
+     // upstream: world/spell_scripts.cpp IncreasedHealingDoneDummy (27855/28851/28853/28856 — flat
+     // +healing-done at the healing-done bonus step).
+     27_855 => world_scripts::spell_scripts::IncreasedHealingDoneDummy,
+@@ -1941,7 +1938,7 @@ mod spell_script_bindings {
+         23_698, 24_005, 24_314, 24_335, 24_355, 24_707, 24_800, 24_869, 24_905, 25_660, 25_695,
+         25_696, 25_697, 25_700, 25_701, 25_702, 25_703, 25_886, 25_887, 25_888, 25_889, 25_926,
+         25_937, 25_990, 26_030, 26_180, 26_260, 26_261, 26_263, 26_401, 26_402, 26_472, 26_473,
+-        26_474, 26_475, 26_476, 27_673, 27_808, 27_855, 27_859, 27_978, 28_007, 28_009, 28_011,
++        26_474, 26_475, 26_476, 27_673, 27_808, 27_855, 27_859, 28_007, 28_009, 28_011,
+         28_059, 28_084, 28_169, 28_282, 28_522, 28_616, 28_732, 28_832, 28_833, 28_834, 28_835,
+         28_851, 28_853, 28_856, 28_857, 29_007, 29_008, 29_038, 29_039, 29_055, 29_073, 29_131,
+         29_203, 29_252, 29_351, 30_114,
+@@ -2062,6 +2059,23 @@ mod spell_script_bindings {
+         }
+     }
+ 
++    /// Upstream cf284a158 unbinds 27978 from `spell_shroud_of_death`: the Tanaris/Dungeon Set 2
++    /// ghost NPCs (addon auras `27614 27978`) are hidden by 27614's type-5 invisibility, which the
++    /// Ghost Revealer detects, not by the alive-invisible flag. The script stays registered by
++    /// name only.
++    #[test]
++    fn shroud_of_death_27978_carries_no_alive_invisible_script() {
++        let registry = crate::registry();
++        assert!(
++            registry.aura_script_by_name("spell_shroud_of_death").is_some(),
++            "the InvisibleForAlive script itself stays registered by name"
++        );
++        assert!(
++            registry.aura_script(27_978).is_none(),
++            "27978 must not bind InvisibleForAlive: upstream relies on 27614's invisibility instead"
++        );
++    }
++
+     #[test]
+     fn fire_blossom_spell_scripts_row_binds_the_native_aura_script() {
+         // Arrange — migration 0011 mirrors the current upstream spell.sql row.

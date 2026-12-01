@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.ai_playerbot_ahbot_history SET buy_time = buy_time - 3600 * 24",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "abe11ecbc0383079d7e03a70d2b450b1f2e117086fc4b40883357c49435925cd"
+}

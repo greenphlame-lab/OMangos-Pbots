@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guid, race, account_id FROM vanilla.character WHERE lower(name) = lower($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "race",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "race"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "account_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "account_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f2cf683bf51cb2397e1bad23229b59e8ba041f3062bb4f3290f69fe3cc0ecf11"
+}

@@ -1,0 +1,25 @@
+[package]
+name        = "nav-geom"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "WoW 1.12.1 collision-geometry assembly: ADT terrain + WMO + M2 doodads into per-ADT world-space trimeshes for the pure-Rust nav stack."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+glam      = { workspace = true }
+thiserror = { workspace = true }
+tracing   = { workspace = true }
+wow-adt   = { workspace = true }
+wow-mpq   = { workspace = true }
+wow-wmo   = { workspace = true }
+wow_dbc   = { workspace = true }
+
+[dev-dependencies]
+# For the real-data validation test: cross-check extracted terrain heights against the shipping
+# server height source (proves the collision geometry lands in the server world frame).
+glam    = { workspace = true }
+terrain = { workspace = true }

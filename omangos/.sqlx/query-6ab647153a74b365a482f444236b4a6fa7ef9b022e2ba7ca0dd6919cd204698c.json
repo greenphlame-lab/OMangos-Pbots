@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.ai_playerbot_ahbot_price (item_id, price, auction_house) VALUES ($1, $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Float8",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6ab647153a74b365a482f444236b4a6fa7ef9b022e2ba7ca0dd6919cd204698c"
+}

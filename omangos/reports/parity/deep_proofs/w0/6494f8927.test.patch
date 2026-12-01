@@ -1,0 +1,31 @@
+diff --git a/crates/world-core/src/commands.rs b/crates/world-core/src/commands.rs
+index 98409426..25d3d17d 100644
+--- a/crates/world-core/src/commands.rs
++++ b/crates/world-core/src/commands.rs
+@@ -6856,6 +6856,26 @@ mod tests {
+         assert!(matches!(parse("lookup event"), Err(ParseError::Usage(_))));
+     }
+ 
++    /// `.lookup account <email|ip|name|all>` and `.lookup player <account|email|ip>` are commands.
++    ///
++    /// upstream: classic/src/game/Chat/Chat.cpp `lookupAccountCommandTable` (`all` added by
++    /// 6494f8927) and `lookupPlayerCommandTable`; Level2.cpp `HandleLookupAccount*Command` /
++    /// `HandleLookupPlayer*Command`.
++    #[test]
++    fn lookup_account_and_player_parse() {
++        for line in [
++            "lookup account all",
++            "lookup account name foo",
++            "lookup account email foo@bar",
++            "lookup account ip 127.0.0.1",
++            "lookup player account foo",
++            "lookup player ip 127.0.0.1",
++        ] {
++            let parsed = parse(line);
++            assert!(parsed.is_ok(), "`.{line}` must parse, got {parsed:?}");
++        }
++    }
++
+     #[test]
+     fn go_next_seeds_the_cursor_only_with_both_args() {
+         // Act / Assert — bare form continues from the stored cursor…

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.honor_maintenance SET last_run_day = $1 WHERE id = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "78e461380ffea61c7ab1df621e2e743455345d027ffc81b8e82ed03e658babb2"
+}

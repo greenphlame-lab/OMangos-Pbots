@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_inventory (owner_guid, bag, slot, item_guid) SELECT $1, $2, $3, $4 WHERE EXISTS (SELECT 1 FROM vanilla.item_instance WHERE item_guid = $4) ON CONFLICT (owner_guid, bag, slot) DO UPDATE SET item_guid = EXCLUDED.item_guid",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2",
+        "Int2",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b2027f66ac78d177328ec6fd32642f628df1d083bcf779fa619bd0eabf54608a"
+}

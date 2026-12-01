@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, schedule_type, occurence, length, linkedto, holiday FROM vanilla.game_event",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "schedule_type",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event",
+            "name": "schedule_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "occurence",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event",
+            "name": "occurence"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "length",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event",
+            "name": "length"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "linkedto",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event",
+            "name": "linkedto"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "holiday",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event",
+            "name": "holiday"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ee94c579657e95339bff10510e34a571b621b9e48ed6c3f55fb17698fe8d1826"
+}

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET home_map = $1, home_zone = $2, home_x = $3, home_y = $4, home_z = $5 WHERE guid = $6",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85ed6d61b94dcee92608f2599744e802fc4b0bf347595124ceb906bc2e6342ec"
+}

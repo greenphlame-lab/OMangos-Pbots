@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.pvpstats_battlegrounds (id, winner_team, bracket_id, type) VALUES ($1, $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a668cb65a10d5ca078636519c8f5a8bc9d2693a33643bb3d92a60b134d56d545"
+}

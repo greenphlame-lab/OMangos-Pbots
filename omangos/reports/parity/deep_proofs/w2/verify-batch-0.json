@@ -1,0 +1,172 @@
+[
+ {
+  "id": "a06-12",
+  "title": "Burning Adrenaline (Vaelastrasz) expiry never detonates or kills the target",
+  "severity": "major",
+  "claim": "When Burning Adrenaline 18173/23620 is removed, C++ makes the target cast 23478 (AoE fire damage to friendlies) and 23644 (INSTAKILL on self). Rust has no removal hook for these ids, so the victim simply loses the buff and survives.",
+  "cpp": "SpellAuras.cpp:3101-3115 HandlePeriodicTriggerSpell(!apply): `case 18173: case 23620: target->CastSpell(target, 23478, ...); target->CastSpell(target, 23644, ...);`.",
+  "rust": "crates/content/src/eastern_kingdoms/blackwing_lair.rs:656-657, 925, 935 only CAST the spells. No AuraScript is bound to 18173/23620 (not in content/src/lib.rs), and 23478/23644 appear nowhere in world-core or content.",
+  "example": "Vaelastrasz casts Burning Adrenaline on the tank. After 20 s, C++ kills the tank and blasts nearby raiders. Rust: the tank survives with no explosion, which removes the encounter's core mechanic.",
+  "reachability": "Every Vaelastrasz the Corrupt pull in BWL. DB 23644 effect1 = 1 (INSTAKILL)."
+ },
+ {
+  "id": "a07-03",
+  "title": "Flat physical MOD_DAMAGE_DONE (13) never reaches white swings: Curse of Weakness and creature Enrage do nothing",
+  "severity": "major",
+  "claim": "Upstream puts a weapon-independent physical aura-13 amount into UNIT_MOD_DAMAGE_MAINHAND/OFFHAND/RANGED TOTAL_VALUE, for creatures unconditionally. That amount is part of every white-swing min/max. Rust's swing roll has no TOTAL_VALUE aura term. Creature swings also ignore aura 79 entirely.",
+  "cpp": "SpellAuras.cpp:4053-4061 HandleModDamageDone does HandleStatModifier(UNIT_MOD_DAMAGE_*, TOTAL_VALUE, amount) when `EquippedItemClass == -1 || target not player`. StatSystem.cpp:324/:763-766 compute min = ((base + weapon) * base_pct + total_value) * total_pct for both Player::CalculateMinMaxDamage and Creature::UpdateDamagePhysical.",
+  "rust": "world.rs:86981 creature arm: `Some((creature.min_damage, creature.max_damage))` with no aura terms at all, neither 13 nor 79. The player arm (world.rs:86985-87094) adds weapon + AP rider + enchants and multiplies by 79 but never adds aura 13. melee_bonus_damage (world.rs:86326) reads only kind 59. The test at world.rs:97284 asserts the omission, reasoning from the MeleeDamageBonusDone loop only.",
+  "example": "A warlock casts Curse of Weakness rank 6 (11708: aura 13, misc 1, -31) on a mob hitting for 100-120. C++ gives 69-89 per swing and Rust gives 100-120. A creature casting Enrage 8269 (13, misc 1, +50) gains +50 per swing in C++ and +0 in Rust.",
+  "reachability": "Curse of Weakness (all ranks) and Touch of Weakness are player spells. Creature Enrage variants 3019/8269/8599/12795/15716 are in creature spell lists. 18 creature_template_spells-referenced spells carry physical aura 79 and are also ignored on creature swings. Distinct from DEEP_W0#F8, which covers creature attack power."
+ },
+ {
+  "id": "a07-07",
+  "title": "Drain Life / Siphon Life / Health Funnel ticks take no spell-power bonus",
+  "severity": "major",
+  "claim": "Upstream adds SpellDamageBonusDone to the PERIODIC_LEECH and PERIODIC_HEALTH_FUNNEL modifier at apply and then the taken bonus per tick. Rust's apply-time bonus fold matches only aura kinds 3 and 8, so leech auras tick for the raw rolled value.",
+  "cpp": "SpellAuras.cpp:3252-3271 HandlePeriodicLeech / :3290-3309 HandlePeriodicHealthFunnel: `m_modifier.m_amount = caster->SpellDamageBonusDone(..., DOT)`. PeriodicTick :4644 applies `SpellDamageBonusTaken` per tick.",
+  "rust": "world/aura_state.rs:473 `if matches!(*kind, PERIODIC_DAMAGE | PERIODIC_HEAL)` gates the whole coefficient/benefit fold. Kind 53 (LEECH) and 62 (FUNNEL) skip it. world.rs:39140-39271 tick_periodic_leech uses `value` raw.",
+  "example": "Drain Life rank 6 (11700, effectbonuscoefficient 0.1 per tick, 5 ticks) cast by a warlock with +500 shadow damage. C++ ticks for base+50 and Rust for base+0. That is 250 damage and 250 healing missing per cast.",
+  "reachability": "Drain Life (all ranks), Siphon Life (18265-18881, coefficient 0.05) and Health Funnel are core warlock spells. Partly rooted in HandlePeriodicLeech (SpellAuras.cpp:3252, just outside this slice) and partly in the PeriodicTick leech arm (in slice)."
+ },
+ {
+  "id": "a07-11",
+  "title": "Anger Management gives 1.6 rage every 3 s out of combat instead of 0.9 rage every 3 s in combat only",
+  "severity": "major",
+  "claim": "The MOD_POWER_REGEN rage tick adds the full rolled amount whether or not the warrior is in combat. Upstream adds amount*3/5 and only in combat.",
+  "cpp": "SpellAuras.cpp:4977-4988: `if (powerType == POWER_RAGE && target->IsInCombat()) target->ModifyPower(powerType, m_modifier.m_amount * 3 / 5);`. HandleModPowerRegen (:3626-3647) sets the period to 3000 ms for rage and the first timer to 5000.",
+  "rust": "world/aura_state.rs:1998-2013 MOD_POWER_REGEN arm: `player.power = (player.power + value).min(max)` for a misc-1 rage holder, with no combat test and no *3/5. auras.rs:680-695 schedules it every 3000 ms.",
+  "example": "Anger Management 12296 (base 15 + 1 die = 16). C++ gives a warrior in combat +9 rage-units (0.9 rage) per 3 s and nothing out of combat. Rust gives +16 (1.6 rage) per 3 s at all times, so an idle warrior keeps generating rage.",
+  "reachability": "12296 is the only 1.12 aura-85 carrier with misc != 0. It is a common Arms tier-2 talent, so every warrior with it is affected."
+ },
+ {
+  "id": "a08-03",
+  "title": "Higher-rank spell_proc_event rows with ppmRate 0 are used as-is. C++ discards them for rank 1's row, so Seal of Command r2-5 procs on every swing",
+  "severity": "major",
+  "claim": "For a non-first rank, C++ RecordRank calls DoSpellProcEvent::IsValidCustomRank, which rejects any row whose ppmRate is 0. FillHigherRanks then copies the rank-1 row onto that rank. Rust's proc_event returns the rank's own row whenever one exists. The live table holds such stub rows (cooldown only, zero flags/procEx/ppm) for 39 higher ranks, so in Rust those ranks lose rank 1's ppm, procEx and procFlags override.",
+  "cpp": "mangos-classic/src/game/Spells/SpellMgr.cpp:533-536 (`if (first_id != spell_id) { if (!worker.IsValidCustomRank(...)) return; }`), :611-621 (IsValidCustomRank: `if (!spe.ppmRate) return false`), :730/:734 RecordRank/FillHigherRanks.",
+  "rust": "crates/world-core/src/spells.rs:3229-3261 loads every row unfiltered; spells.rs:3679-3685 `proc_event` = proc_events.get(&spell).or_else(first-rank row), so the rank's own stub row wins. Used by world.rs:53624 (trigger_procs flags/chance), :53675-53693 (outcome gate), :53701-53708 (chance: custom > ppm > template.proc_chance), world.rs:54181-54199 (charged haste/resist auras).",
+  "example": "Seal of Command rank 2-5 (20915/20918/20919/20920, aura 42 -> 20424, DBC procchance 100). Rank 1's row 20375 has ppmRate 7; rank rows have ppm 0, cooldown 1000. C++: ranks 2-5 use 7 PPM, which is about 41% per swing on a 3.5 s weapon. Rust: the event has ppm 0 and custom 0, so chance = template.proc_chance = 100. Every swing slower than the 1 s ICD procs, roughly 2.4x the seal's damage. Same mechanism: Setup r2/r3 (14070/14071) lose procEx 24 (DODGE|RESIST), so Rust procs them on melee HITS taken (30/45%) and never on a dodge. Arcane Concentration r2-5 (12574-12577) lose the procFlags override 87056 and fall back to DBC 87376, which adds DEAL_RANGED_ATTACK/ABILITY, so wand Shoot (5019, no NOT_A_PROC) rolls Clearcasting. Lightning Shield r2-7 (325..10432) and shaman Flurry r2-5 (16277-16280) lose procEx 0x10000 TRIGGER_ON_NO_DAMAGE, so misses/dodges/parries no longer zap or spend a charge. Master of Elements and Magic Absorption are unaffected: the port hard-codes their gates (world.rs:54806-54880).",
+  "reachability": "Seal of Command rank 2 is trained at paladin level 30 by every Retribution paladin; Setup ranks 2-3 apply to every rogue with the talent; Arcane Concentration ranks 2-5 apply to every Arcane mage who wands. Rejected rows were enumerated with a C++ chain replay against vanilla.spell_proc_event. Not in BURNDOWN. Note: the comment at world.rs:54855-54860 says upstream uses the rank rows; it does not, because it rejects them."
+ },
+ {
+  "id": "a09-03",
+  "title": "Proc equipment requirement not checked: weapon-spec procs fire with any weapon or none",
+  "severity": "major",
+  "claim": "IsTriggeredAtSpellProcEvent rejects a player's attacker-side proc when the aura spell names an EquippedItemClass/SubClassMask that the swinging hand's item does not satisfy, or when CanUseEquippedWeapon fails. trigger_procs has no such gate, and passive auras are never removed on weapon swap.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:548-580: for weapon-class auras, the item in the attType slot must exist, be unbroken, be ITEM_CLASS_WEAPON with its subclass in EquippedItemSubClassMask, and CanUseEquippedWeapon must pass. For armor-class auras the off-hand shield is checked. Entities/Player.cpp:18712 RemoveItemDependentAurasAndCasts explicitly skips passives ('passive item dependent spells work in another way').",
+  "rust": "crates/world-core/src/world.rs:53609-53720 (trigger_procs gate chain: flags, kill, self-spell, family/school, outcome, cooldown, chance) never reads equipped_item_class or equipped_item_subclass_mask. Those fields are used only at auras.rs:713, world.rs:43941/43960 (proficiency) and item_helpers.rs:47 (enchant fit).",
+  "example": "A warrior with Sword Specialization 5/5 (12815: EquippedItemClass 2, mask 384 = swords, 5%, triggers the 16459 extra attack) wields a two-handed mace. In C++ it never procs. In Rust 5% of hits grant an extra attack. Likewise Mace Specialization (12704, stun 5530) procs while wielding a sword, and Unbridled Wrath (13002) procs unarmed or in a shapeshift form.",
+  "reachability": "80 proc auras in spell_template carry EquippedItemClass 2 or 4 with procflags (warrior/rogue Sword and Mace Specialization, Unbridled Wrath, Deep Wounds, Dagger/Axe/Staff spec rows). Any warrior or rogue with these talents who swaps weapons hits it. Redoubt 20127 is exempt (attributesex3 has NO_PROC_EQUIP_REQUIREMENT, and it is victim-side)."
+ },
+ {
+  "id": "a09-07",
+  "title": "Sweeping Strikes spends a charge (and strikes for 0) on missed, dodged or parried swings",
+  "severity": "major",
+  "claim": "With no spell_proc_event row, a proc requires a NORMAL or CRIT hit. Rust's dummy lane applies the outcome gate only when a row exists, so Sweeping Strikes 12292 (no row) runs its arm on avoided attacks, casts 12723 with basepoints 0 and consumes one of its 5 charges.",
+  "cpp": "Spells/SpellMgr.cpp IsSpellProcEventCanTriggeredBy: with procEvent_procEx NONE, only `procExtra & (CAST_END|NORMAL_HIT|CRITICAL_HIT)` returns true. Spells/UnitAuraProcHandler.cpp:811-842 (Sweeping Strikes arm) is reached only through that gate.",
+  "rust": "crates/world-core/src/world.rs:54484-54501: the family and outcome checks sit inside `if let Some(event) = event`. Without a row only the CAST_END test and the chance (:54512) apply. The SS arm at :54694-54750 casts SWEEPING_STRIKE with `damage` (0 on a miss) and then consume_charge.",
+  "example": "A warrior activates Sweeping Strikes (12292: procflags 20, 5 charges, no spell_proc_event row) with two mobs in melee and his swing is dodged (proc_ex DODGE, damage 0; trigger_procs is still called, world.rs:53231). In C++ nothing happens and 5 charges remain. In Rust a 0-damage 12723 is cast on the second mob and only 4 charges remain.",
+  "reachability": "Every Arms warrior using Sweeping Strikes against mobs that dodge, parry or are missed (5-8% of swings at level). Adaptive Warding 28764 and Oracle 26169 also have no row, but only damaging and heal events reach them in practice."
+ },
+ {
+  "id": "a09-11",
+  "title": "Zandalarian Hero Charm and Medallion do nothing: no max-stack buff and no per-proc stack removal",
+  "severity": "major",
+  "claim": "In C++ the use effects 24658/24661 apply a dummy aura that casts 24659/24662 at full stack (12/20). Each qualifying proc then removes one stack via the HandleDummyAuraProc arms. None of 24658/24659/24661/24662 appears anywhere in Rust.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:854-869 (case 24658: RemoveAuraHolderFromStack(24659); case 24661: RemoveAuraHolderFromStack(24662)). Apply side: Spells/SpellAuras.cpp:1493-1520 casts 24659/24662, and :5201-5203 sets m_stackAmount = StackAmount.",
+  "rust": "handle_dummy_aura_proc (world.rs:54548-55090) has no arm, and the fallthrough at :55089 does nothing. rg for 24_658/24_661/24_659/24_662 in crates/world-core and crates/content finds nothing.",
+  "example": "A player uses the Zandalarian Hero Medallion (item 19949, spell 24661). In C++ they get Restless Strength 24662 at 20 stacks, losing one per melee or ranged hit (procflags 340). In Rust they get only an inert dummy aura and no bonus. The Charm 19950 (24658 then 24659 Unstable Power x12) is equally inert.",
+  "reachability": "Common Zul'Gurub trinkets (items 19949 and 19950)."
+ },
+ {
+  "id": "a10-03",
+  "title": "Absorbed melee damage is shown as dealt and pays full rage; blocked damage pays no victim rage",
+  "severity": "major",
+  "claim": "The swing reports and accounts for damage before absorb. SMSG_ATTACKERSTATEUPDATE carries absorb=0 and no HITINFO_ABSORB. The attacker's dealt-rage and the victim's taken-rage use the pre-absorb, post-block amount, where C++ uses post-absorb damage (dealt) and cleanDamage (taken: pre-glance, includes the blocked amount, minus absorb). Procs, daze and damage shields also gate on the pre-absorb amount.",
+  "cpp": "Unit.cpp:2108-2152: CalculateDamageAbsorbAndResist subtracts absorb from totalDamage, does cleanDamage -= absorb and sets HITINFO_ABSORB/PROC_EX_ABSORB. :2069-2070 cleanDamage += blocked_amount. :2085-2086 glance keeps cleanDamage at the pre-glance value. :2652-2661 absorb is written into the packet. :914-916 dealt rage uses post-absorb `damage`. :1231-1233 and :973-976 taken rage uses cleanDamage. :2239 daze and shields need totalDamage>0.",
+  "rust": "world.rs:53140 melee_swing(damage pre-absorb); update/combat_wire.rs:350-355 `absorb: 0`; world.rs:53169 reward_rage(attacker, damage, true) and 53171 reward_rage(target, damage, false) use the swing's post-block, pre-absorb `damage`. apply_damage's returned absorb (53147) is discarded.",
+  "example": "A warrior hits a priest under Power Word: Shield for 400, all absorbed. C++ shows 'Absorb' and gives the warrior 0 dealt-rage. Rust shows '400' and gives about 13 rage. A shield-blocking warrior tank who takes a 300-damage swing with 200 blocked gets taken-rage for 300 in C++ but only 100 in Rust.",
+  "reachability": "Every melee swing into an absorb shield (PW:S, Ice Barrier, Mana Shield, Sacrifice, absorb trinkets) and every partial block on a rage-using victim."
+ },
+ {
+  "id": "a10-07",
+  "title": "SPELL_ATTR_EX3_ALWAYS_HIT and SPELL_ATTR_EX3_NO_AVOIDANCE are ignored by the spell hit roll",
+  "severity": "major",
+  "claim": "spell_hit_result always rolls the level-based miss (floored at 1%) and the melee-ability miss band. C++ zeroes the miss chance for ALWAYS_HIT spells and skips the whole avoidance roll for NO_AVOIDANCE spells.",
+  "cpp": "Unit.cpp:2964-2976 SpellHitResult: no Melee/MagicSpellHitResult when SPELL_ATTR_EX3_NO_AVOIDANCE (0x40). Unit.cpp:3865-3867 CalculateSpellMissChance returns 0 for SPELL_ATTR_EX3_ALWAYS_HIT (0x40000), so the 1% minimum is skipped too. Also SPELL_ATTR_NO_ACTIVE_DEFENSE closes dodge/parry/block (:3143).",
+  "rust": "world.rs:42824-43005 `spell_hit_result` has no check of attributes_ex3 0x40 or 0x40000. combat.rs:788-804 `spell_miss_chance` clamps to a 1.0 minimum. The melee arm (world.rs:42895-42955) keeps `bands.miss`. ALWAYS_HIT is honoured only in feign_death_resisted (world.rs:57932).",
+  "example": "A level 60 paladin judges a level 63 boss with Judgement of the Crusader (20303, magic class, ALWAYS_HIT, reached via execute_cast at world.rs:35869). C++ miss is 0 (Holy resistance is ignored); Rust miss is 4+2+11 = 17%. A Seal of Righteousness proc (25742, melee class, ALWAYS_HIT plus NO_ACTIVE_DEFENSE): C++ never avoided; Rust misses at about 5%+. Fire Nova and Magma Totem and Explosive Trap Effect (NO_AVOIDANCE): C++ never fully resisted; Rust rolls miss and resist.",
+  "reachability": "34 ALWAYS_HIT melee and magic spells (all paladin Judgement debuffs, Seal of Righteousness procs, Judgement of Command, Sweeping Strikes 26654) and 12 NO_AVOIDANCE spells (Fire Nova and Magma Totem ranks, Explosive Trap Effect)."
+ },
+ {
+  "id": "a10-11",
+  "title": "Swinging never removes AURA_INTERRUPT_FLAG_ATTACKING auras (invisibility potions, disguises); only MOD_STEALTH is broken",
+  "severity": "major",
+  "claim": "C++ removes every aura flagged AURA_INTERRUPT_FLAG_ATTACKING (0x1000) on each attack. Rust only strips SPELL_AURA_MOD_STEALTH auras, so invisibility potions, quest disguises and similar persist while the holder auto-attacks.",
+  "cpp": "Unit.cpp:2638 and :2644 AttackerStateUpdate: RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_ATTACKING) on every main-hand and off-hand swing, including the melee-spell (Heroic Strike) path.",
+  "rust": "world.rs:52941 `self.break_stealth(attacker)` -> world.rs:83058 remove_spells_causing_aura(AURA_MOD_STEALTH) only. No 0x1000 mask is passed to aura_state::interrupt_auras anywhere (search of AURA_INTERRUPT_FLAG_* constants).",
+  "example": "A player drinks a Lesser Invisibility Potion (3680, aura 18, AuraInterruptFlags 0x13C03) and auto-attacks a mob. C++: invisibility drops on the first swing. Rust: he stays invisible while swinging. Defias Disguise (5169) and the other quest disguises survive attacking too.",
+  "reachability": "131 spell_template rows carry 0x1000, including Lesser Invisibility, Invisibility and Greater Invisibility potions (3680/11392/10228), Vanish, the quest disguises and Torpor. Any holder who auto-attacks is affected."
+ },
+ {
+  "id": "a11-04",
+  "title": "Player-controlled pets, totems and guardians are judged as NPCs in every vsPlayerOrPet branch of the hit/crit/miss tables",
+  "severity": "major",
+  "claim": "Upstream decides the PvE-vs-player factors on UNIT_FLAG_PLAYER_CONTROLLED. The port decides them on `Entity::Player`. A hunter or warlock pet as victim therefore gets NPC rules: much higher miss and parry against weaker mobs, near-zero crit taken, no crushing taken, and the 11-per-level spell miss slope. As attacker it never glances and can deal crushing blows.",
+  "cpp": "Unit.cpp:3242/3269/3298 isPlayerOrPet = HasFlag(UNIT_FLAG_PLAYER_CONTROLLED) in the dodge/parry/block factors. :3757-3765 vsPlayerOrPet in the crit skill and factor. :3797 vsPlayerOrPet in the miss bonus. :3875-3881 vsPlayerOrPet picks factor 7 vs 11 in CalculateSpellMissChance. :4031 the caster's PLAYER_CONTROLLED flag allows non-binary full resists. :3946 the NPC resistance level bonus applies only to !PLAYER_CONTROLLED victims. Gates: :2997-3011 CanCrush/CanGlance on the flag, :3128-3136 CanCrushInCombat/CanGlanceInCombat on the victim's flag.",
+  "rust": "world.rs:85478-85479 `attacker_is_player`/`victim_is_player = matches!(.., Entity::Player(_))` feed combat.rs:436 (miss), :468-475 (dodge/parry/block factors), :611 (crit factor), :640 crit_skill, :672 glance gate and :695 crush gate. world.rs:42961 `victim_is_player = Entity::Player` sets the spell-miss factor (combat.rs:798). world.rs:42997 limits the full-resist column to an `Entity::Player` caster. world.rs:42760 `victim_is_npc = Entity::Creature` gives pets the NPC resistance bonus.",
+  "example": "A level-35 mob (weapon skill 175) swings at a level-40 hunter pet (defense 200, diff 25). C++ (player-controlled): miss 6%, dodge 6%, parry 6%, crit 5-25*0.04 = 4%. Rust: miss 5+1+15*0.6 = 15%, dodge 7.5%, parry 5+25*0.6 = 20%, crit 5-25*0.2 = 0%. A level-30 caster mob's Frostbolt at a level-40 pet: C++ miss 4+2+8*7 = 62%, Rust 4+2+8*11 = 94%. A pet attacking a level-11+ mob never rolls a glancing blow in Rust (C++ base 10% at equal skill).",
+  "reachability": "Every hunter and warlock pet in every fight, including the common case of pets tanking lower-level mobs while leveling. Shaman totems and guardians are affected on the same paths."
+ },
+ {
+  "id": "a11-08",
+  "title": "RemoveAurasOnCast (AURA_INTERRUPT_FLAG_ACTION 0x4 / ACTION_LATE 0x10000) is not ported: casting does not end Feign Death, Invisibility, disguises",
+  "severity": "major",
+  "claim": "Upstream strips every aura whose AuraInterruptFlags carry ACTION (at cast start) or ACTION_LATE (after SPELL_GO) when the unit casts a non-triggered spell without NOT_AN_ACTION. The port only removes MOD_STEALTH auras, and does that even for triggered casts.",
+  "cpp": "Unit.cpp:5253-5277 RemoveAurasOnCast (exempts the same spell from the same caster, and stealth/invis when the cast has ALLOW_WHILE_STEALTHED/INVISIBLE). Called at Spell.cpp:3045-3046 (ACTION, `!m_IsTriggeredSpell && !NOT_AN_ACTION`) and Spell.cpp:3287-3288 (ACTION_LATE).",
+  "rust": "cast_state.rs:2068-2074 calls only world.break_stealth (world.rs:83058, which removes AURA_MOD_STEALTH holders), gated on ALLOW_WHILE_STEALTHED and not on `triggered` or NOT_AN_ACTION. aura_state.rs:2133 interrupt_auras is never called with 0x4 or 0x10000 (all callers listed by rg: PVP_ACTIVE, mount, ANIM, STANDING, INVULNERABILITY, SHAPESHIFTING, MOVING/TURNING, DAMAGE). ITEM_USE is the separate W0 F9.",
+  "example": "A hunter feigns death (5384, AuraInterruptFlags 15420 includes 0x4) and then casts Freezing Trap or Aimed Shot. C++ removes Feign Death at cast start, so the mobs re-engage. Rust keeps the feign up while the hunter casts, so mobs stay disengaged. A player under Lesser Invisibility (3680, flags 80899 includes 0x10000) who casts a spell stays invisible in Rust.",
+  "reachability": "82 aura rows carry ACTION and 9 carry ACTION_LATE (measured): Feign Death, Invisibility potions, Shadowmeld's non-stealth paths, the quest disguises, Prayer of Protection and others. FD plus a cast is a routine hunter action."
+ },
+ {
+  "id": "a12-03",
+  "title": "Totems keep pulsing after their owner dies",
+  "severity": "major",
+  "claim": "C++ removes a shaman's totems when the owner dies, twice over: SetDeathState(JUST_DIED) calls UnsummonAllTotems, and Totem::Update unsummons whenever its owner is missing or dead. In Rust neither the player death path nor the temp-summon tick checks the owner, and totems live in totem_slots/totem_owner, not in summons.guardians. dismiss_guardians therefore misses them, and they run to their full duration.",
+  "cpp": "mangos-classic/src/game/Entities/Unit.cpp:8541 (SetDeathState: UnsummonAllTotems); Entities/Totem.cpp:80-87 (Totem::Update `if (!owner || !owner->IsAlive() || !IsAlive()) UnSummon()`)",
+  "rust": "crates/world-core/src/world.rs:56169-56325 (kill_player: only dismiss_guardians at :56317, which walks summons.guardians); world.rs:52395-52425 (temp summon tick: `alive` is the totem's own health only); world.rs:51632 (totem registered only in totem_owner/totem_slots)",
+  "example": "A shaman drops Searing Totem (duration up to 55 s) and Healing Stream Totem, then dies. In C++ both vanish on the next update. In Rust Searing Totem keeps casting 3606 Attack at nearby enemies, and Healing Stream keeps healing the party until each totem's timer expires. The same applies to NPC shamans' totems after the NPC dies.",
+  "reachability": "Every shaman death with totems down, in PvE and PvP."
+ },
+ {
+  "id": "a13-02",
+  "title": "Premeditation strips its own RETAIN_COMBO_POINTS aura, so its 2 points never expire",
+  "severity": "major",
+  "claim": "Rust grants combo points after every effect has landed, including the caster-targeted aura. It then calls strip_retain_combo_auras(caster), which removes the 148 aura that Premeditation itself just applied. In C++ the enemy target (effect 0, ADD_COMBO_POINTS) is processed before the caster target (effect 1, APPLY_AURA 148). AddComboPoints therefore strips nothing, and the aura survives until it expires 10 s later, when HandleAuraRetainComboPoints takes the 2 points back. Separately, the Rust finisher-consume branch never strips the aura, while C++ ClearComboPoints does.",
+  "cpp": "Spells/SpellEffects.cpp:4212-4224 (EffectAddComboPoints -> AddComboPoints); Entities/Unit.cpp:12022-12051 (AddComboPoints strips SPELL_AURA_RETAIN_COMBO_POINTS before adding); Entities/Unit.cpp:12053-12070 (ClearComboPoints strips too); Spells/SpellAuras.cpp:4440-4456 (expire -> AddComboPoints(unit,-amount))",
+  "rust": "crates/world-core/src/world.rs:38272-38292 (caster_mask land_spell applies the aura first), :38331-38346 (combo add then strip_retain_combo_auras; the consume branch at :38333-38335 does not strip), :59980-59998 (strip); aura_state.rs:1655-1664 (repay only on expiry, never reached)",
+  "example": "Spell 14183 Premeditation (effect1=80 target 6, effect2=APPLY_AURA 148 target 1, duration index 1). In C++ the rogue gets 2 points and a 10 s buff, and the points are removed if unused. In Rust the rogue gets 2 points, the buff disappears at once, and the points stay until combat drops or a finisher spends them.",
+  "reachability": "Every Premeditation cast by a rogue with the Subtlety talent (only spell_template row with aura 148: 14183)."
+ },
+ {
+  "id": "a13-07",
+  "title": "CharmedSpellList is never loaded: charmed and possessed creatures get the wrong spell bar or an empty one",
+  "severity": "major",
+  "claim": "In C++, TakeCharmOf and TakePossessOf switch the creature to CreatureInfo::CharmedSpellList when it is set, and InitCharmCreateSpells/InitPossessCreateSpells build the bar from GetCharmSpells() (every position in the list, with passive spells cast on self). Rust possess_bar_spells reads creature.spell_list_id (the normal SpellList). The charm-as-pet path uses npc_store.totem_spell(entry), which is a single spell. CharmedSpellList is never read. A comment in blackwing_lair.rs admits 'the port has no CharmedSpellList loader'.",
+  "cpp": "Entities/Unit.cpp:11290-11291 and :11416-11417 (SetSpellList(CharmedSpellList)); :9584-9602 (InitPossessCreateSpells); :9603-9651 (InitCharmCreateSpells: all positions, passives cast); Entities/Creature.cpp:1549-1555 (GetCharmSpells)",
+  "rust": "crates/world-core/src/world.rs:47579-47597 (possess_bar_spells uses spell_list_id); :57580-57592 (charm-as-pet spells = totem_spell(entry)); crates/content/src/eastern_kingdoms/blackwing_lair.rs:1720-1721",
+  "example": "Priest Mind Control on Legashi Hellcaller (entry 6202: SpellList 0, CharmedSpellList 620205 = Fireball 20823 at pos 3, Rain of Fire 11990 at pos 4). C++: the possess bar shows Fireball and Rain of Fire. Rust: possess_bar_spells returns an empty list, so the bar is empty.",
+  "reachability": "452 creature_template rows have a CharmedSpellList; 408 of them have SpellList=0, so the Rust bar is empty. Reached by any Mind Control or Enslave Demon on those creatures."
+ },
+ {
+  "id": "a14-02",
+  "title": "Spell-list ATTACK targeting ignores the non-random kinds, position, and every select flag except PLAYER/POWER_MANA/POWER_NOT_MANA, so many creature spells never fire or hit the wrong target",
+  "severity": "major",
+  "claim": "UnitAI::ChooseTarget passes Param1 (AttackingTarget kind), Param2 (position), the spellId and Param3 (select flags) to SelectAttackingTarget. With a spellInfo, MeetsSelectAttackingRequirement also enforces UNTARGETABLE, LoS and the spell's min/max range. Rust resolve_attack_target returns None for every kind except RANDOM, ignores position, ignores CASTING/NOT_AURA/HAS_AURA/IN_MELEE/SKIP_TANK/RANGE/USE_EFFECT_RADIUS_OF_TRIGGERED_SPELL, and does no spell-range or LoS filtering.",
+  "cpp": "mangos-classic src/game/AI/BaseAI/UnitAI.cpp:1337-1342; src/game/Entities/Unit.cpp:12086-12202 (MeetsSelectAttackingRequirement: SELECT_FLAG_CASTING :12132-12133, NOT_AURA :12149-12153, LoS :12162-12163, spell range :12165-12189), :12208-12260 (TOPAGGRO arm returns first suitable)",
+  "rust": "crates/world-core/src/world.rs:61479-61534 resolve_attack_target (`if target.param1 != RANDOM { return None; }` :61498-61500; the filter checks only health/PLAYER/POWER_MANA/POWER_NOT_MANA; param2 is never read), called from resolve_spell_list_target :61340",
+  "example": "Venomtail Scorpid (entry 3127, 48 spawns in Durotar, spelllist 312701) has Venom Sting 5416 on a targeting row with param1=1 (TOPAGGRO), param3=512 (NOT_AURA). C++ casts it on the top-threat target that lacks the debuff. Rust returns None and the scorpid never casts it. The same holds for Burning Blade Cultist/Neophyte Immolate, Razormane Dustrunner Faerie Fire, Scarlet Sorcerer Slow, Zalazane Shrink: 16 rows over 15 lists. Corporal Keeshan / Warlord Kolkanis / Watch Commander Zalaphil Shield Bash and Pummel, Lefty/Rotfang kicks, Zealot Zath Kick and Thekal P1 Silence (param3=32770 = PLAYER|CASTING) fire at a random NON-casting player in Rust and waste the interrupt; C++ only picks a player who is casting. Interrogator Vishas SW:P, Thalnos Flame Shock and Blackfathom Oracle Parasite (514 = PLAYER|NOT_AURA) get re-applied onto a target that already has them.",
+  "reachability": "Measured: creature_spell_targeting type=1 rows used by creature_spell_list: 16 rows with param1=1 (all skipped), 12 rows with the CASTING flag, 4 rows with NOT_AURA on RANDOM, 4 rows with param2=1 (position ignored), 1 row with 0x40000. The comment cites ADR 0009 'slice 3', but ADR 0009 is a staged build plan, not a documented divergence."
+ }
+]

@@ -1,0 +1,170 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT zone, spring_rain_chance, spring_snow_chance, spring_storm_chance, summer_rain_chance, summer_snow_chance, summer_storm_chance, fall_rain_chance, fall_snow_chance, fall_storm_chance, winter_rain_chance, winter_snow_chance, winter_storm_chance FROM vanilla.game_weather",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "zone",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "zone"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "spring_rain_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "spring_rain_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "spring_snow_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "spring_snow_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "spring_storm_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "spring_storm_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "summer_rain_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "summer_rain_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "summer_snow_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "summer_snow_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "summer_storm_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "summer_storm_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "fall_rain_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "fall_rain_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "fall_snow_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "fall_snow_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "fall_storm_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "fall_storm_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "winter_rain_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "winter_rain_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "winter_snow_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "winter_snow_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "winter_storm_chance",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_weather",
+            "name": "winter_storm_chance"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d676bcdd223547295f0a28c9816b8127629456da5182a6b9369fda3cf7889aa8"
+}

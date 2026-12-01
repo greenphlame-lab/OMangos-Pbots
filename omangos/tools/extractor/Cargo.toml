@@ -1,0 +1,25 @@
+[package]
+name        = "extractor"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Client-data extraction pipeline: pull DBC (and later map/vmap) artifacts from the 1.12.1 client MPQs."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow             = { workspace = true }
+clap               = { workspace = true }
+nav                = { path = "../../crates/nav" }
+terrain            = { workspace = true }
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+wow-adt            = { workspace = true }
+wow-mpq            = { workspace = true }
+wow_dbc            = { workspace = true }
+
+[dev-dependencies]
+# The gameobject-models CLI test decodes the artifact it drove the binary into producing.
+nav-geom = { workspace = true }

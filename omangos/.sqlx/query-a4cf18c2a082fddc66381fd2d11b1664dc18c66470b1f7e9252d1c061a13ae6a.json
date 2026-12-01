@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT contact_guid, is_ignore FROM vanilla.character_social WHERE char_guid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "contact_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_social",
+            "name": "contact_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_ignore",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_social",
+            "name": "is_ignore"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a4cf18c2a082fddc66381fd2d11b1664dc18c66470b1f7e9252d1c061a13ae6a"
+}

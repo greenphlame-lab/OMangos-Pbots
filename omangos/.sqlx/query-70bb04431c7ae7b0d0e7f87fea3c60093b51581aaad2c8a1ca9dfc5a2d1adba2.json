@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.petition WHERE petition_guid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70bb04431c7ae7b0d0e7f87fea3c60093b51581aaad2c8a1ca9dfc5a2d1adba2"
+}

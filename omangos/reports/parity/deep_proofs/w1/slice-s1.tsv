@@ -1,0 +1,103 @@
+opcode	direction	family	symbol	cpp_handler
+0x01B7	inbound	bank	CMSG_BANKER_ACTIVATE	Entities/NPCHandler.cpp::HandleBankerActivateOpcode
+0x01B8	outbound	bank	SMSG_SHOW_BANK	
+0x01B9	inbound	bank	CMSG_BUY_BANK_SLOT	Entities/ItemHandler.cpp::HandleBuyBankSlotOpcode
+0x01BA	outbound	bank	SMSG_BUY_BANK_SLOT_RESULT	
+0x0282	inbound	bank	CMSG_AUTOSTORE_BANK_ITEM	Entities/ItemHandler.cpp::HandleAutoStoreBankItemOpcode
+0x0283	inbound	bank	CMSG_AUTOBANK_ITEM	Entities/ItemHandler.cpp::HandleAutoBankItemOpcode
+0x00FE	inbound	cpp::CharacterHandler	CMSG_TUTORIAL_FLAG	Entities/CharacterHandler.cpp::HandleTutorialFlagOpcode
+0x00FF	inbound	cpp::CharacterHandler	CMSG_TUTORIAL_CLEAR	Entities/CharacterHandler.cpp::HandleTutorialClearOpcode
+0x0100	inbound	cpp::CharacterHandler	CMSG_TUTORIAL_RESET	Entities/CharacterHandler.cpp::HandleTutorialResetOpcode
+0x02C7	inbound	cpp::CharacterHandler	CMSG_CHAR_RENAME	Entities/CharacterHandler.cpp::HandleCharRenameOpcode
+0x02C8	outbound	cpp::CharacterHandler	SMSG_CHAR_RENAME	Entities/CharacterHandler.cpp::HandleCharRenameOpcode
+0x01F2	inbound	cpp::NPCHandler	MSG_TABARDVENDOR_ACTIVATE	Entities/NPCHandler.cpp::HandleTabardVendorActivateOpcode
+0x01F2	outbound	cpp::NPCHandler	MSG_TABARDVENDOR_ACTIVATE	Entities/NPCHandler.cpp::HandleTabardVendorActivateOpcode
+0x0274	inbound	cpp::NPCHandler	CMSG_STABLE_REVIVE_PET	Entities/NPCHandler.cpp::HandleStableRevivePet
+0x019B	inbound	quest	CMSG_QUEST_CONFIRM_ACCEPT	Quests/QuestHandler.cpp::HandleQuestConfirmAccept
+0x019C	outbound	quest	SMSG_QUEST_CONFIRM_ACCEPT	Quests/QuestHandler.cpp::HandleQuestConfirmAccept
+0x0276	inbound	quest	MSG_QUEST_PUSH_RESULT	Quests/QuestHandler.cpp::HandleQuestPushResult
+0x0276	outbound	quest	MSG_QUEST_PUSH_RESULT	Quests/QuestHandler.cpp::HandleQuestPushResult
+0x0202	inbound	skills	CMSG_UNLEARN_SKILL	Entities/SkillHandler.cpp::HandleUnlearnSkillOpcode
+0x0040	outbound	unassigned	SMSG_TRANSFER_ABORTED	
+0x004C	outbound	unassigned	SMSG_LOGOUT_RESPONSE	
+0x004D	outbound	unassigned	SMSG_LOGOUT_COMPLETE	
+0x004F	outbound	unassigned	SMSG_LOGOUT_CANCEL_ACK	
+0x0051	outbound	unassigned	SMSG_NAME_QUERY_RESPONSE	
+0x0061	outbound	unassigned	SMSG_CREATURE_QUERY_RESPONSE	
+0x00AE	outbound	unassigned	SMSG_READ_ITEM_OK	
+0x00AF	outbound	unassigned	SMSG_READ_ITEM_FAILED	
+0x00B5	inbound	unassigned	MSG_MOVE_START_FORWARD	
+0x00B5	outbound	unassigned	MSG_MOVE_START_FORWARD	
+0x00B6	inbound	unassigned	MSG_MOVE_START_BACKWARD	
+0x00B6	outbound	unassigned	MSG_MOVE_START_BACKWARD	
+0x00B7	inbound	unassigned	MSG_MOVE_STOP	
+0x00B7	outbound	unassigned	MSG_MOVE_STOP	
+0x00B8	inbound	unassigned	MSG_MOVE_START_STRAFE_LEFT	
+0x00B8	outbound	unassigned	MSG_MOVE_START_STRAFE_LEFT	
+0x00B9	inbound	unassigned	MSG_MOVE_START_STRAFE_RIGHT	
+0x00B9	outbound	unassigned	MSG_MOVE_START_STRAFE_RIGHT	
+0x00BA	inbound	unassigned	MSG_MOVE_STOP_STRAFE	
+0x00BA	outbound	unassigned	MSG_MOVE_STOP_STRAFE	
+0x00BC	inbound	unassigned	MSG_MOVE_START_TURN_LEFT	
+0x00BC	outbound	unassigned	MSG_MOVE_START_TURN_LEFT	
+0x00BD	inbound	unassigned	MSG_MOVE_START_TURN_RIGHT	
+0x00BD	outbound	unassigned	MSG_MOVE_START_TURN_RIGHT	
+0x00BE	inbound	unassigned	MSG_MOVE_STOP_TURN	
+0x00BE	outbound	unassigned	MSG_MOVE_STOP_TURN	
+0x00BF	inbound	unassigned	MSG_MOVE_START_PITCH_UP	
+0x00BF	outbound	unassigned	MSG_MOVE_START_PITCH_UP	
+0x00C0	inbound	unassigned	MSG_MOVE_START_PITCH_DOWN	
+0x00C0	outbound	unassigned	MSG_MOVE_START_PITCH_DOWN	
+0x00C1	inbound	unassigned	MSG_MOVE_STOP_PITCH	
+0x00C1	outbound	unassigned	MSG_MOVE_STOP_PITCH	
+0x00C2	inbound	unassigned	MSG_MOVE_SET_RUN_MODE	
+0x00C2	outbound	unassigned	MSG_MOVE_SET_RUN_MODE	
+0x00C3	inbound	unassigned	MSG_MOVE_SET_WALK_MODE	
+0x00C3	outbound	unassigned	MSG_MOVE_SET_WALK_MODE	
+0x00C9	inbound	unassigned	MSG_MOVE_FALL_LAND	
+0x00C9	outbound	unassigned	MSG_MOVE_FALL_LAND	
+0x00CA	inbound	unassigned	MSG_MOVE_START_SWIM	
+0x00CA	outbound	unassigned	MSG_MOVE_START_SWIM	
+0x00CB	inbound	unassigned	MSG_MOVE_STOP_SWIM	
+0x00CB	outbound	unassigned	MSG_MOVE_STOP_SWIM	
+0x00CD	outbound	unassigned	MSG_MOVE_SET_RUN_SPEED	
+0x00DA	inbound	unassigned	MSG_MOVE_SET_FACING	
+0x00DA	outbound	unassigned	MSG_MOVE_SET_FACING	
+0x00DB	inbound	unassigned	MSG_MOVE_SET_PITCH	
+0x00DB	outbound	unassigned	MSG_MOVE_SET_PITCH	
+0x00DE	outbound	unassigned	SMSG_MOVE_WATER_WALK	
+0x00DF	outbound	unassigned	SMSG_MOVE_LAND_WALK	
+0x00E2	outbound	unassigned	SMSG_FORCE_RUN_SPEED_CHANGE	
+0x00E4	outbound	unassigned	SMSG_FORCE_RUN_BACK_SPEED_CHANGE	
+0x00E6	outbound	unassigned	SMSG_FORCE_SWIM_SPEED_CHANGE	
+0x00E8	outbound	unassigned	SMSG_FORCE_MOVE_ROOT	
+0x00EA	outbound	unassigned	SMSG_FORCE_MOVE_UNROOT	
+0x00EE	inbound	unassigned	MSG_MOVE_HEARTBEAT	
+0x00EE	outbound	unassigned	MSG_MOVE_HEARTBEAT	
+0x00EF	outbound	unassigned	SMSG_MOVE_KNOCK_BACK	
+0x00F2	outbound	unassigned	SMSG_MOVE_FEATHER_FALL	
+0x00F3	outbound	unassigned	SMSG_MOVE_NORMAL_FALL	
+0x0113	outbound	unassigned	SMSG_OPEN_CONTAINER	
+0x019F	outbound	vendor	SMSG_LIST_INVENTORY	Entities/ItemHandler.cpp::HandleListInventoryOpcode
+0x01A1	outbound	vendor	SMSG_SELL_ITEM	Entities/ItemHandler.cpp::HandleSellItemOpcode
+0x01A2	inbound	vendor	CMSG_BUY_ITEM	Entities/ItemHandler.cpp::HandleBuyItemOpcode
+0x01A3	inbound	vendor	CMSG_BUY_ITEM_IN_SLOT	Entities/ItemHandler.cpp::HandleBuyItemInSlotOpcode
+0x01A4	outbound	vendor	SMSG_BUY_ITEM	Entities/ItemHandler.cpp::HandleBuyItemOpcode
+0x01A5	outbound	vendor	SMSG_BUY_FAILED	
+0x02A8	inbound	vendor	CMSG_REPAIR_ITEM	Entities/NPCHandler.cpp::HandleRepairItemOpcode
+0x028C	outbound	world-core::honor	SMSG_PVP_CREDIT	
+0x02D6	inbound	world-core::honor	MSG_INSPECT_HONOR_STATS	Entities/MiscHandler.cpp::HandleInspectHonorStatsOpcode
+0x02D6	outbound	world-core::honor	MSG_INSPECT_HONOR_STATS	Entities/MiscHandler.cpp::HandleInspectHonorStatsOpcode
+0x01EE	outbound	world-core::login_queue	SMSG_AUTH_RESPONSE	
+0x01BB	inbound	world-core::petition_ops	CMSG_PETITION_SHOWLIST	Entities/PetitionsHandler.cpp::HandlePetitionShowListOpcode
+0x01BE	inbound	world-core::petition_ops	CMSG_PETITION_SHOW_SIGNATURES	
+0x01C0	inbound	world-core::petition_ops	CMSG_PETITION_SIGN	Entities/PetitionsHandler.cpp::HandlePetitionSignOpcode
+0x01C2	inbound	world-core::petition_ops	MSG_PETITION_DECLINE	Entities/PetitionsHandler.cpp::HandlePetitionDeclineOpcode
+0x01C2	outbound	world-core::petition_ops	MSG_PETITION_DECLINE	Entities/PetitionsHandler.cpp::HandlePetitionDeclineOpcode
+0x01C3	inbound	world-core::petition_ops	CMSG_OFFER_PETITION	Entities/PetitionsHandler.cpp::HandleOfferPetitionOpcode
+0x01C6	inbound	world-core::petition_ops	CMSG_PETITION_QUERY	Entities/PetitionsHandler.cpp::HandlePetitionQueryOpcode
+0x02C1	inbound	world-core::petition_ops	MSG_PETITION_RENAME	Entities/PetitionsHandler.cpp::HandlePetitionRenameOpcode
+0x02C1	outbound	world-core::petition_ops	MSG_PETITION_RENAME	Entities/PetitionsHandler.cpp::HandlePetitionRenameOpcode
+0x0102	inbound	world-core::spells	CMSG_EMOTE	Chat/ChatHandler.cpp::HandleEmoteOpcode
+0x024C	outbound	world-core::spells	SMSG_SPELLLOGEXECUTE	
+0x0008	inbound	world-core::worldport	CMSG_WORLD_TELEPORT	Entities/MiscHandler.cpp::HandleWorldTeleportOpcode

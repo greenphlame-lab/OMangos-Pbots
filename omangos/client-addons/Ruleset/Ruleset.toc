@@ -1,0 +1,7 @@
+## Interface: 11200
+## Title: Aura
+## Notes: Shows your character's permanent Aura.
+## Author: OMaNGOS
+## Version: 1.1
+## SavedVariablesPerCharacter: AuraState
+Ruleset.xml

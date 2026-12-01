@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET map = 0, zone = 1497, position_x = 1568.6, position_y = 268.0, position_z = -43.1 WHERE name = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7d7ff1e1bd820a983ba7672ff7c965703123456381e0af2d7664d173ab79af0b"
+}

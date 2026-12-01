@@ -1,0 +1,38 @@
+id: health-pct-is-a-fraction
+valid:
+  # The convention: every threshold is a 0.0-1.0 fraction.
+  - 'if ctx.health_pct() < 0.20 { yield_now(); }'
+  - 'if ctx.creature_health_pct(red) <= 0.30 { end_bout(); }'
+  # `< 1.0` means "below full health" and is legitimate.
+  - 'if ctx.health_pct() < 1.0 { heal(); }'
+  # `EventCtx::health_pct(guid)` IS 0-100 — it takes an argument, so the
+  # no-argument anchor must not match it.
+  - 'if ctx.health_pct(emberstrife) > 10.0 { refuse(); }'
+invalid:
+  # Upstream's `GetHealthPercent() < 20.0f` transcribed literally: always true.
+  - 'if ctx.health_pct() < 20.0 { yield_now(); }'
+  # Gandling's `> 3.0f`: always false, so the portal never fires.
+  - 'if ctx.health_pct() > 3.0 { shadow_portal(); }'
+  - 'if ctx.creature_health_pct(red) <= 30.0 { end_bout(); }'
+
+---
+id: health-fraction-const-out-of-range
+valid:
+  - 'const MOROKK_YIELD_PCT: f32 = 0.30;'
+  - 'const NEF_PHASE3_PCT: f32 = 0.20;'
+  - 'const FULL_HEALTH_PCT: f32 = 1.0;'
+invalid:
+  # Reads exactly like upstream's `GetHealthPercent() < 20.0f`, and never fires.
+  - 'const HENDEL_SURRENDER_PCT: f32 = 20.0;'
+  - 'const GANDLING_PORTAL_MIN_HP: f32 = 3.0;'
+  - 'const LORIK_HOLY_LIGHT_HEALTH: f32 = 60.0;'
+
+---
+id: health-fraction-local-out-of-range
+valid:
+  - 'if red_pct <= 0.30 { finish(); }'
+  - 'if blue_pct < 1.0 { keep_fighting(); }'
+invalid:
+  # The third hiding place: a local bound from `creature_health_pct()`.
+  - 'if red_pct <= 30.0 { finish(); }'
+  - 'if boss_pct < 20.0 { enrage(); }'

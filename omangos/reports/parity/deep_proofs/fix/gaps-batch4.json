@@ -1,0 +1,33 @@
+[
+ {
+  "name": "content",
+  "branch": "fix/deep-gap4-content",
+  "items": [
+   "GAP (gap follow-up 3): NecroticShardAi::just_died (intact shard): upstream casts m_camptype (or SPELL_CHOOSE_CAMP_TYPE) on the new Damaged Necrotic Shard, so the cracked camp keeps its camp type. The port cannot do this: the summon lands off-task, and the intact shard despawns at once, so neither a cast on the summon guid nor a notify reaches it. The damaged shard therefore chooses a fresh camp type on its first wave. Fixing it needs a way to hand data or a cast to a pending summon on arrival (for example, an on-arrival cast list on TempSummon).",
+   "GAP (gap follow-up 3): NecroticShard's despawn check (custom action 11: no summon circle within 2 yd or no living necropolis within 350 yd in the zone -> DespawnEventDoodads + ForcedDespawn) and its doodad respawn check (action 10, 5 s after spawn) are not ported on NecroticShardAi.",
+   "GAP (gap follow-up 3): vmangos also gives 28126 to Pallid Horror 16394/16382 and Shadow of Doom 16143 as template auras. classic-db applies it to neither. Not checked or ported here.",
+   "GAP (gap follow-up 3): Creature::UpdateEntry -> InitEntry resets m_detectionRange to the new template's Detection, overwriting a script override. The port keeps detection_range_overrides across a morph and keys the template lookup on the guid entry, not the live morphed entry."
+  ],
+  "proofs": "Ledger ids: the matching '## F<n>' entry in reports/parity/<report>.md is the spec (C++/Rust citations, example). GAP items were reported by earlier fix agents and are NOT pre-verified: first re-read the C++ and Rust and confirm the gap is real at this HEAD; if not (or a deliberate decision per docs/adr, M4I_AUDIT intentional divergences, UPSTREAM_BUGS), report it under not_fixed with evidence. Content scripts live in crates/content; their oracle is /home/cg/Code/gitea/CarlG/mangos-classic/src/game/AI/ScriptDevAI. Nothing is cosmetic-and-skippable: port texts, sounds, stand states, emotes and facings too. An upstream bug is fixed here and documented in docs/porting/UPSTREAM_BUGS.md, never mirrored: use the placeholder heading '## U?? — <title>' (numbers are assigned at merge) and refer to it in code as 'UPSTREAM_BUGS.md (<title>)'."
+ },
+ {
+  "name": "nav",
+  "branch": "fix/deep-gap4-nav",
+  "items": [
+   "GAP (gap follow-up 3): Terrain navmesh carries no liquid areas (NAV_AREA_WATER / NAV_AREA_MAGMA_SLIME): upstream buildCommonTile rasterizes liquid triangles with their flags (MapBuilder.cpp :1040-1041, TerrainBuilder liquid data). A swim-only creature's filter (WATER|MAGMA) therefore finds no terrain polygon; the new no-poly swim shortcut covers it only where IsSwimmable holds.",
+   "GAP (gap follow-up 3): Upstream's per-map/per-tile mmap config (walkableSlopeAngle etc. from the generator's JSON config, MapBuilder getMapIdConfig/getTileConfig) is not ported. Terrain uses the default 60° everywhere.",
+   "GAP (gap follow-up 3): The rebuilt terrain tile roughly doubles in polygon count (Azeroth 49_31: 15923 -> 28085) after the 60°/steep/median-filter change. Resident nav memory per tile grows accordingly once data/nav is regenerated."
+  ],
+  "proofs": "Ledger ids: the matching '## F<n>' entry in reports/parity/<report>.md is the spec (C++/Rust citations, example). GAP items were reported by earlier fix agents and are NOT pre-verified: first re-read the C++ and Rust and confirm the gap is real at this HEAD; if not (or a deliberate decision per docs/adr, M4I_AUDIT intentional divergences, UPSTREAM_BUGS), report it under not_fixed with evidence. Content scripts live in crates/content; their oracle is /home/cg/Code/gitea/CarlG/mangos-classic/src/game/AI/ScriptDevAI. Nothing is cosmetic-and-skippable: port texts, sounds, stand states, emotes and facings too. An upstream bug is fixed here and documented in docs/porting/UPSTREAM_BUGS.md, never mirrored: use the placeholder heading '## U?? — <title>' (numbers are assigned at merge) and refer to it in code as 'UPSTREAM_BUGS.md (<title>)'. NAV MEMORY: the terrain build change in 79011586 roughly doubles polygons per tile (Azeroth 49_31: 15923 -> 28085). Port upstream's per-map / per-tile mmap config (MapBuilder getMapIdConfig/getTileConfig and the generator JSON config, incl. walkableSlopeAngle) and the liquid areas, then MEASURE: build a few representative tiles (an Azeroth, a Kalimdor and an instance tile) into your own target dir before/after and report polygon counts and on-disk/resident size. Do NOT regenerate the shipped data/nav; report the exact extractor command."
+ },
+ {
+  "name": "bots-realm",
+  "branch": "fix/deep-gap4-bots",
+  "items": [
+   "GAP (gap follow-up 3): bot_ops.rs ~170 (the bot avoid-ring) reads detection_ranges by template only and ignores a creature's SetDetectionRange override; it could use MapData::creature_detection_range.",
+   "GAP (gap follow-up 3): Reachability predicates still use the complete-only, point-in-polygon find_path (bot_decide.rs:2383/2416, bot_ops.rs:989/5287, bot_travel_exec.rs:348/621, cast_state.rs:1626, collision_position.rs:369, world.rs pet path check ~92742). Upstream's equivalents go through PathFinder (nearest-poly ends, mover filter, PATHFIND_NORMAL test).",
+   "GAP (gap follow-up 3): Realm list: upstream 1.x appends ' (major,minor,bugfix)' to the name and keeps flag 0x04 for a REALM_FLAG_SPECIFYBUILD realm (AuthSocket.cpp :925-932). The port masks SPECIFYBUILD off and sends the bare name."
+  ],
+  "proofs": "Ledger ids: the matching '## F<n>' entry in reports/parity/<report>.md is the spec (C++/Rust citations, example). GAP items were reported by earlier fix agents and are NOT pre-verified: first re-read the C++ and Rust and confirm the gap is real at this HEAD; if not (or a deliberate decision per docs/adr, M4I_AUDIT intentional divergences, UPSTREAM_BUGS), report it under not_fixed with evidence. Content scripts live in crates/content; their oracle is /home/cg/Code/gitea/CarlG/mangos-classic/src/game/AI/ScriptDevAI. Nothing is cosmetic-and-skippable: port texts, sounds, stand states, emotes and facings too. An upstream bug is fixed here and documented in docs/porting/UPSTREAM_BUGS.md, never mirrored: use the placeholder heading '## U?? — <title>' (numbers are assigned at merge) and refer to it in code as 'UPSTREAM_BUGS.md (<title>)'. PARALLEL SESSION: another Claude session (BOT-BEHAVE) is actively editing the playerbot code on main. Keep your bot-module changes NARROW: only the reachability predicate call sites and the avoid-ring detection read, no refactors or reformatting of surrounding bot code, so later merges stay clean."
+ }
+]

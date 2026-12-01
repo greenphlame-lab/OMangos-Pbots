@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE plugins.owned_resource SET released_at = NULL\n             WHERE plugin_id = $1 AND id_kind = $2 AND logical_name = $3\n             RETURNING allocated_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allocated_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.owned_resource",
+            "name": "allocated_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5782a2de4885247eda8c98a322d188e7bf2c501739ffc22de3328273814b6c45"
+}

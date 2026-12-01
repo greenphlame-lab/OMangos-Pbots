@@ -1,0 +1,28 @@
+services:
+  # The portal now talks to the OMaNGOS PostgreSQL database (the same DB realmd and the world
+  # server use); it no longer ships its own MySQL/MariaDB. Point DATABASE_URL at that Postgres.
+  site:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      # When Postgres runs on the host, host.docker.internal resolves to it via the gateway below.
+      DATABASE_URL: "postgres://mangos:mangos@host.docker.internal:5432/mangos"
+      # Branding / deployment overrides (all optional; defaults brand the portal "MaNGOS RS"):
+      # PORTAL_SITE_NAME: "Your Realm"
+      # PORTAL_LOGO_URL: "/logo_small.png"
+      # PORTAL_ACCOUNT_SERVER: "realm.example.com:3724"   # shown in the status panel; unset = hidden
+      # PORTAL_HIRE_A_BOT: "true"   # enable the player "Hire a Bot" page + API (default off)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    labels:
+      - com.centurylinklabs.watchtower.enable=false
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 1G

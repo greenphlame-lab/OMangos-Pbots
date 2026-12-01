@@ -1,0 +1,145 @@
+diff --git a/bin/realmd/src/e2e.rs b/bin/realmd/src/e2e.rs
+index cb76209d..967236ae 100644
+--- a/bin/realmd/src/e2e.rs
++++ b/bin/realmd/src/e2e.rs
+@@ -127,6 +127,106 @@ async fn realm_list_is_filtered_per_client_build() -> Result<()> {
+     Ok(())
+ }
+ 
++/// An authenticated client sitting on the realm-selection screen is not cut off by the logon
++/// timeout: upstream arms the 30 s timer in `OnOpen` and cancels it as soon as the first command's
++/// handler succeeds, so a later `REALM_LIST` (31 s in) is still answered.
++///
++/// upstream: classic/src/realmd/AuthSocket.cpp `AuthSocket::OnOpen` (:199-212) and the
++/// `self->m_timeoutTimer.cancel()` after a successful handler (:277)
++#[tokio::test]
++#[ignore = "requires a running Postgres (docker-compose)"]
++async fn an_authenticated_client_outlives_the_logon_timeout() -> Result<()> {
++    let url = std::env::var("REALMD_TEST_DATABASE_URL")
++        .unwrap_or_else(|_| "postgres://mangos:mangos@127.0.0.1:5432/mangos".to_owned());
++    let pool = db::DbConfig {
++        url,
++        ..db::DbConfig::default()
++    }
++    .connect()
++    .await
++    .context("connecting to Postgres")?;
++    db::REALMD_MIGRATIONS.run(&pool).await?;
++
++    let suffix = std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)?
++        .as_nanos()
++        % 10_000_000;
++    let username = format!("ITOUT{suffix}");
++    let credentials = auth::make_credentials(&username, PASSWORD).expect("valid credentials");
++    sqlx::query(
++        "INSERT INTO realm.account (username, salt, password_verifier) VALUES ($1, $2, $3)",
++    )
++    .bind(&username)
++    .bind(&credentials.salt[..])
++    .bind(&credentials.verifier[..])
++    .execute(&pool)
++    .await
++    .context("inserting test account")?;
++
++    let listener = TcpListener::bind("127.0.0.1:0").await?;
++    let port = listener.local_addr()?.port();
++    let server_pool = pool.clone();
++    let server_config = crate::config::RealmdConfig::default();
++    let server = tokio::spawn(async move {
++        server::serve(
++            listener,
++            server_pool,
++            &server_config,
++            std::future::pending(),
++        )
++        .await
++    });
++
++    let outcome = async {
++        let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
++        stream
++            .write_all(&login::client::logon_challenge(3, VANILLA_BUILD, &username))
++            .await?;
++        let challenge = read_message(&mut stream, |buf| {
++            login::client::read_challenge_response(&mut &buf[..])
++        })
++        .await?;
++        let (Some(server_public_key), Some(salt)) = (challenge.server_public_key, challenge.salt)
++        else {
++            return Err(anyhow!("challenge failed: {:#04X}", challenge.result));
++        };
++        let client = srp_client(
++            &username,
++            &challenge.generator,
++            &challenge.large_safe_prime,
++            server_public_key,
++            salt,
++        )?;
++        stream
++            .write_all(&login::client::logon_proof(
++                client.client_public_key(),
++                client.client_proof(),
++            ))
++            .await?;
++        read_message(&mut stream, |buf| {
++            login::client::read_logon_proof_response(&mut &buf[..])
++        })
++        .await?;
++        // Idle on the realm-selection screen past the 30 s logon timeout, then ask again.
++        tokio::time::sleep(std::time::Duration::from_secs(31)).await;
++        stream.write_all(&login::client::realm_list()).await?;
++        read_message(&mut stream, |buf| {
++            login::client::read_realm_list_response(&mut &buf[..], login::Generation::Vanilla)
++        })
++        .await
++    }
++    .await;
++
++    server.abort();
++    sqlx::query("DELETE FROM realm.account WHERE username = $1")
++        .bind(&username)
++        .execute(&pool)
++        .await?;
++
++    outcome.context("a realm list request 31 s after authenticating must still be answered")?;
++    Ok(())
++}
++
+ /// Runs one full handshake and returns the realm names the server advertised.
+ ///
+ /// Both generations take the SAME path: the protocol version byte and the build in the challenge
+diff --git a/bin/realmd/src/server.rs b/bin/realmd/src/server.rs
+index 9c5f5c8c..b6289342 100644
+--- a/bin/realmd/src/server.rs
++++ b/bin/realmd/src/server.rs
+@@ -298,12 +298,10 @@ pub async fn serve(
+                     // ends) is what decrements the active-session count.
+                     #[cfg(feature = "metrics")]
+                     let _session = crate::metrics::SessionGuard::accept();
+-                    // The handshake must complete within the timeout window or the connection is
+-                    // dropped, mirroring the oracle's 30-second OnOpen timer.
+-                    match tokio::time::timeout(HANDSHAKE_TIMEOUT, handle_connection(stream, &pool, peer_ip, policy, strict_version)).await {
+-                        Ok(Ok(())) => {}
+-                        Ok(Err(err)) => tracing::warn!(%peer, ?err, "connection ended with error"),
+-                        Err(_) => tracing::info!(%peer, "logon handshake timed out; dropping connection"),
++                    // The 30-second OnOpen timer covers only the first command (see
++                    // `handle_connection`); after that the connection lives as long as the client.
++                    if let Err(err) = handle_connection(stream, &pool, peer_ip, policy, strict_version).await {
++                        tracing::warn!(%peer, ?err, "connection ended with error");
+                     }
+                 });
+             }
+@@ -325,7 +323,11 @@ async fn handle_connection(
+ ) -> Result<()> {
+     // The first packet is either a logon challenge (0x00) or a reconnect challenge (0x02); an unknown
+     // opcode or a read error drops the connection.
+-    let Ok(Some(initial)) = read_initial(&mut stream).await else {
++    // upstream: `OnOpen` arms the 30 s `m_timeoutTimer`, cancelled once the first handler succeeds.
++    let Ok(Ok(Some(initial))) =
++        tokio::time::timeout(HANDSHAKE_TIMEOUT, read_initial(&mut stream)).await
++    else {
++        tracing::info!(%peer_ip, "logon handshake timed out or failed; dropping connection");
+         return Ok(());
+     };
+ 

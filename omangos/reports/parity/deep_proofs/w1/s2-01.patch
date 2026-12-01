@@ -1,0 +1,195 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..6ee0fef1 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -15028,6 +15028,12 @@ async fn run_world(
+     // (the map task reports `BattlegroundEnded`) or stops existing (its map task unloads). upstream:
+     // `BattleGroundQueue::m_bgFreeSlotQueue` / `BattleGround::AddToBgFreeSlotQueue`.
+     let mut bg_free_slots: HashMap<u32, bg::RunningBattleground> = HashMap::new();
++    // Decided battlegrounds still inside their `TIME_TO_AUTOREMOVE` scoreboard linger, with the
++    // instant they ended, so a status poll there can still report the instance number, the match age
++    // and the leave countdown. upstream: the `bg` pointer `HandleBattlefieldStatusOpcode` keeps
++    // reading `GetClientInstanceId` / `GetEndTime` / `GetStartTime` from until the map is torn down.
++    let mut bg_lingering: HashMap<u32, (bg::RunningBattleground, std::time::Instant)> =
++        HashMap::new();
+     // Participants who logged out of a running battleground and whose slot is still being held for
+     // them. A reconnect inside `MAX_OFFLINE_TIME` drops the entry and rejoins the same match; past
+     // the deadline they are removed for good and flagged `AT_LOGIN_ADD_BG_DESERTER`. upstream:
+@@ -16592,22 +16598,25 @@ async fn run_world(
+                     &online,
+                     &maps,
+                     &bg_free_slots,
++                    &bg_lingering,
+                     &group_registry,
+                     player,
+                     request,
+                 )
+                 .await;
+             }
+             WorldCommand::BattlegroundEnded { instance_id } => {
+                 // The battleground is decided: it leaves the free-slot queue, so no further
+                 // invitation is sent into it. Invitations already outstanding are answered on the
+                 // port path, which now refuses to drop a late acceptor onto a finished map.
+                 // upstream: `BattleGround::EndBattleGround`'s `RemovedFromBgFreeSlotQueue(true)`.
+-                if bg_free_slots.remove(&instance_id).is_some() {
++                bg_lingering.retain(|_, (_, ended_at)| ended_at.elapsed() < bg::TIME_TO_AUTOREMOVE);
++                if let Some(running) = bg_free_slots.remove(&instance_id) {
+                     tracing::debug!(
+                         instance_id,
+                         "battleground ended; out of the free-slot queue"
+                     );
++                    bg_lingering.insert(instance_id, (running, std::time::Instant::now()));
+                 }
+                 // A decided battleground still holds its roster for the two-minute scoreboard
+                 // linger, and an offline hold that runs out inside it still earns the deserter bit;
+@@ -17681,6 +17690,7 @@ async fn run_world(
+                     // the queue would keep inviting players into an instance with no map task.
+                     // upstream: the second `RemovedFromBgFreeSlotQueue(true)`, in `~BattleGround`.
+                     bg_free_slots.remove(&instance_id);
++                    bg_lingering.remove(&instance_id);
+                     if let Some((bg_type, bracket, client_id)) =
+                         bg_client_instances.remove(&instance_id)
+                         && let Some(ids) = bg_client_ids.get_mut(&(bg_type, bracket))
+diff --git a/crates/world-core/src/world/battlegrounds.rs b/crates/world-core/src/world/battlegrounds.rs
+index 9a6a67a1..8c3ebfcf 100644
+--- a/crates/world-core/src/world/battlegrounds.rs
++++ b/crates/world-core/src/world/battlegrounds.rs
+@@ -4561,18 +4561,33 @@ pub(crate) fn poll_battleground_status(
+     online: &HashMap<ObjectGuid, OnlinePlayer>,
+     pending: &[bg::BgMatch],
+     free_slots: &HashMap<u32, bg::RunningBattleground>,
++    lingering: &HashMap<u32, (bg::RunningBattleground, std::time::Instant)>,
+     player: ObjectGuid,
+ ) {
+     if let Some(entry) = online.get(&player)
+         && let Some(bg_type) = bg::BattlegroundType::from_map_id(entry.map_id)
+     {
+-        let running = free_slots.get(&entry.instance_id);
++        // A running match has no end time yet (`GetEndTime() == 0`); a decided one counts its
++        // `TIME_TO_AUTOREMOVE` linger down. upstream: BattleGroundHandler.cpp:551 sends
++        // `bg->GetEndTime()` / `bg->GetStartTime()`; BattleGround.cpp:755 + :433-436.
++        let (running, auto_leave) = match free_slots.get(&entry.instance_id) {
++            Some(running) => (Some(running), std::time::Duration::ZERO),
++            None => lingering.get(&entry.instance_id).map_or(
++                (None, std::time::Duration::ZERO),
++                |(running, ended_at)| {
++                    (
++                        Some(running),
++                        bg::TIME_TO_AUTOREMOVE.saturating_sub(ended_at.elapsed()),
++                    )
++                },
++            ),
++        };
+         let (opcode, body) = wire::server::bg::battlefield_status(
+             bg_queue.queue_slot(player, bg_type).unwrap_or(0),
+             bg_type.map_id(),
+             running.map_or(0, |match_| match_.client_instance_id),
+             wire::server::bg::BattlefieldStatus::InProgress {
+-                auto_leave_ms: 0,
++                auto_leave_ms: u32::try_from(auto_leave.as_millis()).unwrap_or(u32::MAX),
+                 since_start_ms: running.map_or(0, |match_| {
+                     u32::try_from(match_.formed_at.elapsed().as_millis()).unwrap_or(u32::MAX)
+                 }),
+@@ -4667,6 +4682,7 @@ pub(crate) async fn handle_battleground_request(
+     online: &HashMap<ObjectGuid, OnlinePlayer>,
+     maps: &HashMap<(u32, u32), MapHandle>,
+     free_slots: &HashMap<u32, bg::RunningBattleground>,
++    lingering: &HashMap<u32, (bg::RunningBattleground, std::time::Instant)>,
+     group_registry: &groups::GroupRegistry,
+     player: ObjectGuid,
+     request: bg::BgRequest,
+@@ -4758,7 +4774,7 @@ pub(crate) async fn handle_battleground_request(
+             pending.retain(|m| !m.alliance.is_empty() || !m.horde.is_empty());
+         }
+         bg::BgRequest::StatusPoll => {
+-            poll_battleground_status(bg_queue, online, pending, free_slots, player);
++            poll_battleground_status(bg_queue, online, pending, free_slots, lingering, player);
+         }
+         bg::BgRequest::List {
+             bg_type,
+@@ -6646,4 +6662,85 @@ mod tests {
+             })
+             .collect()
+     }
++
++    /// s2-01: a status poll during the two-minute post-match linger reports the live countdown.
++    ///
++    /// upstream: classic/src/game/BattleGround/BattleGroundHandler.cpp:551 —
++    /// `BuildBattleGroundStatusPacket(data, bg, ..., bg->GetClientInstanceId(), ..., i,
++    /// STATUS_IN_PROGRESS, bg->GetEndTime(), bg->GetStartTime())`; `m_endTime = TIME_TO_AUTOREMOVE`
++    /// at `EndBattleGround` (BattleGround.cpp:755) counts down (:433-436); BattleGroundMgr.cpp:115-117
++    /// writes time1 then time2. vmangos BattleGroundHandler.cpp:547 agrees.
++    /// Derivation (WSG, slot 0, client instance 3, formed 600 s ago, ended 30 s ago):
++    /// 00000000 | E9010000 | 00 | 03000000 | 03000000 | time1 = 120000-30000 = 90000 (905F0100) |
++    /// time2 = 600000 (C0270900). The time words are checked within a 2 s tolerance.
++    #[test]
++    fn s2_01_status_poll_during_the_linger_reports_the_auto_leave_countdown() {
++        let (session, mut rx) = crate::session_channel::session_channel(0, "client");
++        let mut entry = online_entry(false, 489, 77);
++        entry.session = session;
++        let player = ObjectGuid::from_high_counter(shared::HighGuid::Player, 5);
++        let online = HashMap::from([(player, entry)]);
++        // BattlegroundEnded has already taken instance 77 out of the free-slot queue.
++        let free_slots: HashMap<u32, bg::RunningBattleground> = HashMap::new();
++        let now = Instant::now();
++        let lingering = HashMap::from([(
++            77,
++            (
++                bg::RunningBattleground {
++                    bg_type: bg::BattlegroundType::WarsongGulch,
++                    bracket: 0,
++                    client_instance_id: 3,
++                    formed_at: now.checked_sub(Duration::from_secs(600)).expect("uptime"),
++                },
++                now.checked_sub(Duration::from_secs(30)).expect("uptime"),
++            ),
++        )]);
++
++        super::poll_battleground_status(
++            &bg::BgQueue::new(),
++            &online,
++            &[],
++            &free_slots,
++            &lingering,
++            player,
++        );
++
++        let body = std::iter::from_fn(|| rx.try_recv().ok())
++            .find_map(|out| match out {
++                crate::world::Outgoing::Packet { opcode, body }
++                    if opcode == wire::opcodes::SMSG_BATTLEFIELD_STATUS =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .expect("the poll answers with SMSG_BATTLEFIELD_STATUS");
++        assert_eq!(body.len(), 25);
++        assert_eq!(
++            body.get(..17).expect("header"),
++            [
++                0x00, 0x00, 0x00, 0x00, 0xE9, 0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x03,
++                0x00, 0x00, 0x00
++            ],
++            "slot 0, map 489, the unknown u8, client instance 3, STATUS_IN_PROGRESS"
++        );
++        let word = |at: usize| {
++            u32::from_le_bytes(
++                body.get(at..at + 4)
++                    .expect("word")
++                    .try_into()
++                    .expect("four bytes"),
++            )
++        };
++        let auto_leave = word(17);
++        let since_start = word(21);
++        assert!(
++            (88_000..=90_000).contains(&auto_leave),
++            "auto-leave is the remaining linger (~90000), got {auto_leave}"
++        );
++        assert!(
++            (600_000..=602_000).contains(&since_start),
++            "since-start is the match age (~600000), got {since_start}"
++        );
++    }
+ }

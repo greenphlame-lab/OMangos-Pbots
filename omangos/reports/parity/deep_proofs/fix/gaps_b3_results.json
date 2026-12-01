@@ -1,0 +1,93 @@
+[
+ {
+  "branch": "fix/deep-gap3-content",
+  "head": "007e111f",
+  "fixed": [
+   {
+    "id": "GAP-shard-waves-gated-on-communique",
+    "test": "crates/content/src/world_scripts/scourge_invasion.rs necropolis_tests::an_intact_shard_waits_for_the_communique_before_its_waves, necropolis_tests::a_damaged_shard_starts_its_own_waves",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs",
+    "summary": "db523109: NecroticShardAi no longer starts waves from Reset. An intact shard stays idle until SPELL_COMMUNIQUE_RELAY_TO_CAMP lands. It then casts the SPELL_CAMP_RECEIVES_COMMUNIQUE visual, and that arm also runs inline because the engine drops a creature's own self-cast hooks. The arm checks GetCampType (the 28197-28199 marker auras) and the entry is NPC_NECROTIC_SHARD, then counts the finders, chooses and wears the camp type, and starts the waves at 0 ms. A Damaged Necrotic Shard counts its finders and starts its own waves 5 s after it lands, as the upstream constructor does. Red was seen by putting the old ungated start back into reset: both tests failed on their assertions."
+   },
+   {
+    "id": "GAP-shard-minion-spirit-particles-and-dual-wield",
+    "test": "crates/world-core/src/world/effect_parity_tests.rs a_creature_struck_by_dual_wield_swings_its_off_hand; crates/world-core/src/entities/creature_load.rs a_summoned_scourge_minion_loads_its_spirit_particles_against_the_live_schema (ignored DB test, run with --run-ignored against the local Postgres: red, then green)",
+    "red_seen": true,
+    "files": "crates/db/migrations/vanilla/0015_scourge_minion_spirit_particles.sql, crates/world-core/src/world.rs, crates/world-core/src/world/effect_parity_tests.rs, crates/world-core/src/entities/creature_load.rs, docs/porting/UPSTREAM_BUGS.md, docs/porting/M4I_AUDIT.md",
+    "summary": "4296ba1b (+007e111f doc backtick for clippy). Migration 0015 appends 28126 (Spirit Particles purple, the header's 'Purple Minions Aura') to the creature_template_addon rows of the six shard minions, and 674 to the Spectral Soldier 16298. It is idempotent and creates a row if one is missing. Evidence: classic-db EventAI casts 28126 on the four city invaders but never on the shard minions, and vmangos carries both auras. Documented as UPSTREAM_BUGS '## U?? \u2014 Scourge Invasion shard minions lack their purple particles and the Spectral Soldier its second weapon'. The 674 cast would have done nothing: SPELL_EFFECT_DUAL_WIELD (40) was in the SILENT list. It now sets the struck creature's dual_wields (Spell::EffectDualWield -> SetCanDualWield(true)). The M4I_AUDIT effect-40 row is updated."
+   },
+   {
+    "id": "GAP-scourge-minion-action-reset",
+    "test": "crates/content/src/world_scripts/scourge_invasion.rs minion_tests::the_shadows_spells_rearm_even_when_the_cast_fails, minion_tests::a_casting_shadow_holds_its_due_spells",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/world-core/src/world.rs",
+    "summary": "3772a478: the GAP called this an accepted approximation, but it was a real divergence, so it is fixed. Timers now run down to 0 and wait while the minion cannot act. Once ScriptCtx::can_execute_combat_action() holds (a new wrapper over the existing UnitAI::CanExecuteCombatAction port), each due action runs in id order (Mind Flay, then Fear) and re-arms whatever the cast returned. The Flameshocker's Touch is now behind the same gate. Before, a failed Mind Flay or Fear cast was retried every tick, and the Touch fired while the minion was casting or crowd-controlled. Red: the rearm test failed on its assertion; the hold test failed on the internal timer value."
+   },
+   {
+    "id": "GAP-scriptctx-detection-range",
+    "test": "crates/content/src/world_scripts/spell_scripts.rs tests::a_creatures_detection_range_is_its_template_detection_or_its_override",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/map_data_reads.rs, crates/world-core/src/world/testkit.rs, crates/content/src/world_scripts/spell_scripts.rs",
+    "summary": "6b0249f6: ScriptCtx::detection_range() returned a hardcoded 20. The rule now lives in MapData::creature_detection_range: the per-creature SetDetectionRange override, else the template's Detection, else 18 yd (upstream InitEntry seeds m_detectionRange from CreatureInfo::Detection). Both the aggro scan and the script read go through it. Added ScriptHarness::with_detection_ranges to seed template values in tests."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-load_summon_template-sites-skip-addon",
+    "reason": "Refuted at this HEAD: none of the three remaining load_summon_template callers is a Creature::Create. world.rs ~58414 is morph_creature_reporting (Creature::UpdateEntry -> InitEntry, which never calls LoadCreatureAddon; Creature.cpp:506+). world.rs ~59405 is select_creature_level, which reloads the template only to copy level-keyed stats onto a live creature (Creature::SelectLevel, no addon). bot_ops.rs:4343 is bot_create_hunter_pet (a Pet, and Pet::Create never runs LoadCreatureAddon). In upstream, LoadCreatureAddon runs only in Creature::Create (:932), Creature::Respawn (:1937), Totem::Create, HomeMovementGenerator, and two scripts. Every SummonCreature path in the port (GM and dbscript temp spawns included) already goes through temp_summon_creature, which loads the addon. No code changed."
+   }
+  ],
+  "new_gaps": [
+   "NecroticShardAi::just_died (intact shard): upstream casts m_camptype (or SPELL_CHOOSE_CAMP_TYPE) on the new Damaged Necrotic Shard, so the cracked camp keeps its camp type. The port cannot do this: the summon lands off-task, and the intact shard despawns at once, so neither a cast on the summon guid nor a notify reaches it. The damaged shard therefore chooses a fresh camp type on its first wave. Fixing it needs a way to hand data or a cast to a pending summon on arrival (for example, an on-arrival cast list on TempSummon).",
+   "NecroticShard's despawn check (custom action 11: no summon circle within 2 yd or no living necropolis within 350 yd in the zone -> DespawnEventDoodads + ForcedDespawn) and its doodad respawn check (action 10, 5 s after spawn) are not ported on NecroticShardAi.",
+   "vmangos also gives 28126 to Pallid Horror 16394/16382 and Shadow of Doom 16143 as template auras. classic-db applies it to neither. Not checked or ported here.",
+   "Creature::UpdateEntry -> InitEntry resets m_detectionRange to the new template's Detection, overwriting a script override. The port keeps detection_range_overrides across a morph and keys the template lookup on the guid entry, not the live morphed entry.",
+   "bot_ops.rs ~170 (the bot avoid-ring) reads detection_ranges by template only and ignores a creature's SetDetectionRange override; it could use MapData::creature_detection_range."
+  ],
+  "checks": "All green at 007e111f: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo nextest run --workspace (7342 passed, 218 skipped); typos; ast-grep scan; taplo fmt --check; cargo run -p docgen -- --check. The two ignored DB tests for the scourge minion addons were also run with --run-ignored against the local Postgres and pass. Every commit is SSH-signed (verified Good signature)."
+ },
+ {
+  "branch": "fix/deep-gap3-nav",
+  "head": "03fb1caf",
+  "fixed": [
+   {
+    "id": "GAP-model-navmesh-frame",
+    "test": "nav-build navmesh::tests::a_model_is_voxelized_in_upstreams_model_frame; nav-query tests/model_navmesh.rs real_transport_models_match_upstreams_navmeshes (real data from data/nav or OMANGOS_NAV_DIR)",
+    "red_seen": true,
+    "files": "crates/nav-build/src/navmesh.rs, crates/nav-query/src/poly_mesh.rs, crates/nav-query/tests/model_navmesh.rs",
+    "summary": "Commit 010549ec. generate_model_navmesh now maps model vertices to Recast as (y, z, x), as upstream's TerrainBuilder::copyVertices does. PolyNavMesh::from_model_tile turns the mesh back into the terrain frame through a TileFrame passed to flatten: detail vertices by (-x, y, -z), coarse server vertices by (-x, -y, z). Proved on real data. Ship 3015 now gives exactly upstream's 148 polys / 291 verts / 401 detail tris / 8 steep (was 136/289/428). Zeppelin 3031 gives 91/193/312/16, and Gnomeelevatorcar03 gives 10 verts / 8 tris. The real-data test also checks that every navmesh detail triangle lies on a model triangle (0 off-model). Without the turn-back, 306 of 401 were off the model. I built the deck meshes with `extractor gameobject-navmeshes --out ~/.cache/omangos-fix-1/navdata`. `nav-viewer --model 3015 --headless` then routes from the poop deck (x -25, z 20) to the bow (x 41, z 7), the same ends as the shipped artifact. Old artifacts stay self-consistent; regenerate with `extractor gameobject-navmeshes --out <data root>`. The clippy too_many_lines fix this commit needed landed in 1fa4d5dd."
+   },
+   {
+    "id": "GAP-realm-list-offline",
+    "test": "realmd server::tests::a_player_sees_a_wrong_build_realm_offline_and_no_gm_realm, a_realm_above_the_accounts_level_is_offline_or_locked",
+    "red_seen": true,
+    "files": "bin/realmd/src/server.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit e91f6e79, plus doc backticks in 03fb1caf. realm_list_for_account follows LoadRealmlist. It hides a realm only from a security-0 account when the realm's allowedSecurityLevel > 0. A realm whose builds lack the client's build is flagged OFFLINE. A realm above the account's level (clamped to SEC_ADMINISTRATOR) is OFFLINE on 1.12 and carries the lock byte on 2.4.3+. The row count is the number of rows written. This fixes upstream's getEligibleRealmCount mismatch, documented as '## U?? \u2014 Realm list count omits the locked realms it lists'."
+   },
+   {
+    "id": "GAP-totem-zero-range",
+    "test": "world-core world::tests::a_zero_range_totem_pulse_targets_the_totem_itself",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 3bdfebfe. The totem pulse takes GetSpellMaxRange with no MELEE_RANGE floor. totem_pulse_victim makes the totem its own victim when the range is 0, after upstream's sticky-victim revalidation, instead of searching for an enemy."
+   },
+   {
+    "id": "GAP-terrain-partial-route-and-steep",
+    "test": "nav-query tests/terrain_route.rs (a_55_degree_terrain_slope_is_walkable_and_steep, a_playerbot_keeps_off_a_steep_terrain_ramp_a_creature_climbs, an_unreachable_terrain_goal_gives_a_partial_route, an_end_beside_the_terrain_mesh_is_located_within_the_search_box, a_partial_terrain_route_crosses_an_adt_seam); nav backend_rust::tests::a_filtered_route_to_an_unreachable_goal_is_partial",
+    "red_seen": true,
+    "files": "crates/nav-build/src/navmesh.rs, crates/nav-build/src/lib.rs, crates/nav-query/src/poly_mesh.rs, crates/nav/src/backend_rust.rs, crates/world-core/src/world.rs, crates/world-core/src/world/motion_state.rs, crates/nav-query/tests/terrain_route.rs",
+    "summary": "Commit 1fa4d5dd.\n\nQuery: one MeshView-generic BuildPolyPath port (findNearestPoly in the 5- then 10-yard box via the grid cells, farFromPoly at 7 yd, straight leg on one polygon, partial route to the best node with its end clamped) now serves the model mesh, MeshHandle and TileSet (across ADT seams, with the filter in the cross-tile A*). NavMap and LosView expose it as find_path_filtered.\n\nWorld: plan_leg, launch_leg and point_move_path route through it with the mover's path_filter (playerbots exclude steep). When no polygon is in reach, a swimmer in swimmable water or a flying creature walks the straight line (BuildPolyPath's INVALID_POLYREF branch) instead of holding. Without this, fly-only and swim-only creatures would have held, because terrain has no water polygons.\n\nBuild: terrain sub-tiles mark areas as buildCommonTile does (walkableSlopeAngle 60, NAV_AREA_GROUND, NAV_AREA_GROUND_STEEP from 50\u00b0) and median-filter them.\n\nAll existing nav, motion and world-core tests stay green. The shipped data/nav is not rebuilt; old tiles load with area 63, which reads as NAV_GROUND. Regenerate terrain with `extractor nav --client <1.12 client dir> --out <data root> [--maps <Map>...] [--threads N]`.\n\nMeasured on Azeroth 49_31 with 400 pairs 10-120 yd apart.\n- On the shipped tile, the old query found 268 routes. The new one finds 273 complete + 127 partial, 0 none (300 + 100 with the start 3 yd off the mesh; the old query found 243). Time per query went from 0.12 to 0.26 ms.\n- Rebuilt from the client with the new build, the tile has 28085 polys (was 15923), and 22528 of its 82767 detail tris are steep. Creatures get 339 complete + 61 partial routes; 151 playerbot routes are partial. Time per query went from 0.25 to 0.52 ms.\n- find_path and find_path_smooth keep their complete-only meaning for the reachability predicates."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Terrain navmesh carries no liquid areas (NAV_AREA_WATER / NAV_AREA_MAGMA_SLIME): upstream buildCommonTile rasterizes liquid triangles with their flags (MapBuilder.cpp :1040-1041, TerrainBuilder liquid data). A swim-only creature's filter (WATER|MAGMA) therefore finds no terrain polygon; the new no-poly swim shortcut covers it only where IsSwimmable holds.",
+   "Reachability predicates still use the complete-only, point-in-polygon find_path (bot_decide.rs:2383/2416, bot_ops.rs:989/5287, bot_travel_exec.rs:348/621, cast_state.rs:1626, collision_position.rs:369, world.rs pet path check ~92742). Upstream's equivalents go through PathFinder (nearest-poly ends, mover filter, PATHFIND_NORMAL test).",
+   "Realm list: upstream 1.x appends ' (major,minor,bugfix)' to the name and keeps flag 0x04 for a REALM_FLAG_SPECIFYBUILD realm (AuthSocket.cpp :925-932). The port masks SPECIFYBUILD off and sends the bare name.",
+   "Upstream's per-map/per-tile mmap config (walkableSlopeAngle etc. from the generator's JSON config, MapBuilder getMapIdConfig/getTileConfig) is not ported. Terrain uses the default 60\u00b0 everywhere.",
+   "The rebuilt terrain tile roughly doubles in polygon count (Azeroth 49_31: 15923 -> 28085) after the 60\u00b0/steep/median-filter change. Resident nav memory per tile grows accordingly once data/nav is regenerated."
+  ],
+  "checks": "All green at 03fb1caf with CARGO_TARGET_DIR=~/.cache/omangos-fix-1 and SQLX_OFFLINE=true:\n- cargo fmt --check\n- cargo clippy --workspace --all-targets -- -D warnings\n- cargo clippy -p world-core --no-default-features --all-targets -- -D warnings\n- cargo nextest run --workspace: 7347 passed, 217 skipped\n- typos: clean\n- ast-grep scan: clean\n- cargo test --doc for nav-query, nav, nav-build and realmd\n\nThe real-data transport test passed with OMANGOS_NAV_DIR=/home/cg/Code/gitea/CarlG/omangos/data/nav. The worktree has no data/nav, so it prints SKIP there.\n\nEvery commit is SSH-signed."
+ }
+]

@@ -1,0 +1,134 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, spell, spellcost, reqskill, reqskillvalue, reqlevel,\n                    reqability1, reqability2, reqability3, condition_id\n             FROM vanilla.npc_trainer_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "spell",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "spell"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "spellcost",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "spellcost"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reqskill",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "reqskill"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "reqskillvalue",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "reqskillvalue"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "reqlevel",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "reqlevel"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "reqability1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "reqability1"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "reqability2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "reqability2"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "reqability3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "reqability3"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "condition_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_trainer_template",
+            "name": "condition_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "e9f575382cb7caaed8ca326737f0601d528fc11b91b9dd5cebd50a5cd5ac190e"
+}

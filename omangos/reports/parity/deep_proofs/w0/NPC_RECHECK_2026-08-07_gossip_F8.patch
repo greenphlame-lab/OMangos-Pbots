@@ -1,0 +1,116 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..3b87289a 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -19052,6 +19052,14 @@ impl MapState {
+         /// upstream: ItemHandler.cpp breaks the list at `MAX_VENDOR_ITEMS` — the wire item-count
+         /// is a single byte.
+         const MAX_VENDOR_ITEMS: usize = 128;
++        // upstream: HandleListInventoryOpcode (ItemHandler.cpp:721-722) — "Stop the npc if moving",
++        // once GetNPCIfCanInteractWith(UNIT_NPC_FLAG_VENDOR) has accepted the vendor.
++        if matches!(self.sim.map.get(vendor),
++            Some(Entity::Creature(c)) if c.npc_flags & npcflag::VENDOR != 0)
++            && self.can_interact(player_guid, vendor)
++        {
++            gossip_state::pause_for_interaction(self, vendor);
++        }
+         let Some(Entity::Player(player)) = self.sim.map.get(player_guid) else {
+             return;
+         };
+diff --git a/crates/world-core/src/world/gossip_state.rs b/crates/world-core/src/world/gossip_state.rs
+index 79954ba3..8988d1e1 100644
+--- a/crates/world-core/src/world/gossip_state.rs
++++ b/crates/world-core/src/world/gossip_state.rs
+@@ -682,6 +682,22 @@ pub(crate) fn take_plugin_gossip(
+     Some((plugin_id, sender, action))
+ }
+ 
++/// `PauseWaypoints(GetInteractionPauseTimer())`: the creature's own
++/// `creature_template.interactionpausetimer`, else `InteractionPauseTimer`; `0` never pauses.
++/// upstream: the gossip, questgiver, list-inventory and battlemaster hello handlers.
++pub(crate) fn pause_for_interaction(world: &mut MapState, giver: ObjectGuid) {
++    let pause = world
++        .sim
++        .interaction_pause_timers
++        .get(&giver.entry())
++        .copied()
++        .unwrap_or(world.sim.config.interval.interaction_pause_timer);
++    if pause > 0 {
++        let until = tokio::time::Instant::now() + std::time::Duration::from_millis(u64::from(pause));
++        world.sim.escort.paused_until.insert(giver, until);
++    }
++}
++
+ pub(crate) fn gossip_hello(world: &mut MapState, player_guid: ObjectGuid, giver: ObjectGuid) {
+     // The generic interaction relation, run before any of the hello work: an NPC that is
+     // unselectable, carries no service flags, or is unfriendly to the player (either way round)
+@@ -708,17 +724,7 @@ pub(crate) fn gossip_hello(world: &mut MapState, player_guid: ObjectGuid, giver:
+     // `if (uint32 pauseTimer = pCreature->GetInteractionPauseTimer())
+     //  pCreature->GetMotionMaster()->PauseWaypoints(pauseTimer)`
+     if giver.is_unit() {
+-        let pause = world
+-            .sim
+-            .interaction_pause_timers
+-            .get(&giver.entry())
+-            .copied()
+-            .unwrap_or(world.sim.config.interval.interaction_pause_timer);
+-        if pause > 0 {
+-            let until =
+-                tokio::time::Instant::now() + std::time::Duration::from_millis(u64::from(pause));
+-            world.sim.escort.paused_until.insert(giver, until);
+-        }
++        pause_for_interaction(world, giver);
+     }
+     // Talking to a flight master teaches its node, menu or not.
+     // upstream: HandleGossipHelloOpcode's `IsTaxi()` arm → SendLearnNewTaxiNode.
+diff --git a/crates/world-core/src/world/questgiver_ops.rs b/crates/world-core/src/world/questgiver_ops.rs
+index 6862f4ae..a1697704 100644
+--- a/crates/world-core/src/world/questgiver_ops.rs
++++ b/crates/world-core/src/world/questgiver_ops.rs
+@@ -71,6 +71,10 @@ pub(crate) fn questgiver_status_query(
+ 
+ /// Opens the questgiver's quest menu. upstream: `WorldSession::SendQuestGiverQuestList`.
+ pub(crate) fn questgiver_hello(world: &mut MapState, player_guid: ObjectGuid, giver: ObjectGuid) {
++    // upstream: HandleQuestgiverHelloOpcode (:105-106) — "Stop the npc if moving".
++    if giver.is_unit() {
++        super::gossip_state::pause_for_interaction(world, giver);
++    }
+     // upstream: HandleQuestgiverHelloOpcode runs the same menu preparation as gossip.
+     world.npc_hello(player_guid, giver);
+ }
+@@ -1393,4 +1397,35 @@ mod tests {
+             "a quest without rewmailtemplateid must not mail the player"
+         );
+     }
++
++    /// PROVER (NPC_RECHECK gossip#F8): a questgiver hello and a vendor-list request pause the NPC's
++    /// waypoints, as a gossip hello does.
++    ///
++    /// upstream: classic/src/game/Quests/QuestHandler.cpp `HandleQuestgiverHelloOpcode` (:105-106),
++    /// classic/src/game/Entities/ItemHandler.cpp `HandleListInventoryOpcode` (:721-722) —
++    /// `PauseWaypoints(GetInteractionPauseTimer())`
++    #[tokio::test]
++    async fn prover_gossip_f8_questgiver_and_vendor_hellos_pause_waypoints() {
++        let mut fixture = TestMap::new();
++        let player = fixture.spawn_player(|_| {});
++        let questgiver = fixture.spawn_creature(|creature| {
++            creature.npc_flags = crate::world::npcflag::QUESTGIVER;
++        });
++        let vendor = fixture.spawn_creature(|creature| {
++            creature.npc_flags = crate::world::npcflag::VENDOR;
++        });
++
++        super::questgiver_hello(fixture.map(), player, questgiver);
++        fixture.map().send_vendor_list(player, vendor);
++
++        let paused = &fixture.map().sim.escort.paused_until;
++        assert!(
++            paused.contains_key(&questgiver),
++            "a questgiver hello pauses the giver's waypoints"
++        );
++        assert!(
++            paused.contains_key(&vendor),
++            "a vendor-list request pauses the vendor's waypoints"
++        );
++    }
+ }

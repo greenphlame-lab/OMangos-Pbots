@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "LOCK TABLE vanilla.pvpstats_battlegrounds IN EXCLUSIVE MODE",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "b4c2191577a8b381c64d65c3a81cf3637fefec6c7bb66ef70948611a41f9f35f"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.item_instance (item_guid, owner_guid, entry, stack_count) VALUES ($1, $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "806fe0b8e838f28802d8e9932c8c09f153582a3465757c4c898a7e08e6fea4be"
+}

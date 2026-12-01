@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_pet (pet_number, owner_guid, entry, model_id, created_by_spell, pet_type, level, experience, react_state, loyalty_points, loyalty_level, xp_for_next_loyalty, training_points, name, renamed, slot, cur_health, cur_mana, cur_happiness, save_time, reset_talents_cost, reset_talents_time, action_bar, teach_spells, command_state) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int2",
+        "Int4",
+        "Int4",
+        "Int2",
+        "Int4",
+        "Int2",
+        "Int4",
+        "Int4",
+        "Text",
+        "Bool",
+        "Int2",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int8",
+        "Int4",
+        "Int8",
+        "Text",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8eef6d3c259003f741e6963c5c737151e237f1332b3aa7777316ab9cd40ef1ef"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET taximask = $1 WHERE guid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7cc6ea882473d2ba4b148bc8002d0d9301557854a0614ba4a66336789c121212"
+}

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT basehp, basemana FROM vanilla.player_classlevelstats WHERE class = $1 AND level = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "basehp",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_classlevelstats",
+            "name": "basehp"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "basemana",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_classlevelstats",
+            "name": "basemana"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "deff255ad4a1698746762bdec4675cf1ca38f4a8073ecc90a4d188a71f38af47"
+}

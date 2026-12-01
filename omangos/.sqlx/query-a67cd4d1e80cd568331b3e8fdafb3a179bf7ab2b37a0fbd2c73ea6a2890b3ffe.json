@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_quest (character_guid, quest, status, mob_count1, mob_count2, mob_count3, mob_count4, explored, fail_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (character_guid, quest) DO UPDATE SET status = $3, mob_count1 = $4, mob_count2 = $5, mob_count3 = $6, mob_count4 = $7, explored = $8, fail_at = $9",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a67cd4d1e80cd568331b3e8fdafb3a179bf7ab2b37a0fbd2c73ea6a2890b3ffe"
+}

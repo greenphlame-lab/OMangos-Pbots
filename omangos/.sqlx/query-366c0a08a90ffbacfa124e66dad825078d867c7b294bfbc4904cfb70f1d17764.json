@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT randomproperty FROM vanilla.item_template WHERE entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "randomproperty",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "randomproperty"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "366c0a08a90ffbacfa124e66dad825078d867c7b294bfbc4904cfb70f1d17764"
+}

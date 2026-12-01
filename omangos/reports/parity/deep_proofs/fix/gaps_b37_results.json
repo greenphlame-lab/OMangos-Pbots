@@ -1,0 +1,77 @@
+[
+ {
+  "branch": "fix/deep-gap37-creatureai",
+  "head": "cbcf4002",
+  "fixed": [
+   {
+    "id": "GAP-gargoyle-idle-movement-gate",
+    "test": "crates/content/src/eastern_kingdoms/naxxramas/encounter_tests.rs::only_an_idle_stoneskin_gargoyle_takes_stone_form",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (ScriptCtx::default_movement_type), crates/content/src/eastern_kingdoms/naxxramas.rs",
+    "summary": "Added ScriptCtx::default_movement_type, which reads the creature's spawn movement_type (Creature::GetDefaultMovementType). StoneskinGargoyleAi::try_stone_form now casts Stone Form only when the default movement type is IDLE_MOTION_TYPE. A wandering gargoyle stays interactible and aggressive. Commit 450d5c69."
+   },
+   {
+    "id": "GAP-gargoyle-divergences-a-e",
+    "test": "encounter_tests.rs: a_stoned_gargoyle_is_immune_to_players_until_it_wakes, a_gargoyle_reaching_home_takes_stone_form_again, a_gargoyle_rehardens_whenever_its_stoneskin_is_gone, only_a_statue_or_a_low_gargoyle_casts_acid_volley, a_stoned_gargoyle_ignores_a_feigning_raider, a_stoned_gargoyle_in_combat_does_not_switch_to_a_newcomer",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/naxxramas.rs, crates/world-core/src/world.rs (ScriptCtx::has_unit_flag), crates/world-core/src/world/testkit.rs (ScriptHarness::react_state), docs/porting/UPSTREAM_SYNC.md",
+    "summary": "(a) Stone Form now sets UNINTERACTIBLE and UNIT_FLAG_IMMUNE_TO_PLAYER, and Aggro clears both. The react state is no longer touched. When not stoned, the engine's own sight scan stands in for ScriptedAI::MoveInLineOfSight, and it already refuses UNINTERACTIBLE or IMMUNE_TO_PLAYER scanners. (b) just_reached_home now calls try_stone_form. (c) Stoneskin is cast again whenever HP is below 30% and the aura is missing; the stoneskin_done latch is removed. (d) canCastVolley = IDLE or respawnZ < 297.6, and the volley timer uses a strict <. (e) The stoned sight check reads the UNINTERACTIBLE flag through the new has_unit_flag, and adds the !in_combat and !HasAuraType(FEIGN_DEATH) checks plus who.is_player(). Five of the six tests failed before the fix. The in-combat test passed before the fix because the old `stoned` latch was cleared on aggro; a mutation check (removing the !in_combat gate) turns it red. Commit 450d5c69."
+   },
+   {
+    "id": "GAP-scriptctx-unit-has-aura-type",
+    "test": "encounter_tests.rs::a_stoned_gargoyle_ignores_a_feigning_raider (plus the existing Kel'Thuzad shackle tests)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (ScriptCtx::unit_has_aura_type), crates/content/src/eastern_kingdoms/naxxramas.rs",
+    "summary": "Added ScriptCtx::unit_has_aura_type(who, kind), which wraps aura.book.has_kind (Unit::HasAuraType). ScriptDevAI calls HasAuraType in only two places: the gargoyle's feign-death check (now ported) and boss_kelthuzad GuardianPeriodic's HasAuraType(MOD_STUN). The Kel'Thuzad shackle count now calls unit_has_aura_type(guardian, AURA_MOD_STUN). It gives the same result as the old unit_is_stunned call. No other content script approximated a HasAuraType check. Commits 450d5c69 and cbcf4002."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "ScriptCtx::attack (attack_start/begin_attack in world.rs) never checks REACT_PASSIVE, whereas upstream UnitAI::AttackStart returns early under HasReactState(REACT_PASSIVE). Scripts that set passive and then call ctx.attack behave differently from upstream. Not checked further: this is engine combat code outside this item.",
+   "ScriptCtx::creature_in_combat reads only melee.state (a creature that is swinging). Upstream IsInCombat is the UNIT_FLAG_IN_COMBAT flag, which MapData::unit_in_combat (map_data_reads.rs, BOT-BEHAVE's file) mirrors more closely, for example for a creature that is a target but not yet swinging. Scripts that use creature_in_combat as IsInCombat may differ in that edge case."
+  ],
+  "checks": "All green at cbcf4002 (target /scratch/omangos-fix-0, SQLX_OFFLINE=true): cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world), cargo nextest run --workspace (8415 passed, 221 skipped), the bot-debug nextest (6057 passed, 147 skipped), typos, ast-grep scan (rc 0), check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors, 0 warnings) and docgen --check. The doc-tests (cargo test --workspace --doc) were not run. The final file was gated as a whole before the commit split, and cbcf4002 restores it byte-for-byte. Both commits are SSH-signed (%G? = G). Scratch dir /scratch/omangos-agent-0 deleted."
+ },
+ {
+  "branch": "fix/deep-gap37-castpath",
+  "head": "e148881b",
+  "fixed": [
+   {
+    "id": "GAP-creature-cast-gcd",
+    "test": "world::cast_pipeline_tests::a_creatures_untriggered_cast_checks_and_starts_its_global_cooldown",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/pet_ops.rs, crates/world-core/src/world/summon_check.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit d3dea8de. start_creature_cast_at now takes next_ignore_gcd. It refuses NOT_READY while a GCD runs for the spell's StartRecoveryCategory (CheckCast's HasGCD, Spell.cpp:4689), and stamps the GCD once the cast starts, after any slot take-over has freed the displaced cast's (Prepare's AddGCD, :3076). add_gcd uses Player::AddGCD's modded value for a player caster. A creature caster gets the base WorldObject::AddGCD, which is the raw StartRecoveryTime. HeldCreatureCast carries ignore_gcd. The pet and totem call sites no longer call add_gcd themselves. The totem used to stamp its GCD before casting, which would now make it refuse its own pulse. As a result, pets get the creature GCD rather than the player formula (with haste and spellmods), which matches upstream. Pre-checks earlier in the pet path are kept."
+   },
+   {
+    "id": "GAP-dest-go-landing-triggered-by",
+    "test": "world::cast_pipeline_tests::an_aura_triggered_projectiles_dest_and_object_landings_keep_their_trigger",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 4d94c489. Adds a new cast_state::LandingTrigger holding triggered_by, triggered_by_aura and casting_object. DestLanding and GameObjectLanding now carry it. It is captured when the landing is queued (MapState::landing_trigger) and put back in scope around run_dest_effects and land_gameobject_effects at impact (MapState::with_landing_trigger). This matches Spell::handle_delayed, Spell.cpp:3385-3391 and :3418-3427."
+   },
+   {
+    "id": "GAP-execute-cast-triggered-by-reset",
+    "test": "world::cast_pipeline_tests::a_cast_nested_in_a_triggered_child_has_no_trigger_parent",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/generic_effects.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 4d94c489. Adds a one-shot CastState::next_triggered_by. execute_cast_fused takes it on entry and always scopes triggered_by to the triggering aura's spell, else the passed parent, else None. It restores the outer value afterwards, so a nested proc or script cast no longer inherits its parent. Upstream's three passing sites now set it: the EffectTriggerSpell/EffectTriggerMissileSpell tail and Voodoo 17009, which previously only inherited its parent. cast_triggered_by_aura now relies on the aura override. The summon-verdict hold of a triggered cast captures the parent and replays it."
+   },
+   {
+    "id": "GAP-spell-list-combat-condition-range",
+    "test": "world::tests::a_spell_list_combat_condition_counts_friends_inside_the_spells_range",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/conditions.rs",
+    "summary": "Commit f67ec5e5. combat_condition_met(id, caster, range) now scopes the friend-population search to range. The spell-list gate passes spell_list_range(caster, spell_id), which is UnitAI::CalculateSpellRange: the DBC max plus the spell-mod owner's SPELLMOD_RANGE (UnitAI.cpp:1213-1218). The fixed 40-yard COMBAT_CONDITION_FRIEND_RANGE constant is removed. Adds the test helper CombatConditionStore::insert_friend_count_for_test (cfg(test))."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "world-core creature cast path (start_creature_cast_at / creature_cast_check) runs no IsSpellReady spell/category cooldown check. Upstream CheckCast (Spell.cpp:4677-4686) applies it to creature casters unless m_ignoreCooldowns. Only the school-lockout arm is ported, and it sits after the effect switch rather than first.",
+   "PetAI combat_condition gate is not ported. PetAI.cpp:314 checks IsCombatConditionSatisfied(spellList->combatCondition, m_unit, maxRange) for pet autocast spells. The port's pick_pet_autocast has no combat-condition gate.",
+   "MapState::friendlies_in_range (combat_condition friend count) only counts creatures with the same faction id, measured with distance_3d. Upstream's AnyFriendlyUnitInObjectRangeCheck uses IsFriend / CanAssist-style friendliness (players included) and IsWithinDistInMap, which counts combat reach.",
+   "A triggered cast with a cast time (upstream: 'triggered with cast time will execute at next tick') does not appear to keep triggered_by / triggered_by_aura across its delay; PendingCast has no such fields. Unverified."
+  ],
+  "checks": "All green at e148881b: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world), cargo nextest run --workspace (8412 passed), the bot-debug nextest (6061 passed), typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), and parity drift (0 errors, 0 warnings). Every commit is SSH-signed. The scratch dir /scratch/omangos-agent-1 has been removed; the cargo target dir /scratch/omangos-fix-1 is left in place."
+ }
+]

@@ -1,0 +1,317 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pet_number, owner_guid, entry, model_id, created_by_spell, pet_type, level,\n                  experience, react_state, command_state, loyalty_points, loyalty_level,\n                  xp_for_next_loyalty, training_points, name, renamed, slot, cur_health, cur_mana,\n                  cur_happiness, save_time, reset_talents_cost, reset_talents_time, action_bar,\n                  teach_spells\n           FROM vanilla.character_pet\n           WHERE owner_guid = $1 AND slot = $2\n           LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pet_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "pet_number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "owner_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "model_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "model_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_by_spell",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "created_by_spell"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "pet_type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "pet_type"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "experience",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "experience"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "react_state",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "react_state"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "command_state",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "command_state"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "loyalty_points",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "loyalty_points"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "loyalty_level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "loyalty_level"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "xp_for_next_loyalty",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "xp_for_next_loyalty"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "training_points",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "training_points"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "renamed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "renamed"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "slot",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "slot"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "cur_health",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "cur_health"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "cur_mana",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "cur_mana"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "cur_happiness",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "cur_happiness"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "save_time",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "save_time"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "reset_talents_cost",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "reset_talents_cost"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "reset_talents_time",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "reset_talents_time"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "action_bar",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "action_bar"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "teach_spells",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "teach_spells"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "97bd5c95a5f7c2b7359dcf8051516d959451ace3b04a577e0ab828a5261d92d1"
+}

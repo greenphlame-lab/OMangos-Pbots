@@ -1,0 +1,39 @@
+diff --git a/crates/world-core/src/mail.rs b/crates/world-core/src/mail.rs
+index 504afeef..f67117dd 100644
+--- a/crates/world-core/src/mail.rs
++++ b/crates/world-core/src/mail.rs
+@@ -414,7 +414,9 @@ impl MailRow {
+             message_type: self.message_type,
+             sender,
+             subject: self.subject.clone(),
+-            item_text_id: self.id, // the body is fetched by item-text query keyed on the mail id
++            // The body is fetched by item-text query keyed on the mail id; an empty body has no
++            // item text at all. upstream: Mail.cpp `m_bodyId(!text.empty() ? ... : 0)`.
++            item_text_id: if self.body.is_empty() { 0 } else { self.id },
+             stationery: self.stationery,
+             item: MailItem {
+                 entry: self.item_entry,
+@@ -1058,6 +1060,23 @@ mod tests {
+         assert_eq!(record.money, 1_000_000);
+     }
+ 
++    /// A mail with no body advertises no item text.
++    ///
++    /// Derivation: classic/src/game/Mails/Mail.cpp:111-112 builds the draft with
++    /// `m_bodyId(!text.empty() ? CreateItemText(text) : 0)`, Mail.cpp:341 stores it as
++    /// `m->itemTextId`, and MailHandler.cpp:589 writes `uint32(itemTextId)` right after the
++    /// subject's NUL. Mail 1234 ("hi", empty body, NORMAL from player 7): count `01`, id
++    /// `D2 04 00 00`, type `00`, sender guid (8 bytes), `68 69 00`, then `00 00 00 00`.
++    #[test]
++    fn an_empty_body_mail_lists_no_item_text_id() {
++        let mail = row(1234, 0, 0);
++        let record = mail.to_record(0, AttachmentTemplate::default());
++        let (_, body) = wire::server::mail::mail_list_result(&[record]);
++        // 1 count + 4 id + 1 type + 8 sender + "hi\0" = 17.
++        assert_eq!(body.get(14..17), Some(&b"hi\0"[..]));
++        assert_eq!(body.get(17..21), Some(&[0x00, 0x00, 0x00, 0x00][..]));
++    }
++
+     #[test]
+     fn a_letter_with_body_text_can_be_made_permanent() {
+         // Arrange: an ordinary mail whose body carries text.

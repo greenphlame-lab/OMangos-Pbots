@@ -1,0 +1,86 @@
+diff --git a/crates/world-core/src/world/cast_state.rs b/crates/world-core/src/world/cast_state.rs
+index 4057f610..61db673a 100644
+--- a/crates/world-core/src/world/cast_state.rs
++++ b/crates/world-core/src/world/cast_state.rs
+@@ -990,6 +990,17 @@ pub(crate) fn begin_cast(
+     let Some(spell) = world.sim.spell_store.get(spell_id) else {
+         return false;
+     };
++    // upstream: HandleCastSpellOpcode — re-pressing the running auto-repeat spell is dropped.
++    if spells::is_auto_repeat(spell)
++        && world
++            .sim
++            .melee
++            .auto_repeat
++            .get(&caster)
++            .is_some_and(|state| state.spell == spell_id)
++    {
++        return false;
++    }
+     // Direct casts must come from the spellbook; a cast for an un-learned spell is a cheat
+     // signal the client never sends, so it drops silently (no cast-result) — same branch as the
+     // passive check below. Item casts carry their own spell. upstream: `HandleCastSpellOpcode`
+@@ -4972,6 +4983,63 @@ mod tests {
+             "a payable tap passes the gate"
+         );
+     }
++
++    /// Re-pressing Auto Shot while it is already the running auto-repeat spell is dropped at the
++    /// opcode: no `SMSG_CAST_RESULT`, and the armed shot keeps its ranged-swing schedule. Before
++    /// upstream added the guard a re-press re-armed the slot and clipped the shot.
++    ///
++    /// upstream: classic/src/game/Spells/SpellHandler.cpp `WorldSession::HandleCastSpellOpcode`
++    /// (:397-400, the `IsAutoRepeatRangedSpell` same-spell early return)
++    #[tokio::test]
++    async fn re_pressing_a_running_auto_shot_is_dropped_and_keeps_the_swing_timer() {
++        /// Auto Shot.
++        const AUTO_SHOT: u32 = 75;
++        let mut shot = SpellTemplate::test_zeroed();
++        shot.id = AUTO_SHOT;
++        shot.attributes_ex2 = spells::SPELL_ATTR_EX2_AUTO_REPEAT;
++        let mut fixture = TestMap::new().with_spells([shot]);
++        let hunter = fixture.spawn_player(|player| {
++            player.class = 3;
++            player.spells.push(AUTO_SHOT);
++        });
++        let mob = fixture.spawn_creature(|_| {});
++
++        // Arrange: Auto Shot armed, and its first shot already fired, so the next shot is a whole
++        // ranged swing away.
++        assert!(
++            begin_cast(fixture.map(), hunter, AUTO_SHOT, Some(mob), None, None, None),
++            "the first press arms the auto-repeat slot"
++        );
++        let next_shot_at = tokio::time::Instant::now() + std::time::Duration::from_millis(2800);
++        if let Some(state) = fixture.map().sim.melee.auto_repeat.get_mut(&hunter) {
++            state.next_shot_at = next_shot_at;
++            state.first_cast = false;
++        }
++        let _ = fixture.drain_packets(hunter);
++
++        // Act: the client sends CMSG_CAST_SPELL 75 again.
++        let _ = begin_cast(fixture.map(), hunter, AUTO_SHOT, Some(mob), None, None, None);
++
++        // Assert
++        let state = fixture
++            .map()
++            .sim
++            .melee
++            .auto_repeat
++            .get(&hunter)
++            .map(|state| (state.spell, state.next_shot_at, state.first_cast));
++        assert_eq!(
++            state,
++            Some((AUTO_SHOT, next_shot_at, false)),
++            "the re-press must leave the armed shot's schedule untouched"
++        );
++        assert!(
++            !fixture
++                .sent_opcodes(hunter)
++                .contains(&wire::opcodes::SMSG_CAST_RESULT),
++            "the re-press is dropped before any cast result is sent"
++        );
++    }
+ }
+ 
+ /// The charged-spellmod charge lifecycle: `Spell::m_usedAuraCharges` from the `prepare` that fills

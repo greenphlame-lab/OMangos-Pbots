@@ -1,0 +1,158 @@
+diff --git a/bin/vanilla-world/src/server.rs b/bin/vanilla-world/src/server.rs
+index 2c608362..1bc10cda 100644
+--- a/bin/vanilla-world/src/server.rs
++++ b/bin/vanilla-world/src/server.rs
+@@ -503,6 +503,32 @@ async fn authenticate(
+         return Ok(None);
+     };
+ 
++    // Re-check the account and IP bans (same check as realmd): a ban issued after the realmd logon
++    // must not be admitted on the stored session key. upstream: classic/src/game/Server/WorldSocket.cpp
++    // `WorldSocket::HandleAuthSession` (:417-433), before the proof check.
++    let peer_ip = stream
++        .peer_addr()
++        .map(|addr| addr.ip().to_string())
++        .unwrap_or_default();
++    let banned: Option<(i32,)> = sqlx::query_as(
++        "SELECT 1 FROM realm.account_banned WHERE account_id = $1 AND active = true \
++           AND (expires_at > now() OR expires_at = banned_at) \
++         UNION \
++         SELECT 1 FROM realm.ip_banned WHERE (expires_at = banned_at OR expires_at > now()) \
++           AND host(ip) = $2 \
++         LIMIT 1",
++    )
++    .bind(i32::try_from(account.id).context("account id out of range")?)
++    .bind(peer_ip)
++    .fetch_optional(pool)
++    .await
++    .context("querying bans")?;
++    if banned.is_some() {
++        tracing::warn!(account = %session.username, "banned account refused at world auth");
++        reply_auth_error(stream, wire::server::session::AUTH_BANNED).await?;
++        return Ok(None);
++    }
++
+     // An account that never completed realmd logon has no session key to validate against.
+     let Some(session_key) = account.session_key else {
+         tracing::warn!(account = %session.username, "account has no session key");
+@@ -4652,6 +4678,107 @@ mod tests {
+ 
+     use super::*;
+ 
++    /// PROOF s1-02: the world auth session re-checks the account ban, and a banned account is
++    /// refused with `SMSG_AUTH_RESPONSE` `AUTH_BANNED`.
++    ///
++    /// Derivation from the C++ oracle (mangos-classic/src/game/Server/WorldSocket.cpp):
++    /// - :417-421 runs `SELECT 1 FROM account_banned WHERE account_id = %u AND active = 1 AND
++    ///   (expires_at > UNIX_TIMESTAMP() OR expires_at = banned_at) UNION SELECT 1 FROM ip_banned ...`;
++    /// - :423-431 on a hit: `WorldPacket packet(SMSG_AUTH_RESPONSE, 1); packet << uint8(AUTH_BANNED);
++    ///   SendPacket(packet); return false;` — BEFORE the proof check and before the header cipher
++    ///   is keyed, so the frame goes out in clear.
++    /// - Globals/SharedDefines.h:1775 `AUTH_BANNED = 0x1C`; Opcodes.h `SMSG_AUTH_RESPONSE = 0x1EE`.
++    /// - A plaintext server frame is `u16 size (big-endian, = 2 opcode + body)`, `u16 opcode (LE)`,
++    ///   body: `00 03 | EE 01 | 1C`, and the session is NOT admitted.
++    /// vmangos WorldSocket.cpp:337-347 sends the same single byte.
++    #[tokio::test]
++    #[ignore = "requires Postgres (docker-compose)"]
++    async fn a_banned_account_is_refused_with_auth_banned() -> Result<()> {
++        use tokio::io::AsyncReadExt as _;
++
++        // Arrange: an account holding a valid realmd session key, then permanently banned
++        // (`expires_at = banned_at`) — the "banned after logon" window.
++        let pool = db::DbConfig {
++            url: "postgres://mangos:mangos@127.0.0.1:5432/mangos".to_owned(),
++            ..db::DbConfig::default()
++        }
++        .connect()
++        .await
++        .context("connecting to Postgres")?;
++        let nanos = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)?
++            .as_nanos();
++        let username = format!("BP{}", nanos % 1_000_000_000);
++        let normalized = NormalizedString::new(username.clone())?;
++        let key = [0x5A_u8; 40];
++        let (account_id,): (i32,) = sqlx::query_as(
++            "INSERT INTO realm.account (username, salt, password_verifier, session_key) \
++             VALUES ($1, $2, $3, $4) RETURNING id",
++        )
++        .bind(&username)
++        .bind(&[0_u8; 32][..])
++        .bind(&[0_u8; 32][..])
++        .bind(&key[..])
++        .fetch_one(&pool)
++        .await
++        .context("inserting test account")?;
++        sqlx::query(
++            "INSERT INTO realm.account_banned (account_id, banned_at, expires_at, banned_by, reason) \
++             VALUES ($1, now(), now(), 'prover', 'prover')",
++        )
++        .bind(account_id)
++        .execute(&pool)
++        .await
++        .context("banning test account")?;
++
++        let listener = TcpListener::bind("127.0.0.1:0").await?;
++        let mut client = TcpStream::connect(listener.local_addr()?).await?;
++        let (mut server, _) = listener.accept().await?;
++        let proof_seed = ProofSeed::new();
++        let client_seed = ProofSeed::new();
++        let client_seed_value = client_seed.seed();
++        let (client_proof, _client_crypto) = client_seed.into_client_header_crypto(
++            &normalized,
++            key,
++            proof_seed.seed(),
++        );
++        let session = wire::auth_session::AuthSession {
++            build: 5875,
++            server_id: 0,
++            username: username.clone(),
++            client_seed: client_seed_value,
++            client_proof,
++            addon_info: Vec::new(),
++        };
++
++        // Act
++        let outcome = authenticate(
++            &mut server,
++            &pool,
++            proof_seed,
++            &session,
++            DbcLocales::default(),
++        )
++        .await;
++        drop(server);
++        let mut sent = Vec::new();
++        client.read_to_end(&mut sent).await?;
++        sqlx::query("DELETE FROM realm.account WHERE id = $1")
++            .bind(account_id)
++            .execute(&pool)
++            .await?;
++
++        // Assert
++        let admitted = outcome?.is_some();
++        assert_eq!(
++            sent,
++            vec![0x00, 0x03, 0xEE, 0x01, 0x1C],
++            "a banned account gets the one-byte AUTH_BANNED refusal"
++        );
++        assert!(!admitted, "a banned account is not admitted");
++        Ok(())
++    }
++
+     /// A flood config with a small burst so the tests read clearly: 3 messages per 10 s, 5 s mute.
+     fn flood_cfg() -> world_core::config::Chat {
+         world_core::config::Chat {
+diff --git a/crates/wire/src/server/session.rs b/crates/wire/src/server/session.rs
+index 333de4aa..afbb31d2 100644
+--- a/crates/wire/src/server/session.rs
++++ b/crates/wire/src/server/session.rs
+@@ -220,6 +220,8 @@ pub const AUTH_FAILED: u8 = 0x0D;
+ pub const AUTH_VERSION_MISMATCH: u8 = 0x14;
+ /// `AUTH_UNKNOWN_ACCOUNT`. upstream: classic/src/game/Globals/SharedDefines.h:1768 (`0x15`).
+ pub const AUTH_UNKNOWN_ACCOUNT: u8 = 0x15;
++/// `AUTH_BANNED`. upstream: classic/src/game/Globals/SharedDefines.h:1775 (`0x1C`).
++pub const AUTH_BANNED: u8 = 0x1C;
+ 
+ /// The OPENING `SMSG_AUTH_RESPONSE` for a session admitted with no queue: `AUTH_OK` plus the
+ /// billing block.

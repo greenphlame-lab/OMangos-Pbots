@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character_spell SET active = $3 WHERE character_guid = $1 AND spell = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "941108f4da3ccb4a4f73d826b145836d0423ac29e26ebb525b9c36307635599d"
+}

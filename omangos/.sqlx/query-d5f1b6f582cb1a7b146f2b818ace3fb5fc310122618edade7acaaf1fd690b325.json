@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT instance_id, expire_unix FROM vanilla.account_instances_entered WHERE account_id = $1 AND expire_unix > $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "instance_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.account_instances_entered",
+            "name": "instance_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "expire_unix",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.account_instances_entered",
+            "name": "expire_unix"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d5f1b6f582cb1a7b146f2b818ace3fb5fc310122618edade7acaaf1fd690b325"
+}

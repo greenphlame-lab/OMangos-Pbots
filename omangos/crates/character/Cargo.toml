@@ -1,0 +1,20 @@
+[package]
+name        = "character"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "The character data model and its vanilla.character persistence (enumerate / create / delete)."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+db     = { path = "../db" }
+dbc    = { path = "../dbc" }
+shared = { path = "../shared" }
+sqlx   = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

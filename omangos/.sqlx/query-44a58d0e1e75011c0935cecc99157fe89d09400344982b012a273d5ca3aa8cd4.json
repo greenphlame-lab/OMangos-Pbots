@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.ai_playerbot_ahbot_category",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "44a58d0e1e75011c0935cecc99157fe89d09400344982b012a273d5ca3aa8cd4"
+}

@@ -1,0 +1,81 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..8b1c9968 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -126316,6 +126316,54 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// A trainer row's skill requirement is measured against the skill's BASE value — the trained
++    /// value plus its permanent bonus (`SPELL_AURA_MOD_SKILL_TALENT`, e.g. a gnome's +15
++    /// Engineering) — not against the bare trained value.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::GetTrainerSpellState` (:3990-3992)
++    /// `GetSkillValueBase(reqSkill) < reqSkillValue`; Player.h:1696 `GetSkillValueBase` = value +
++    /// permanent bonus
++    #[tokio::test]
++    async fn a_trainer_skill_gate_counts_the_permanent_skill_bonus() {
++        /// `SKILL_ENGINEERING`.
++        const ENGINEERING: u16 = 202;
++
++        // Arrange: 190 trained + 15 permanent = 205, against a 200 requirement.
++        let mut fixture = TestMap::new();
++        let player = fixture.spawn_player(|player| {
++            player.level = 60;
++            player.skills.push(entities::SkillRank {
++                skill: ENGINEERING,
++                value: 190,
++                max: 300,
++                temp_bonus: 0,
++                perm_bonus: 15,
++            });
++        });
++        let row = crate::npc::TrainerSpellRow {
++            spell: 10_004,
++            spell_cost: 10,
++            req_skill: u32::from(ENGINEERING),
++            req_skill_value: 200,
++            req_level: 0,
++            req_abilities: [0; 3],
++            condition_id: 0,
++        };
++
++        // Act
++        let map = fixture.map();
++        let Some(Entity::Player(learner)) = map.sim.map.get(player) else {
++            panic!("the player was just spawned");
++        };
++        let state = trainer_ops::trainer_spell_state(map, learner, &row, 10_004, 0);
++
++        // Assert
++        assert_eq!(
++            state,
++            wire::server::trainer::state::GREEN,
++            "205 (value + permanent bonus) meets a 200 requirement"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to
+diff --git a/crates/world-core/src/world/trainer_ops.rs b/crates/world-core/src/world/trainer_ops.rs
+index b7f8f394..4a2aad79 100644
+--- a/crates/world-core/src/world/trainer_ops.rs
++++ b/crates/world-core/src/world/trainer_ops.rs
+@@ -182,11 +182,16 @@ pub(crate) fn trainer_spell_state(
+         }
+     }
+     if !ignore_skill && row.req_skill != 0 {
++        // upstream: `GetSkillValueBase` — the trained value plus the permanent
++        // (`SPELL_AURA_MOD_SKILL_TALENT`) bonus, without the temporary one.
+         let value = player
+             .skills
+             .iter()
+             .find(|rank| u32::from(rank.skill) == row.req_skill)
+-            .map_or(0, |rank| u32::from(rank.value));
++            .map_or(0, |rank| {
++                u32::try_from((i32::from(rank.value) + i32::from(rank.perm_bonus)).max(0))
++                    .unwrap_or(0)
++            });
+         if value < row.req_skill_value {
+             return trainer_state::RED;
+         }

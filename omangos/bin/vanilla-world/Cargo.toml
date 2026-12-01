@@ -1,0 +1,93 @@
+[package]
+name        = "vanilla-world"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Vanilla (1.12.1) world server: the world-session handshake and game service."
+publish     = false
+
+[lints]
+workspace = true
+
+[features]
+# `playerbots` (default-on) compiles in the server-side bot host; `plugins` (default-on) compiles in
+# the WASM plugin layer (the `wasm-host`/wasmtime runtime + world-core's dispatch seam, further gated
+# at runtime by `[plugins].enabled`); `inspect` (default-on) compiles in the read-only
+# `WorldInspectService` (further gated at runtime by `[inspect].enabled`). Build a lean server with
+# `--no-default-features`.
+default    = ["inspect", "metrics", "playerbots", "plugins"]
+playerbots = ["dep:playerbot", "dep:playerbot-host", "dep:playerbot-world", "world-core/playerbots"]
+plugins    = ["dep:wasm-host", "world-core/plugins"]
+# The read-only inspection surface: the inspection DTOs in `world-core` and (when bots are compiled
+# in) the bot-brain snapshot builder behind `playerbot-host`. `playerbot-host?/inspect` is weak so
+# this never pulls the bot host into a build that did not already enable `playerbots`.
+# (`tokio-stream` used to be pulled in here for `WatchBotBrain`; the always-on `ShutdownAndWait`
+# stream needs it too, so it is a plain dependency now.)
+inspect = ["playerbot-host?/inspect", "world-core/inspect"]
+# All bot debug capture (OFF by default, so the production image never compiles it and its bots pay
+# nothing per tick): the per-tick decision trace, the movement-arbiter log, the "why" line, the
+# SPATIAL overlay lease, traced-bot debug chat, BT_TRACE/utility capture, and the bot-brain RPCs of
+# the `WorldInspectService` (`ListBots` / `InspectBotBrain` / `WatchBotBrain`). Without it those RPCs
+# answer FAILED_PRECONDITION "built without bot-debug" and the in-game `why` whisper says the debug
+# info is not available. Dev builds opt in: `just world` passes `--features bot-debug`.
+bot-debug = ["inspect", "playerbot-host/bot-debug", "playerbots", "world-core/bot-debug"]
+# Reserved for the future mutating `WorldDevService` (brain pokes); off by default and unused today.
+inspect-dev = []
+# Prometheus metrics (off by default): the `/metrics` scrape endpoint (`observability/exporter`), the
+# world-core instrumentation, and this binary's ~10s gauge sampler. Requires `inspect` — the sampler
+# reuses the inspection census (`list_maps`/`get_map_detail`) for the population gauges. The
+# `[metrics]` config section is always present (and inert) regardless. See docs/metrics.md.
+metrics = ["dep:metrics", "inspect", "observability/exporter", "world-core/metrics"]
+# Profiling-only features (off by default, both unused in production builds):
+#   heap-prof — recompile jemalloc with `--enable-prof` and add the mallctl bridge so SIGUSR1 dumps a
+#               `jeprof.*` heap profile. Activate at runtime with `_RJEM_MALLOC_CONF=prof:true,...`.
+#   dhat-heap — swap the global allocator for dhat's heap profiler (exact per-call-site accounting).
+#               Mutually exclusive with the jemalloc allocator; the run must exit cleanly to flush.
+heap-prof = ["tikv-jemallocator/profiling"]
+dhat-heap = ["dep:dhat"]
+
+[dependencies]
+admin-proto     = { workspace = true }
+anyhow          = { workspace = true }
+character       = { path = "../../crates/character" }
+clap            = { workspace = true }
+config          = { workspace = true }
+content         = { path = "../../crates/content" }
+db              = { path = "../../crates/db" }
+dbc             = { path = "../../crates/dbc" }
+dhat            = { version = "0.3", optional = true }
+flate2          = { workspace = true }
+jiff            = { workspace = true }
+md-5            = { workspace = true }
+metrics         = { workspace = true, optional = true }
+observability   = { workspace = true }
+parking_lot     = { workspace = true }
+playerbot       = { path = "../../crates/playerbot", optional = true }
+playerbot-host  = { path = "../../crates/playerbot-host", optional = true }
+playerbot-world = { path = "../../crates/playerbot-world", optional = true }
+rlimit          = "0.11"
+serde           = { workspace = true }
+shared          = { path = "../../crates/shared" }
+sqlx            = { workspace = true }
+telemetry       = { workspace = true }
+# Unconditional (not `heap-prof`-only): the always-on memory census reads allocated/resident/
+# mapped/retained every 30 s. Same native `tikv-jemalloc-sys` the allocator already links.
+tikv-jemalloc-ctl = { workspace = true }
+tikv-jemallocator = { workspace = true }
+tokio             = { workspace = true, features = ["signal", "sync", "time"] }
+tokio-stream      = { workspace = true }
+tokio-util        = { workspace = true }
+# Re-parses the config file as a raw table so unknown keys can be named in a startup warning; the
+# `config` crate merges silently and drops what no field claims.
+toml       = { workspace = true }
+tonic      = { workspace = true }
+tracing    = { workspace = true }
+wasm-host  = { path = "../../crates/wasm-host", optional = true }
+wire       = { workspace = true }
+world-core = { path = "../../crates/world-core" }
+wow_srp    = { workspace = true }
+
+# The e2e suite drives real CLIENTS against a running server — the other side of the fork, and
+# exactly where a second, independent implementation of the protocol is worth having. Nothing in
+# the production path touches it. See `crates/wire/FORK.md`.
+[dev-dependencies]

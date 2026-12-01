@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET ammo_id = $2 WHERE guid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b33d3abd0ed1407a8b829d51772883d90b50aeff70cc3f3521524641253b3682"
+}

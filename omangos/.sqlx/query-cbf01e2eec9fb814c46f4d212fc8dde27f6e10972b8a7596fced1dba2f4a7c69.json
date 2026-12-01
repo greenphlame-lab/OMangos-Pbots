@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.guild_rank (guild_id, rank_id, name, rights) VALUES ($1, $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cbf01e2eec9fb814c46f4d212fc8dde27f6e10972b8a7596fced1dba2f4a7c69"
+}

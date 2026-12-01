@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE plugins.id_cursor SET next_id = next_id + 1\n               WHERE id_kind = $1 RETURNING (next_id - 1) AS \"allocated!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allocated!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "69edd9de7c55fc1700eef9e26d0c2fc29eb685aaef60184bbe278e82077f0527"
+}

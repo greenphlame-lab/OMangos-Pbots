@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_stable (owner_guid, slots) VALUES ($1, $2) ON CONFLICT (owner_guid) DO UPDATE SET slots = EXCLUDED.slots",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "def8dbbb3a2d05b1c84eb33aa7199c3ff653ad62aface0db6bbd17a855bcef3f"
+}

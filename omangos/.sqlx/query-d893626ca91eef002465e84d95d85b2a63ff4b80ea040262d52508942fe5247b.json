@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.item_instance SET durability = $1 WHERE item_guid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d893626ca91eef002465e84d95d85b2a63ff4b80ea040262d52508942fe5247b"
+}

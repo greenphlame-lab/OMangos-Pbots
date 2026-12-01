@@ -1,0 +1,5 @@
+2c1eee653 Fix compiler warnings about enums and arithmetics (#634)
+2872ec958 Code quality : overrides. (#632)
+aa09222a2 AV: Fix honor reward post refactor
+b4d553c82 Fix compilation warnings. ++ on volatile variable, arithmetic on dif enums, start change Location to Position
+2d55ee392 BG/WSG: Fix flag carrier HUD worldstate using wrong team index

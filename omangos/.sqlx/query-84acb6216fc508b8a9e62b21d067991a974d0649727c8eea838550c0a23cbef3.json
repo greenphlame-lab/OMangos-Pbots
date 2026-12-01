@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT counters FROM vanilla.world_event_state WHERE event_key = 'love_is_in_the_air'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "counters",
+        "type_info": "Int4Array",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_event_state",
+            "name": "counters"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "84acb6216fc508b8a9e62b21d067991a974d0649727c8eea838550c0a23cbef3"
+}

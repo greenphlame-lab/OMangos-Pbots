@@ -1,0 +1,95 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..b306f879 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -126316,6 +126316,55 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// The `SMSG_TRAINER_LIST` header's trainer type is the LIST's type, not the creature's: it is
++    /// `2` only when the list holds a profession spell and `0` otherwise, so a pet trainer
++    /// (`trainertype` 3) sends `0`.
++    ///
++    /// upstream: classic/src/game/Entities/NPCHandler.cpp `WorldSession::SendTrainerList` (:158)
++    /// reads `TrainerSpellData::trainerType`, whose only writer is
++    /// classic/src/game/Globals/ObjectMgr.cpp (:8967-8968)
++    #[tokio::test]
++    async fn a_pet_trainer_list_header_carries_trainer_type_zero() {
++        const TRAINER_ENTRY: u32 = 3_688;
++
++        // Arrange: a hunter at a pet trainer offering a non-profession spell.
++        let mut fixture = TestMap::new().with_trainer_spells([(
++            TRAINER_ENTRY,
++            vec![crate::npc::TrainerSpellRow {
++                spell: 10_005,
++                spell_cost: 10,
++                req_skill: 0,
++                req_skill_value: 0,
++                req_level: 0,
++                req_abilities: [0; 3],
++                condition_id: 0,
++            }],
++        )]);
++        let hunter = fixture.spawn_player(|player| player.class = 3);
++        let trainer = fixture.spawn_creature(|creature| {
++            creature.entry = TRAINER_ENTRY;
++            creature.npc_flags = npcflag::TRAINER;
++            creature.trainer_type = 3;
++        });
++        let _ = fixture.drain_packets(hunter);
++
++        // Act
++        trainer_ops::send_trainer_list(fixture.map(), hunter, trainer);
++
++        // Assert
++        let header_type = fixture.drain_packets(hunter).iter().find_map(|out| match out {
++            Outgoing::Packet { opcode, body } if *opcode == wire::SMSG_TRAINER_LIST => body
++                .get(8..12)
++                .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
++                .map(u32::from_le_bytes),
++            _ => None,
++        });
++        assert_eq!(
++            header_type,
++            Some(0),
++            "a list with no profession spell carries trainer type 0"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to
+diff --git a/crates/world-core/src/world/trainer_ops.rs b/crates/world-core/src/world/trainer_ops.rs
+index b7f8f394..fa24f0e9 100644
+--- a/crates/world-core/src/world/trainer_ops.rs
++++ b/crates/world-core/src/world/trainer_ops.rs
+@@ -68,9 +68,29 @@ pub(crate) fn send_trainer_list(
+         // upstream: LANG_NPC_TAINER_HELLO, the mangos_string fallback.
+         .unwrap_or("Hello! Ready for some training?")
+         .to_owned();
++    // The header carries the LIST's type, not the creature's: 2 once any row's wrapper teaches a
++    // profession spell (its `EffectTriggerSpell[0]`), 0 otherwise. upstream: SendTrainerList's
++    // `TrainerSpellData::trainerType`, set only by ObjectMgr::LoadTrainers (ObjectMgr.cpp:8967).
++    let list_type = if world
++        .sim
++        .npc_store
++        .trainer_spells(creature.entry, creature.trainer_template)
++        .any(|row| {
++            world
++                .sim
++                .spell_store
++                .get(row.spell)
++                .is_some_and(|template| {
++                    world.is_profession_spell(template.effect_trigger_spell[0])
++                })
++        }) {
++        2
++    } else {
++        0
++    };
+     let (opcode, body) = wire::server::trainer::trainer_list(
+         trainer.raw(),
+-        u32::from(creature.trainer_type),
++        list_type,
+         &spells,
+         &greeting,
+     );

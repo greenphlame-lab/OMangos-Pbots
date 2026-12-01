@@ -1,0 +1,31 @@
+[package]
+name        = "wire"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Our own 1.12.1 wire layer: the vendored benilla message layer plus the server-side halves. Replaced wow_world_messages outright. See FORK.md."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The zlib codec for the compressed `SMSG_UPDATE_OBJECT` twin and `CMSG_UPDATE_ACCOUNT_DATA`.
+# Vendored benilla decompresses out-of-band with `?`, not the panicking inline inflate the
+# typed crate performs on the network path.
+flate2    = { workspace = true }
+thiserror = { workspace = true }
+# `AsyncReadExt` (the frame reads) is `io-util`; without naming it here the crate builds only
+# when another workspace member happens to switch the feature on.
+tokio   = { workspace = true, features = ["io-util"] }
+wow_srp = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+# The inbound frame read is this crate's hot path: `read_client_message` runs per client packet per
+# session, and the bench is what keeps a newly hand-written layout from being slower than the typed
+# parse it replaced.
+[[bench]]
+name    = "read_client_message"
+harness = false

@@ -1,0 +1,230 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, worldstateexpressionid, selfconditionid, targetconditionid, friendconditionlogic, enemyconditionlogic, friendconditionid_0, friendconditionid_1, friendconditionop_0, friendconditionop_1, friendconditioncount_0, friendconditioncount_1, enemyconditionid_0, enemyconditionid_1, enemyconditionop_0, enemyconditionop_1, enemyconditioncount_0, enemyconditioncount_1 FROM vanilla.combat_condition",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "worldstateexpressionid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "worldstateexpressionid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "selfconditionid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "selfconditionid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "targetconditionid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "targetconditionid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "friendconditionlogic",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "friendconditionlogic"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "enemyconditionlogic",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "enemyconditionlogic"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "friendconditionid_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "friendconditionid_0"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "friendconditionid_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "friendconditionid_1"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "friendconditionop_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "friendconditionop_0"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "friendconditionop_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "friendconditionop_1"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "friendconditioncount_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "friendconditioncount_0"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "friendconditioncount_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "friendconditioncount_1"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "enemyconditionid_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "enemyconditionid_0"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "enemyconditionid_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "enemyconditionid_1"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "enemyconditionop_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "enemyconditionop_0"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "enemyconditionop_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "enemyconditionop_1"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "enemyconditioncount_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "enemyconditioncount_0"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "enemyconditioncount_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.combat_condition",
+            "name": "enemyconditioncount_1"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4fb770605cd2f0568aad041008ca466547a634b3ffdb1cedfea3097df229d64d"
+}

@@ -1,0 +1,39 @@
+[package]
+name        = "observability"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Prometheus metrics for the OMaNGOS servers: the shared [metrics] config plus the feature-gated exporter, sampler, and runtime collectors."
+publish     = false
+
+[lints]
+workspace = true
+
+[features]
+# Light by default: only the serde `MetricsConfig`, so both server binaries (and docgen) depend on
+# this crate unconditionally and the `[metrics]` config section always parses and documents.
+# `exporter` pulls in the actual Prometheus exporter + runtime collectors; the binaries enable it
+# from their own opt-in `metrics` feature. See docs/design/metrics-prometheus.md.
+exporter = [
+  "dep:anyhow",
+  "dep:metrics",
+  "dep:metrics-exporter-prometheus",
+  "dep:metrics-process",
+  "dep:metrics-util",
+  "dep:sqlx",
+  "dep:tikv-jemalloc-ctl",
+  "dep:tokio",
+  "dep:tracing",
+]
+
+[dependencies]
+anyhow                      = { workspace = true, optional = true }
+metrics                     = { workspace = true, optional = true }
+metrics-exporter-prometheus = { workspace = true, optional = true }
+metrics-process             = { workspace = true, optional = true }
+metrics-util                = { workspace = true, optional = true }
+serde                       = { workspace = true }
+sqlx                        = { workspace = true, optional = true }
+tikv-jemalloc-ctl           = { workspace = true, optional = true }
+tokio                       = { workspace = true, features = ["sync", "time"], optional = true }
+tracing                     = { workspace = true, optional = true }

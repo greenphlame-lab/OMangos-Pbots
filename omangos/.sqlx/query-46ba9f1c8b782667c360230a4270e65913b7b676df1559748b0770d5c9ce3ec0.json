@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, type AS kind, targetentry FROM vanilla.item_required_target",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_required_target",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_required_target",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "targetentry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_required_target",
+            "name": "targetentry"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "46ba9f1c8b782667c360230a4270e65913b7b676df1559748b0770d5c9ce3ec0"
+}

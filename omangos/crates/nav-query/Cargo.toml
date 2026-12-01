@@ -1,0 +1,25 @@
+[package]
+name        = "nav-query"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Runtime navigation queries for the pure-Rust nav stack: Detour-style polygon-corridor pathing + parry3d line-of-sight over generated ADT artifacts."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+foldhash    = { workspace = true }
+glam        = { workspace = true }
+memmap2     = { workspace = true }
+nav-build   = { workspace = true }
+nav-geom    = { workspace = true }
+parking_lot = { workspace = true }
+parry3d     = { workspace = true }
+postcard    = { workspace = true }
+rand        = { workspace = true }
+rerecast    = { workspace = true }
+rkyv        = { workspace = true }
+thiserror   = { workspace = true }
+tracing     = { workspace = true }

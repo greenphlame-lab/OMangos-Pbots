@@ -1,0 +1,17 @@
+[package]
+name        = "parity"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Tracks the CMaNGOS parity campaign: parses the sweep reports into a burndown ledger."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+clap   = { workspace = true }
+jiff   = { workspace = true }
+serde  = { workspace = true }
+toml   = { workspace = true }

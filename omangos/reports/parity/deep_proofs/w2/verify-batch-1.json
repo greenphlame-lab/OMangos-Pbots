@@ -1,0 +1,172 @@
+[
+ {
+  "id": "a06-13",
+  "title": "Zandalarian Hero Charm and Medallion (Unstable Power / Restless Strength) never grant their stacking buff",
+  "severity": "major",
+  "claim": "The trinket auras 24658/24661 are dummy auras whose apply casts the real stacking buff (24659 / 24662) and whose removal strips it. Rust has no handler, so the trinkets apply an empty dummy aura.",
+  "cpp": "SpellAuras.cpp:1494-1521 HandleAuraDummy (apply&remove): `case 24658: apply ? caster->CastSpell(target, 24659, ...) : target->RemoveAurasDueToSpell(24659)` and `case 24661: ... 24662 ...`.",
+  "rust": "No reference to 24658, 24659, 24661 or 24662 in crates/world-core/src or crates/content/src. The generic AURA_DUMMY path does nothing for them.",
+  "example": "Using item 19950 Zandalarian Hero Charm (spell 24658): C++ applies 24659 (MOD_DAMAGE_DONE stack, stackamount 12). Rust adds no spell damage. Item 19949 Zandalarian Hero Medallion (24661 -> 24662, stackamount 20, MOD_DAMAGE_DONE) likewise adds nothing.",
+  "reachability": "Two common ZG raid trinkets (item_template 19949/19950, spellid_1 24661/24658)."
+ },
+ {
+  "id": "a07-04",
+  "title": "Casting-speed auras (65) never change cast times; the GCD haste formula is also wrong",
+  "severity": "major",
+  "claim": "SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK only feeds the GCD clamp. Cast times are never scaled by UNIT_MOD_CAST_SPEED. Where it is used, positive (haste) amounts use (100-v)/100 instead of 100/(100+v), and stacks are summed instead of multiplied.",
+  "cpp": "SpellAuras.cpp:3920-3925 HandleModCastingSpeed calls ApplyCastTimePercentMod (Unit.cpp:10493-10499): v>0 gives field *= 100/(100+v), v<0 gives field *= (100-v)/100, each aura multiplicative. SpellMgr.cpp:156-158 GetSpellCastTime: `castTime = int32(castTime * GetFloatValue(UNIT_MOD_CAST_SPEED))` for non-ability, non-tradeskill spells.",
+  "rust": "spells.rs:4502 plan.cast_ms = dbc.spell_cast_ms(index). world/cast_state.rs:1544 applies only SPELLMOD_CASTING_TIME, and creature casts (world.rs:63426) get nothing. world.rs:80580-80590 cast_speed_mult = (100 - sum(amounts))/100 and is called only from global_cooldown_ms (:80571).",
+  "example": "Curse of Tongues 1714 (-50) on a mage casting Frostbolt (3000 ms): C++ 4500 ms, Rust 3000 ms. Mind-numbing Poison 5760 (-40): C++ +40% cast time, Rust none. Mind Quickening Gem 23723 (+33): C++ cast x0.752 and GCD 1500 -> 1127; Rust cast unchanged and GCD 1005.",
+  "reachability": "57+ spell_template rows carry aura 65, among them Curse of Tongues (warlock), rogue Mind-numbing Poison, Mind Quickening Gem / Arcane Focus trinkets, and many creature slows. All are cast routinely in PvE and PvP. Not in BURNDOWN (spells__Spell_cast_cost#F2 covered only the GCD clamp)."
+ },
+ {
+  "id": "a07-08",
+  "title": "Health Funnel costs no health per second (manaPerSecond never ported)",
+  "severity": "major",
+  "claim": "SpellAuraHolder::Update drains manaPerSecond (+perLevel) from the holder every second, or health for POWER_HEALTH. The spell_template manapersecond columns are never loaded in Rust, so this drain does not exist.",
+  "cpp": "SpellAuras.cpp:5683-5712 SpellAuraHolder::Update: every 1000 ms `manaPerSecond = manaPerSecond + perLevel*level`; with powerType POWER_HEALTH it does ModifyHealth(-manaPerSecond), and if health <= cost it removes the aura and finishes the channel. It is skipped on non-caster holders when SPELL_ATTR_EX2_NO_TARGET_PER_SECOND_COSTS is set.",
+  "rust": "No field or reader exists: a grep for manapersecond / per_second over crates/world-core/src and crates/dbc/src finds nothing relevant. The SpellTemplate loader (spells.rs:~2941) does not carry the column.",
+  "example": "Health Funnel rank 7 (11695: powertype -2, manapersecond 52, attributesEx2 0x808) puts aura 88 on the caster (caster == target, so the cost applies). In C++ the warlock loses 52 HP/s for the whole channel and the channel ends early at low health. In Rust the warlock heals the pet 153/s for free.",
+  "reachability": "DB: 14 rows have manapersecond != 0, including all 7 Health Funnel ranks (755, 3698-3700, 11693-11695) and Reconstruct 10260. Every warlock healing a pet hits it."
+ },
+ {
+  "id": "a07-12",
+  "title": "Last Stand does nothing; the 12976/4148/16609 current-health arms are missing (Warchief's Blessing)",
+  "severity": "major",
+  "claim": "Last Stand's dummy (12975) has no Rust handler, so 12976 is never cast. Even for spells that do land (Warchief's Blessing 16609, Growl of Fortitude 4148), Rust raises only max health and never adds the amount to current health. On removal it clamps instead of subtracting the amount (or setting health to 1).",
+  "cpp": "SpellEffects.cpp:440-445 `case 12975: CastCustomSpell(12976, maxHealth*0.3)`. SpellAuras.cpp:3672-3700 HandleAuraModIncreaseHealth arm for 4148/12976/16609: apply does `HandleStatModifier(+amount); ModifyHealth(+amount)`; remove (unless by death) does `ModifyHealth(-amount)` or SetHealth(1).",
+  "rust": "world.rs:35301-35460 dummy_effect has no 12975 arm, and no spell_scripts/dbscripts row or content binding exists. world/spell_math.rs:997-1017 max_health_flat folds 34 into the max only; its doc admits the current-health arms are not reproduced. world.rs:38790-38850 recompute_max_vitals clamps health down only.",
+  "example": "A warrior at 3000/3000 uses Last Stand. C++ gives 3900/3900 for 20 s, then 3000/3000. Rust gives 3000/3000 and nothing happens. A player at 4000/4000 receiving Warchief's Blessing (16609, +300 HP): C++ 4300/4300, Rust 4000/4300.",
+  "reachability": "Last Stand is the Protection tier-3 talent that every tank warrior has. Warchief's Blessing is the Rend world buff, bound in content go_scripts.rs:53 and applied server-wide."
+ },
+ {
+  "id": "a08-05",
+  "title": "Cheat Death (Dreadnaught 8-piece) has no below-20%-health gate, so it procs on every hit taken",
+  "severity": "major",
+  "claim": "C++ HandleProcTriggerSpellAuraProc fails the Cheat Death 28845 proc unless the hit takes the warrior from at least 20% to below 20% health. Rust has no arm for 28845, no script, and no spell_proc_event row, so the generic lane casts 28846 at the DBC's 100% chance on every melee, ranged or spell hit taken. (This is in UnitAuraProcHandler, outside slice a08; I found it while tracing the HoT gate.)",
+  "cpp": "mangos-classic/src/game/Spells/UnitAuraProcHandler.cpp:1377-1383 (`else if (auraSpellInfo->Id == 28845) { int32 health20 = GetMaxHealth()/5; if (GetHealth()-damage >= health20 || GetHealth() < health20) return SPELL_AURA_PROC_FAILED; }`).",
+  "rust": "crates/world-core/src/world.rs:53570-53990 trigger_procs: no 28845 case among the special arms (Deep Wounds, 23572, Persistent Shield, Blessed Recovery, Illumination, shaman overrides). `rg 28845|28_845` over crates/world-core and crates/content finds no gameplay site.",
+  "example": "A warrior at 90% health with Dreadnaught 8/8 is hit for 500. C++: health after the hit is still at or above 20%, so PROC_FAILED and no buff. Rust: 28846 (aura 115 MOD_HEALING, bp 159, so +160% healing taken) is applied, and is reapplied on every subsequent hit. Main tanks in T3 receive +160% healing permanently.",
+  "reachability": "Naxxramas T3 warrior set, 8 pieces (ItemSet 523: 22416-22423). Rare but endgame-normal for main tanks. Not in BURNDOWN."
+ },
+ {
+  "id": "a09-04",
+  "title": "Arcane Concentration's 1 s cooldown is not started by a failed roll, so AoE casts roll once per target",
+  "severity": "major",
+  "claim": "For an aura with SPELL_ATTR_EX2_PROC_COOLDOWN_ON_FAILURE, C++ sets the spell_proc_event cooldown even when the chance roll fails. The remaining targets of the same cast are then blocked at TriggerProccedSpell's IsProcReady. Rust inserts the proc cooldown only after a passed roll.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:429-436 (ROLL_FAILED with PROC_COOLDOWN_ON_FAILURE -> SetProcCooldown), :500-501, :707 (IsProcReady gate in TriggerProccedSpell). Upstream 20cbeb408 removed the ArcaneConcentration script, relying on this cooldown.",
+  "rust": "crates/world-core/src/world.rs:53701-53719: the chance roll runs first, and cooldown_state.proc.insert happens only after `random_range >= chance` did not `continue`. The cooldown check at :53687-53697 therefore sees nothing after a failed roll. No attribute 0x00800000 test exists (rg PROC_COOLDOWN_ON_FAILURE finds nothing). crates/content/src/spells/mage.rs:28-33 says the cooldown 'already gives the talent its behaviour'.",
+  "example": "A mage with Arcane Concentration 5/5 (12577: 10%, attributesex2 0x00800000; the 11213 row has cooldown 1000, which ranks inherit) casts Arcane Explosion and hits 5 mobs. trigger_procs runs per struck target in both (world.rs:37998). In C++ the first target's roll sets the 1 s cooldown whether it passes or fails, so P(Clearcasting) = 10% per cast. In Rust each target rolls until one succeeds, so P = 1-0.9^5 = 41%.",
+  "reachability": "Every arcane mage who AoE-farms. 11213/12574-12577 are the live carriers of the attribute."
+ },
+ {
+  "id": "a09-08",
+  "title": "Blade Flurry never duplicates instant abilities (Sinister Strike, Eviscerate)",
+  "severity": "major",
+  "claim": "Blade Flurry 13877 is a MOD_MELEE_HASTE aura with procflags 20 (DEAL_MELEE_SWING|DEAL_MELEE_ABILITY), and HandleHasteAuraProc echoes the hit onto a second target. In Rust the echo exists only inside the white-swing path, so ability damage is never mirrored.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:171 (row 138 maps to HandleHasteAuraProc), :740-747 (case 13877: SelectRandomUnfriendlyTarget, basepoints = damage, trigger 22482). It is reached for any DEAL_MELEE_ABILITY hit that has damage.",
+  "rust": "crates/world-core/src/world.rs:59920-59955 blade_flurry_cleave has a single production caller, world.rs:53230 inside swing(). land_spell and the cast_state ability paths call trigger_procs, which never sees 13877 (kind 138, 0 charges, so charge_only_aura_procs filters it out at :54168).",
+  "example": "A rogue with Blade Flurry up and two mobs in range uses Sinister Strike for 400 and then Eviscerate for 1200. In C++ both are echoed onto the second mob via 22482. In Rust neither is; only white hits cleave.",
+  "reachability": "Every combat rogue using Blade Flurry. Eviscerate cleave is the talent's signature effect."
+ },
+ {
+  "id": "a09-12",
+  "title": "Holy Power (Redemption Armor 6-piece) never buffs the healed target",
+  "severity": "major",
+  "claim": "Of the paladin dummy-proc arms, only Seal of Righteousness exists in Rust. Holy Power 28789 (10% on Holy Light or Flash of Light to give the healed target a class-specific buff) has no arm, while the shaman twin Totemic Power 28823 is ported.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:1153-1182 (case 28789: by pVictim class picks 28795, 28793, 28791 or 28790, else FAILED).",
+  "rust": "crates/world-core/src/world.rs:54548-55090 handle_dummy_aura_proc has no 28789 arm (:55089 'No further dummy-proc arms are ported'). rg 28_789/28789 finds nothing.",
+  "example": "A paladin wearing 6 pieces of Redemption Armor (ItemSet 528 grants 28789; spell_proc_event family 10, mask 24576, procflags DEAL_HELPFUL_SPELL) heals a mage with Holy Light. In C++ there is a 10% chance the mage gets 28793 (+spell damage). In Rust nothing happens.",
+  "reachability": "Naxxramas T3 paladin set bonus (ItemSet.dbc 528, 6-piece)."
+ },
+ {
+  "id": "a10-04",
+  "title": "Attacker's armor penetration (SPELL_AURA_MOD_TARGET_RESISTANCE, armor mask) is never applied",
+  "severity": "major",
+  "claim": "Physical damage reduction reads only the victim's armor. The attacker's aura-123 armor penetration (misc mask 1) is never subtracted, so Serrated Blades and the Bonereaver's Edge and Insight of the Qiraji procs do nothing.",
+  "cpp": "Unit.cpp:2339-2346 CalcArmorReducedDamage: armor -= attacker->GetResistancePenetration(SPELL_SCHOOL_NORMAL) (Unit.cpp:3904-3908 = -GetTotalAuraModifierByMiscMask(SPELL_AURA_MOD_TARGET_RESISTANCE, 1<<0)), clamped at 0.",
+  "rust": "world.rs:86399 `victim_armor(victim)` takes no attacker and reads no aura 123. combat.rs:937 `armor_reduced_damage(level, victim_armor, damage)`. Callers: world.rs:53000 (white swing) and world.rs:37610-37619 (physical spells). Aura 123 is only read for magic schools (world.rs:42684-42689 victim_resistance).",
+  "example": "Rogue with Serrated Blades 3/3 (14173: aura 123 misc 1, -1 + -5/level = about -300 armor at 60) hits a 3000-armor mob. C++ uses 2700 effective armor; Rust uses 3000. Bonereaver's Edge 21153 (-700, stacks 3) gives no reduction at all in Rust.",
+  "reachability": "spell_template has 5 armor-pen auras: 21153 Bonereaver's Edge, 26481 Insight of the Qiraji, 14171-14173 Serrated Blades (a rogue talent). They affect every white swing and physical ability by their holders."
+ },
+ {
+  "id": "a10-08",
+  "title": "Units keep swinging in melee while channeling (and while auto-repeat is active)",
+  "severity": "major",
+  "claim": "The swing gate only checks a pending cast bar. C++ UpdateMeleeAttackingState returns while IsNonMeleeSpellCasted(false), which includes a non-triggered channel and an active auto-repeat spell.",
+  "cpp": "Unit.cpp:653 `if (!victim || IsNonMeleeSpellCasted(false)) return false;` -> Unit.cpp:4362-4379 (channeled spell unless triggered or EX4_ALLOW_CAST_WHILE_CASTING; any CURRENT_AUTOREPEAT_SPELL). AttackerStateUpdate :2620 has the same check.",
+  "rust": "world.rs:33043 `if self.sim.cast.pending.contains_key(&attacker) || is_pacified` is the only cast gate in try_melee_swing. Channels live in `sim.cast.channels` (world.rs:41690), which is not checked, and neither is auto-repeat.",
+  "example": "A creature casts Blizzard (8364) or Rain of Fire (11990) via its spell list while its victim is in melee range. C++: no white swings during the channel. Rust: it keeps swinging for full damage. A player channeling Arcane Missiles or Mind Flay with auto-attack on also keeps swinging in Rust.",
+  "reachability": "121 EventAI creatures cast channeled spells (62 distinct spells), plus 38 creature_spell_list entries. Also any player who channels with auto-attack toggled on."
+ },
+ {
+  "id": "a11-01",
+  "title": "Melee white-swing crit chance ignores every +crit% aura (SPELL_AURA_MOD_CRIT_PERCENT 52)",
+  "severity": "major",
+  "claim": "For a white swing, the attacker's own crit chance is built from agility alone. Gear, talent and buff +crit% (aura 52) never reach the melee hit table. Creature attackers are also stuck at a flat 5, with no aura term.",
+  "cpp": "Unit.cpp:3465-3474 GetCritChance(attType) = (creature ? 5 : 0) + m_modCritChance[attType]. For a player, m_modCritChance comes from StatSystem.cpp:415-439 UpdateCritPercentage (agility base PCT_MOD plus FLAT_MOD). SpellAuras.cpp:3820-3853 HandleAuraModCritPercent adds aura 52 into CRIT_PERCENTAGE (weapon-fit filtered for item-class spells). For a creature it adds straight into m_modCritChance. CalculateEffectiveCritChance (Unit.cpp:3733-3736) reads this for every white swing.",
+  "rust": "world.rs:85513 melee_side sets `crit = combat::crit_from_agility(...)` as MeleeSide.crit_chance for players and a hard 5.0 for creatures (world.rs:85521-85524). Nothing adds AURA_MOD_CRIT_PERCENT. swing() at world.rs:52961-52968 passes that side unchanged to combat::roll_melee, whose effective_crit_chance (combat.rs:602-615) uses only side.crit_chance. The only reader of AURA_MOD_CRIT_PERCENT (world.rs:85152-85156) is the ability path spell_crit_chance_weapon. That path also skips upstream's weapon-fit filter (an Axe Specialization or Lethal Shots aura counts with any weapon).",
+  "example": "A level-60 warrior with Cruelty 5/5 (12320 chain, aura 52 +5) and Rallying Cry of the Dragonslayer (aura 52 +5) auto-attacks a level-60 mob. C++ white-swing crit = agility crit + 10. Rust = agility crit + 0, so 10 points of white-swing crit are lost. The +1%/+2% crit items (390 item_template rows carry an aura-52 spell, 138 spell rows) also do nothing for auto-attacks.",
+  "reachability": "Every melee player with any +crit gear, talent or buff on every auto-attack. Measured: 138 spell_template rows carry aura 52 and 390 item_template rows reference one."
+ },
+ {
+  "id": "a11-05",
+  "title": "Pet and totem spells get 0% spell crit instead of the 5% unit base",
+  "severity": "major",
+  "claim": "For a creature caster, spell crit chance is only the sum of its +spell-crit auras. Upstream gives every TYPEID_UNIT a 5% floor, taking max(5, per-school mod), and only then applies the 'own chance unmeaningful' bail. So Imp Firebolt, Succubus Lash of Pain and Searing/Magma totem bolts never crit in Rust.",
+  "cpp": "Unit.cpp:3475-3499 GetCritChance(schoolMask): `if (GetTypeId()==TYPEID_UNIT) chance += 5.0f;` then `chance = max(chance, m_modSpellCritChance[school])`. CanCrit (:3448) admits PLAYER_CONTROLLED casters, and CalculateSpellCritChance (:3841-3844) bails only below 0.005.",
+  "rust": "world.rs:85077-85110 spell_crit_chance_magic: chance = aura_state.rs:262-277 spell_crit_chance_done (aura 57 + 71 sum) plus intellect crit for `Entity::Player` only, then `if chance < 0.005 return 0.0`. A creature caster with no crit aura returns 0. roll_spell_crit (world.rs:85181-85185) does let pets and totems roll, so the roll always fails.",
+  "example": "Imp Firebolt (3110: DmgClass MAGIC, effect 2, no CANT_CRIT) cast by a warlock's imp at a mob. C++ crits 5% of the time (Firebolt crits are a well-known imp behaviour). Rust: 0%. Searing Totem Attack (3606) behaves the same. Hunter pets' Tamed Pet Passive 19591 carries aura 57 at bp -1 (amount 0), so it does not help.",
+  "reachability": "Every warlock imp/succubus/felhunter damage spell, every shaman damage-totem bolt (Searing, Magma, Fire Nova), and hunter pet spell attacks. Measured: 3110, 7799, 7814, 3606, 8349 all DmgClass 1 with a SCHOOL_DAMAGE effect."
+ },
+ {
+  "id": "a11-09",
+  "title": "Auto Shot wind-up overwrites the remaining ranged timer: moving or casting resets the next shot to 0.5 s (timer reset exploit)",
+  "severity": "major",
+  "claim": "After a move or cast hold, the port always schedules the next shot at now+500 ms. Upstream adds the 500 ms wind-up only when the remaining Auto Shot cooldown (the ranged attack time) would expire sooner; otherwise the longer timer stands.",
+  "cpp": "Unit.cpp:4155-4170 `if (m_AutoRepeatFirstCast) { if (GetExpireTime(...)) { if (now + 500ms > expirationTime) { RemoveSpellCooldown; AddCooldown(..., 500); } } else AddCooldown(..., 500); }`. Auto Shot's cooldown is UNIT_FIELD_RANGEDATTACKTIME (Player.cpp:20250-20254, since 75 has USES_RANGED_SLOT and no DO_NOT_RESET_COMBAT_TIMERS).",
+  "rust": "world.rs:87574-87581: `if state.first_cast { armed.first_cast = false; armed.next_shot_at = now + Duration::from_millis(500); }`, unconditional. first_cast is set by any movement (world.rs:87830-87848 interrupt_auto_repeat_on_move) and by any pending cast (world.rs:87564-87569).",
+  "example": "A hunter with a 3.0 s bow fires at t=0, taps a strafe key at t=0.3 and stops at t=0.4. C++ keeps the t=3.0 timer, so the next shot is at 3.0 s. Rust schedules it at 0.9 s. Repeating the tap makes every shot about 0.5 s after the last stop, far above the weapon speed. Distinct from W0 F2 (re-pressing Auto Shot), which has the same symptom but a different trigger.",
+  "reachability": "Every hunter (and wand user for the cast-hold arm) that moves or casts during an Auto Shot cycle, i.e. constantly."
+ },
+ {
+  "id": "a12-04",
+  "title": "Spellmod order: ALL_EFFECTS scales spell power on direct spells; DOT% misses it on DoTs",
+  "severity": "major",
+  "claim": "In C++, SPELLMOD_ALL_EFFECTS is applied to the base effect value (CalculateSpellEffectValue) before SpellDamage/HealingBonusDone adds spell power. SPELLMOD_DAMAGE / SPELLMOD_DOT is applied to `(base + DoneTotal) * DoneTotalMod` at the end of the Done step, before the Taken step. Rust applies ALL_EFFECTS and DAMAGE after the whole done+taken chain on direct spells, so ALL_EFFECTS also scales the spell-power and taken-benefit parts. On periodic auras it applies SPELLMOD_DOT before the spell-power fold, so DOT talents never scale the bonus.",
+  "cpp": "mangos-classic/src/game/Entities/Object.cpp:2973 (ALL_EFFECTS on the base value); Entities/Unit.cpp:7098-7103 and 7235-7239 (DOT/DAMAGE spellmod on the Done total)",
+  "rust": "crates/world-core/src/world.rs:37474-37490 (ALL_EFFECTS + DAMAGE applied after the bonus chain at 37340-37470); world/aura_state.rs:462 and 474 (ALL_EFFECTS then SPELLMOD_DOT on the raw roll, before the benefit fold at 568-579)",
+  "example": "Priest with Spiritual Healing 5/5 (15356, op 8, +10%) and +300 healing casts Flash Heal R7 (10917, coeff 0.429) on a 900 roll. C++: 900 x 1.10 + 128 = 1118. Rust: (900 + 128) x 1.10 = 1130. Warlock with Shadow Mastery 5/5 (18275, op 22 +10%) and +500 shadow damage casts Corruption R7 (25311: 137/tick, coeff 0.167, so +83/tick). C++ tick: (137+83) x 1.10 = 242. Rust tick: 137 x 1.10 + 83 = 233.",
+  "reachability": "DB: many talents carry op 8 or 22 (Spiritual Healing, Improved Moonfire, Improved Rend, Improved Renew, Shadow Mastery, Fire Power, Emberstorm, Arcane Instability, Improved Serpent Sting, Improved Corruption 24486). Every caster with gear spell power and one of these talents sees it."
+ },
+ {
+  "id": "a13-04",
+  "title": "Creatures never proximity-aggro player pets or guardians, so GetAttackDistance's 0.65x pet branch is dead",
+  "severity": "major",
+  "claim": "C++ UnitAI::MoveInLineOfSight runs for any unit that moves into view, with CanAttackOnSight(who), and it explicitly handles pets (only a pet with disabled actions is exempt). GetAttackDistance scales the radius by 0.65 for a player-controlled creature target. The Rust aggro scan only iterates players: acquire_targets_for_player builds candidates from the creatures around each player, and the doc comment says the target 'is always a real player'. A hunter or warlock pet walking past hostile mobs on its own is never noticed.",
+  "cpp": "AI/BaseAI/UnitAI.cpp:68-100 (MoveInLineOfSight -> CanAttackOnSight); Entities/Relations.cpp:1144-1161 (pets draw aggro on sight unless HasActionsDisabled); Entities/Unit.cpp:11802-11803 (`attackDistance * 0.65f` for IsPlayerControlled creature targets)",
+  "rust": "crates/world-core/src/world.rs:1824-1846 (acquire_targets_for_player: candidates are creatures near a player, target is that player only); :1734-1740 (doc: 0.65x omitted, 'target here is always a real player'); :31852-31961 (scan only over sessions)",
+  "example": "Hunter sends a pet ahead (or the pet trails 20 yd behind on follow) past a hostile level-30 mob with 18 yd detection, the pet is level 30, and the pet gets within 0.65*18=11.7 yd. C++: the mob aggroes the pet. Rust: the mob ignores the pet until someone hits it, or until the hunter comes within 18 yd.",
+  "reachability": "Every hunter and warlock pet, and every player-owned guardian, moving near hostile creatures. That is common in normal play: pet pulls, and pets walking ahead of the owner."
+ },
+ {
+  "id": "a13-08",
+  "title": "SelectRandomUnfriendlyTarget (Blade Flurry, Sweeping Strikes) has the wrong range test and the wrong eligibility filter",
+  "severity": "major",
+  "claim": "In C++ the searcher uses AnyUnfriendlyUnitInObjectRangeCheck: it skips totems, requires CanAttackSpell(u), and uses IsWithinDistInMap, which adds both units' combat reach to the radius. Rust uses a raw 3D distance <= 5.0 with `!is_friend`. The extra target therefore has to be strictly inside 5 yd (C++ allows about 8 yd between a player and a normal creature), totems are eligible, and neutral or unattackable or immune units that are merely 'not friendly' can be picked.",
+  "cpp": "Entities/Unit.cpp:10361-10398; Grids/GridNotifiers.h:981-988 (no totems, CanAttackSpell, IsWithinDistInMap); Entities/Object.cpp:1361-1368 (_IsWithinDist adds GetCombatReach() of both)",
+  "rust": "crates/world-core/src/world.rs:55140-55175 (distance_3d <= radius, !is_friend, no totem skip); MELEE_RANGE=5.0 at :2386; callers :54703 (Sweeping Strikes), :59954 (Blade Flurry)",
+  "example": "Rogue with Blade Flurry (13877) hits mob A, while mob B (combat reach 1.5) stands 6.5 yd from the rogue. C++: B is eligible (6.5 < 5+1.5+1.5) and 22482 echoes onto it. Rust: no target, no echo. Also, in PvP a shaman's totem 3 yd away can be picked as the Sweeping Strikes target in Rust but never in C++.",
+  "reachability": "Every Blade Flurry and Sweeping Strikes proc in multi-target melee."
+ },
+ {
+  "id": "a14-03",
+  "title": "Auto-repeat wind-up always resets the ranged timer to 0.5 s, so moving or casting between shots shortens Auto Shot's swing",
+  "severity": "major",
+  "claim": "In C++ the auto-repeat timer is the spell cooldown, which is the ranged attack time (Player::AddCooldown adds UNIT_FIELD_RANGEDATTACKTIME for SPELL_ATTR_USES_RANGED_SLOT). The m_AutoRepeatFirstCast wind-up only raises the remaining cooldown to 500 ms when less than 500 ms remains, and otherwise keeps the longer one. The timer also survives a cancel or recast. Rust keeps the timer only in AutoRepeatState.next_shot_at and overwrites it with now+500 ms on every wind-up. Anything that sets first_cast (movement, a cast bar, re-arming after cancel) therefore cuts the remaining swing to 0.5 s. This is the same mechanism as DEEP_W0_upstream_delta#F2 (re-press), but it is reached by movement and casting, which F2's same-spell early return does not fix.",
+  "cpp": "mangos-classic src/game/Entities/Unit.cpp:4140-4172 (_UpdateAutoRepeatSpell: move/cast sets m_AutoRepeatFirstCast; the wind-up only replaces the cooldown `if (now + 500ms > expirationTime)`); src/game/Entities/Player.cpp:20252-20254 (recTime += RANGEDATTACKTIME)",
+  "rust": "crates/world-core/src/world.rs:87575-87580 (first_cast -> `armed.next_shot_at = now + Duration::from_millis(500)` unconditionally); :87841-87843 interrupt_auto_repeat_on_move sets first_cast=true; :87566-87570 pending cast sets first_cast=true; :87815-87818 cancel_auto_repeat removes the whole state, so a cancel+recast also loses the timer; cast_state.rs:1649-1661 re-insert with next_shot_at: now",
+  "example": "A hunter with a 3.0 s bow fires Auto Shot, takes one strafe step and stops. C++: the next shot still waits about 3.0 s (the cooldown is longer than 500 ms, so it is kept). Rust: interrupt_auto_repeat_on_move sets first_cast, the next tick sets next_shot_at = now+0.5 s, and the shot fires about 0.5 s after stopping. Repeating step/stop roughly quintuples the auto-shot rate. Aimed Shot (a cast bar) also resets the remaining timer to 0.5 s after it ends.",
+  "reachability": "Every hunter (Auto Shot 75) and wand user who moves or casts a timed spell during auto-repeat. That is routine play (kiting, jump-shots, Aimed Shot/Multi-Shot weaving)."
+ }
+]

@@ -1,0 +1,335 @@
+[
+ {
+  "branch": "fix/deep-gap-nav",
+  "head": "d99b9915",
+  "fixed": [
+   {
+    "id": "GAP-transport-model-navmesh",
+    "test": "crates/world-core/src/world.rs world::tests::a_passenger_walks_around_a_bulkhead_on_its_decks_navmesh (RED before the fix: the leg was the 2-point line [(1,0,0),(8,0,0)] through the bulkhead); also crates/nav-query/tests/model_navmesh.rs (bulkhead detour, artifact round-trip, downward face not walkable) and crates/nav/src/backend_rust.rs tests::a_transport_model_navmesh_is_built_offline_and_queried_by_display_id",
+    "red_seen": true,
+    "files": "crates/nav-build/src/{lib.rs,navmesh.rs}, crates/nav-query/src/poly_mesh.rs, crates/nav-query/tests/model_navmesh.rs, crates/nav/src/{backend_rust.rs,lib.rs}, crates/world-core/src/world.rs, crates/world-core/src/world/harness.rs, tools/extractor/src/main.rs, tools/nav-viewer/{Cargo.toml,src/main.rs,src/headless.rs}, docs/porting/MAPPING.md, Cargo.lock",
+    "summary": "Ported all three parts of upstream's transport-model navmesh onto the all-Rust nav stack. (1) Build: nav_build::generate_model_navmesh builds one heightfield over a GameObjectMesh using buildGameObject's config (BASE_UNIT_DIM cells, border 5, slope 60, agent 6/4/2, detailSampleDist cs*6, minRegionArea halved). The display list is upstream's buildTransports, with 827 reusing 852's model and the two elevator doors excluded. The navmesh files are written to <nav>/gameobjects/goNNNN.navtile by nav::build_gameobject_navmeshes. build_gameobject_models now calls it, and the new `extractor gameobject-navmeshes` subcommand runs it alone (no client needed). M2 triangles are not reversed: upstream reverses them only to undo its vmap extractor's own index swap (Model::ConvertToVMAPModel), and our model artifact already holds the client's winding. Real data confirmed this. (2) Runtime: PolyNavMesh::from_model_tile and from_model_bytes handle meshes that have no ADT origin. GameObjectModelStore loads each mesh lazily by display id (MMapManager::GetModelNavMeshQuery), and NavMap::find_model_path queries it. (3) Query: the passenger arm of apply_leg_timed now calls deck_route. It takes the display id from the MO transport spec or from the elevator GameObject and routes from deck-local start to end over the model mesh (PathFinder::SetCurrentNavMesh). With no mesh or no route it still falls back to the BuildShortcut line. Checked against the real gameobject_models.navgo (copied into CARGO_TARGET_DIR) with the new `nav-viewer --model <display>` headless probe: 11 of 13 displays built. Ship 3015 routes 35 points across its largest deck area (111 of 123 polys) and zeppelin 3031 routes 19 points."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Subway car display 3831 (Subwaycar.m2) gets no walkable polygon under upstream's buildGameObject config, because the collision mesh's floor is broken up by seats. Upstream may produce the same result, but that could not be confirmed without running MoveMapGen. Its passengers keep the straight shortcut. Display 7087 is not in the 1.12 client and gets no mesh, as upstream's generator also skips it.",
+   "The query layer only locates a point that lies exactly inside a polygon, where Detour's findNearestPoly searches within extents and BuildPolyPath returns a partial path. So a passenger standing in a model's outer 5-cell border band, or heading for an unreachable deck island, gets the straight shortcut instead of a partial route. The same convention already applies to ground legs.",
+   "Upstream's playerbot path filter excludes NAV_GROUND_STEEP (50-60 degree triangles). The model mesh treats steep and ground as one walkable class, which matches the creature filter, so a playerbot walking a deck may take a 50-60 degree slope that upstream bots would avoid.",
+   "The shipped data/nav in the main checkout has no gameobjects/*.navtile yet. Someone needs to run `extractor gameobject-navmeshes --out <data root>` (or `gameobject-models`) against the deployed data root before the live server uses the deck meshes."
+  ],
+  "checks": "Everything passed at d99b9915: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, typos, ast-grep scan, and docgen --check. cargo nextest run --workspace: 7255 passed, 215 skipped. After the last edit, which only removed a dead lint suppression, I re-ran workspace clippy and the nav-query/nav/nav-build tests (78 passed). I also ran the real-data checks (extractor gameobject-navmeshes plus nav-viewer --model headless for 11 displays) against a copy in /home/cg/.cache/omangos-fix-1/gonav-check. The main checkout's data/ was not modified. The commit is SSH-signed (Good signature)."
+ },
+ {
+  "branch": "fix/deep-gap-engine",
+  "head": "bc7d704c",
+  "fixed": [
+   {
+    "id": "GAP-ranged-attack-power-pct-total-pct",
+    "test": "world::tests::two_ranged_attack_power_percent_auras_compound_multiplicatively",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Earlier commit 27248c94: SPELL_AURA_MOD_RANGED_ATTACK_POWER_PCT (167) now multiplies as TOTAL_PCT, the same way the melee 166 path and the creature ranged path do. I re-checked it at this HEAD: it builds and the test passes in the full workspace run."
+   },
+   {
+    "id": "GAP-triggered-cast-checkcast-equipped-item",
+    "test": "world::cast_pipeline_tests::a_triggered_cast_needing_an_unworn_item_is_refused_unreported",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Earlier commit c79d5ad9: a triggered cast now runs CheckItems' equipped-item gate, and a refusal answers SPELL_FAILED_DONT_REPORT (Spell.cpp:6536-6542). Re-checked green at HEAD."
+   },
+   {
+    "id": "GAP-combat-exit-controlled-units",
+    "test": "world::tests::the_players_combat_exit_evades_his_pet_and_guardian",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Earlier commit 4c04b55a: when a player leaves combat, HandleExitCombat's CallForAllControlledUnits now runs, so his pets, guardians, charms and totems evade or stop combat. Re-checked green at HEAD."
+   },
+   {
+    "id": "GAP-elevator-login-fallback",
+    "test": "world::tests::a_saved_transport_guid_naming_nothing_sends_the_rider_home",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Earlier commit 7d6ebc2f: a saved transport guid that names neither a transport route nor an elevator is relocated to the homebind, as upstream's RelocateToHomebind does, instead of just being cleared. Re-checked green at HEAD."
+   },
+   {
+    "id": "GAP-player-combat-percentages-first-create-block",
+    "test": "world::lifecycle_tests::the_login_self_create_carries_the_stored_auras_percentages",
+    "red_seen": true,
+    "files": "crates/world-core/src/update.rs, crates/world-core/src/update/player_create.rs, crates/world-core/src/world.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/map_data_reads.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Earlier commit db1ff276: the login self-create is now built from what the stored auras make of the character, so the first create block already carries the aura-driven combat percentages. Re-checked green at HEAD."
+   },
+   {
+    "id": "GAP-mana-leech-partial-application-mask",
+    "test": "world::cast_pipeline_tests::a_mana_leech_on_a_rage_user_lands_without_its_leech_slot; auras::tests::a_stripped_slot_builds_nothing_and_saves_no_amount; world::lifecycle_tests::a_reloaded_holder_keeps_only_the_slots_its_cast_applied",
+    "red_seen": true,
+    "files": "crates/world-core/src/auras.rs, crates/world-core/src/spells.rs, crates/world-core/src/entities.rs, crates/world-core/src/entities/player/auras.rs, crates/world-core/src/world.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/cast_state.rs, crates/db/migrations/characters/0095_character_aura_effect_mask.sql, plus test fixtures",
+    "summary": "Commit bc7d704c. The new partial_application_mask in cast_state.rs ports CheckCast's mana-leech arm as m_partialApplicationMask, and apply_landings strips it from every target (AddUnitTarget :900). AuraBook now builds periodic and modifier entries per masked slot (parse_aura_effects, slot_amount_layout, IsEmptyHolder), and ActiveAura carries effect_mask. The mask is saved as character_aura.effect_mask (migration 0095, upstream effIndexMask; a NULL on an older row means every slot), and reapply_stored_auras rebuilds only the saved slots. on_aura_removed runs no remove handler for a slot the holder never had. Two party-area-aura tests used a template whose area slot had no aura kind; a member's copy is built from the area slot alone, so I gave that slot its aura in both."
+   },
+   {
+    "id": "GAP-per-slot-partial-immunity",
+    "test": "world::cast_pipeline_tests::an_immune_aura_slot_is_left_off_the_holder",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/aura_state.rs, crates/world-core/src/auras.rs, crates/world-core/src/spells.rs",
+    "summary": "Same root and commit as the mana-leech item (bc7d704c). apply_spell_auras builds the holder from the landing's effect mask through spells::aura_slots_within, so an aura slot the target is immune to is no longer applied (Spell::DoAllEffectOnTarget runs HandleEffects only per set bit)."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-combatai-ontaunt",
+    "reason": "Not a real divergence in classic. CombatAI::OnTaunt (CombatAI.cpp:73-77) does something only when m_storedTarget is set. The only writer is CombatAI::HandleDelayedInstantAnimation (CombatAI.cpp:44-48), and the only call to that is UnitAI.cpp:414-416, gated on spellInfo->Id == 31306. 31306 is a TBC spell: `SELECT count(*) FROM vanilla.spell_template WHERE id = 31306` returns 0. So m_storedTarget is always empty in classic, OnTaunt never fires, and nothing needs porting."
+   }
+  ],
+  "new_gaps": [
+   "Spell::CheckCast's SPELL_AURA_MOD_DISARM arm (Spell.cpp:5939-5951) is a partial application too: a target without a main-hand weapon has that slot dropped, or the cast is refused with SPELL_FAILED_TARGET_NO_WEAPONS when it was the only effect. The port has no such arm (TARGET_NO_WEAPONS is defined but never returned). The new cast_state::partial_application_mask is where it would go.",
+   "Projectile casts recompute the partial-application mask at impact: land_traveling_spells goes back through apply_landings, which reads the target's power type at landing time. Upstream fixes m_partialApplicationMask once, at CheckCast. This only differs if a target changes power type (e.g. a druid shapeshifting) while a projectile mana-leech spell is in flight; carrying the mask exactly would mean a TravelingLanding field plus an apply_landings parameter (16 call sites)."
+  ],
+  "checks": "All run at HEAD bc7d704c and all green: cargo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace (7258 passed, 215 skipped); typos; ast-grep scan. I proved the four new tests red by switching the mask handling off and seeing all four fail on their assertions, then restored the files. I checked migration 0095's SQL against the local Postgres inside a rolled-back transaction. The commit is SSH-signed (git %G? = G)."
+ },
+ {
+  "branch": "fix/deep-gap-content",
+  "head": "3b1aea00",
+  "fixed": [
+   {
+    "id": "GAP-deadmines Mr. Smite sheath",
+    "test": "deadmines::smite_stows_his_weapons_at_the_chest_and_draws_them_to_re_engage",
+    "red_seen": false,
+    "files": "crates/content/src/eastern_kingdoms/deadmines.rs",
+    "summary": "Commit a0fc4f1f (earlier run). Re-checked: green at HEAD in the full workspace run. RED was not observed again in this session."
+   },
+   {
+    "id": "GAP-blackwing_lair Nefarian Bone Construct corpse delay",
+    "test": "blackwing_lair::nefarians_bone_constructs_decay_in_five_seconds",
+    "red_seen": false,
+    "files": "crates/content/src/eastern_kingdoms/blackwing_lair.rs",
+    "summary": "Commit 7524614e (earlier run): JustSummoned SetCorpseDelay(5) on NPC_BONE_CONSTRUCT. Green at HEAD."
+   },
+   {
+    "id": "GAP-zulgurub Jeklik evade NearTeleport",
+    "test": "zulgurub::jeklik_blinks_to_her_spawn_point_as_she_evades",
+    "red_seen": false,
+    "files": "crates/content/src/eastern_kingdoms/zulgurub.rs, world-core ScriptCtx::respawn_coord, testkit set_spawn_origin",
+    "summary": "Commit 4da4571e (earlier run). Green at HEAD."
+   },
+   {
+    "id": "GAP-elwynn Marshal Haggard's Chest GO_JUST_DEACTIVATED",
+    "test": "elwynn_forest::emptying_the_chest_rouses_the_forlorn_spirit_at_the_looter, loot_state::an_emptied_chest_tells_its_own_ai_it_was_deactivated_by_the_looter",
+    "red_seen": false,
+    "files": "crates/content/src/eastern_kingdoms/elwynn_forest.rs, crates/world-core/src/world/loot_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 37de3b91 (earlier run). That commit broke clippy (release_loot went over too_many_lines, the test used std::sync::Mutex, and doc_markdown fired). Fixed in cf8c165a: the dispatch is now its own helper and the test uses parking_lot. No behaviour change."
+   },
+   {
+    "id": "GAP-blackrock_spire Flamewreath despawn regime",
+    "test": "blackrock_spire wave test (pins TEMPSPAWN_TIMED_OOC_OR_DEAD 300000 / HOUR)",
+    "red_seen": false,
+    "files": "crates/content/src/eastern_kingdoms/blackrock_spire.rs, MapEffect::SummonCreatureAtOocOrDead",
+    "summary": "Commit 7eba850c (earlier run). Green at HEAD."
+   },
+   {
+    "id": "GAP-ashenvale Muglash naga SetIgnoreMMAP+MovePath",
+    "test": "ashenvale::the_nagas_swim_their_own_path_out_of_the_water, vorsha_arrives_walking, muglash_swims_the_lake_off_the_navmesh",
+    "red_seen": false,
+    "files": "crates/content/src/kalimdor/ashenvale.rs, world-core ignore_mmap",
+    "summary": "Commit 062bbbbf (earlier run). It left a clippy indexing_slicing error in a motion_state.rs test, fixed in ffbc9736. Green at HEAD."
+   },
+   {
+    "id": "GAP-wailing_caverns Disciple summons pathId",
+    "test": "wailing_caverns::the_ritual_waves_walk_their_own_paths_in",
+    "red_seen": false,
+    "files": "crates/content/src/kalimdor/wailing_caverns.rs",
+    "summary": "Commit 1edfd24d (earlier run). Green at HEAD."
+   },
+   {
+    "id": "GAP-gnomeregan Thermaplugg Walking Bombs",
+    "test": "gnomeregan::a_walking_bomb_rolls_off_its_panel_then_follows_him, the_walking_bombs_leave_no_corpse",
+    "red_seen": false,
+    "files": "crates/content/src/eastern_kingdoms/gnomeregan.rs",
+    "summary": "Commit 3f95e524 (earlier run). Green at HEAD."
+   },
+   {
+    "id": "GAP-ruins_of_ahnqiraj Andorov DoInitializeFollowers",
+    "test": "ruins_of_ahnqiraj::andorov_gathers_his_kaldorei_where_they_stand_as_he_marches, an_evading_kaldorei_falls_in_from_where_it_stands",
+    "red_seen": false,
+    "files": "crates/content/src/kalimdor/ruins_of_ahnqiraj.rs",
+    "summary": "Commit 9ee00553 (earlier run). Green at HEAD."
+   },
+   {
+    "id": "GAP-Pallid Horror death re-arms SI timer",
+    "test": "pallid_tests::a_slain_horror_schedules_its_citys_next_raid",
+    "red_seen": false,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, game_event_state.rs",
+    "summary": "Commit a236de18 (earlier run). Green at HEAD."
+   },
+   {
+    "id": "GAP-desolace Gizelton Caravan is cmangos npc_cork_gizelton",
+    "test": "desolace::gizelton_tests::{the_north_escort_pays_out_and_rejoins_the_circuit_at_node_33, riggers_quest_runs_the_south_escort_on_cork, a_dead_caravan_member_fails_the_run_once_the_fight_is_over, the_fail_waits_out_a_fight_for_at_most_a_minute}; world::tests::{an_escort_in_a_spawn_group_abandoned_by_its_player_despawns_the_group, ending_an_escort_leaves_its_faction_alone}",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/desolace.rs, crates/content/src/lib.rs, crates/world-core/src/{scripts.rs, world.rs, world/motion_state.rs, world/testkit.rs}, NEED_TESTING.md",
+    "summary": "Commit ffbc9736. The vmangos in-code caravan is replaced by a faithful port of cmangos npc_cork_gizeltonAI. The local DB now holds the data: waypoint_path 11625/11626/19019, node scripts 1162501-1162604 and spawn_group 19019. Engine additions: CreatureScript::creature_group_member_died, dispatched from the kill path; ScriptCtx creature_group_out_of_combat, despawn_creature_group, fail_quest_for_group and move_waypoint_path_from (MoveWaypoint(PATH_FROM_WAYPOINT_PATH) + SetNextWaypoint). end_escort no longer restores the pre-escort faction, matching npc_escortAI::End. An escort that loses its player now despawns its whole spawn group. RED was seen by mutation: removing the member-died dispatch and resetting the start index each made the matching tests fail."
+   },
+   {
+    "id": "GAP-scourge_invasion Flameshocker ScourgeMinion arm",
+    "test": "scourge_invasion::minion_tests::{a_flameshocker_is_created_burning, an_armed_idle_flameshocker_fades_out_after_a_minute, an_unarmed_or_fighting_flameshocker_stays, the_flameshockers_touch_picks_between_two_spells, a_guard_that_sees_a_flameshocker_attacks, the_pallid_arms_the_flameshockers_it_streams_in}",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/content/src/lib.rs, crates/world-core/src/world.rs, crates/world-core/src/world/script_state.rs",
+    "summary": "Commit 16505061. The Flameshocker now has: the IMMOLATE_VISUAL cast as its AI is built; Touch chosen between TOUCH and TOUCH2, cast triggered, first at 2 s then every 30-45 s; guard aggro on sight; and the disabled 60 s despawn action, which the Pallid arms with a notify for each Flameshocker it streams in. When that action fires idle, the Flameshocker casts Despawner (self), which leads to SPIRIT_SPAWN_OUT and SpellHit ForcedDespawn(3000). spell_despawner_self is ported and registered. Engine: a spell_hit on a creature whose script is mid-hook was silently dropped; it is now delivered once the hook returns. Added ScriptCtx::creature_in_combat. RED was seen by mutation: 5 of the 6 tests failed."
+   },
+   {
+    "id": "GAP-scourge_invasion necropolis / go_necropolis unregistered + stale module doc",
+    "test": "scourge_invasion::necropolis_tests::{the_necropolis_is_an_active_object, a_proxy_bolt_starts_the_communique_timer_once, a_sunken_necropolis_is_put_back_at_its_spawn_point, a_necropolis_gameobject_is_an_active_object}",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/content/src/lib.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "Commits d67b3c0e and 3b1aea00. Ported NecropolisAI: active object, PROXY_TO_NECROPOLIS starting COMMUNIQUE_TIMER_NECROPOLIS once, and the 10 yd fall guard that NearTeleports it back to its respawn point. Ported GoNecropolis: active object, registered on GO entries 181154/181373/181374/181215/181223. The stale module doc is rewritten, and testkit gains spawn_gameobject_ai. RED was seen by mutation: all 4 tests failed."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "ScriptCtx::complete_quest_event (documented as Player::RewardPlayerAndGroupAtEventExplored) calls MapState::finish_quest_and_group -> finish_quest, which forces the quest complete AND auto-rewards it through questgiver_choose_reward (world.rs ~85224). Upstream only marks the explored/event objective, and the player still turns the quest in. Every escort and event script that uses complete_quest_event (Gizelton, Melizza, Dalinda and many others) therefore skips the turn-in.",
+   "scourge_invasion.rs NecropolisRelayAi / NecropolisProxyAi carry 'not handled yet' / 'a later slice' comments. They lack the upstream ctor SetActiveObjectState(true), the UpdateAI fall guards (relay at -5 yd, proxy at -10 yd \u2192 NearTeleportTo), and the outbound communique arms (proxy: NECROPOLIS_TO_PROXIES\u2192PROXY_TO_RELAY, RELAY_TO_PROXY\u2192PROXY_TO_NECROPOLIS; relay: PROXY_TO_RELAY\u2192RELAY_TO_CAMP, CAMP_TO_RELAY\u2192RELAY_TO_PROXY). The CommuniqueTrigger spell script (spell_communique_trigger, 28345) is also unported. The necropolis's COMMUNIQUE_TIMER therefore never starts in practice.",
+   "scourge_invasion.rs ScourgeMinionAi Shadow of Doom: Mind Flay repeats at a fixed 9 s, but upstream uses urand(6500, 13000). The 5 s EVENT_DOOM_START_ATTACK (UNIT_FLAG_IMMUNE_TO_PLAYER removal, AttackStart the summoner, SetDetectionRange(2)) and the AI_EVENT_CUSTOM_A BCT_SHADOW_OF_DOOM_TEXT_0..3 line + SPELL_SPAWN_SMOKE are documented as 'omitted (cosmetic)'. The non-Flameshocker SPELL_SCOURGE_STRIKE instakill in UpdateAI is missing.",
+   "Gizelton Caravan: spawn_group_formation 19019 has no row in the local DB, so the kodos and Rigger do not follow Cork round circuit 19019. With this data cmangos behaves the same way; the row needs importing.",
+   "SPELL_MINION_DESPAWN_TIMER (28090) / _UNCOMMON (28292), the periodic auras that trigger 28091 on common and rare shard minions, are not applied anywhere in the port. spell_despawner_self is now registered, so applying them would complete the minion fade-out."
+  ],
+  "checks": "Run at HEAD 3b1aea00 with CARGO_TARGET_DIR=~/.cache/omangos-fix-0 and SQLX_OFFLINE=true. All of these pass: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo nextest run --workspace (7275 passed, 215 skipped); typos; ast-grep scan; cargo run -p docgen -- --check. Commits are SSH-signed using the live agent socket /home/cg/.ssh/agent/s.DJazck0stC.local.1819.rlWmofsWwN."
+ },
+ {
+  "branch": "fix/deep-gap-rules",
+  "head": "d07b09e17281da8e054636bb296a7ad23a3691de",
+  "fixed": [
+   {
+    "id": "GAP-curse-of-bleakheart-custom-6945",
+    "test": "aura_state tests (Curse of the Bleakheart periodic dummy tick, self-cast custom 6945)",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/felwood.rs, crates/content/src/lib.rs, crates/world-core/src/spells.rs, crates/world-core/src/world.rs, crates/world-core/src/world/aura_state.rs",
+    "summary": "Committed earlier at 0c4a28d9 (re-verified green): 6946 ticks in the core; the holder self-casts 6945 via CastCustomSpell with bp1 = effect-1 value; content script removed."
+   },
+   {
+    "id": "GAP-negative-school-arm-pierce",
+    "test": "spell_math tests for spell_immunity_verdict (negative school arm + NO_IMMUNITIES pierce)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/spell_math.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/spells.rs",
+    "summary": "Committed earlier at f2271426 (re-verified green): the negative arm's school check runs through spell_school_immune with CanPierceImmuneAura and skips for SPELL_ATTR_NO_IMMUNITIES. Clippy indexing fix in 1f47bcae."
+   },
+   {
+    "id": "GAP-hit-result-damage-immune",
+    "test": "spell_math tests for spell_immunity_verdict (all-damage spell vs damage-immune target)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/spell_math.rs, crates/world-core/src/spells.rs",
+    "summary": "Committed earlier at f2271426: both arms answer SPELL_MISS_IMMUNE for IsSpellEffectsDamage && IsImmuneToDamage (spells::is_spell_effects_damage)."
+   },
+   {
+    "id": "GAP-cancel-aura-possess-exception",
+    "test": "aura_state tests (a possessing player cancels his own negative MOD_POSSESS aura)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/aura_state.rs",
+    "summary": "Committed earlier at 6694140d (re-verified green): HandleCancelAuraOpcode's negative-holder exception for a non-self-mover with MOD_POSSESS/MOD_POSSESS_PET."
+   },
+   {
+    "id": "GAP-F192-spell-chain-load-order",
+    "test": "spells.rs link_chains tests (talents, then abilities, then checked spell_chain rows)",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world.rs",
+    "summary": "Committed earlier at 6b920f87 (re-verified green): spell_chain loads after Talent.dbc and SkillLineAbility links and conflicting rows are rejected, as SpellMgr::LoadSpellChains."
+   },
+   {
+    "id": "GAP-totem-statue",
+    "test": "world::effect_parity_tests::{a_totems_spell_takes_its_owners_done_bonus_but_a_statues_does_not, a_statues_heal_is_its_own_and_its_channel_ends_it}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/spell_bonus.rs, crates/world-core/src/world.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/summon_state.rs, crates/world-core/src/world/effect_parity_tests.rs",
+    "summary": "b21ae273 + d07b09e1: re-reading showed the totem->owner redirect in SpellDamageBonusDone/SpellHealingBonusDone was missing entirely (a REACHABLE defect: Searing/Healing Stream totems took no shaman spell power); ported it, then modelled TOTEM_STATUE (icon 2056): excluded from the bonus and heal-log redirects, casts at its owner on arrival, never pulses, unsummoned when its channeled holder is removed."
+   },
+   {
+    "id": "GAP-condition-area-flag-subarea",
+    "test": "conditions::tests::area_flag_reads_the_searchers_subarea",
+    "red_seen": true,
+    "files": "crates/world-core/src/conditions.rs, crates/world-core/src/world/map_data_reads.rs",
+    "summary": "2dd6dc57: CONDITION_AREA_FLAG reads the AreaTable flags of the searcher's subarea (source when present, else the player); unknown area fails. ConditionContext::area_flags is now an area lookup; existing flag test adapted."
+   },
+   {
+    "id": "GAP-swapped-player-only-condition-other-player",
+    "test": "conditions::tests::{a_swapped_player_only_kind_reads_a_player_source, a_player_source_with_a_creature_target_reads_each_side}",
+    "red_seen": true,
+    "files": "crates/world-core/src/conditions.rs, crates/world-core/src/world/map_data_reads.rs, crates/world-core/src/world.rs",
+    "summary": "413a24b9: ConditionSource::as_target carries a player source's own context so swapped player-only kinds evaluate on that player; satisfied_with_player_as_source serves a dbscript with a player source and non-player target."
+   },
+   {
+    "id": "GAP-questgiver-hello-gate-pause-script",
+    "test": "world::gossip_state::tests::{questgiver_hello_gates_pauses_and_asks_the_script, the_battlemaster_hello_pauses_the_battlemaster}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/questgiver_ops.rs, crates/world-core/src/world.rs, crates/world-core/src/world/gossip_state.rs",
+    "summary": "80c91fad: questgiver hello runs GetNPCIfCanInteractWith(NONE), the interaction pause and OnGossipHello before the menu; CMSG_BATTLEMASTER_HELLO pauses the battlemaster (gossip battlefield row does not, as upstream)."
+   },
+   {
+    "id": "GAP-talent-wipe-full-interaction-gate",
+    "test": "world::talent::tests::a_talent_wipe_needs_an_interactable_trainer",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/talent.rs",
+    "summary": "c36bcc95: talent_wipe_confirm gates on npc_if_can_interact(TRAINER) (reach/alive/combat/player state) before CanTrainAndResetTalentsOf."
+   },
+   {
+    "id": "GAP-area-trigger-dead-player-dispatch",
+    "test": "world::lifecycle_tests::an_area_trigger_script_hears_a_dead_player_cross; content blackrock_depths::the_ring_of_law_trigger_refuses_a_gm_but_not_the_dead; zulgurub::hakkar_ignores_a_gm_or_a_dead_crosser; areatrigger_scripts::the_scent_answers_only_a_living_non_gm_player",
+    "red_seen": true,
+    "files": "crates/world-core/src/scripts.rs, crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs, crates/world-core/src/world/lifecycle_tests.rs, crates/content/src/** (6 instance scripts + 13 area-trigger scripts)",
+    "summary": "ce50a42d: engine no longer gates area-trigger dispatch on alive; MapScript::on_area_trigger takes AreaTriggerPlayer {alive, game_master} and each script applies its upstream gate (Ring of Law GM-only); every bound AreaTriggerScript carries its own alive/GM check; EventCtx::is_alive is death-state based (ghost not alive). Instance tests pass AreaTriggerPlayer::LIVING."
+   },
+   {
+    "id": "GAP-goober-gossip",
+    "test": "world::go_use_state::tests::a_goober_with_a_gossip_menu_opens_it",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/go_use_state.rs",
+    "summary": "81ec0417: a goober with no page and a goober.gossipID (data19) prepares and sends that menu (no classic pGossipHelloGO exists)."
+   },
+   {
+    "id": "GAP-chest-group-loot-context",
+    "test": "world::loot_state::loot_owner_tests::a_group_rules_chest_rolls_its_drops_among_the_group",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/loot_state.rs",
+    "summary": "7b0e0e6d: a chest.groupLootRules chest gets the shared LootContext on first fill, later openers join its owners, group_check runs before the window and the master list is sent. party_of_three fixture also carries a gameobject drop."
+   },
+   {
+    "id": "GAP-login-name-check-at-login-rename",
+    "test": "bin/vanilla-world server tests::a_stored_name_failing_the_name_check_needs_a_rename",
+    "red_seen": true,
+    "files": "bin/vanilla-world/src/server.rs",
+    "summary": "17cc86e4: load_for_login runs CheckPlayerName(create=false) + IsReservedName (SEC_PLAYER) on the stored name; a failing name sets AT_LOGIN_RENAME and the login is refused with CHAR_LOGIN_NO_CHARACTER. Red confirmed by mutation."
+   },
+   {
+    "id": "GAP-charter-turn-in-create-failure",
+    "test": "none (documentation-only verdict; no behaviour change)",
+    "red_seen": false,
+    "files": "docs/porting/UPSTREAM_BUGS.md, crates/world-core/src/world/petition_ops.rs",
+    "summary": "d67ddd94: verdict \u2014 upstream destroys the charter before Guild::Create and returns silently on a spam name (reachable via an un-checked charter rename); the port's keep-charter + GUILD_CREATE_S answer is the fix. Added '## U?? \u2014 A guild charter is destroyed when its guild cannot be founded' and the code reference."
+   },
+   {
+    "id": "GAP-pet-unsummon-at-mount-provenance",
+    "test": "cargo run -p docgen -- --check (regenerated)",
+    "red_seen": true,
+    "files": "crates/world-core/src/config.rs, docs/config/world.example.toml",
+    "summary": "178b8c51: upstream: lines moved from the doc comment to a plain // comment; example config regenerated without provenance."
+   },
+   {
+    "id": "GAP-realm-list-order-by-name",
+    "test": "bin/realmd server tests::the_realm_list_is_ordered_by_name",
+    "red_seen": true,
+    "files": "bin/realmd/src/server.rs",
+    "summary": "ff0facb2: realms sorted by name bytes (upstream std::map<std::string, Realm>), not ORDER BY id. Red confirmed by mutation."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-taxi-flight-chat-fix",
+    "reason": "The workaround cannot be expressed yet: the port never puts UNIT_FLAG_TAXI_FLIGHT (or UNIT_FLAG_CLIENT_CONTROL_LOST) into a flying player's UNIT_FIELD_FLAGS. It keeps the flight only in TransportState::taxi_flights (world.rs on_taxi_flight doc: 'The port keeps the flight in taxi_flights rather than in the unit-flags word'), so the client-side bug TaxiFlightChatFix works around (the client skips chat joins while it sees the taxi flag) cannot arise. Prerequisite, outside this list's area: port PathMovementGenerator.cpp:329-336 (TaxiMovementGenerator Initialize/Finalize: SetFlag/RemoveFlag(UNIT_FIELD_FLAGS, CLIENT_CONTROL_LOST | TAXI_FLIGHT)) on flight start (taxi_state::activate_taxi / launch_taxi_spline) and end (world.rs taxi_flights.remove sites :67991, :106203), with the flag broadcast. Then add the config key (World.cpp:567 TaxiFlightChatFix, default false), a per-session initial-zone-updated latch set by the ZoneUpdate MapCommand, the self-view strip of TAXI_FLIGHT in the player's own UNIT_FIELD_FLAGS until that latch (Object.cpp:509-516), and the forced UNIT_FIELD_FLAGS resend on the first CMSG_ZONEUPDATE while flying (MiscHandler.cpp:350-352). It touches the shared flight state and per-observer field writer and cannot be live-verified here."
+   }
+  ],
+  "new_gaps": [
+   "The port never sets UNIT_FLAG_TAXI_FLIGHT / UNIT_FLAG_CLIENT_CONTROL_LOST on a flying player's UNIT_FIELD_FLAGS (upstream PathMovementGenerator.cpp:329-336); the client never sees the taxi flag and server gates reading unit_flags & CLIENT_CONTROL_LOST never fire during a flight.",
+   "Other config fields still copy `upstream:` provenance into docs/config/world.example.toml through their doc comments (min_honor_kills ~:162, the fields around :199 and :219, plus `upstream:` notes at :11 and :23).",
+   "ScriptCtx::unit_alive (world.rs ~:6673) is health-based, so a released player ghost (1 health) counts as alive; Entity::is_alive is the death-state test (EventCtx::is_alive was fixed in ce50a42d).",
+   "Totem active/passive classification: the port pulses offensive totem spells and self-casts the rest at arrival, but upstream decides TOTEM_ACTIVE by the totem spell having a cast time (Totem::SetTypeBySummonSpell, GetSpellCastTime), and a PASSIVE totem casts with a null target.",
+   "petition_turn_in checks the charter item before the guild-name-taken refusal; upstream sends ERR_GUILD_NAME_EXISTS_S before the item check (PetitionsHandler.cpp:567-578), so a taken name with no charter in bags is silent in the port.",
+   "Upstream's realm map is keyed by name, so two realm.list rows with the same name collapse into one entry; the port lists both."
+  ],
+  "checks": "All green at d07b09e1 with CARGO_TARGET_DIR=~/.cache/omangos-fix-3 and SQLX_OFFLINE=true: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace (7270 passed, 215 skipped); cargo test --workspace --doc; typos; ast-grep scan; cargo run -p docgen -- --check. All 18 commits since 37bea95e are SSH-signed (git %G? = G)."
+ }
+]

@@ -1,0 +1,125 @@
+diff --git a/crates/world-core/src/world/cast_state.rs b/crates/world-core/src/world/cast_state.rs
+index 4057f610..e34e054f 100644
+--- a/crates/world-core/src/world/cast_state.rs
++++ b/crates/world-core/src/world/cast_state.rs
+@@ -387,6 +387,11 @@ pub(crate) fn cast_cancels_cc(
+         })
+ }
+ 
++/// The far-future entry that stands in for upstream's PERMANENT cooldown record on a
++/// `SPELL_ATTR_COOLDOWN_ON_EVENT` spell while its aura is up. upstream: `Spell::SendSpellCooldown`
++/// (`AddCooldown(…, permanent = true)`).
++const ON_EVENT_LOCK: Duration = Duration::from_hours(24 * 365);
++
+ /// `TARGET_UNIT_FRIEND`. upstream: classic/src/game/Spells/SpellTargetDefines.h `SpellTarget`
+ const TARGET_UNIT_FRIEND: u32 = 21;
+ /// `TARGET_UNIT_PARTY`. upstream: classic/src/game/Spells/SpellTargetDefines.h `SpellTarget`
+@@ -960,7 +965,23 @@ pub(crate) fn begin_cast(
+     const FORM_STEALTH: u8 = 0x1E;
+     let now = Instant::now();
+     let fail = |task: &MapState, reason| -> bool {
+-        let (opcode, body) = update::cast_result_fail(spell_id, reason, &[]);
++        // NOT_READY on a cooldown-on-event spell carries `IsSpellOnPermanentCooldown`.
++        // upstream: Spell.cpp `Spell::SendCastResult` (:3855-3858).
++        let on_event = (reason == Reason::NOT_READY)
++            .then(|| task.sim.spell_store.get(spell_id))
++            .flatten()
++            .filter(|spell| spell.attributes & spells::SPELL_ATTR_COOLDOWN_ON_EVENT != 0)
++            .map(|_| {
++                u32::from(
++                    task.sim
++                        .cooldown_state
++                        .spell
++                        .get(&(caster, spell_id))
++                        .is_some_and(|&t| t.saturating_duration_since(now) > ON_EVENT_LOCK / 2),
++                )
++            });
++        let extras: Vec<u32> = on_event.into_iter().collect();
++        let (opcode, body) = update::cast_result_fail(spell_id, reason, &extras);
+         task.send_raw(caster, opcode, body);
+         false
+     };
+@@ -2302,12 +2323,11 @@ fn execute_cast_inner(
+     // recasting while active; on_aura_removed swaps in the real cooldown.
+     // upstream: `Spell::SendSpellCooldown` (`AddCooldown(…, permanent = true)`).
+     if spell.attributes & spells::SPELL_ATTR_COOLDOWN_ON_EVENT != 0 {
+-        const BLOCK_WHILE_ACTIVE: Duration = Duration::from_hours(24 * 365);
+         world
+             .sim
+             .cooldown_state
+             .spell
+-            .insert((caster, spell_id), now + BLOCK_WHILE_ACTIVE);
++            .insert((caster, spell_id), now + ON_EVENT_LOCK);
+     } else {
+         world.start_cast_cooldowns(caster, spell_id, spell, item.as_ref(), now);
+     }
+@@ -5645,4 +5665,69 @@ mod charged_spellmod_tests {
+             "a proc-triggered cast is free anyway and leaves the buff for a real one"
+         );
+     }
++
++    /// `SPELL_FAILED_NOT_READY` on a `SPELL_ATTR_COOLDOWN_ON_EVENT` spell carries one more word:
++    /// whether the cooldown is the permanent "wait for the event" lock.
++    ///
++    /// Derivation from the reference, by hand:
++    /// - `Spell::SendCastResult` (Spell.cpp:3846-3858): `uint32(spellInfo->Id)`, `uint8(2)`,
++    ///   `uint8(SPELL_FAILED_NOT_READY = 0x3C)` (SharedDefines.h:258), then
++    ///   `case SPELL_FAILED_NOT_READY: if (HasAttribute(SPELL_ATTR_COOLDOWN_ON_EVENT))
++    ///   data << uint32(caster->IsSpellOnPermanentCooldown(*spellInfo));`
++    /// - `WorldObject::IsSpellOnPermanentCooldown` (Object.cpp:2757-2770): the live record's
++    ///   `IsPermanent()` — true for the at-cast `AddCooldown(…, permanent = true)` lock, false for
++    ///   the real cooldown that replaces it when the aura fades.
++    ///
++    /// Stealth (1784 = `F8 06 00 00`) recast while the at-cast lock holds:
++    /// `F8 06 00 00 | 02 | 3C | 01 00 00 00`; recast during the post-fade cooldown:
++    /// `F8 06 00 00 | 02 | 3C | 00 00 00 00`. Ten bytes either way.
++    ///
++    /// upstream: classic/src/game/Spells/Spell.cpp `Spell::SendCastResult` (:3855-3858)
++    #[tokio::test]
++    async fn not_ready_on_a_cooldown_on_event_spell_carries_the_permanent_flag() {
++        const STEALTH: u32 = 1784;
++        let mut spell = SpellTemplate::test_zeroed();
++        spell.id = STEALTH;
++        spell.attributes = crate::spells::SPELL_ATTR_COOLDOWN_ON_EVENT;
++        let refusal = |ready_in: std::time::Duration| {
++            let mut fixture = TestMap::new().with_spells([spell.clone()]);
++            let rogue = fixture.spawn_player(|player| player.spells.push(STEALTH));
++            fixture
++                .map()
++                .sim
++                .cooldown_state
++                .spell
++                .insert((rogue, STEALTH), tokio::time::Instant::now() + ready_in);
++            let _ = fixture.drain_packets(rogue);
++            let _ = begin_cast(fixture.map(), rogue, STEALTH, None, None, None, None);
++            fixture
++                .drain_packets(rogue)
++                .into_iter()
++                .find_map(|packet| match packet {
++                    crate::world::Outgoing::Packet { opcode, body }
++                        if opcode == crate::update::SMSG_CAST_RESULT =>
++                    {
++                        Some(body)
++                    }
++                    _ => None,
++                })
++        };
++
++        // The at-cast lock — this port's far-future entry (cast_state.rs, `BLOCK_WHILE_ACTIVE`).
++        assert_eq!(
++            refusal(std::time::Duration::from_hours(24 * 365)),
++            Some(vec![
++                0xF8, 0x06, 0x00, 0x00, 0x02, 0x3C, 0x01, 0x00, 0x00, 0x00
++            ]),
++            "the permanent on-event lock is reported as 1"
++        );
++        // The real post-fade cooldown.
++        assert_eq!(
++            refusal(std::time::Duration::from_secs(10)),
++            Some(vec![
++                0xF8, 0x06, 0x00, 0x00, 0x02, 0x3C, 0x00, 0x00, 0x00, 0x00
++            ]),
++            "a running post-fade cooldown is reported as 0"
++        );
++    }
+ }

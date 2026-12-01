@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET health = $1, power = $2, player_flags = $3, corpse_map = $4, corpse_x = $5, corpse_y = $6, corpse_z = $7 WHERE guid = $8",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1e07c4fe61e7aafa075665201771160373e484d2f331bd8b4f5d24080b276ea4"
+}

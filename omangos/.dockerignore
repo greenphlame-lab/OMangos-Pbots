@@ -1,0 +1,25 @@
+# Keep the build context small. The image builders `COPY . .` the whole workspace, so exclude build
+# artifacts and tooling — but NOT `.cargo/` (musl CXXFLAGS shims), `.sqlx/` (offline query cache),
+# `crates/`, `bin/`, or the migrations/proto.
+
+# Build artifacts (the big one)
+/target
+**/target
+target/**
+
+data/**
+
+# VCS and agent/CI tooling
+/.git
+/.gitea
+/.woodpecker
+/.claude
+
+# Portal end-to-end harness + node deps
+bin/portal/end2end
+**/node_modules
+
+# Editor / build cruft
+**/*.rs.bk
+*.pdb
+*.log

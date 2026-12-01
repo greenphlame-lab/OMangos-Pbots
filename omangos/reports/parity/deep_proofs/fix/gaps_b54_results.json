@@ -1,0 +1,167 @@
+[
+ {
+  "branch": "fix/deep-gap54-aggro",
+  "head": "be42aac087b7b5607d486c34b16eeff51d354370",
+  "fixed": [
+   {
+    "id": "GAP-creature-vs-creature-on-sight-aggro",
+    "test": "crates/world-core/src/world/creature_sight.rs tests: a_guard_engages_a_hostile_mob_on_sight, a_guard_fights_its_sighting_to_the_end, enmity_on_sight_runs_one_way, creatures_nobody_keeps_alive_do_not_look, the_gates_of_a_creatures_sight_hold, guard_ai_looks_whatever_its_react_state, a_no_aggro_creature_does_not_open_on_a_player, only_a_dungeon_creature_looks_past_its_victim, a_peaceful_crowd_costs_the_sweep_no_unit_walk (counted)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/creature_sight.rs (new), world.rs, maps.rs, entities.rs, world/respawn_state.rs",
+    "summary": "Confirmed real: upstream's CreatureVisitCreatureWorker runs MoveInLineOfSight both ways for any unit. Commits b94a9b85, 550095d0, be42aac0. creature_sight_sweep runs on the AIRelocationNotifyDelay beat over the cells a player or active object keeps alive, joins neighbouring cells on faction templates only, and hands the survivors to the per-unit walk (CanAttackOnSight, GetAttackDistance, stealth, LoS, isInAccessablePlaceFor, flier clearance, evade/CC gates, IsNeutralToAll; GuardAI kept apart). Also ported CreatureAI's ctor: NO_AGGRO_ON_SIGHT (3,599 of 10,384 templates) and SPAWN_DEFENSIVE now start REACT_DEFENSIVE, which the player scan had ignored too, so this also stops those creatures opening on players. Measured with real data (22,861 Eastern Kingdoms spawns, real FactionTemplate.dbc, test profile at opt-level 2; spawn unit_flags not loaded, so real candidates are fewer). Cost per sweep, once per second: 1 player 83 active creatures join 0.06ms, join+walk 0.11ms; 40 players 1,444 active 0.76ms/1.09ms vs 4.06ms for walking every active creature; 500 players 11,282 active 6.07ms/9.64ms vs 22.61ms; 2,000 players 20,535 active 11.13ms/17.92ms vs 36.43ms, with the existing player scan at 18.74ms. Only 1,477 of 20,535 reach the walk. Cost is roughly half of naive at high counts, not constant: it grows with kept-alive cells, and about 2.5ms of the 2,000-player figure is listing them. Density: 100/900/8,100 peaceful creatures with 200 players cost 0.04/0.34/1.33ms, so the census part still scales with population at about 0.16us per creature. Sampled pairs in real data look right (Snow Leopard on Rabbit, Skeletal Soldier on Defias Cutpurse, Scarlet units on Skeletal Terror). Mutation-checked; one gate clause (fighting && !in_dungeon) survives because act_on_sight's break covers it off dungeon maps, so it is only a cost saver there. Not live-verified."
+   },
+   {
+    "id": "GAP-controlled-critter-flee",
+    "test": "world::assistance_state::tests::a_charmed_critter_panics_and_its_pet_ai_stands_aside",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, world/assistance_state.rs",
+    "summary": "Commit 7a33e500. controlled_creature_enters_combat now runs the critter flee. tick_pets already stood aside for the combat script status; the panic's end now uses the unit's own AI evade, so PetAI stops the fight and runs nobody home."
+   },
+   {
+    "id": "GAP-panic-flag-and-call-for-help-evade",
+    "test": "world::assistance_state::tests::a_scattering_creature_shows_the_panic_and_evades_when_it_ends, a_creature_that_cannot_panic_does_not_scatter, a_timed_flee_raises_the_fleeing_flag_for_as_long_as_it_runs",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/assistance_state.rs, world.rs",
+    "summary": "Commit 0da5ac7a. on_call_for_help and flee now go through SetFleeing's apply arm (enter_panic: refusals plus CastStop) and raise UNIT_FLAG_FLEEING at once. The flag drops at the end of the flee or of the fight its clock lives on, and the distract-hold is not counted as a flee. ORDER_FLEE_FROM_CALL_FOR_HELP is tracked, so TimedFleeingEnded evades the creature while its faction still flees such calls. A refused SetInPanic opens no window."
+   },
+   {
+    "id": "GAP-aggro-scan-player-controlled-bit",
+    "test": "world::tests::the_aggro_scan_reads_a_creature_charmed_players_live_control_bit",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 27b41cc2. The scan no longer ORs in the bit and no longer passes a literal true to attack_flags_admit. A bitless target falls to the faction-to-faction reaction, skipping the reputation and contested arms, as GetFactionReaction does. refresh_cc_state also re-added the bit on every CC rebuild; that is fixed too."
+   },
+   {
+    "id": "GAP-drive-charmed-players-threat-first",
+    "test": "world::tests::a_charmed_player_evades_only_with_no_one_left (extended with a nearby hostile that is on no list)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 27b41cc2. Went further than a reorder: a charmed player runs a class PlayerAI that the charm makes REACT_DEFENSIVE, so MoveInLineOfSight never attacks and only SelectHostileTarget picks targets (top of the threat list, else evade). The per-tick faction scan has no upstream counterpart, so nearest_charm_victim and its call are removed. JustGotCharmed's closest-enemy pick off the threat list is unchanged. The existing test now also pins that the player does not hunt."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "world.rs flee (EventAI ACTION_T_FLEE_FOR_ASSIST) does not set the combat script status that UnitAI::DoFlee sets (SetCombatScriptStatus(true), cleared in TimedFleeingEnded). Only the critter arm sets it. It also keeps the older flee_help run-to-a-friend and emote behaviour, which classic's current upstream no longer has: DoFleeToGetAssistance is gone and the action is plain DoFlee().",
+   "acquire_targets_for_player lacks gates the new creature walk has: UnitVisitObjectsNotifierWorker's LOST_CONTROL and evade checks, IsNeutralToAll, the flier z clearance and isInAccessablePlaceFor. A stunned or evading creature can still be nominated. Reported from reading; no failing test written.",
+   "MoveInLineOfSight reaches CheckForHelp under REACT_DEFENSIVE (UnitAI.cpp:83-84), so a charmed player's PlayerAI can join a nearby creature's fight. check_for_help and help_check_neighbours only consider creatures. Removing nearest_charm_victim did not change that gap, but it removed the rough stand-in for it.",
+   "Guardians are excluded from creature_sight_sweep, but GuardianAI derives from CreatureEventAI and inherits UnitAI::MoveInLineOfSight, so an NPC's or player's guardian may need its own look. Check whether guardians are REACT_AGGRESSIVE upstream.",
+   "Scripts whose MoveInLineOfSight override does not chain to the base still aggro through both the player scan and the new sweep: neither asks the script. The sweep widens this existing shape to creature targets.",
+   "creatures_sighted_by's visibility is a partial IsVisibleForOrDetect (stealth strength plus the creature.invisible flag), matching the 'no unified predicate' note in handle_assistance_call.",
+   "Doc comment on AssistanceState::panic_until still says 'today only the flee-from-call-for-help arm', though the critter panic uses it too."
+  ],
+  "checks": "All green at be42aac0: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy with --features bot-debug on the five bot crates; cargo nextest run --workspace (8837 passed, 227 skipped); cargo nextest run with --features bot-debug on the five crates (6434 passed, 148 skipped); typos; ast-grep scan; check_upstream_bug_refs.py (0 mismatches); parity drift (0 errors, 0 warnings); docgen --check; cargo test -p world-core --doc (the workspace doctest run was not done). All commits are signed; only one was verified with --show-signature (Good signature, me@carlg.tech). The default SSH socket was live; the socket loop in the brief was refused by the worktree guard. /scratch/omangos-agent-0 is deleted; /scratch/omangos-fix-0 is left in place. Nothing was live-verified."
+ },
+ {
+  "branch": "fix/deep-gap54-formation",
+  "head": "b2be8e29",
+  "fixed": [
+   {
+    "id": "GAP-grid-activated-patrol-formations",
+    "test": "a_patrol_formation_starts_when_its_grid_loads; a_follower_arriving_late_joins_a_walking_patrol_without_restarting_it; a_respawned_follower_leaves_the_patrol_where_it_is",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Real and reachable on live content. Every spawn group member is parked under its grid, so the load-time pass found nobody. A master that arrived by grid load stood for good, because 214 of the 230 patrol formations have a master with its own MovementType 0, and its followers never moved. finish_creature_grid_load now runs start_loaded_formations (the port of Creature::LoadFromDB into SetFormationSlot): the master's arrival starts the movement, and a follower's arrival only seats it. Respawn and group-update arrivals use the same path, so a returning follower no longer restarts the patrol. Commit fb9fcd75."
+   },
+   {
+    "id": "GAP-followers-walk-offset-copies",
+    "test": "the_followers_of_a_patrol_trail_its_master; a_patrol_follower_walks_beside_its_master_on_the_motion_tick (drives the motion tick along the path, then walks the master off it with a MOVE_TO script step)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/motion/motion_master.rs, crates/world-core/src/world/motion_state.rs, crates/world-core/src/world/wander_state.rs, crates/world-core/src/world/movement_math.rs, crates/world-core/src/entities/world_load.rs",
+    "summary": "Patrol and wander followers now hold a live follow slot. pull_moving_formation_followers steps them beside any moving master's remaining leg through the existing BuildPath port, re-checked FORMATION_FOLLOWERS_CHECK_OVERRIDE before the step ends. A standing master has the follow walk them to the slot at their own walk speed and facing. offset_cycle and reposition_waypoints are removed. A plain FollowGenerator alone was not enough: the tick test showed it would run ahead or hold on long legs. Commits fb9fcd75 and b2be8e29. Existing tests that pinned the copies (a_new_formation_shape_does_not_restart_the_patrol, the charmed-player re-spacing test) now pin the slots."
+   },
+   {
+    "id": "GAP-pathless-waypoint-formation-followers",
+    "test": "the_followers_of_a_pathless_patrol_take_their_slots",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "refresh_group_formation and respace_formation no longer return at formation_cycle None: followers are seated regardless, as SetFollowersMaster does, and formation_master_stands_idle covers a path with nowhere to go. Commit fb9fcd75. No content row needs this today (every type 2/4 row has a path of 2+ nodes), so it is only reachable from a script or a bad row."
+   },
+   {
+    "id": "GAP-follower-freed-from-charm-default-motion",
+    "test": "a_follower_freed_from_a_charm_goes_back_to_its_slot",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Confirmed against upstream's motion stack and it is an upstream bug: MotionMaster::Initialize drops the formation generator, FormationData::Remove only runs when the charmer holds a slot, and only SetFollowersMaster reseats, which needs a formation event. Fixed by resume_formation_after_uncharm and documented as U?? 'A follower freed from a charm loses its formation motion'. Red confirmed by disabling the fix. Commit fb9fcd75."
+   },
+   {
+    "id": "GAP-script-leader-death-dissolves-ring",
+    "test": "a_dead_script_leader_hands_its_ring_on; a_script_leader_that_leaves_or_despawns_hands_its_ring_on",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "script_leave_creature_group itself now hands the ring to the first living member, because upstream's Remove and OnDelete both go through OnDeath; the ring only dissolves with its last member. The hand-on stays immediate rather than deferred home, as already reasoned in the code for a dynamic formation: the master has no movement to start, and follows wait under the chases. The existing test that removed a leader to dissolve the ring now empties the ring first. Commit a3f6f024."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Added beyond the list, because live followers needed it: b2be8e29 adds formation_master_gone (DB-formation OnDeath/OnDelete). A master that dies with its group out of combat, despawns, or unloads now hands the lead on at once. Before, promotion only happened at home, and live followers would have trailed the corpse. A promoted wandering master now lets go of its old slot too.",
+   "creature_respawn_relocation (world.rs) removes the motion master but never re-initialises default movement, although its comment says so and upstream's Map::CreatureRespawnRelocation calls Initialize(). A creature turned back at an unloaded grid stands at spawn with no motion. For a formation member this also loses the slot until the next formation event. Seen while a test follower crossed a grid seam. Not fixed.",
+   "Flaky test, not mine: world::cast_pipeline_tests::a_scripted_auras_negative_amount_stays_negative_and_axe_toss_lands_in_its_band failed 2 of 60 stress iterations, and failed once in a full world-core run. The range assertion (84..=115) probably needs ignore_crit as well as ignore_hit_calculation, but I did not confirm a crit is the cause. It will randomly redden the gate.",
+   "Upstream's FormationMovementGenerator::HandleMasterDistanceCheck is still unported: run to the master past min(3 x dist, 100) yards, near-teleport past max(5 x dist, 200) yards. The port's follow boost catches up instead. The m_mirrorState slot mirror on a linear path's return is also not ported; offset_cycle's heading-relative offsets used to give that effect. Live slots are now angled off the heading only, which FormationSlotData::GetAngle's mirror would flip.",
+   "SpawnGroup::Spawn's `forced || m_entry.Active` branch: the port's load parks every member under its grid. I did not check whether the Active flag or a forced spawn is honoured for cold grids.",
+   "Not live-verified: all of this is proven by unit tests and tick-driven tests with no navmesh. It changes the motion of all 230 patrol formations (about 540 followers), so a live watch of a real patrol is needed, in particular follower gait, facing and nav routing."
+  ],
+  "checks": "All run on the final HEAD and clean: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, clippy -p world-core --no-default-features --all-targets, clippy with --features bot-debug on the five crates, cargo nextest run --workspace (8835 passed, 227 skipped), nextest with --features bot-debug on the five crates (6432 passed, 148 skipped), typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors, 0 warnings), docgen --check. Exception: cast_pipeline_tests a_scripted_auras_negative_amount... flaked in an earlier world-core run and passed these gate runs. All three commits are SSH-signed (git reports G). The prescribed agent-socket loop was refused by the worktree guard; the session's SSH_AUTH_SOCK was live, so I used that. Live server not exercised. The mutation run left no change: world.rs was restored and the worktree is clean. /scratch/omangos-agent-2 deleted; /scratch/omangos-fix-2 (build target) kept."
+ },
+ {
+  "branch": "fix/deep-gap54-swing",
+  "head": "aa87a54e",
+  "fixed": [
+   {
+    "id": "GAP-next_swing_spell survives MeleeAttackStop and silence",
+    "test": "a_players_queued_swing_spell_empties_as_a_melee_slot_does (world/cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs",
+    "summary": "Commit 17061710. cancel_melee_slot now also interrupts a player's queued swing spell, so MeleeAttackStop, the silence melee arm, Uncharm and the item check all reach it, and a second swing spell displaces the first with INTERRUPTED. New cancel_casting_spell resets only the spell's own GCD category (WorldObject::ResetGCD), so an off-GCD Heroic Strike does not free another spell's running GCD. Leaving the map drops the queue."
+   },
+   {
+    "id": "GAP-begin_cast reads the new spell's CASTING_CANCELS_AUTOREPEAT",
+    "test": "a_players_cast_breaks_his_auto_repeat_by_the_running_spells_flag (world/cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/spells.rs",
+    "summary": "Commit e613ed26. The player path now uses cast_slot_breaks_auto_repeat (the running spell's flag), moved past the on_check_cast_refusal gate so a refused cast breaks nothing. A new auto-repeat spell takes the slot and sends SendAutoRepeatCancel. Corrected the two stale doc comments in spells.rs."
+   },
+   {
+    "id": "GAP-update_auto_repeat hold and forAutoIgnore re-check",
+    "test": "a_cast_or_a_channel_holds_an_auto_repeat_as_the_reference_counts_them (world/cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 90a96855. The hold now counts what IsNonMeleeSpellCasted(false,false,true) counts: the bar plus an untriggered channel not flagged ALLOW_CAST_WHILE_CASTING. A wand ends on a cast as it does on moving (new helper non_melee_cast_running). Upstream's forAutoIgnore re-check is dead code: `return forAutoIgnore` (20602b3ea) made it always true, undoing 0b9684399. It is fixed here, not mirrored: a DO_NOT_RESET_COMBAT_TIMERS cast only holds the shot, with no wind-up and no wand cancel. Documented as a new '## U??' entry in UPSTREAM_BUGS.md, titled 'The auto-repeat re-check for a cast that resets nothing always passes'."
+   },
+   {
+    "id": "GAP-silence walk misses CURRENT_AUTOREPEAT_SPELL",
+    "test": "a_silence_stops_the_auto_repeat_spell_it_prevents (world/cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 3713c1d0. The silence arm walks the auto-repeat slot between generic and channel, for player and creature. No live auto-repeat spell has PreventionType silence (all 4 rows are 2), so this is faithful but unreachable with current data."
+   },
+   {
+    "id": "GAP-Uncharm has no CURRENT_MELEE_SPELL arm",
+    "test": "an_uncharm_empties_the_freed_units_cast_slots (world/cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 3713c1d0. Uncharm's creature arm now interrupts the auto-repeat and melee slots by name. While re-reading I also found uncharm did not port AttackStop(true, true)'s includingCast, so a freed unit's cast on the bar survived; that is now interrupted for creature and player. A freed player's swing spell with no attack running stands, as upstream."
+   },
+   {
+    "id": "GAP-fire_auto_shot lands after a cast time",
+    "test": "an_auto_repeat_shot_goes_off_at_once_or_not_at_all (world/cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit aa87a54e. This gap was wider than reported. triggered_cast_ms used the no-Spell GetSpellCastTime, so every ranged-slot auto-repeat shot got the +500 ms and sat on delayed_triggered: live Auto Shot and wand Shoot landed 0.5 s late on the current tree. A new spell_cast_time_ms applies the IsAutoRepeat exemption, so a shot lands as it fires. An auto-repeat spell with a real cast time now never goes off (Spell::update :3568) while SpellStart still answers OK and the loop continues; no live row has one. Upstream restarts such a Spell every tick; the port keeps one attempt per ranged interval, and that difference is not documented in UPSTREAM_BUGS.md. Updated a_creatures_auto_repeat_spell_takes_the_slot_and_fires_on_the_ranged_timer, which pinned a 3 s shot landing."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "update_auto_repeat reads IsMoving() only for non-players. A moving player re-arms only on movement packets, so between heartbeats the wind-up can run out and a shot can fire while moving. sim.is_moving reads movement_info for players too, so the !is_player guard looks removable. Read from code, not reproduced by a test.",
+   "fire_auto_shot sends no per-shot SMSG_SPELL_START. Upstream's TRIGGERED_AUTOREPEAT spell is not m_IsTriggeredSpell, so Spell::Prepare runs SendSpellStart for each shot (IsNeedSendToClient is true); it also runs AddGCD and the other untriggered branches. The port lands it as execute_cast(triggered = true).",
+   "Spell::update (:3568) also never casts an on-next-swing spell: a TRIGGERED one with a cast time stays uncast upstream, but execute_cast_inner's delay_triggered_cast lands it. Only the auto-repeat half of that line was in my list. Live data has 2 next-swing rows with a cast-time index (3237, 27794).",
+   "begin_cast's on_next_swing arm returns before the GCD is stamped, while upstream's Prepare runs AddGCD for it. 1 of 280 live next-swing rows has StartRecoveryTime > 0.",
+   "A player's queue is (spell, cost) with no target. Upstream's melee spell keeps m_targets: Spell::update cancels it when that target leaves the map, and cast() strikes it rather than the current victim. drop_lost_melee_slot_casts covers only the creature map.",
+   "Unit::InterruptSpell calls AI()->OnSpellInterrupt for every slot, but the port's ranged_mode::on_spell_interrupt runs only from interrupt_pending_cast, not from cancel_auto_repeat, cancel_melee_slot or cancel_spell_channel.",
+   "begin_cast's auto-repeat arm returns before on_check_cast_refusal, so OnCheckCast(true) never runs for a player's auto-repeat cast.",
+   "spells::is_auto_repeat reads only SPELL_ATTR_EX2_AUTO_REPEAT, while upstream's IsAutoRepeatRangedSpell also requires SPELL_ATTR_USES_RANGED_SLOT. No live row differs (all 4 have both).",
+   "begin_cast's auto-repeat arm ignores CastSlot::None: a cast with ignore_current_cast still arms the slot, where upstream's m_ignoreConcurrentCasts leaves it out.",
+   "cancel_timed_cast still clears the whole gcd_ready any-category deadline where WorldObject::ResetGCD erases one category, so a creature's melee-slot or bar cancel wipes that display value (read by the cooldown-list GM output). The player queue path no longer does this."
+  ],
+  "checks": "All requested checks pass at aa87a54e:\n- cargo fmt --check, taplo fmt --check, typos and ast-grep scan\n- check_upstream_bug_refs.py: 0 mismatches\n- clippy --workspace --all-targets -D warnings\n- clippy -p world-core --no-default-features -D warnings (exit 0)\n- clippy with bot-debug on the 5 crates (exit 0)\n- nextest --workspace: 8829 passed, 227 skipped\n- nextest bot-debug: 6426 passed, 148 skipped\n- parity drift: 0 errors, 0 warnings across 263 reports and 1663 ledger rows\n\nAlso passing, beyond the list: docgen --check and cargo test --workspace --doc.\n\nAll 5 commits are SSH-signed; I checked the signature on HEAD with %G? (G). The bare ignored-test set was not run, and no ignored tests were run. The fixes are unit-tested only, not live-verified. Each fix's test was seen failing on its assertion first. The first red run for fire_auto_shot was a test bug (next_shot_at later than `now`); I fixed the test and re-ran it against the old code, where it failed on the delayed_triggered assertion. /scratch/omangos-agent-1 is deleted; the shared build dir /scratch/omangos-fix-1 stays."
+ }
+]

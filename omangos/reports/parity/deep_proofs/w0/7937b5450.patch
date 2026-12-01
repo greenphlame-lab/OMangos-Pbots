@@ -1,0 +1,105 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..155d07c8 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -41682,6 +41681,8 @@ impl MapState {
+         if duration == 0 {
+             return;
+         }
++        // upstream: SpellDefines.h `SPELL_ATTR_EX_IS_CHANNELED`.
++        let is_channeled = template.attributes_ex & 0x0000_0004 != 0;
+         let channel = SpellChannel {
+             spell: spell_id,
+             target,
+@@ -41706,6 +41707,22 @@ impl MapState {
+         );
+         let (start_opcode, start_body) = wire::server::cooldowns::channel_start(spell_id, duration);
+         self.send_raw(caster, start_opcode, start_body);
++        // upstream: Spell::SendChannelStart — SMSG_SPELL_UPDATE_CHAIN_TARGETS, channel target first.
++        if is_channeled
++            && !target.is_empty()
++            && let Some(pos) = self.sim.map.get(caster).map(Entity::position)
++        {
++            let mut body = Vec::with_capacity(24);
++            body.extend(caster.raw().to_le_bytes());
++            body.extend(spell_id.to_le_bytes());
++            body.extend(1_u32.to_le_bytes());
++            body.extend(target.raw().to_le_bytes());
++            let opcode =
++                wire::ServerOpcode::new(wire::messages::opcode::SMSG_SPELL_UPDATE_CHAIN_TARGETS);
++            for observer in self.players_near_pos(&pos) {
++                self.send_raw(observer, opcode, body.clone());
++            }
++        }
+     }
+ 
+     /// `CMSG_CANCEL_CAST` — `InterruptNonMeleeSpells(false, spellId)`. The client names the spell
+@@ -109200,6 +109327,68 @@ mod tests {
+         );
+     }
+ 
++    /// Opening a channel of a `SPELL_ATTR_EX_IS_CHANNELED` (0x4) spell with a target announces
++    /// `SMSG_SPELL_UPDATE_CHAIN_TARGETS` to the caster's set: caster guid (raw u64), spell id, a
++    /// u32 count, then the channel target's raw guid first. Mind Flay rank 1 (15407) carries
++    /// `attributesEx` 16388 = 0x4004.
++    ///
++    /// upstream: classic/src/game/Spells/Spell.cpp `Spell::SendChannelStart` (:4274-4300)
++    #[tokio::test]
++    async fn a_targeted_is_channeled_spell_announces_its_chain_targets() {
++        const MIND_FLAY: u32 = 15407;
++        const DURATION_INDEX: u32 = 27;
++        let mut flay = spells::SpellTemplate::test_zeroed();
++        flay.id = MIND_FLAY;
++        flay.attributes_ex = 16_388;
++        flay.duration_index = DURATION_INDEX;
++        flay.effect = [6, 6, 0];
++        flay.implicit_target_a = [6, 6, 0];
++        let mut fixture = TestMap::new()
++            .with_dbc(|dbc| {
++                dbc.spell_durations.rows.push(
++                    wow_dbc::vanilla_tables::spell_duration::SpellDurationRow {
++                        id: wow_dbc::vanilla_tables::spell_duration::SpellDurationKey::new(
++                            DURATION_INDEX,
++                        ),
++                        duration: 3_000,
++                        duration_per_level: 0,
++                        max_duration: 3_000,
++                    },
++                );
++            })
++            .with_spells([flay]);
++        let priest = fixture.spawn_player(|_| {});
++        let mob = fixture.spawn_creature(|_| {});
++        let _ = fixture.drain_packets(priest);
++
++        // Act
++        fixture.map().start_spell_channel(priest, MIND_FLAY, mob);
++
++        // Assert
++        let mut expected = Vec::new();
++        expected.extend(priest.raw().to_le_bytes());
++        expected.extend(MIND_FLAY.to_le_bytes());
++        expected.extend(1_u32.to_le_bytes());
++        expected.extend(mob.raw().to_le_bytes());
++        let chain: Vec<Vec<u8>> = fixture
++            .drain_packets(priest)
++            .into_iter()
++            .filter_map(|packet| match packet {
++                Outgoing::Packet { opcode, body }
++                    if opcode.get() == wire::messages::opcode::SMSG_SPELL_UPDATE_CHAIN_TARGETS =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .collect();
++        assert_eq!(
++            chain,
++            vec![expected],
++            "SendChannelStart sends one SMSG_SPELL_UPDATE_CHAIN_TARGETS naming the channel target"
++        );
++    }
++
+     /// `CMSG_CANCEL_CAST` is `InterruptNonMeleeSpells(false, spellId)`: each of the three non-melee
+     /// slots is torn down only when the running spell matches the id the client named (or the id is
+     /// `0`). The port dropped the id at the dispatch and cancelled everything, so a stale cancel

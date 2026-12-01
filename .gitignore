@@ -1,0 +1,8 @@
+# Lives beside the repo in Smoon Rust\, never committed
+/data/
+/backups/
+/wow-client/
+/classic-db/
+*.log
+test-gm-credentials.txt
+omangos/target/

@@ -1,0 +1,41 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- Load the logic first so the frame's script handlers resolve. -->
+    <Script file="Ruleset.lua"/>
+
+    <!-- The badge: a small always-on label naming this character's Aura. Movable, because there is no
+         screen position that suits everyone's UI. -->
+    <Frame name="AuraFrame" parent="UIParent" movable="true" enableMouse="true" frameStrata="BACKGROUND">
+        <Size>
+            <AbsDimension x="200" y="20"/>
+        </Size>
+        <Anchors>
+            <Anchor point="TOP">
+                <Offset><AbsDimension x="0" y="-4"/></Offset>
+            </Anchor>
+        </Anchors>
+        <Layers>
+            <Layer level="OVERLAY">
+                <FontString name="AuraFrameLabel" inherits="GameFontNormalSmall" text="">
+                    <Anchors>
+                        <Anchor point="CENTER"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+        <Scripts>
+            <OnLoad>
+                Aura_OnLoad();
+                this:RegisterForDrag("LeftButton");
+            </OnLoad>
+            <OnEvent>
+                Aura_OnEvent(event);
+            </OnEvent>
+            <OnDragStart>
+                this:StartMoving();
+            </OnDragStart>
+            <OnDragStop>
+                this:StopMovingOrSizing();
+            </OnDragStop>
+        </Scripts>
+    </Frame>
+</Ui>

@@ -1,0 +1,39 @@
+[package]
+name        = "nav-viewer"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Offline 3D inspector for the generated navmesh: renders data/nav artifacts and overlays live find_path / reachability queries."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# `--live`: the read-only WorldInspectService client (loopback :50052) feeding the bot overlay.
+admin-proto = { workspace = true }
+anyhow      = { workspace = true }
+bytemuck    = "1"
+clap        = { workspace = true }
+# `--route`: `Map.dbc` resolves the route's map id to its nav folder (`InternalName`).
+dbc = { path = "../../crates/dbc" }
+# The wgpu backend (`eframe::wgpu`) draws the mesh into an offscreen texture; egui paints the 2D
+# overlays (path, gizmos, Z labels) on top. Same egui/eframe 0.35 as `tools/bot-inspector`.
+eframe    = { version = "0.35", default-features = false, features = ["default_fonts", "wayland", "wgpu", "x11"] }
+egui      = "0.35"
+glam      = { workspace = true }
+nav       = { path = "../../crates/nav" }
+nav-build = { workspace = true }
+nav-geom  = { workspace = true }
+nav-query = { workspace = true }
+# `--route`: the dungeon route contract the editor reads, plans and writes edits for.
+playerbot          = { path = "../../crates/playerbot" }
+prost              = { workspace = true }
+tokio              = { workspace = true, features = ["time"] }
+tonic              = { workspace = true }
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+# The live poller's test serves a stub WorldInspectService on an ephemeral loopback port.
+tokio-stream = { workspace = true, features = ["net"] }

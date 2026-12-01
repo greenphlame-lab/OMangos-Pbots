@@ -1,0 +1,141 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..95a65249 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -24947,7 +24947,9 @@ pub struct MapData {
+     /// `battlemaster_entry`, so `CMSG_BATTLEMASTER_HELLO` can resolve the list synchronously. A
+     /// world/continent concern (battlemasters stand in cities), not battleground-instance state —
+     /// loaded on every map. upstream: `MapDataContainer::GetBattleMasterBG` / `battlemaster_entry`.
+-    battlemaster_bgs: HashMap<u32, bg::BattlegroundType>,
++    /// The value carries the battleground template's `(minlvl, maxlvl)` for
++    /// `Player::GetBGAccessByLevel`.
++    battlemaster_bgs: HashMap<u32, (bg::BattlegroundType, u8, u8)>,
+     /// This map's active-locomotion state: the per-unit `MotionMaster` arbiters plus the scripted
+     /// move-arrival, summon-scatter, follow-suppression, and walk-while-chase tables.
+     motion_state: MotionState,
+@@ -73710,18 +73712,28 @@ impl MapState {
+     /// Loads `battlemaster_entry` (creature entry → battleground), so a hello can resolve its list
+     /// without an async query in the tick loop. upstream: `LoadBattleMastersEntry`.
+     async fn load_battlemaster_bgs(&mut self) {
+-        let Ok(rows) = sqlx::query!("SELECT entry, bg_template FROM vanilla.battlemaster_entry")
+-            .fetch_all(&self.sim.pool)
+-            .await
++        use sqlx::Row as _;
++        // Runtime query: the template level range is joined in for `GetBGAccessByLevel`.
++        let Ok(rows) = sqlx::query(
++            "SELECT b.entry, b.bg_template, t.minlvl, t.maxlvl \
++             FROM vanilla.battlemaster_entry b \
++             JOIN vanilla.battleground_template t ON t.id = b.bg_template",
++        )
++        .fetch_all(&self.sim.pool)
++        .await
+         else {
+             return;
+         };
+         self.sim.battlemaster_bgs = rows
+             .into_iter()
+             .filter_map(|row| {
+-                let entry = u32::try_from(row.entry).ok()?;
+-                let bg_type = bg::BattlegroundType::from_id(u32::try_from(row.bg_template).ok()?)?;
+-                Some((entry, bg_type))
++                let entry = u32::try_from(row.try_get::<i32, _>("entry").ok()?).ok()?;
++                let bg_type = bg::BattlegroundType::from_id(
++                    u32::try_from(row.try_get::<i32, _>("bg_template").ok()?).ok()?,
++                )?;
++                let min = u8::try_from(row.try_get::<i16, _>("minlvl").ok()?).unwrap_or(0);
++                let max = u8::try_from(row.try_get::<i16, _>("maxlvl").ok()?).unwrap_or(0);
++                Some((entry, (bg_type, min, max)))
+             })
+             .collect();
+     }
+@@ -73792,9 +73804,24 @@ impl MapState {
+         let Some(Entity::Creature(npc)) = self.sim.map.get(creature) else {
+             return;
+         };
+-        let Some(&bg_type) = self.sim.battlemaster_bgs.get(&npc.entry) else {
++        let Some(&(bg_type, min, max)) = self.sim.battlemaster_bgs.get(&npc.entry) else {
+             return; // not a battlemaster
+         };
++        // upstream: HandleBattlemasterHelloOpcode (:60-65) — `GetBGAccessByLevel` fails →
++        // `SendNotification(LANG_YOUR_BG_LEVEL_REQ_ERROR)` and no list.
++        let Some(Entity::Player(asker)) = self.sim.map.get(player) else {
++            return;
++        };
++        if asker.level < min || asker.level > max {
++            let text = self.sim.script_services.mangos_strings.format(
++                crate::lang::YOUR_BG_LEVEL_REQ_ERROR,
++                asker.locale,
++                &[],
++            );
++            let (opcode, body) = chat::notification(&text);
++            self.send_raw(player, opcode, body);
++            return;
++        }
+         self.sim.script_services.world.battleground(
+             player,
+             bg::BgRequest::List {
+@@ -126455,3 +126482,64 @@ mod convert_item_cap_tests {
+         assert_eq!(carried(&mut map, who), vec![UNIQUE_PRODUCT]);
+     }
+ }
++
++/// Parity proofs for the NPC service handlers (NPC_RECHECK 2026-08-07 services).
++#[cfg(test)]
++mod prover_npc_service_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// Registers `entry` as a battlemaster for `bg_type`, whose template admits levels
++    /// `min..=max` (`battlemaster_entry` joined to `battleground_template`).
++    fn seed_battlemaster(
++        map: &mut MapState,
++        entry: u32,
++        bg_type: bg::BattlegroundType,
++        min: u8,
++        max: u8,
++    ) {
++        map.sim.battlemaster_bgs.insert(entry, (bg_type, min, max));
++    }
++
++    /// PROVER (NPC_RECHECK services#F6): a battlemaster hello from a player outside the
++    /// battleground's level range is refused with `LANG_YOUR_BG_LEVEL_REQ_ERROR`, and no
++    /// battlefield list is requested.
++    ///
++    /// upstream: classic/src/game/BattleGround/BattleGroundHandler.cpp
++    /// `HandleBattlemasterHelloOpcode` (:60-65) — `if (!_player->GetBGAccessByLevel(bgTypeId))
++    /// { SendNotification(LANG_YOUR_BG_LEVEL_REQ_ERROR); return; }`
++    #[tokio::test]
++    async fn prover_services_f6_an_underlevel_battlemaster_hello_is_refused() {
++        const WSG_MASTER: u32 = 14_981;
++        let mut fixture = TestMap::new();
++        seed_battlemaster(
++            fixture.map(),
++            WSG_MASTER,
++            bg::BattlegroundType::WarsongGulch,
++            10,
++            60,
++        );
++        let player = fixture.spawn_player(|player| player.level = 5);
++        let master = fixture.spawn_creature(|creature| {
++            creature.entry = WSG_MASTER;
++            creature.npc_flags = 0x0800; // UNIT_NPC_FLAG_BATTLEMASTER
++        });
++
++        fixture.map().send_battlemaster_hello(player, master);
++
++        let asked_for_list = fixture
++            .drain_world_commands()
++            .into_iter()
++            .any(|command| matches!(command, WorldCommand::Battleground { .. }));
++        assert!(
++            !asked_for_list,
++            "a level-5 player must not be sent the WSG battlefield list"
++        );
++        assert!(
++            fixture
++                .sent_opcodes(player)
++                .contains(&wire::opcodes::SMSG_NOTIFICATION),
++            "the refusal is a notification"
++        );
++    }
++}

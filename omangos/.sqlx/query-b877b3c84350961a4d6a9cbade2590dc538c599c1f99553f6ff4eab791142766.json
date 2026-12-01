@@ -1,0 +1,134 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT creature_id, rewonkillrepfaction1, rewonkillrepfaction2, maxstanding1, maxstanding2, isteamaward1, isteamaward2, rewonkillrepvalue1, rewonkillrepvalue2, teamdependent FROM vanilla.creature_onkill_reputation",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "creature_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "creature_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rewonkillrepfaction1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "rewonkillrepfaction1"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rewonkillrepfaction2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "rewonkillrepfaction2"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "maxstanding1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "maxstanding1"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "maxstanding2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "maxstanding2"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "isteamaward1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "isteamaward1"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "isteamaward2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "isteamaward2"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "rewonkillrepvalue1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "rewonkillrepvalue1"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "rewonkillrepvalue2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "rewonkillrepvalue2"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "teamdependent",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_onkill_reputation",
+            "name": "teamdependent"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b877b3c84350961a4d6a9cbade2590dc538c599c1f99553f6ff4eab791142766"
+}

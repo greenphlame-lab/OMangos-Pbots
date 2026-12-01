@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT map, position_x, position_y, position_z, orientation\n                           FROM vanilla.game_tele\n                           WHERE lower(name) = lower($1)\n                              OR lower(name) LIKE lower($1) || '%'\n                           ORDER BY lower(name) = lower($1) DESC, name LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_tele",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "position_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_tele",
+            "name": "position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_tele",
+            "name": "position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "position_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_tele",
+            "name": "position_z"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "orientation",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_tele",
+            "name": "orientation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "116cd55b0ed46a9565304ec53e05a0de2ad3be8a7537941f2eb39f4018f55a29"
+}

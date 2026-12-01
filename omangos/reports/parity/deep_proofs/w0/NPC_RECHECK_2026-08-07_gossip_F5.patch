@@ -1,0 +1,140 @@
+diff --git a/crates/world-core/src/quests.rs b/crates/world-core/src/quests.rs
+index 813c42d9..e9cc63b6 100644
+--- a/crates/world-core/src/quests.rs
++++ b/crates/world-core/src/quests.rs
+@@ -978,6 +978,14 @@ impl QuestStore {
+         }
+     }
+ 
++    /// Test seam: adds the `creature_involvedrelation` half (who a quest is turned in to).
++    #[cfg(test)]
++    #[must_use]
++    pub(crate) fn with_creature_ends(mut self, ends: impl IntoIterator<Item = (u32, Vec<u32>)>) -> Self {
++        self.creature_ends = ends.into_iter().collect();
++        self
++    }
++
+     /// The template for a quest id.
+     #[must_use]
+     pub fn get(&self, quest: u32) -> Option<&QuestTemplate> {
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..c0d1ffa6 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -65024,14 +65024,24 @@ impl MapState {
+             if !self.quest_event_open(quest_id) {
+                 continue;
+             }
+-            if player.quest_status(quest_id) != quests::status::NONE {
+-                quest_items.push(wire::server::quest_giver::QuestMenuRow {
+-                    quest_id,
+-                    icon: 4,
+-                    level: u32::from(quest.quest_level),
+-                    title: quest.title.clone(),
+-                });
+-            }
++            // upstream: PrepareQuestMenu — COMPLETE and not rewarded → REWARD_REP, INCOMPLETE →
++            // INCOMPLETE; any other status (FAILED) is not listed.
++            let status = player.quest_status(quest_id);
++            let icon = if status == quests::status::COMPLETE
++                && !player.completed_quests.contains(&quest_id)
++            {
++                u32::from(quests::dialog::REWARD_REP)
++            } else if status == quests::status::INCOMPLETE {
++                u32::from(quests::dialog::INCOMPLETE)
++            } else {
++                continue;
++            };
++            quest_items.push(wire::server::quest_giver::QuestMenuRow {
++                quest_id,
++                icon,
++                level: u32::from(quest.quest_level),
++                title: quest.title.clone(),
++            });
+         }
+         for &quest_id in starts {
+             let Some(quest) = self.sim.quest_store.get(quest_id) else {
+@@ -65049,9 +65059,15 @@ impl MapState {
+                 && !self.sim.quest_store.exclusive_group_blocked(player, quest)
+                 && !self.sim.quest_store.chain_blocked(player, quest)
+             {
++                // upstream: PrepareQuestMenu — auto-complete → REWARD_REP, else AVAILABLE.
++                let icon = if quest.is_auto_complete() {
++                    quests::dialog::REWARD_REP
++                } else {
++                    quests::dialog::AVAILABLE
++                };
+                 quest_items.push(wire::server::quest_giver::QuestMenuRow {
+                     quest_id,
+-                    icon: 2,
++                    icon: u32::from(icon),
+                     level: u32::from(quest.quest_level),
+                     title: quest.title.clone(),
+                 });
+diff --git a/crates/world-core/src/world/gossip_state.rs b/crates/world-core/src/world/gossip_state.rs
+index 79954ba3..8a935421 100644
+--- a/crates/world-core/src/world/gossip_state.rs
++++ b/crates/world-core/src/world/gossip_state.rs
+@@ -1719,4 +1719,62 @@ mod tests {
+             "the conversation-ending row credits the speak-to objective"
+         );
+     }
++
++    /// PROVER (NPC_RECHECK gossip#F5): the quest list's icons follow `PrepareQuestMenu` — an
++    /// INCOMPLETE turn-in gets `DIALOG_STATUS_INCOMPLETE` (3), a FAILED one is not listed, and a
++    /// plain offer gets `DIALOG_STATUS_AVAILABLE` (5).
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::PrepareQuestMenu` (:12052-12084);
++    /// QuestDef.h:103-109
++    #[tokio::test]
++    async fn prover_gossip_f5_quest_menu_icons_follow_prepare_quest_menu() {
++        const GIVER: u32 = 901;
++        const FAILED_Q: u32 = 11;
++        const INCOMPLETE_Q: u32 = 12;
++        const OFFER_Q: u32 = 13;
++        let quest = |entry: u32| crate::quests::QuestTemplate {
++            entry,
++            title: format!("Q{entry}"),
++            method: 2,
++            max_level: 255,
++            ..crate::quests::QuestTemplate::default()
++        };
++        let store = crate::quests::QuestStore::with_creature_starts(
++            [quest(FAILED_Q), quest(INCOMPLETE_Q), quest(OFFER_Q)],
++            [(GIVER, vec![OFFER_Q])],
++        )
++        .with_creature_ends([(GIVER, vec![FAILED_Q, INCOMPLETE_Q])]);
++        let mut fixture = TestMap::new().with_quest_store(store);
++        let slot = |quest: u32, status: u8| crate::entities::QuestSlot {
++            quest,
++            status,
++            counts: [0; 4],
++            explored: false,
++            fail_at: 0,
++        };
++        let player = fixture.spawn_player(|player| {
++            player
++                .quest_log
++                .push(slot(FAILED_Q, crate::quests::status::FAILED));
++            player
++                .quest_log
++                .push(slot(INCOMPLETE_Q, crate::quests::status::INCOMPLETE));
++        });
++        let giver = fixture.spawn_creature(|creature| creature.entry = GIVER);
++
++        let map = fixture.map();
++        let Some(crate::entities::Entity::Player(p)) = map.sim.map.get(player) else {
++            panic!("player spawned");
++        };
++        let rows: Vec<(u32, u32)> = map
++            .quest_menu_items(p, giver)
++            .into_iter()
++            .map(|row| (row.quest_id, row.icon))
++            .collect();
++        assert_eq!(
++            rows,
++            vec![(INCOMPLETE_Q, 3), (OFFER_Q, 5)],
++            "FAILED unlisted, INCOMPLETE = 3, offer = 5"
++        );
++    }
+ }

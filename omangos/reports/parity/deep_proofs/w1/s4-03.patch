@@ -1,0 +1,83 @@
+diff --git a/crates/world-core/src/world/cast_state.rs b/crates/world-core/src/world/cast_state.rs
+index 4057f610..3314603f 100644
+--- a/crates/world-core/src/world/cast_state.rs
++++ b/crates/world-core/src/world/cast_state.rs
+@@ -960,6 +960,24 @@ pub(crate) fn begin_cast(
+     const FORM_STEALTH: u8 = 0x1E;
+     let now = Instant::now();
+     let fail = |task: &MapState, reason| -> bool {
++        /// upstream: SpellDefines.h `SPELL_ATTR_EX2_DO_NOT_REPORT_SPELL_FAILURE` (:109).
++        const SPELL_ATTR_EX2_DO_NOT_REPORT_SPELL_FAILURE: u32 = 0x0000_0080;
++        let template = task.sim.spell_store.get(spell_id);
++        // A DO_NOT_REPORT spell's failure goes out as the OK form; a passive spell's reason is
++        // replaced by the hidden DONT_REPORT. upstream: Spell.cpp `Spell::SendCastResult`
++        // (:3849-3852, :3896-3897).
++        if template.is_some_and(|spell| {
++            spell.attributes_ex2 & SPELL_ATTR_EX2_DO_NOT_REPORT_SPELL_FAILURE != 0
++        }) {
++            let (opcode, body) = update::cast_result_ok(spell_id);
++            task.send_raw(caster, opcode, body);
++            return false;
++        }
++        let reason = if template.is_some_and(spells::is_passive) {
++            Reason::DONT_REPORT
++        } else {
++            reason
++        };
+         let (opcode, body) = update::cast_result_fail(spell_id, reason, &[]);
+         task.send_raw(caster, opcode, body);
+         false
+@@ -5645,4 +5663,53 @@ mod charged_spellmod_tests {
+             "a proc-triggered cast is free anyway and leaves the buff for a real one"
+         );
+     }
++
++    /// A spell flagged `SPELL_ATTR_EX2_DO_NOT_REPORT_SPELL_FAILURE` fails SILENTLY: the caster is
++    /// sent the five-byte OK form, not status 2 plus a reason.
++    ///
++    /// Derivation from the reference, by hand:
++    /// - `Spell::SendCastResult` (Spell.cpp:3846-3897): `data << uint32(spellInfo->Id);` then
++    ///   `if (result != SPELL_CAST_OK && !HasAttribute(SPELL_ATTR_EX2_DO_NOT_REPORT_SPELL_FAILURE))
++    ///   { uint8(2); uint8(reason); … } else data << uint8(0);`
++    /// - `SPELL_ATTR_EX2_DO_NOT_REPORT_SPELL_FAILURE = 0x00000080` (SpellDefines.h:109).
++    ///
++    /// Placing Bear Trap (9437 = `DD 24 00 00`, EX2 0x80 in Spell.dbc) refused on the GCD
++    /// (`SPELL_FAILED_NOT_READY`): `DD 24 00 00 | 00` — five bytes. Today: `DD 24 00 00 | 02 | 3C`.
++    ///
++    /// upstream: classic/src/game/Spells/Spell.cpp `Spell::SendCastResult` (:3849, :3896-3897)
++    #[tokio::test]
++    async fn a_do_not_report_spell_fails_with_the_ok_form() {
++        const BEAR_TRAP: u32 = 9437;
++        let mut spell = SpellTemplate::test_zeroed();
++        spell.id = BEAR_TRAP;
++        spell.attributes_ex2 = 0x0000_0080;
++        let mut fixture = TestMap::new().with_spells([spell]);
++        let caster = fixture.spawn_player(|player| player.spells.push(BEAR_TRAP));
++        fixture
++            .map()
++            .sim
++            .cooldown_state
++            .gcd_ready
++            .insert(caster, tokio::time::Instant::now() + std::time::Duration::from_secs(1));
++        let _ = fixture.drain_packets(caster);
++
++        let _ = begin_cast(fixture.map(), caster, BEAR_TRAP, None, None, None, None);
++
++        let body = fixture
++            .drain_packets(caster)
++            .into_iter()
++            .find_map(|packet| match packet {
++                crate::world::Outgoing::Packet { opcode, body }
++                    if opcode == crate::update::SMSG_CAST_RESULT =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            });
++        assert_eq!(
++            body,
++            Some(vec![0xDD, 0x24, 0x00, 0x00, 0x00]),
++            "a DO_NOT_REPORT_SPELL_FAILURE spell's failure goes out as status 0"
++        );
++    }
+ }

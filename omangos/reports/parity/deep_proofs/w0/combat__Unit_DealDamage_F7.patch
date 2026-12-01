@@ -1,0 +1,78 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..00ea3880 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -55678,16 +55678,26 @@ impl MapState {
+             damage = vetoed;
+             absorbed = veto_absorb(absorbed, before, damage);
+         }
++        // A non-DOT hit stands a seated victim up (since patch 1.5.0) — "including 0 damage", and a
++        // creature too unless it is stunned. upstream: Unit::DealDamage (:903-910) —
++        // `!victim->IsStandState() && (IsPlayer || !IsStunned)`.
++        if matches!(kind, DamageKind::Direct) {
++            /// Not `Unit::IsStandState`: sit (1, 2, 4, 5, 6), sleep (3), kneel (8).
++            const NOT_STANDING: [u8; 7] = [1, 2, 3, 4, 5, 6, 8];
++            let seated_creature = matches!(self.sim.map.get(target),
++                Some(Entity::Creature(creature)) if NOT_STANDING.contains(&creature.stand_state));
++            if seated_creature {
++                if !self.sim.aura.book.has_kind(target, auras::AURA_MOD_STUN) {
++                    self.creature_stand_state(target, 0);
++                }
++            } else {
++                self.set_stand_state(target, 0, false);
++            }
++        }
+         if damage == 0 {
+             return absorbed;
+         }
+         self.roll_combat_durability(attacker, target);
+-        // A connecting non-DOT hit stands a seated victim up (since patch 1.5.0), so only the first
+-        // swing against a sitting target auto-crits. No-ops for non-players and already-standing.
+-        // upstream: Unit::DealDamage.
+-        if matches!(kind, DamageKind::Direct) {
+-            self.set_stand_state(target, 0, false);
+-        }
+         // Taking damage does NOT dismount: vanilla mount auras carry only
+         // AURA_INTERRUPT_FLAG_UNDERWATER_CANCELS (0x80), not AURA_INTERRUPT_FLAG_DAMAGE (0x2), so
+         // `DealDamage`'s `RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_DAMAGE)` never removes
+@@ -111743,6 +111753,40 @@ mod tests {
+     /// (`InterruptOrDelaySpell`, which runs after the return) is spared.
+     ///
+     /// upstream: classic/src/game/Entities/Unit.cpp `Unit::DealDamage` (:917-955)
++    /// A non-DOT hit stands a seated, unstunned CREATURE up too — upstream's stand-up arm is
++    /// `IsPlayer || !IsStunned`, not players only. A creature that spawns sitting through
++    /// `creature_addon` therefore rises when struck.
++    ///
++    /// upstream: classic/src/game/Entities/Unit.cpp `Unit::DealDamage` (:903-910)
++    #[tokio::test]
++    async fn a_direct_hit_stands_a_seated_creature_up() {
++        // Arrange
++        let mut fixture = TestMap::new();
++        let player = fixture.spawn_player(|_| {});
++        let mob = fixture.spawn_creature(|creature| {
++            creature.health = 500;
++            creature.stand_state = 1; // UNIT_STAND_STATE_SIT
++        });
++
++        // Act — a 50-point physical hit.
++        fixture.map().apply_damage(
++            mob,
++            50,
++            player,
++            DamageKind::Direct,
++            0x1,
++            Instant::now(),
++        );
++
++        // Assert
++        assert_eq!(health_of(&mut fixture, mob), 450, "the hit connected");
++        let stand_state = match fixture.map().sim.map.get(mob) {
++            Some(Entity::Creature(creature)) => creature.stand_state,
++            _ => panic!("the fixture creature is on the map"),
++        };
++        assert_eq!(stand_state, 0, "the struck creature stands up");
++    }
++
+     #[tokio::test]
+     async fn a_fully_absorbed_hit_still_breaks_a_damage_flagged_channel() {
+         // Power Word: Shield (17): an all-school `SPELL_AURA_SCHOOL_ABSORB` (69) pool.

@@ -1,0 +1,72 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..de08c3f1 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -64281,6 +64281,12 @@ impl MapState {
+             return;
+         };
+         let next = u32::from(player.bank_bag_slots) + 1;
++        /// upstream: `BANK_SLOT_BAG_END - BANK_SLOT_BAG_START` (classic: 69 - 63).
++        const MAX_BANK_BAG_SLOTS: u32 = 6;
++        // upstream: HandleBuyBankSlotOpcode returns silently past the last bag slot.
++        if next > MAX_BANK_BAG_SLOTS {
++            return;
++        }
+         let Some(price) = self.sim.dbc.bank_bag_slot_price(next) else {
+             let (opcode, body) = wire::server::bank::buy_bank_slot_result(
+                 wire::server::bank::bank_slot_result::FAILED_TOO_MANY,
+@@ -126455,3 +126461,54 @@ mod convert_item_cap_tests {
+         assert_eq!(carried(&mut map, who), vec![UNIQUE_PRODUCT]);
+     }
+ }
++
++/// Parity proofs for the NPC service handlers (NPC_RECHECK 2026-08-07 services).
++#[cfg(test)]
++mod prover_npc_service_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// PROVER (NPC_RECHECK services#F4): a player who already owns all six bank bag slots cannot
++    /// buy a seventh, whatever `BankBagSlotPrices.dbc` prices row 7 at.
++    ///
++    /// upstream: classic/src/game/Entities/ItemHandler.cpp `HandleBuyBankSlotOpcode` (:897-904)
++    /// `if (slot > (BANK_SLOT_BAG_END - BANK_SLOT_BAG_START)) return;`
++    #[tokio::test]
++    async fn prover_services_f4_a_seventh_bank_bag_slot_is_not_for_sale() {
++        use wow_dbc::vanilla_tables::bank_bag_slot_prices::{
++            BankBagSlotPricesKey, BankBagSlotPricesRow,
++        };
++        const GOLD_100K: u32 = 100_000 * 10_000;
++        let mut fixture = TestMap::new().with_dbc(|dbc| {
++            dbc.push_race(1, 49, 50, 1);
++            dbc.push_faction_template(1, 10, 0b01, 0b01, 0);
++            for id in 1..=12 {
++                dbc.bank_bag_slot_prices.rows.push(BankBagSlotPricesRow {
++                    id: BankBagSlotPricesKey::new(id),
++                    cost: if id <= 6 { 1_000 } else { 999_999_999 },
++                });
++            }
++        });
++        let player = fixture.spawn_player(|player| {
++            player.race = 1;
++            player.bank_bag_slots = 6;
++            player.money = GOLD_100K;
++        });
++        let banker = fixture.spawn_creature(|creature| {
++            creature.faction = 1;
++            creature.npc_flags = npcflag::BANKER;
++        });
++
++        fixture.map().buy_bank_slot(player, banker);
++
++        let (slots, money) = match fixture.map().sim.map.get(player) {
++            Some(Entity::Player(p)) => (p.bank_bag_slots, p.money),
++            _ => panic!("player spawned"),
++        };
++        assert_eq!(
++            (slots, money),
++            (6, GOLD_100K),
++            "no seventh bag slot is sold and nothing is charged"
++        );
++    }
++}

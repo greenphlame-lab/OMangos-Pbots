@@ -1,0 +1,21 @@
+[package]
+name        = "content"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Native ports of the ScriptDevAI content scripts, registered by creature_template.ScriptName."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff       = { workspace = true }
+rand       = { workspace = true }
+shared     = { path = "../shared" }
+tracing    = { workspace = true }
+world-core = { path = "../world-core" }
+
+[dev-dependencies]
+tokio      = { workspace = true, features = ["macros", "rt"] }
+world-core = { path = "../world-core", features = ["testkit"] }

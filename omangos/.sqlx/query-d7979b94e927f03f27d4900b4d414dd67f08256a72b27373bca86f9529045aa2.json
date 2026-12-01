@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character_pet SET slot = $1 WHERE owner_guid = $2 AND slot = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int8",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d7979b94e927f03f27d4900b4d414dd67f08256a72b27373bca86f9529045aa2"
+}

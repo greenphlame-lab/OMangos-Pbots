@@ -1,0 +1,80 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..155d07c8 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -100419,6 +100477,75 @@ mod tests {
+         );
+     }
+ 
++    /// A herb dropped into an equipped Soul Pouch is refused with
++    /// `EQUIP_ERR_ITEM_DOESNT_GO_INTO_BAG2` (16), and the packet's trailing byte names the target
++    /// bag's slot (19) so the client can say which bag. A slot past the bag's size is
++    /// `EQUIP_ERR_INT_BAG_ERROR` (40).
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::_CanStoreItem_InSpecificSlot`
++    /// (`bagSlot = bag; return EQUIP_ERR_ITEM_DOESNT_GO_INTO_BAG2` / `EQUIP_ERR_INT_BAG_ERROR`) →
++    /// `Player::SwapItem` → `Player::SendEquipError` (:11111-11116, `data << uint8(slot)`)
++    #[tokio::test]
++    async fn a_herb_into_a_soul_pouch_names_the_bag_slot_in_doesnt_go_into_bag2() {
++        /// The first equipped-bag slot. upstream: `INVENTORY_SLOT_BAG_START`.
++        const BAG_SLOT: u8 = 19;
++        /// `INVTYPE_BAG`.
++        const INVTYPE_BAG: u8 = 18;
++        let mut fixture = TestMap::new();
++        let owner = fixture.spawn_player(|player| {
++            let mut pouch = entities::OwnedItem::test_dummy(730);
++            pouch.entry = 22243; // Small Soul Pouch
++            pouch.bag = BUILTIN_BAG;
++            pouch.slot = BAG_SLOT;
++            pouch.inventory_type = INVTYPE_BAG;
++            pouch.item_class = 1; // ITEM_CLASS_CONTAINER
++            pouch.item_subclass = 1; // ITEM_SUBCLASS_SOUL_CONTAINER
++            pouch.container_slots = 12;
++            player.items.push(pouch);
++            let mut herb = entities::OwnedItem::test_dummy(731);
++            herb.entry = 2447; // Peacebloom
++            herb.bag = BUILTIN_BAG;
++            herb.slot = BACKPACK_START;
++            herb.inventory_type = 0;
++            herb.bag_family = 6; // BAG_FAMILY_HERBS
++            player.items.push(herb);
++        });
++        let refusal = |fixture: &mut TestMap| -> Option<(u8, u8)> {
++            fixture
++                .drain_packets(owner)
++                .into_iter()
++                .find_map(|packet| match packet {
++                    Outgoing::Packet { opcode, body }
++                        if opcode == inventory::SMSG_INVENTORY_CHANGE_FAILURE =>
++                    {
++                        Some((body.first().copied()?, body.last().copied()?))
++                    }
++                    _ => None,
++                })
++        };
++        let _ = fixture.drain_packets(owner);
++
++        // Act 1 — the herb into the soul pouch's first slot.
++        fixture
++            .map()
++            .move_item(owner, (BUILTIN_BAG, BACKPACK_START), (BAG_SLOT, 0));
++        assert_eq!(
++            refusal(&mut fixture),
++            Some((16, BAG_SLOT)),
++            "a wrong-family bag is EQUIP_ERR_ITEM_DOESNT_GO_INTO_BAG2 naming the bag's slot"
++        );
++
++        // Act 2 — past the pouch's twelve slots.
++        fixture
++            .map()
++            .move_item(owner, (BUILTIN_BAG, BACKPACK_START), (BAG_SLOT, 30));
++        assert_eq!(
++            refusal(&mut fixture),
++            Some((40, BAG_SLOT)),
++            "a slot outside the bag is EQUIP_ERR_INT_BAG_ERROR"
++        );
++    }
++
+     /// "do not let charmed players/creatures teleport" sits at the very top of `Player::TeleportTo`,
+     /// *above* the near/far split, so it guards a cross-map transfer exactly as it guards a
+     /// same-map relocation. Being someone's pet owner is not being charmed — only a borrowed

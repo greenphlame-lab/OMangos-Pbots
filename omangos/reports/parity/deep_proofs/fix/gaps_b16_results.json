@@ -1,0 +1,66 @@
+[
+ {
+  "branch": "fix/deep-gap16-combat",
+  "head": "9cce0890",
+  "fixed": [
+   {
+    "id": "GAP-damage-shield-hit-result",
+    "test": "world::tests::a_resisted_damage_shield_logs_the_miss_and_deals_nothing, world::tests::a_damage_shield_on_an_immune_attacker_reports_immune_instead_of_landing",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 9cce0890. reflect_damage_shields now walks the shields one effect at a time, as upstream walks one Aura per effect index. For each it calls SpellHitResult with the holder as caster and the attacker as victim, effectMask 1<<effIndex and no reflect. A miss or resist sends SMSG_SPELLLOGMISS and skips the shield (the port's IMMUNE2 is sent as IMMUNE). Then, if the attacker is immune to the shield's school (IsImmuneToDamage), it sends SMSG_SPELLORDAMAGE_IMMUNE and skips. Only after both checks does it send SMSG_SPELLDAMAGESHIELD and deal the damage. I added spell_hit_roll_masked and spell_positive_toward_masked so a caller can pass upstream's explicit effectMask; the existing spell_hit_roll and spell_positive_toward now call them."
+   },
+   {
+    "id": "GAP-split-damage-immunity-abort",
+    "test": "world::tests::an_immune_split_caster_takes_nothing_and_the_victim_keeps_its_mitigation",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 2a4b147f. Confirmed this is an upstream bug. In CalculateDamageAbsorbAndResist (Unit.cpp:2551-2555 flat, :2585-2589 pct), an immune split caster triggers a `return` that skips the `*absorb = damage - remainingDamage - *resist` writeback. The victim then eats the whole hit, its spent PW:S/mana-shield pools are not credited, and later split auras and death prevention never run. vMaNGOS HandleSplitDamage has no such exit. Fixed: the split share comes off the victim (upstream already subtracts it before the test), the immune caster gets SPELL_MISS_IMMUNE, and the walk continues. The immunity check now uses immune_to_damage, which includes creature-template school immunity, matching the virtual IsImmuneToDamage. Documented as '## U?? \u2014 An immune split-damage caster discards the victim's whole mitigation'. The old test an_immune_split_caster_makes_the_victim_eat_the_whole_hit pinned the bug (absorb 0, pet health 1900). It is rewritten and renamed: absorb is now 40 and pet health 1976, and it adds a second, percentage (Soul Link) split to show the walk carries on past the immune caster."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Unit::DealMeleeDamage's damage-shield loop (Unit.cpp:2282-2290) also calls ApplySpellMod(spellId, SPELLMOD_DAMAGE, damage) when the victim is a player, and Unit::DealDamageMods(victim, this, damage, nullptr, SPELL_DIRECT_DAMAGE, spellProto) before the SMSG_SPELLDAMAGESHIELD send. reflect_damage_shields (world.rs) does neither, so a shield's log amount ignores the holder's damage spellmods and DealDamageMods' alive, evade and script-veto handling.",
+   "Other comments in crates/world-core/src/world.rs are still labelled as mirrored upstream bugs. Per the contract these need a fix-or-justify decision: ~155409 (Retaliation's upstream double dispatch, 'mirrored bug-for-bug'), ~143783 ('replicated bug-for-bug' absorb tooltip case), ~67092 (DoT ticking 4x3s, 'mirrored bug-for-bug'), ~51409 (duplicate empty packet, 'reproduced bug-for-bug'), ~134531."
+  ],
+  "checks": "On the final tree: cargo fmt --check passed; cargo clippy --workspace --all-targets -D warnings passed; cargo clippy -p world-core --no-default-features --all-targets -D warnings passed; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings passed. cargo nextest run --workspace: 7705/7705 passed. nextest with the bot-debug package set: 5514/5514 passed. typos and ast-grep scan are clean; both ran after the last edit, which only reworded a comment so typos would pass. Both commits are SSH-signed, and the signature verifies."
+ },
+ {
+  "branch": "fix/deep-gap16-area",
+  "head": "d121c6c3",
+  "fixed": [
+   {
+    "id": "GAP-spell-cancel-removes-dynobjects",
+    "test": "world::persistent_area_cast_tests::a_cancelled_channel_takes_its_ground_objects_and_a_completed_one_does_not; world::persistent_area_cast_tests::an_interrupted_cast_bar_takes_the_ground_objects_of_its_spell",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/persistent_area_cast_tests.rs",
+    "summary": "Commit 1fa9af18. Added MapState::remove_dyn_objects(caster, spell), a port of Unit::RemoveDynObject. It tears down the caster's persistent areas for that spell, releasing the auras they hold, and any far-sight focus for it, resetting the camera. Both Spell::cancel paths call it: stop_channel(Cancelled) and interrupt_pending_cast, matching Spell.cpp:3151-3156, which runs it whatever state the spell was in. A channel that completes (finish(true)) still leaves its objects to expire on their own."
+   },
+   {
+    "id": "GAP-persistent-area-damage-per-unit-clock",
+    "test": "world::persistent_area_cast_tests::a_unit_entering_the_damage_field_is_hit_one_amplitude_after_its_own_entry",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/persistent_area.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/scripts.rs, crates/content/src/spells/mage.rs, crates/world-core/src/world/persistent_area_cast_tests.rs",
+    "summary": "Commit 737e5a16. Every persistent-area slot, the PERIODIC_DAMAGE slot included, now puts its PersistentAreaAura on each unit it reaches through the new aura_state::apply_persistent_area_aura. The holder lasts for the object's remaining time (GetDuration), and the aura system ticks it from that unit's own entry. The object visits on every update, and its period/next_tick cadence fields are gone. Removed persistent_tick_damage, dispatch_persistent_area_tick and the AuraScript::on_area_tick hook. Blizzard's Improved Blizzard chill now runs from on_periodic_tick_end on the held aura (ctx.me() is the affected unit), which is how upstream binds it. Updated each_persistent_area_slot_lays_its_own_object_and_hurricane_slows to expect mask 0b11, since the damage slot now holds its aura too. Replaced the persistent_area.rs unit tests for the old cadence with an expiry test."
+   },
+   {
+    "id": "GAP-persistent-area-visit-helper-filters",
+    "test": "world::persistent_area_cast_tests::{a_script_targeted_ground_aura_reaches_only_its_listed_entries, a_script_aoe_ground_aura_skips_the_polarity_check, a_players_only_ground_aura_spares_creatures, a_line_of_sight_ignoring_ground_aura_reaches_behind_a_wall, an_immunity_to_one_slot_refuses_that_slots_object_alone, a_friendly_ground_aura_reaches_its_own_caster, a_later_ground_object_stretches_the_holder_and_keeps_it_past_the_first}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/persistent_area.rs, crates/world-core/src/world/persistent_area_cast_tests.rs",
+    "summary": "Commit d121c6c3. persistent_area_targets now follows VisitHelper in upstream order. Added: the spell_script_target gate (per slot via inverse_effect_mask, skipping gameobject rows, replacing the polarity check); the TARGET_ENUM_UNITS_SCRIPT_AOE_AT_DEST_LOC neutral arm (new PersistentArea.target_mode, the slot's implicit target B else A, matching DynamicObject::m_target); SPELL_ATTR_EX3_ONLY_ON_PLAYER; per-slot immunity under !NO_IMMUNITIES (IsImmuneToSpell for the slot's mask, using spell_immunity_verdict IMMUNE2 plus creature_immune_to_spell, and IsImmuneToSpellEffect, using spell_effect_immunity_mask for the slot bit); and the IGNORE_LINE_OF_SIGHT bypass. Removed the unconditional caster exclusion, so only the GM skip spares the owner (i_check). An existing holder is stretched to the object's remaining time when that is longer, with SMSG_UPDATE_AURA_DURATION sent. Release now keeps the aura while ANY other object of the caster's for that spell still affects the unit, as PersistentAreaAura::Update does through GetDynObject(spell, eff, target). Removed the now-unused school_immune helper and pointed its test a_templates_school_immunity_applies_without_any_creature_immunities_row at template_school_immune. I mutation-checked the script-target and neutral arms."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Spell::EffectPersistentAA passes the cast's rolled `damage` (once per cast) to every PersistentAreaAura via i_dynobject.GetDamage()/GetBasePoints(). The port's apply_spell_auras re-rolls the effect value for each unit it applies to, so a spell with dice variance can give units in one field different per-tick amounts (world.rs spawn_persistent_area / aura_state::apply_persistent_area_aura).",
+   "VisitHelper calls caster->CasterHitTargetWithSpell(caster, target, spellInfo, false) on a unit's first entry (!IsAffecting). The port has no counterpart in the persistent-area tick: no combat engagement, no hit procs and no AI spell-hit notification when a unit steps into a ground AoE (world.rs tick_persistent_areas).",
+   "PersistentAreaAura::Update removes ONLY the departing slot's aura (RemoveSingleAuraFromSpellAuraHolder). The port's release_persistent_area_unit removes the whole holder, or keeps it whole if any other object still affects the unit, because the aura book has no per-slot removal. This differs only when sibling slots of one cast disagree on a unit (e.g. immune to one slot).",
+   "DynamicObject::Delay (channel pushback shortening the object's m_aliveTime and the held auras' durations) has no counterpart: a pushed-back Blizzard/Hurricane channel does not shorten its ground objects.",
+   "DynamicObject::OnPersistentAreaAuraEnd / OnPersistentAreaAuraCheckTarget AuraScript hooks are not exposed in scripts.rs. No classic ScriptDevAI script implements them today, so nothing is lost yet.",
+   "persistent_area_targets resolves i_check through controlling_player (which also follows a charmer); upstream uses GetOwner() only. Creature_immune_to_spell's caster!=target guard means a creature's own ground object skips its template immunity on itself, while VisitHelper always passes castOnSelf=false.",
+   "world.rs: the doc comment for template_school_immune sits above periodic_immune_to_damage (a pre-existing misplacement near line 103300)."
+  ],
+  "checks": "All green at d121c6c3: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy for the playerbot, playerbot-host, playerbot-world, world-core and vanilla-world crates with --features bot-debug -D warnings; cargo nextest run --workspace (7712 passed); the same bot-debug crates under nextest (5521 passed); typos and ast-grep scan both clean. All three commits are SSH-signed (G)."
+ }
+]

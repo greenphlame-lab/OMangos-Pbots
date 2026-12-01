@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, ench, chance::real AS \"chance!\"\n           FROM vanilla.item_enchantment_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_enchantment_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ench",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_enchantment_template",
+            "name": "ench"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "chance!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_enchantment_template",
+            "name": "chance"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "921e7e1420a45381dd31672edb65351401c9af86e662e1c88b3270cebc4a8a17"
+}

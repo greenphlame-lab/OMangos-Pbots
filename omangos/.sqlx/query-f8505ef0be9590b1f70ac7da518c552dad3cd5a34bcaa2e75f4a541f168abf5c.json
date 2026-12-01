@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.character_social WHERE char_guid = $1 AND contact_guid = $2 AND is_ignore = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f8505ef0be9590b1f70ac7da518c552dad3cd5a34bcaa2e75f4a541f168abf5c"
+}

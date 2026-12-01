@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, position_x, position_y, position_z, orientation, spawntimesecs FROM vanilla.creature_ai_summons",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_summons",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "position_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_summons",
+            "name": "position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_summons",
+            "name": "position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "position_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_summons",
+            "name": "position_z"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "orientation",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_summons",
+            "name": "orientation"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "spawntimesecs",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_summons",
+            "name": "spawntimesecs"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "49326015312bb8ad4873698802afaca5060a4ec3ed4462b4da7f811941ed10c1"
+}

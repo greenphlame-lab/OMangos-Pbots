@@ -1,0 +1,19 @@
+3b0d4e84b Spell: fix castspell server crash (#819)
+f8ce5c311 [z2835] Refactor PetAI
+38ad365c8 PlayerAI: Add check against mandatory target
+2872ec958 Code quality : overrides. (#632)
+0166c81d6 Various (very minor) fixes suggested by CppCheck
+7cd99ec83 Strat: Add threat wipe to ice tomb on maleki the pallid
+54327c8fa Script more on death avenger spells
+ecddb763a Fix compilation of playerai commit
+13aa63bb4 Fix compilation warnings. Change Location to Position. SpawnLocation, WaveLocation single def.
+b4d553c82 Fix compilation warnings. ++ on volatile variable, arithmetic on dif enums, start change Location to Position
+a0b1d499e EAI: Remove now redundant error due to spell lists use
+91de3f826 [Spell] Rename GreaterInvisibilityMob to DetectThroughInvisibilityMob
+cfadfaf3a Refactor: Make function for generating Bitmasks
+d13b6a3ba AI: Tryfix linux compilation
+2329fc3bc Remove a few unneeded includes.
+075438014 Implement silithus areatrigger with fetchable spawn group by string id
+94e6e4d23 EAI: Implement EVENT_T_FRIENDLY_MISSING_BUFF 0x4 field in renamed InCombat to Flags
+c0279d379 Port spell_summon_water_elemental from wotlk
+6b2f8e13e Implement script for linkens boomerang return

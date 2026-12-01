@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.mail SET item_guid = NULL, item_entry = NULL, cod = 0 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df8761fdad893c388a5ce9e0273a2958c7f5a7d3175bc5612b7174479b894278"
+}

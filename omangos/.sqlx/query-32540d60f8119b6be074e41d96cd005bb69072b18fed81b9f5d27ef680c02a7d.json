@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.player_group (id, leader_guid, is_raid, loot_method, loot_threshold, master_looter) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO UPDATE SET leader_guid = $2, is_raid = $3, loot_method = $4, loot_threshold = $5, master_looter = $6",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Bool",
+        "Int2",
+        "Int2",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "32540d60f8119b6be074e41d96cd005bb69072b18fed81b9f5d27ef680c02a7d"
+}

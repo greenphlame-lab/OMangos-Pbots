@@ -1,0 +1,212 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.message_type, m.stationery, m.sender_guid, m.subject, m.body, m.money,\n                  m.cod, m.item_guid, m.item_entry, m.checked, m.deliver_time, m.expire_time,\n                  m.mail_template_id,\n                  COALESCE(ii.stack_count, 0) AS \"stack!\",\n                  COALESCE(ii.durability, 0) AS \"durability!\",\n                  COALESCE(ii.perm_enchant_id, 0) AS \"perm_enchant!\",\n                  COALESCE(ii.randomprop_id, 0) AS \"random_prop!\"\n           FROM vanilla.mail m\n           LEFT JOIN vanilla.item_instance ii ON ii.item_guid = m.item_guid\n           WHERE m.receiver_guid = $1\n           ORDER BY m.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "message_type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "message_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "stationery",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "stationery"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sender_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "sender_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "money",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "money"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "cod",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "cod"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "item_guid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "item_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "item_entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "item_entry"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "checked",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "checked"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "deliver_time",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "deliver_time"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "expire_time",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "expire_time"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "mail_template_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.mail",
+            "name": "mail_template_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "stack!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "durability!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "perm_enchant!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "random_prop!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "62a6750ea21a8fd0d2a01b787bf22c2af2339e0344acaa3dac1fff63b34467eb"
+}

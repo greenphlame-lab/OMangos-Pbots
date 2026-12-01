@@ -1,0 +1,42 @@
+[
+ {
+  "branch": "fix/deep-gap12",
+  "head": "19f860a9",
+  "fixed": [
+   {
+    "id": "GAP-pet_has_path_to near point",
+    "test": "world::pathfinder_route_tests::an_imps_casting_position_sweeps_round_what_its_target_cannot_see_through",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit 31230d85. pet_has_path_to now picks its goal with MapState::near_point(target, Some(pet), pet bounding radius, attack distance, target->GetAngle(pet), target pos). That is upstream's GetNearPoint: the naive point, the pet's own UpdateAllowedPositionZ, then the |init_z-z|<dist + LOS test and the ObjectPosSelector sweep. It now runs for melee pets (distance 0) too. isInWater only matters when there is no searcher, so it does not apply here (near_point doc updated). The test puts a post in front of the imp's naive 25-yd point. Before the fix the imp refused the attack; after it, the sweep finds a clear point."
+   },
+   {
+    "id": "GAP-spell_area_targets LOS_CASTER",
+    "test": "world::tests::a_cone_gather_sights_each_unit_from_the_casters_eye",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commits 74542e44 and 19f860a9. AreaGather now carries a GatherLos (Point for the sphere rows 15/16/30/31, which are TARGET_LOS_SRC/DEST; Caster for the cone rows 24/54/59/60, which have no los column and default to TARGET_LOS_CASTER). A Caster row tests the target's eye against the caster's position plus the caster's GetCollisionHeight (IsWithinLOSInMap(caster)). The check now lives in a helper, area_gather_sighted. The test has a ledge above the caster's eye but below a tall target's eye. Before the fix the target was dropped; after it, the target is hit. Rows 36/28/29/56 are not enumerated by spell_area_targets at all (see new_gaps)."
+   },
+   {
+    "id": "GAP-mode 40/38 GO search IsSpawned",
+    "test": "world::tests::a_despawned_object_is_not_a_script_target",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/script_near_caster.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 338f71ac. The divergence is real, but it is an upstream bug, so it is fixed by documenting it, not mirrored. AllGameObjectEntriesListInObjectRangeCheck has no IsSpawned test, while its area sibling PosRangeCheck (:723) and the fishing-hole check do. So the mode-40 chain trim can pick a nearer object that is waiting to respawn. Live DB: the Silithus wind-stone summons (24734 etc.) are mode 40 ACTIVATE_OBJECT, and that effect despawns the stone it targets. Added an UPSTREAM_BUGS.md entry under the heading '## U?? \u2014 Script-targeted gameobject searches pick unspawned objects' and referenced it from script_target_gameobjects and script_near_caster_gameobject. The port already behaves like the fixed check, because despawned and dormant objects are not on the map. So the new pin test was green from the start; no red was possible without mirroring the bug."
+   },
+   {
+    "id": "GAP-string-id GO test seam",
+    "test": "world::script_near_caster::tests::a_string_id_gameobject_target_reach_adds_the_casters_combat_reach",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/script_near_caster.rs",
+    "summary": "Commit 5d445a8a. The premise was wrong: a test seam already exists, SpawnGroupStore::from_groups (cfg(test)) with public SpawnGroup fields, string_id included. The new test builds a gameobject spawn group tagged with a string id. Half a combat reach past the range, the cast keeps its target (Ok(target)); 1.5 reaches past, it fails OUT_OF_RANGE. Red was seen by mutation: removing the '+ self.combat_reach(caster)' widening from the string-id gameobject arm fails the in-reach assertion. The code was then restored."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "spell_area_targets / area_gather_slot only handle the sphere rows 15/16/30/31, the cone rows 24/54/59/60, script AoE 7, and the party modes 20/33/34. TARGET_ENUM_UNITS_ENEMY_WITHIN_CASTER_RANGE (36), ENEMY/FRIEND_AOE_AT_DYNOBJ_LOC (28/29) and RAID_WITHIN_CASTER_RANGE (56) are not enumerated there. Check whether any 1.12 spell uses 36 or 56 and is now missing its area targets (28/29 may be handled by the dynobject code).",
+   "resolve_script_near_caster carries a pre-existing #[allow(clippy::too_many_lines, reason=...)] (crates/world-core/src/world/script_near_caster.rs). The contract says to use #[expect]. Not touched."
+  ],
+  "checks": "All run at HEAD 19f860a9 with CARGO_TARGET_DIR=~/.cache/omangos-fix-0 and SQLX_OFFLINE=true, all green: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings; cargo nextest run --workspace (7676 passed); nextest of the same bot-debug package set (5482 passed); typos; ast-grep scan. All commits are SSH-signed."
+ }
+]

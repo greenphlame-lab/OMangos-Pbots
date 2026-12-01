@@ -1,0 +1,610 @@
+//! Travel behaviour-tree leaf nodes, extracted from [`super`](super) (the `bt.rs` monolith split).
+//!
+//! Long-distance travel leaves: take a flight-path taxi, cross a continent (boat/zeppelin/portal),
+//! and the general travel-to-destination leaf with its destination blacklist/tracking helpers.
+//! Byte-identical: the items move verbatim from `bt.rs`.
+
+use crate::engine::bt_nodes::BtResult;
+use crate::engine::context::TickContext;
+use playerbot_world::World;
+
+use super::{is_self_bot, qtrace};
+
+/// Walk to the nearest flight master, then fly toward `(tx, ty, tz)` on the CURRENT continent — the
+/// reusable "approach via taxi" leg shared by [`tick_take_taxi`] (aiming at the travel dest) and the
+/// cross-continent boarding-dock leg ([`tick_cross_continent`]). Returns `Running` while walking to
+/// the flight master (or while already aloft), and `Success` once the flight starts. When flight
+/// genuinely can't get the bot there — no flight master in reach, the flight master is beyond the
+/// walkable mesh, or no boardable route exists — it hands off to [`teleport_hop_toward`], the
+/// PlayerBots-faithful fallback that blinks the bot a bounded chunk toward the target instead of idling.
+fn approach_via_taxi<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    tx: f32,
+    ty: f32,
+    tz: f32,
+) -> BtResult {
+    /// How close (yards) to the flight master counts as "standing at it".
+    const AT_MASTER: f32 = 8.0;
+
+    // Already on a flight — let the server fly the bot. Return RUNNING (not Failure) so the travel
+    // Sel stops here and does NOT fall through to a `move_to` that would fight the taxi spline and
+    // make the bot "glide" off-path. The server owns movement until the flight ends and `on_taxi`
+    // clears.
+    if ctx.self_on_taxi() {
+        return BtResult::Running;
+    }
+    let pos = ctx.self_pos();
+
+    // Locate the nearest flight master (taxi node). No taxi network in reach → the flight can't be the
+    // way there, so fall back to the PlayerBots teleport-hop toward the target.
+    let Some(fm) = ctx.interface.nearest_taxi_node_pos() else {
+        return teleport_hop_toward(ctx, tx, ty, tz);
+    };
+
+    // Walk to the flight master first if not already standing at it.
+    let fm_dist_sq = (pos.x - fm.x).powi(2) + (pos.y - fm.y).powi(2);
+    if fm_dist_sq > AT_MASTER * AT_MASTER {
+        // Only commit to the walk if the flight master is genuinely reachable on the resident mesh. A
+        // bot deep in a zone interior, beyond nav's ~1500y walkable range from any flight master, is
+        // stranded: `move_to` would issue a spline `find_path` can't complete and the bot would idle
+        // "walking to flight master" forever. Detect that HONESTLY (a real `find_path` connectivity
+        // check) and, since it cannot walk to the taxi either, teleport-hop toward the target instead.
+        if !ctx.interface.nav_can_pathfind_to(fm.x, fm.y, fm.z) {
+            return teleport_hop_toward(ctx, tx, ty, tz);
+        }
+        if ctx.interface.move_to(fm.x, fm.y, fm.z) {
+            ctx.monitor(format_args!("TAXI: walking to flight master"));
+            return BtResult::Running;
+        }
+        return teleport_hop_toward(ctx, tx, ty, tz);
+    }
+
+    // At the flight master — take off toward the target. `take_taxi_toward` is HONEST off-thread (it
+    // returns false when no flight master is in reach or no known route exists); when there is no
+    // boardable route, teleport-hop toward the target rather than idling at the flight master.
+    if ctx.interface.take_taxi_toward(pos.map_id, tx, ty, tz) {
+        ctx.monitor(format_args!("TAXI: flight started toward dest"));
+        return BtResult::Success;
+    }
+    teleport_hop_toward(ctx, tx, ty, tz)
+}
+
+/// PlayerBots-faithful long-haul travel fallback: when a bot genuinely cannot reach a far *same-continent*
+/// destination on foot or by flight (no reachable flight master, no boardable taxi route), teleport
+/// it a bounded chunk toward the target instead of idling forever. Hops are spaced by the time
+/// running the leg would take (`MoveDelay`), so the trip still costs real travel time, and are
+/// suppressed while a real player is close enough to watch the bot pop out (it walks in view instead).
+/// Returns `Running` between and at hops (the bot is "en route"), `Success` once it is on top of the
+/// target, and `Failure` only when a nearby player means it should stay visible and walk.
+///
+/// The caller MUST pass a target on the bot's OWN map — a cross-map hop would blink toward another
+/// continent's coordinates. Cross-continent travel reaches the far map through the boat/zeppelin
+/// machinery, and only the same-continent legs (to the boarding dock, or to a same-map master) hop.
+/// upstream: `PlayerBots` `MovementAction::MoveTo` — the `totalDistance > maxDist && !detailedMove &&
+/// !HasPlayerNearby(movePosition)` → `bot->TeleportTo(...)` branch, delayed by `MoveDelay`.
+pub(crate) fn teleport_hop_toward<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    tx: f32,
+    ty: f32,
+    tz: f32,
+) -> BtResult {
+    use crate::engine::blackboard::{Key, Value};
+
+    /// Ground distance covered by one hop — `PlayerBots` `AiPlayerbot.ReactDistance` (`maxDist`).
+    const MAX_HOP: f32 = 150.0;
+    /// A real player within this range of where the bot stands, or of where the hop lands, would
+    /// SEE it vanish or pop up, so it walks in view instead of teleporting: the client's create box
+    /// with margin ([`crate::login::population::HUMAN_RENDER_KEEPOUT`]). upstream's gate is
+    /// `HasPlayerNearby(movePosition)` at the visibility distance — the landing point only, so a bot
+    /// hopping away from a watching player blinked out in front of them (`UPSTREAM_BUGS` U188).
+    const OBSERVE: f32 = crate::login::population::HUMAN_RENDER_KEEPOUT;
+    /// Base run speed (yd/s) used to price a hop's cooldown, so teleport travel matches run timing —
+    /// `PlayerBots` `MoveDelay = distance / GetSpeed(MOVE_RUN)`.
+    const RUN_SPEED: f32 = 7.0;
+
+    let now = ctx.server_time_ms;
+    // Between hops, hold position: the bot is "covering" the last hop's ground at run speed before the
+    // next blink, so a teleport-travelling bot advances at a believable pace instead of skipping the
+    // whole map in one tick.
+    if now
+        < ctx
+            .blackboard
+            .get_u64(Key::FollowHopCooldownMs)
+            .unwrap_or(0)
+    {
+        return BtResult::Running;
+    }
+    // Don't blink out where a real player is watching — defer to a smooth walk this tick.
+    if ctx.interface.bot_human_player_nearby(OBSERVE) {
+        return BtResult::Failure;
+    }
+
+    let pos = ctx.self_pos();
+    let dx = tx - pos.x;
+    let dy = ty - pos.y;
+    let dist = dx.hypot(dy);
+    if dist <= f32::EPSILON {
+        return BtResult::Success;
+    }
+    // Crop the step to MAX_HOP toward the target (PlayerBots `movePosition.limit(startPosition, maxDist)`).
+    let hop = dist.min(MAX_HOP);
+    let t = hop / dist;
+    let hx = pos.x + dx * t;
+    let hy = pos.y + dy * t;
+    // Nor pop up in front of one at the landing point (upstream's `HasPlayerNearby(movePosition)`).
+    if ctx.interface.human_player_near_point(hx, hy, OBSERVE) {
+        return BtResult::Failure;
+    }
+    // Interpolate z toward the target; the host ground-snaps it to the navmesh on apply.
+    let hz = pos.z + (tz - pos.z) * t;
+    if !ctx.interface.teleport_to(pos.map_id, hx, hy, hz, 0.0) {
+        return BtResult::Failure;
+    }
+    // Price the next hop by the time it would take to run this leg, so the trip is not instant. The
+    // hop is capped at MAX_HOP (150y), so the delay is bounded well within u32 ms.
+    let cooldown_ms = u64::from(crate::num::trunc_f32_u32(hop / RUN_SPEED * 1000.0));
+    ctx.blackboard
+        .set(Key::FollowHopCooldownMs, Value::U64(now + cooldown_ms));
+    if is_self_bot(ctx) {
+        qtrace(ctx, "taxi: no flight route — teleport-hopping toward dest");
+    }
+    ctx.monitor(format_args!("TAXI: teleport-hopping toward dest"));
+    BtResult::Running
+}
+
+/// `Bt::TakeTaxi`. For a *far* blackboard travel destination, route the bot to
+/// the nearest flight master and take a multi-hop taxi toward it. Returns
+/// `Running` while walking to the flight master, `Success` once the flight
+/// starts, and `Failure` (so walking takes over) when the destination is near,
+/// the bot is already flying, or no usable flight route exists.
+pub(crate) fn tick_take_taxi<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    // A leg longer than this is flown; a shorter one is walked. It MUST sit below the nav's walkable
+    // range or a gap opens: `find_path` stitches at most `CROSS_ADT_SPAN` (4) ADTs of 533yd, so a
+    // diagonal leg beyond ~1500yd (4·533·√2/2) exceeds the cap and returns None — and if the taxi
+    // threshold were higher (it was 2500), such a leg would fall through to WALKING, where the
+    // straight-line fallback carries the bot into terrain instead. Aligned to ~1500 so anything the
+    // walker can't route is flown instead. Short hops (Deathknell→Brill ~1000yd) still walk.
+    const TAXI_MIN_DIST: f32 = 1500.0;
+    use crate::engine::blackboard::Key;
+
+    // Already on a flight — let the server fly the bot (see `approach_via_taxi`).
+    if ctx.self_on_taxi() {
+        return BtResult::Running;
+    }
+
+    let Some((dx, dy, dz)) = ctx.blackboard.get_vec3(Key::TravelDest) else {
+        return BtResult::Failure;
+    };
+
+    let pos = ctx.self_pos();
+
+    // A CROSS-MAP destination is the cross-continent machinery's job (boat/zeppelin): the taxi/hop
+    // here only ever aims at a point on the bot's OWN continent, so a teleport-hop can't blink toward
+    // another map's coordinates. Bail when the recorded dest map isn't this one and let
+    // `tick_cross_continent` (the earlier Sel sibling) carry the crossing.
+    if ctx
+        .blackboard
+        .get_u32(Key::TravelDestMap)
+        .is_some_and(|m| m != pos.map_id)
+    {
+        return BtResult::Failure;
+    }
+
+    // Only fly for genuinely long journeys (multiple zones). Short hops like
+    // Deathknell→Brill (~1000y) should be WALKED — flying them looks wrong and
+    // isn't worth the flight-master detour. The fare/detour only pays off over
+    // long hauls.
+    let dest_dist_sq = (pos.x - dx).powi(2) + (pos.y - dy).powi(2);
+    if dest_dist_sq < TAXI_MIN_DIST * TAXI_MIN_DIST {
+        return BtResult::Failure;
+    }
+
+    approach_via_taxi(ctx, dx, dy, dz)
+}
+
+pub(crate) fn tick_cross_continent<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    use crate::engine::blackboard::{Key, Value};
+
+    /// How often the (expensive, find_path-backed) cross-continent dock query actually runs. It picks
+    /// a REACHABLE boarding dock by pathfinding over every linking transport — ~90ms, the dominant
+    /// per-bot tick cost for a bot mid-crossing. That choice doesn't change while the bot walks to the
+    /// dock, and the boat dwells ~20-30s at the dock, so re-running it every 200ms tick is pure waste.
+    const RECHECK_MS: u64 = 1_500;
+    /// Beyond this gap (yards) to the boarding dock, fly instead of walking — kept in lockstep with
+    /// `tick_take_taxi`'s `TAXI_MIN_DIST` / the nav's ~1500y walkable range, so a dock the walker
+    /// can't route to is flown to instead.
+    const CROSS_CONT_DOCK_FLY_DIST: f32 = 1_500.0;
+
+    let Some(dest_map) = ctx.blackboard.get_u32(Key::TravelDestMap) else {
+        return BtResult::Failure;
+    };
+    let self_map = ctx.self_pos().map_id;
+    // Same continent — taxi/walk handles it.
+    if dest_map == self_map {
+        return BtResult::Failure;
+    }
+
+    // Throttle: between rechecks just keep Running. The walk-to-dock spline persists on its own and the
+    // transport carries an aboard bot, so no per-tick work is needed to keep moving; boarding and
+    // disembarking are still detected within RECHECK_MS. Only engaged after a recheck that put the bot
+    // in a live crossing state (below), so a "can't board" result is never masked as Running.
+    let now = ctx.server_time_ms;
+    if now.saturating_sub(ctx.blackboard.get_u64(Key::CrossContRecheckMs).unwrap_or(0)) < RECHECK_MS
+    {
+        return BtResult::Running;
+    }
+
+    let (state, dock) = ctx.interface.cross_continent_travel(dest_map);
+    let running = match state {
+        // Disembarked on the destination continent — next tick the dest is same-map, taxi/walk takes over.
+        1 => {
+            ctx.monitor(format_args!("BOAT: disembarked on dest continent"));
+            true
+        }
+        // Riding / just boarded — the core carries the bot across.
+        2 | 3 => {
+            ctx.monitor(format_args!("BOAT: aboard transport (state={state})"));
+            true
+        }
+        // Head to the boarding dock and wait for the transport. The dock is on the CURRENT continent,
+        // but it can be most of a continent away (e.g. a bot in Winterspring boarding the Orgrimmar
+        // zeppelin to Eastern Kingdoms). `move_to` alone can't path a multi-zone gap (`find_path`
+        // caps ~1500y), so it would idle "walking to dock" forever and never cross — a follower on
+        // another continent than its master never arrives. So FLY to a far dock first (same-continent
+        // taxi to the nearest flight master → the node nearest the dock), then walk the last leg and
+        // board. A near dock still walks.
+        4 => match dock {
+            Some(d) => {
+                let pos = ctx.self_pos();
+                let near = (pos.x - d.x).powi(2) + (pos.y - d.y).powi(2)
+                    <= CROSS_CONT_DOCK_FLY_DIST * CROSS_CONT_DOCK_FLY_DIST;
+                if near {
+                    // Dock within walkable range — walk the last leg and wait for the transport.
+                    ctx.interface.move_to(d.x, d.y, d.z);
+                    ctx.monitor(format_args!("BOAT: walking to dock"));
+                    true
+                } else {
+                    // A far dock (e.g. a wilderness Kalimdor follower boarding the Orgrimmar zeppelin)
+                    // is beyond nav's ~1500y walkable range, so `move_to` alone would idle forever.
+                    // Walk to a flight master, fly to the node nearest the dock, then walk + board —
+                    // the same multi-hop approach `tick_take_taxi` uses. If there is no reachable
+                    // flight master / no boardable route, `approach_via_taxi` Fails and we fall through
+                    // HONESTLY (the leaf re-evaluates next tick) rather than faking a crossing.
+                    match approach_via_taxi(ctx, d.x, d.y, d.z) {
+                        BtResult::Running | BtResult::Success => true,
+                        BtResult::Failure => false,
+                    }
+                }
+            }
+            None => false,
+        },
+        // 0 = no boardable transport reaches the destination continent; any other value is unexpected —
+        // both mean "can't board", so the bot falls through to other travel.
+        _ => false,
+    };
+    if running {
+        // Arm the throttle only for a live crossing, so a Failure re-evaluates next tick (and the Sel
+        // falls through to taxi/walk) instead of being short-circuited to Running for RECHECK_MS.
+        ctx.blackboard.set(Key::CrossContRecheckMs, Value::U64(now));
+        BtResult::Running
+    } else {
+        ctx.blackboard.clear(Key::CrossContRecheckMs);
+        BtResult::Failure
+    }
+}
+
+/// How long (ms) a FAILED travel dest stays suppressed — it was unreachable, and terrain does not
+/// change, so the bot should not retry it for a good while.
+const FAILED_SUPPRESS_MS: u64 = 120_000;
+
+/// How long (ms) a dest the bot successfully ARRIVED at stays suppressed, so it moves on somewhere
+/// new instead of immediately re-selecting where it already is.
+///
+/// This is what breaks the pacing. Travel candidates are individual creature SPAWN rows, often only
+/// 10-40y apart, and the chooser takes the nearest one it is not already standing on (an 8y skip
+/// band) while arrival clears the destination at 5y. So a bot arriving at A found A inside the skip
+/// band, walked to neighbouring B, and from B found A nearest and eligible again — an endless A-B-A
+/// shuffle that reads as "pacing back and forth on the spot". The stall watchdogs never caught it
+/// because every leg genuinely completes: there is no lack of progress, only a lack of memory.
+///
+/// Long enough to leave the local spawn cluster behind, short enough that a bot may work an area
+/// again later. Combined with [`DEST_BLACKLIST_RADIUS`] this suppresses the whole camp, not one mob.
+const ARRIVED_SUPPRESS_MS: u64 = 90_000;
+
+/// Record a travel dest location as recently UNREACHABLE/unactionable so the
+/// chooser skips it for a couple of minutes. Small 3-slot ring.
+pub(crate) fn blacklist_dest<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    x: f32,
+    y: f32,
+    now: u64,
+) {
+    suppress_dest_for(ctx, x, y, now, FAILED_SUPPRESS_MS);
+}
+
+/// Push `(x, y)` into the 3-slot suppression ring for `ttl_ms`, so `dest_blacklisted` skips it (and
+/// anything within [`DEST_BLACKLIST_RADIUS`] of it) until then.
+///
+/// Three slots is the load-bearing detail: a single remembered point breaks no cycle at all (the bot
+/// alternates A, B, A, B, forgetting each as it records the other), whereas three defeat both 2- and
+/// 3-point shuffles. Once every nearby candidate is suppressed the chooser simply yields, and the
+/// bot falls through to fighting/pottering where it stands — the desired outcome, not a stall.
+pub(crate) fn suppress_dest_for<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    x: f32,
+    y: f32,
+    now: u64,
+    ttl_ms: u64,
+) {
+    use crate::engine::blackboard::{Key, Value};
+    let idx = ctx.blackboard.get_u32(Key::BlDestIdx).unwrap_or(0) % 3;
+    let (kp, km) = match idx {
+        0 => (Key::BlDest0, Key::BlDestMs0),
+        1 => (Key::BlDest1, Key::BlDestMs1),
+        _ => (Key::BlDest2, Key::BlDestMs2),
+    };
+    ctx.blackboard.set(kp, Value::Vec2(x, y));
+    ctx.blackboard
+        .set(km, Value::U64(now.saturating_add(ttl_ms)));
+    ctx.blackboard
+        .set(Key::BlDestIdx, Value::U32((idx + 1) % 3));
+}
+
+/// Radius (yards) around a failed travel dest that counts as blacklisted. Sized to cover a whole
+/// unreachable POCKET (a mob spawned in a disconnected mesh area / on a ledge), not just the exact
+/// coord: a bot that fails to reach one point in the pocket was picking dests ~20-30yd apart all
+/// inside it and, with a tight radius, kept re-trying the pocket instead of grinding a REACHABLE
+/// spot elsewhere. Wide enough to rule out the pocket, narrow enough not to blanket a whole zone.
+const DEST_BLACKLIST_RADIUS: f32 = 40.0;
+
+/// Squared distance under which a STALLED travel dest is treated as "basically arrived but can't close
+/// the last bit" — the bot has reached within ~35y and is now circling a just-out-of-reach (off-mesh)
+/// point, e.g. a gather node on a rock/ledge it can't path onto. ~35y².
+const NEAR_STUCK_BAND_SQ: f32 = 35.0 * 35.0;
+
+/// No-progress window (ms) when the bot is already NEAR the dest ([`NEAR_STUCK_BAND_SQ`]) — give up
+/// fast so it stops pacing back and forth between two near-equal partial endpoints and picks a
+/// different target. A bot still FAR from its dest keeps the longer [`FAR_STALL_MS`] window, since a
+/// long winding path can legitimately plateau in straight-line distance for a while.
+const NEAR_STALL_MS: u64 = 5_000;
+
+/// No-progress window (ms) for a bot still far from its dest — the original anti-wedge timeout.
+const FAR_STALL_MS: u64 = 12_000;
+
+/// True if `(x,y)` is within [`DEST_BLACKLIST_RADIUS`] of a non-expired blacklisted dest.
+pub(crate) fn dest_blacklisted<W: World + 'static>(
+    ctx: &TickContext<'_, W>,
+    x: f32,
+    y: f32,
+    now: u64,
+) -> bool {
+    use crate::engine::blackboard::Key;
+    const SLOTS: [(Key, Key); 3] = [
+        (Key::BlDest0, Key::BlDestMs0),
+        (Key::BlDest1, Key::BlDestMs1),
+        (Key::BlDest2, Key::BlDestMs2),
+    ];
+    SLOTS.iter().any(
+        |&(kp, km)| match (ctx.blackboard.get_vec2(kp), ctx.blackboard.get_u64(km)) {
+            (Some((bx, by)), Some(until)) => {
+                now < until
+                    && (bx - x).powi(2) + (by - y).powi(2)
+                        < DEST_BLACKLIST_RADIUS * DEST_BLACKLIST_RADIUS
+            }
+            _ => false,
+        },
+    )
+}
+
+fn clear_travel_tracking<W: World + 'static>(ctx: &mut TickContext<'_, W>) {
+    use crate::engine::blackboard::Key;
+    ctx.blackboard.clear(Key::TravelTrack);
+    ctx.blackboard.clear(Key::TravelMinDistSq);
+}
+
+pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    use crate::engine::blackboard::{Key, Value};
+
+    // No destination set → bail instead of defaulting the coordinates to 0, which would route the
+    // bot to world origin (0,0,0) and strand it in the map void. An ungated caller that falls
+    // through to `TravelToBlackboard` with no dest (e.g. the world-buff strategy when no buff is
+    // needed) must not drag the bot to origin. Mirrors the taxi leaf's `let-else` guard.
+    let Some((dx, dy, dz)) = ctx.blackboard.get_vec3(Key::TravelDest) else {
+        clear_travel_tracking(ctx);
+        return ctx.fail_why("no travel destination");
+    };
+
+    let pos = &ctx.self_pos();
+    // A destination on ANOTHER map is the boat/zeppelin leg's ([`tick_cross_continent`], an earlier
+    // sibling): its coordinates mean nothing on this continent. When that leg could not board, walking
+    // "toward" them here walked a straight line across this continent instead — live, from Elwynn
+    // into Burning Steppes toward the Mulgore coordinates (-2812, -687). Drop the dest so the chooser
+    // picks again.
+    if ctx
+        .blackboard
+        .get_u32(Key::TravelDestMap)
+        .is_some_and(|map| map != pos.map_id)
+    {
+        crate::travel::planner::clear_travel_dest(ctx.blackboard);
+        clear_travel_tracking(ctx);
+        return ctx.fail_why("travel destination is on another map");
+    }
+    let dist_sq = (pos.x - dx).powi(2) + (pos.y - dy).powi(2);
+    let now = ctx.server_time_ms;
+
+    if dist_sq < 25.0 {
+        ctx.blackboard.clear(Key::TravelDest);
+        ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+        clear_travel_tracking(ctx);
+        // Remember where we just got to, or the chooser sends the bot straight back — see
+        // `ARRIVED_SUPPRESS_MS`.
+        suppress_dest_for(ctx, dx, dy, now, ARRIVED_SUPPRESS_MS);
+        ctx.why(format_args!("arrived at ({dx:.0}, {dy:.0})"));
+        return BtResult::Success;
+    }
+
+    // Progress-toward-dest tracking. `move_to` returns true even when it can only
+    // reach the navmesh EDGE (re-pathing to the same partial endpoint), so a dest
+    // just past the mesh (an off-mesh quest objective) never arrives and never
+    // bails — the bot circles ~30y short forever. So if the closest distance to
+    // THIS dest hasn't improved for 12s, treat it as unreachable: blacklist it
+    // and drop it so ChooseTravelTarget picks a DIFFERENT objective/service.
+    let same_dest = matches!(
+        ctx.blackboard.get_vec2(Key::TravelTrack),
+        Some((tx, ty)) if (tx - dx).abs() < 1.0 && (ty - dy).abs() < 1.0
+    );
+    let prev_min = ctx.blackboard.get_f32(Key::TravelMinDistSq);
+    if !same_dest || prev_min.is_none() {
+        ctx.blackboard.set(Key::TravelTrack, Value::Vec2(dx, dy));
+        ctx.blackboard
+            .set(Key::TravelMinDistSq, Value::F32(dist_sq));
+        ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+    } else if dist_sq + 16.0 < prev_min.unwrap_or(f32::MAX) {
+        // Got >4y closer — real progress.
+        ctx.blackboard
+            .set(Key::TravelMinDistSq, Value::F32(dist_sq));
+        ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+    } else {
+        // No progress this tick. Give up sooner when the bot is already NEAR the dest but can't close
+        // the final gap (circling a just-out-of-reach point — the "paces ~25y short of a gather node,
+        // back and forth between two spots" case); keep the longer window when it's still far away (a
+        // long path may plateau in straight-line distance for a bit before rounding an obstacle).
+        let stalled_ms =
+            now.saturating_sub(ctx.blackboard.get_u64(Key::TravelProgressMs).unwrap_or(now));
+        let window = if prev_min.is_some_and(|m| m < NEAR_STUCK_BAND_SQ) {
+            NEAR_STALL_MS
+        } else {
+            FAR_STALL_MS
+        };
+        if stalled_ms > window {
+            blacklist_dest(ctx, dx, dy, now);
+            ctx.blackboard.clear(Key::TravelDest);
+            clear_travel_tracking(ctx);
+            if is_self_bot(ctx) {
+                qtrace(
+                    ctx,
+                    "travel: no progress to dest (stalled) — blacklisting, replanning",
+                );
+            }
+            return ctx.fail_why(format_args!(
+                "no progress to ({dx:.0}, {dy:.0}) for {stalled_ms}ms — blacklisted"
+            ));
+        }
+    }
+
+    // With the `avoid mobs` strategy, route the travel leg around nearby hostile mob packs (upstream
+    // SetAvoidAreaAction); otherwise step straight toward the destination.
+    let moved = if ctx
+        .settings
+        .strategies
+        .has_any(crate::bot::settings::StrategyFlags::AVOID_MOBS)
+    {
+        ctx.interface.move_to_avoiding_mobs(dx, dy, dz, 0)
+    } else {
+        ctx.interface.move_to(dx, dy, dz)
+    };
+    if moved {
+        // Making progress — clear the stuck streak.
+        ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+        ctx.why(format_args!(
+            "travelling to ({dx:.0}, {dy:.0}), {:.0}y left",
+            dist_sq.sqrt()
+        ));
+        return BtResult::Running;
+    }
+
+    // Couldn't path there (unreachable / no navmesh route). Blacklist it and drop
+    // the destination so ChooseTravelTarget re-plans next tick (a DIFFERENT spot)
+    // instead of retrying the same bad one forever.
+    blacklist_dest(ctx, dx, dy, now);
+    clear_travel_tracking(ctx);
+    //
+    // NOTE: do NOT teleport here. An earlier attempt to teleport autonomous bots
+    // to a NOPATH destination sent the whole population under the map to their
+    // deaths — blackboard travel-dest coordinates are not guaranteed to be a
+    // safe on-ground position (a NOPATH is often exactly a bad/below-terrain
+    // target), so teleporting to them is unsafe. The conservative anti-wedge
+    // teleport in bot/tick.rs (gated on a live unit snapshot's position) is the
+    // only place allowed to teleport.
+    ctx.blackboard.clear(Key::TravelDest);
+    let streak = ctx
+        .blackboard
+        .get_u32(Key::TravelFailStreak)
+        .unwrap_or(0)
+        .saturating_add(1);
+    ctx.blackboard
+        .set(Key::TravelFailStreak, Value::U32(streak));
+    if streak >= 3 {
+        ctx.blackboard.set(
+            Key::PreferNearUntilMs,
+            Value::U64(ctx.server_time_ms.saturating_add(30_000)),
+        );
+        ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+    }
+    ctx.fail_why(format_args!(
+        "no path to ({dx:.0}, {dy:.0}) — blacklisted (streak {streak})"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ARRIVED_SUPPRESS_MS, dest_blacklisted, suppress_dest_for};
+    use crate::engine::context::tests::TestCtxOwned;
+
+    /// A destination the bot ARRIVED at must be suppressed, not just a failed one.
+    ///
+    /// This is the pacing fix. Travel candidates are individual creature spawn rows 10-40y apart;
+    /// arrival clears the destination at 5y while re-selection only skips candidates within 8y. So a
+    /// bot that arrived at A found A eligible again the moment it stepped over to neighbouring B,
+    /// and shuffled A-B-A forever. Nothing caught it because every leg completes: the stall
+    /// watchdogs look for a LACK OF PROGRESS, and there was none — only a lack of memory.
+    #[test]
+    fn an_arrived_at_dest_is_suppressed_so_the_bot_does_not_walk_straight_back() {
+        let mut owned = TestCtxOwned::new();
+        let now = owned.time_ms;
+        let mut ctx = owned.ctx();
+
+        assert!(
+            !dest_blacklisted(&ctx, 100.0, 200.0, now),
+            "nothing is suppressed to begin with"
+        );
+
+        suppress_dest_for(&mut ctx, 100.0, 200.0, now, ARRIVED_SUPPRESS_MS);
+
+        assert!(
+            dest_blacklisted(&ctx, 100.0, 200.0, now),
+            "the bot must not immediately re-select where it just arrived"
+        );
+        // A neighbouring spawn inside the same camp is covered too — the shuffle was between
+        // adjacent spawn points, so suppressing only the exact coordinate would not break it.
+        assert!(dest_blacklisted(&ctx, 120.0, 200.0, now));
+        // Somewhere genuinely else stays available, so the bot still has work to go to.
+        assert!(!dest_blacklisted(&ctx, 400.0, 200.0, now));
+        // And it expires, so an area can be worked again later.
+        assert!(!dest_blacklisted(
+            &ctx,
+            100.0,
+            200.0,
+            now + ARRIVED_SUPPRESS_MS + 1
+        ));
+    }
+
+    /// Three slots is what actually breaks the cycle: with a single remembered point the bot
+    /// alternates A, B, A, B, forgetting each as it records the other.
+    #[test]
+    fn the_ring_remembers_enough_points_to_break_a_two_and_three_cycle() {
+        let mut owned = TestCtxOwned::new();
+        let now = owned.time_ms;
+        let mut ctx = owned.ctx();
+
+        for (i, x) in [0.0_f32, 100.0, 200.0].into_iter().enumerate() {
+            suppress_dest_for(&mut ctx, x, 0.0, now, ARRIVED_SUPPRESS_MS);
+            assert!(
+                dest_blacklisted(&ctx, 0.0, 0.0, now),
+                "the first point must still be remembered after {i} more arrivals"
+            );
+        }
+        assert!(dest_blacklisted(&ctx, 100.0, 0.0, now));
+        assert!(dest_blacklisted(&ctx, 200.0, 0.0, now));
+    }
+}

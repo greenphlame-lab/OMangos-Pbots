@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO realm.account (username, salt, password_verifier, security_level) VALUES ($1, $2, $3, $4) ON CONFLICT (lower(username)) DO UPDATE SET salt = EXCLUDED.salt, password_verifier = EXCLUDED.password_verifier, security_level = EXCLUDED.security_level",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a56e05ce6c13011dbab403e8cd2e2a9ea9dd38a7fd5452537f412dda1f5b7900"
+}

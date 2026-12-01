@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, skill FROM vanilla.skill_fishing_base_level",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.skill_fishing_base_level",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "skill",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.skill_fishing_base_level",
+            "name": "skill"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9635aaa4c4235f6e43593729cce0342af57a7d8b316b3e3dbede4176f1278a09"
+}

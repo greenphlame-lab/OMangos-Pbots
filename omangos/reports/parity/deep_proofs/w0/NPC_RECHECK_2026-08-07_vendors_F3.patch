@@ -1,0 +1,106 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..ce3c5059 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -19413,6 +19413,9 @@ impl MapState {
+             }
+             let (opcode, body) = update::stack_count_update(item_guid, new_count);
+             self.send_raw(player_guid, opcode, body);
++            // upstream: HandleSellItemOpcode's split arm (ItemHandler.cpp:579)
++            // `_player->ItemRemovedQuestCheck(pItem->GetEntry(), count)`.
++            self.quest_item_removed(player_guid, item.entry);
+             let pool = self.sim.pool.clone();
+             let tx = self.sim.self_tx.clone();
+             let mut clone = item;
+@@ -126316,6 +126319,91 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// Selling PART of a stack re-checks the item objectives just as selling the whole stack does: a
++    /// quest that was complete on ten items goes back to incomplete once three are sold.
++    ///
++    /// upstream: classic/src/game/Entities/ItemHandler.cpp `WorldSession::HandleSellItemOpcode`
++    /// (:577-579), the split arm — `pItem->SetCount(...); _player->ItemRemovedQuestCheck(...)`
++    #[tokio::test]
++    async fn selling_part_of_a_quest_stack_reopens_the_quest() {
++        /// Linen Cloth.
++        const CLOTH: u32 = 2_589;
++        /// A "bring me ten Linen Cloth" quest.
++        const QUEST: u32 = 7_001;
++
++        // Arrange: ten cloth in one stack, the quest complete on them, standing at a vendor.
++        let mut store = crate::loot::LootStore::default();
++        store.push_item(
++            CLOTH,
++            crate::loot::ItemInfo {
++                display_id: 0,
++                stack_size: 20,
++                buy_price: 0,
++                sell_price: 10,
++                buy_count: 1,
++                max_durability: 0,
++                allowable_class: u32::MAX,
++                allowable_race: u32::MAX,
++                bonding: 0,
++                food_type: 0,
++                item_level: 1,
++                quality: 1,
++                required_reputation_faction: 0,
++                required_reputation_rank: 0,
++                required_honor_rank: 0,
++                required_level: 0,
++                spell_id_1: 0,
++                spell_charges_base: 0,
++                min_money_loot: 0,
++                max_money_loot: 0,
++            },
++            entities::ItemTemplate::test_zeroed(),
++        );
++        let mut fixture =
++            TestMap::new().with_quest_store(quests::QuestStore::from_templates([
++                quests::QuestTemplate {
++                    entry: QUEST,
++                    req_item: [CLOTH, 0, 0, 0],
++                    req_item_count: [10, 0, 0, 0],
++                    ..quests::QuestTemplate::default()
++                },
++            ]));
++        fixture.map().sim.loot_state =
++            crate::world::loot_state::LootState::new(std::sync::Arc::new(store));
++        let mut stack = OwnedItem::test_dummy(800);
++        stack.entry = CLOTH;
++        stack.count = 10;
++        stack.max_stack = 20;
++        let player = fixture.spawn_player(|player| {
++            player.items.push(stack);
++            player.quest_log.push(QuestSlot {
++                quest: QUEST,
++                status: quests::status::COMPLETE,
++                counts: [0; 4],
++                explored: false,
++                fail_at: 0,
++            });
++        });
++        let vendor = fixture.spawn_creature(|creature| creature.npc_flags = npcflag::VENDOR);
++
++        // Act: sell three of the ten.
++        fixture.map().sell_item(player, vendor, stack.guid, 3);
++
++        // Assert
++        let (left, status) = match fixture.map().sim.map.get(player) {
++            Some(Entity::Player(p)) => (
++                p.count_item(CLOTH),
++                p.quest_log.first().map(|slot| slot.status),
++            ),
++            _ => (0, None),
++        };
++        assert_eq!(left, 7, "the sale went through and seven remain");
++        assert_eq!(
++            status,
++            Some(quests::status::INCOMPLETE),
++            "seven of ten no longer completes the quest"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

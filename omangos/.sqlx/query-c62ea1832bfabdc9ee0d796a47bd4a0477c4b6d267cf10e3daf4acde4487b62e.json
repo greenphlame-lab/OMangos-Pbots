@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO plugins.plugin (name, version) VALUES ($1, $2)\n         ON CONFLICT (name) DO UPDATE SET version = EXCLUDED.version, updated_at = now()\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.plugin",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c62ea1832bfabdc9ee0d796a47bd4a0477c4b6d267cf10e3daf4acde4487b62e"
+}

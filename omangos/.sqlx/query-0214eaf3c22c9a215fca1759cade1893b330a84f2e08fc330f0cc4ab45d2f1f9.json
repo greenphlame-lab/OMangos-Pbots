@@ -1,0 +1,146 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, schoolmask, spellfamilyname, spellfamilymask0, spellfamilymask1, spellfamilymask2, procflags, procex, ppmrate, customchance, cooldown FROM vanilla.spell_proc_event",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "schoolmask",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "schoolmask"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "spellfamilyname",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "spellfamilyname"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "spellfamilymask0",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "spellfamilymask0"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "spellfamilymask1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "spellfamilymask1"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "spellfamilymask2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "spellfamilymask2"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "procflags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "procflags"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "procex",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "procex"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "ppmrate",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "ppmrate"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "customchance",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "customchance"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "cooldown",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_proc_event",
+            "name": "cooldown"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0214eaf3c22c9a215fca1759cade1893b330a84f2e08fc330f0cc4ab45d2f1f9"
+}

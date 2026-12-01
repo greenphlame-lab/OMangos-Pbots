@@ -1,0 +1,446 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, spellid_1, spelltrigger_1, spellcharges_1, spellcooldown_1, spellcategory_1, spellcategorycooldown_1, spellppmrate_1, spellid_2, spelltrigger_2, spellcharges_2, spellcooldown_2, spellcategory_2, spellcategorycooldown_2, spellppmrate_2, spellid_3, spelltrigger_3, spellcharges_3, spellcooldown_3, spellcategory_3, spellcategorycooldown_3, spellppmrate_3, spellid_4, spelltrigger_4, spellcharges_4, spellcooldown_4, spellcategory_4, spellcategorycooldown_4, spellppmrate_4, spellid_5, spelltrigger_5, spellcharges_5, spellcooldown_5, spellcategory_5, spellcategorycooldown_5, spellppmrate_5 FROM vanilla.item_template WHERE spellid_1 <> 0 OR spellid_2 <> 0 OR spellid_3 <> 0 OR spellid_4 <> 0 OR spellid_5 <> 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "spellid_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellid_1"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "spelltrigger_1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spelltrigger_1"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "spellcharges_1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcharges_1"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "spellcooldown_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcooldown_1"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "spellcategory_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategory_1"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "spellcategorycooldown_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategorycooldown_1"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "spellppmrate_1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellppmrate_1"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "spellid_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellid_2"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "spelltrigger_2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spelltrigger_2"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "spellcharges_2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcharges_2"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "spellcooldown_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcooldown_2"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "spellcategory_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategory_2"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "spellcategorycooldown_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategorycooldown_2"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "spellppmrate_2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellppmrate_2"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "spellid_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellid_3"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "spelltrigger_3",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spelltrigger_3"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "spellcharges_3",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcharges_3"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "spellcooldown_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcooldown_3"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "spellcategory_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategory_3"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "spellcategorycooldown_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategorycooldown_3"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "spellppmrate_3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellppmrate_3"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "spellid_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellid_4"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "spelltrigger_4",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spelltrigger_4"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "spellcharges_4",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcharges_4"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "spellcooldown_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcooldown_4"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "spellcategory_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategory_4"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "spellcategorycooldown_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategorycooldown_4"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "spellppmrate_4",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellppmrate_4"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "spellid_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellid_5"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "spelltrigger_5",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spelltrigger_5"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "spellcharges_5",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcharges_5"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "spellcooldown_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcooldown_5"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "spellcategory_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategory_5"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "spellcategorycooldown_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategorycooldown_5"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "spellppmrate_5",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellppmrate_5"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3f3dba8e99d1024ce23c069173d81fa2e3850147266bc22b4fa8826d39c6c774"
+}

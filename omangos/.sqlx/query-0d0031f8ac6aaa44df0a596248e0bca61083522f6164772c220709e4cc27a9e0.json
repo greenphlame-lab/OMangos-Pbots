@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_skill (character_guid, skill, value, max) VALUES ($1, $2, $3, $4) ON CONFLICT (character_guid, skill) DO UPDATE SET value = $3, max = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0d0031f8ac6aaa44df0a596248e0bca61083522f6164772c220709e4cc27a9e0"
+}

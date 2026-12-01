@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pg.guid, pg.pool_entry, pg.chance::real AS \"chance!\"\n               FROM vanilla.pool_gameobject pg\n               JOIN vanilla.gameobject g ON g.guid = pg.guid\n               WHERE g.map = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.pool_gameobject",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pool_entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.pool_gameobject",
+            "name": "pool_entry"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "chance!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.pool_gameobject",
+            "name": "chance"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9662146785d0052a3372c4f6a29542091182bfd5c0887f55b82c8e1b8b962aae"
+}

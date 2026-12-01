@@ -1,0 +1,157 @@
+diff --git a/crates/world-core/src/update.rs b/crates/world-core/src/update.rs
+index 8bc66130..968d56ff 100644
+--- a/crates/world-core/src/update.rs
++++ b/crates/world-core/src/update.rs
+@@ -43,7 +43,7 @@ pub use movement::{
+ mod object_create;
+ pub use object_create::{
+     GO_DYNFLAG_LO_ACTIVATE, GO_DYNFLAG_LO_SPARKLE, corpse_object, create_creature,
+-    create_dynamic_object, create_gameobject, create_transport, creature_extra_fields,
++    create_dynamic_object, create_gameobject, create_gameobject_at, create_transport, creature_extra_fields,
+     dynobject_type, gameobject_dyn_flags, gameobject_rotation_fields,
+ };
+ 
+diff --git a/crates/world-core/src/update/object_create.rs b/crates/world-core/src/update/object_create.rs
+index 5ba8837a..f6268629 100644
+--- a/crates/world-core/src/update/object_create.rs
++++ b/crates/world-core/src/update/object_create.rs
+@@ -113,6 +113,22 @@ pub fn gameobject_dyn_flags(go_type: u8, activate_to_quest: bool, loot_ready: bo
+ pub fn create_gameobject(
+     object: &crate::entities::GameObject,
+     dyn_flags: u32,
++) -> Result<(wire::ServerOpcode, Vec<u8>), BuildError> {
++    create_gameobject_at(object, dyn_flags, 0)
++}
++
++/// [`create_gameobject`] with the map's ms clock, which a `GAMEOBJECT_TYPE_TRANSPORT` (elevator,
++/// tram) create carries as its `UPDATEFLAG_TRANSPORT` stamp.
++///
++/// upstream: GameObject.cpp:223-227 (`m_updateFlag |= UPDATEFLAG_TRANSPORT` for type 11) +
++/// Object.cpp `BuildMovementUpdate` (:367-374, the TRANSPORT u32 after ALL's constant).
++///
++/// # Errors
++/// Returns [`BuildError`] if a template value does not fit a wire field.
++pub fn create_gameobject_at(
++    object: &crate::entities::GameObject,
++    dyn_flags: u32,
++    map_ms: u32,
+ ) -> Result<(wire::ServerOpcode, Vec<u8>), BuildError> {
+     use crate::entities::go_type;
+     let mut fields = object_head(object.guid, TYPE_MASK_GAMEOBJECT, object.entry, object.size);
+@@ -159,12 +175,22 @@ pub fn create_gameobject(
+     // spawned ~110° off). upstream: GameObject::Create sets all four slots before the create.
+     fields.extend(gameobject_rotation_fields(object));
+     let block = update_object::fields_block(&fields);
+-    let movement = update_object::has_position_movement(
+-        object.position.x,
+-        object.position.y,
+-        object.position.z,
+-        object.position.orientation,
+-    );
++    let movement = if object.go_type == go_type::TRANSPORT {
++        update_object::transport_movement(
++            object.position.x,
++            object.position.y,
++            object.position.z,
++            object.position.orientation,
++            map_ms,
++        )
++    } else {
++        update_object::has_position_movement(
++            object.position.x,
++            object.position.y,
++            object.position.z,
++            object.position.orientation,
++        )
++    };
+     let create = update_object::create_object_block(
+         update_object::CreateKind::Object2,
+         object.guid.raw(),
+@@ -789,4 +815,73 @@ mod tests {
+             "neither must a big moving transport's"
+         );
+     }
++
++    /// upd-01: a `GAMEOBJECT_TYPE_TRANSPORT` (11, elevator/tram) create carries
++    /// `UPDATEFLAG_TRANSPORT` and the trailing u32 clock stamp.
++    ///
++    /// Derivation (mangos-classic): GameObject.cpp:72 `m_updateFlag = (UPDATEFLAG_ALL |
++    /// UPDATEFLAG_HAS_POSITION)` = 0x50; GameObject.cpp:223-227 ORs `UPDATEFLAG_TRANSPORT` (0x02)
++    /// for type 11 -> 0x52. `BuildMovementUpdate` (Object.cpp:333-374) writes the flag byte, the
++    /// HAS_POSITION floats x,y,z,o (1.0 2.0 3.0 0.5 = 0000803F 00000040 00004040 0000003F), the
++    /// ALL constant `01000000`, then for TRANSPORT a u32 (path progress / map ms time): 25 bytes.
++    /// vmangos GameObject.cpp:252-258 + Object.cpp:590-598 agree.
++    #[test]
++    fn upd_01_an_elevator_create_carries_the_transport_flag_and_stamp() {
++        use shared::HighGuid;
++        let guid = ObjectGuid::from_high_counter(HighGuid::GameObject, 1);
++        let object = crate::entities::GameObject {
++            guid,
++            entry: 20_655,
++            position: Position {
++                map: 0,
++                zone: 0,
++                x: 1.0,
++                y: 2.0,
++                z: 3.0,
++                orientation: 0.5,
++            },
++            rotation: [0.0; 4],
++            display_id: 1,
++            go_type: go_type::TRANSPORT,
++            faction: 0,
++            flags: 0,
++            size: 1.0,
++            data: [0; 24],
++            state: 1,
++            anim_progress: 100,
++            hidden: false,
++            active: false,
++            respawn_secs: 0,
++            script_spawn_secs: None,
++        };
++        let (_opcode, body) = create_gameobject(&object, 0).expect("build the create");
++
++        // [u32 count][u8 has_transport][u8 updatetype][packed guid][u8 TYPEID_GAMEOBJECT]
++        let mut packed = Vec::new();
++        wire::write_packed_guid(guid.raw(), &mut packed);
++        let start = 4 + 1 + 1 + packed.len() + 1;
++        let movement = body.get(start..).expect("a movement block");
++        let mut want = vec![0x52_u8];
++        for v in [1.0_f32, 2.0, 3.0, 0.5] {
++            want.extend(v.to_le_bytes());
++        }
++        want.extend(1_u32.to_le_bytes());
++        assert_eq!(
++            movement.get(..21),
++            Some(want.as_slice()),
++            "TRANSPORT|ALL|HAS_POSITION, the stationary pose, ALL's constant"
++        );
++        let wire::messages::ServerPacket::UpdateObject { objects } =
++            wire::messages::parse_server(0x00A9, &body).expect("the create parses")
++        else {
++            panic!("an update object");
++        };
++        let Some(wire::messages::Object::Create { movement, .. }) = objects.first() else {
++            panic!("a create block");
++        };
++        assert!(
++            movement.transport_progress.is_some(),
++            "the u32 TRANSPORT stamp follows ALL's constant"
++        );
++    }
+ }
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..9814a6f4 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -90480,7 +90480,8 @@ impl MapState {
+             // the viewer, not the object. upstream: `Object::BuildValuesUpdate`.
+             Entity::GameObject(object) => {
+                 let dyn_flags = self.gameobject_dyn_flags_for(object, observer);
+-                return match update::create_gameobject(object, dyn_flags) {
++                let map_ms = self.sim.transport.schedule.elapsed_ms();
++                return match update::create_gameobject_at(object, dyn_flags, map_ms) {
+                     Ok((opcode, body)) => Some(Outgoing::Packet { opcode, body }),
+                     Err(err) => {
+                         tracing::error!(?guid, ?err, "could not build create-object for observer");

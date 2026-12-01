@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, s.guid, s.chance, s.slotid, o.id AS own_entry,\n                      EXISTS (SELECT 1 FROM vanilla.gameobject_spawn_entry se\n                              WHERE se.guid = s.guid) AS \"has_spawn_entry!\"\n               FROM vanilla.spawn_group_spawn s\n               JOIN vanilla.spawn_group g ON g.id = s.id AND g.type = 1\n               JOIN vanilla.gameobject o ON o.guid = s.guid\n               WHERE o.map = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group_spawn",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "guid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group_spawn",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "chance",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group_spawn",
+            "name": "chance"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "slotid",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group_spawn",
+            "name": "slotid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "own_entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "has_spawn_entry!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "098e07f59fac7904d4a43ebee35cb03c10941cf3c0dadef5937f3c34cd839c93"
+}

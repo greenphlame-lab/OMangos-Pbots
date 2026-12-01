@@ -1,0 +1,21 @@
+# Static (musl) release builds for the server binaries (realmd, vanilla-world).
+#
+# The workspace is FFI-free (ADR 0013: the navigation stack is all-Rust, replacing the vendored C++
+# namigator), so the only native code left is C — jemalloc (tikv-jemalloc-sys) and the compression
+# `-sys` crates. No C++ is compiled anywhere, which is why there is no `CXXFLAGS` here: the musl
+# large-file shims (`-Dstat64=stat` …) existed solely for namigator's bundled StormLib and went with
+# it. The canonical static build runs inside the `messense/rust-musl-cross:x86_64-musl` image; see
+# `scripts/build-static.sh`. The Rust musl target links libc statically (crt-static), so the result
+# is self-contained.
+
+[env]
+# Build against the committed `.sqlx/` query cache by default. sqlx's `query!` macros otherwise
+# verify against a live database whenever `DATABASE_URL` is set, so a developer pointed at an
+# incomplete dev database hits spurious "relation does not exist" compile errors — and the dbtool,
+# whose whole job is to *build* that schema from scratch, can't compile at all. The committed cache
+# is the source of truth, so default every build to offline.
+#
+# This is a fallback, not a force: a real `SQLX_OFFLINE` env var still wins (cargo's `[env]` table
+# does not override the environment unless `force = true`). `cargo sqlx prepare` regenerates the
+# cache regardless — it sets `SQLX_OFFLINE=false` on the build it spawns to query the live database.
+SQLX_OFFLINE = "true"

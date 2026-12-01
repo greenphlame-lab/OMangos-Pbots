@@ -1,0 +1,687 @@
+{
+ "verify:minors": {
+  "items": [
+   {
+    "id": "a01-07",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ Spell.cpp:795-798 sets m_canTrigger=false for CastItem+FamilyFlags 0 and gates all three ProcDamageAndSpell arms at :1252/:1318/:1329. Rust checks cast_item&&family_flags==0 only in trigger_landed_cast_procs (world.rs:37975). The weapon arm (world.rs:37667/37676), the school arm (:37735/37744) and the heal arm (:37840/37849) call trigger_procs without it, and trigger_procs (:53572) has no gate. Reach: 140 item spells with family 0 and effect 2/10 (e.g. 19769/4068 Grenades: family 0, dmgclass 1). Not in BURNDOWN."
+   },
+   {
+    "id": "a04-12",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellEffects.cpp:1776-1789 calls EnergizeBySpell(gain) on any caster that shares the pool. Rust world.rs:34965-34967 credits the gain only for `Entity::Player`, although creature mana exists (world.rs:4275 set_unit_power; creature.max_mana at :4288). Reach: 5 creature_template_spells and 14 EventAI rows cast effect-8 drains. Moam's 25676 chain is already dead through DEEP_W2_partial#F27, so the example is masked, but other creature drains are reachable. Creature mana costs are not enforced, so the effect is cosmetic."
+   },
+   {
+    "id": "a04-13",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellEffects.cpp:1541-1554 special-cases trigger 16630 (67%), 16631 (34%) and 23770 (skip). Rust world.rs:34237+ TRIGGER_SPELL arm has no special-case table, and rg finds no 16630/16631/23770 in world-core or content. DB: 16613 (item 12627 Temporal Displacer) ->16630->16631, and 23735-23769 (8 Sayge fortunes) trigger 23770 (aura 4, long duration). It is the same table as DEEP_W2_partial#F17, but F17 covers only 29284/29286, so this is not a duplicate."
+   },
+   {
+    "id": "a04-14",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ EffectSummonWild SpellEffects.cpp:2737-2752: a non-player caster gets level+max(EMV,1), then the band clamp keyed on the caster's level. EffectSummon :2345 refuses if GetPetGuid; :2380-2390 uses caster level (creature +1), unclamped. Rust summon_wild_creature world.rs:47816-47820 and summon_guardian (:47713-47719, also used for SUMMON at :34474) both use owner_level+clamp_to_band:true, with no +1 and no pet check. Reach: creatures cast 8 effect-28 and 56 effect-41 spells (e.g. 8857, EMV -5)."
+   },
+   {
+    "id": "a04-15",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ EffectTeleportUnits SpellEffects.cpp:1683-1729 uses any resolved dest. Rust spells.rs:5696-5705 teleport_dest maps only HOME_BIND, DB 17 and CASTER_DEST 18, and world.rs:57164-57166 `continue`s on None, never consulting sim.cast.dests. DB: effect-5 spells with B=48/47/63 are 25371/26196 Consume, 22994 Entangle, 26382 Burrow, 28401 Blink and 17272. EventAI: 15335 Flesh Hunter casts 25371, 11489 Tendris casts 22994. rg finds no script for them."
+   },
+   {
+    "id": "a04-16",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellEffects.cpp:2652-2655 SetFacingTo launches a facing spline. Rust distract world.rs:39036-39043 only calls update_position, with no packet. A helper that sends the spline exists, face_unit_to (world.rs:41544-41567, create_facing_move to who_see_me_move), but EffectDistract does not use it. Reach: Distract 1725 is trainable. Not in BURNDOWN (F117 covers the peaceful-target gate only)."
+   },
+   {
+    "id": "a04-17",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ Spell.cpp:5609-5619 CheckCast returns SPELL_FAILED_TARGET_NO_POCKETS when PickpocketLootId is 0. Rust cast_result.rs:272-273 defines TARGET_NO_POCKETS but nothing uses it. pickpocket (world.rs:83920-83929) returns silently on loot_id==0 after the cast has completed. Reach: 5314 humanoid templates have pickpocketlootid 0."
+   },
+   {
+    "id": "a04-18",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellEffects.cpp:2021-2023 sets ITEM_FIELD_CREATOR when HasCreator. In Rust nothing assigns item.creator on craft. The only writers are mail_ops.rs:788 and tests; CREATE_ITEM -> give_item (world.rs:34198-34233). Correction to the lead: player item load does restore creator_guid (entities/player/items.rs:275), and item_db.rs:773 is another path. Cosmetic tooltip line; reaches every crafted non-stackable item."
+   },
+   {
+    "id": "a04-19",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellEffects.cpp:2836 runs the dismiss loop only for `!m_IsTriggeredSpell && player`, and :2878-2885 sets an engineering trinket's level to skill/5. Rust world.rs:47676-47681 gates the dismiss on caster.is_player() only, and :47715-47719 uses owner_level+clamp. Reachable triggered case: 22648 Call of Eskhandar (item proc) -> 22649 (duration+category): Rust dismisses the prior Eskhandar, C++ keeps both. The skill/5 half is UNREACHABLE until DEEP_W2_partial#F15, because all 8 engineering trinkets summon via effect-3 dummies."
+   },
+   {
+    "id": "a05-11",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ EffectSpiritHeal SpellEffects.cpp:5480-5493 reloads the hunter pet (LoadPetFromDB at 100%) and casts GetBGPetSpell()/688 for a warlock. Rust bg_revive_player (battlegrounds.rs:1687-1722) restores health/power/flags/corpse only, and there is no BGPetSpell anywhere in crates. Partly masked by OPEN DEEP_W2_partial#F118 (the pet is never unsummoned on owner death, so a living demon persists). The residual delta is reachable: a dead hunter pet or a dead warlock minion is not restored at BG rez."
+   },
+   {
+    "id": "a05-12",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellEffects.cpp:4236-4248 sends SendCastResult(SPELL_FAILED_NO_DUELING) for both area refusals. Rust duel_ops.rs:74-77 `if !area_allows_dueling(..) || .. { return; }` sends nothing. CastFailure::NO_DUELING (cast_result.rs:186-187) has no sender (rg). Reachable in every city."
+   },
+   {
+    "id": "a05-13",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ EffectTaunt SpellEffects.cpp:3415-3422 refuses (DONT_REPORT, no threat change, no log) when a non-player target's victim is already the caster. Rust apply_taunt (world.rs:25662-25684) checks only Creature, then inserts `top`. The caller comment at world.rs:37931-37932 claims the refusal exists, but it does not. Reach: 355 Taunt and 6795 Growl (effect 114)."
+   },
+   {
+    "id": "a05-14",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ EffectSummonPet SpellEffects.cpp:3299-3309: a non-player caster gives level+max(EMV,1). Rust summon_pet_effect world.rs:46361-46363 sends non-player casters to summon_player_pet, which uses unit_level(owner) unchanged (world.rs:46472). Reach: 23 effect-56 spells are cast by creatures (e.g. 6479, 8853, 688)."
+   },
+   {
+    "id": "a05-15",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ EffectTransDoor SpellEffects.cpp:5284-5326: dest if set, else radius close-point (speed 0), else a random point in range. Only SUMMONING_RITUAL goes on the caster (:5332). Rust TRANS_DOOR (world.rs:34593-34604) calls summon_wild_object(caster, caster, ..) and spawns at the caster position (world.rs:52095-52100). DB: 56 effect-50 spells, e.g. 10059 (A=47, radius 15), 724 Lightwell (A=22, radius 7), 818 Campfire. Placement and visual only."
+   },
+   {
+    "id": "a06-14",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellAuras.cpp:1290-1301: HandleAuraDummy for 23183/25042 casts 23186/25043 when the target carries 23182/25040. DB: 23184/25041 are aura 23 periodic triggers of 23183/25042 (aura-4 dummies). Rust: rg finds no 23183/25042/23186/25043 in world-core or content. boss_azuregos.rs:70-77 and bosses_emerald_dragons.rs:41-47 only cast the aura and the brand. Reachable at world bosses."
+   },
+   {
+    "id": "a06-15",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellAuras.cpp:1272-1528, 3073-3080 and 3273-3287 id arms. rg in world-core and content finds 0 hits for 7054, 13138, 11828, 17189, 25187, 26078, 29105, 6606, 16093, 28819, 28200 and 24004 (13139 only at spells.rs:4677). DB: 28200 Ascendance is aura 42 with proccharges 0, so C++ forces 6 charges and Rust procs for the full duration. creature_addon has 28 spawns with the sleep auras 6606/16093, which in Rust get no stand-state or root. Not covered by F16/F43, which are effect-dummy and trigger arms."
+   },
+   {
+    "id": "a06-16",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellAuras.cpp:2100-2101 awards a Soul Shard only `if IsTappedBy(caster)`. Rust channel_death_items (world.rs:58827-58880) checks only gray_level. Its doc (:58822-58823) claims tap tracking is missing, but is_tapped_by exists at world.rs:83818. No decision source records this. Reachable whenever a warlock drains a mob someone else tagged."
+   },
+   {
+    "id": "a07-14",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ HandleModAttackSpeed SpellAuras.cpp:3927-3932 applies BASE_ATTACK only; aura 138 (:3934-3941) applies BASE and OFF. Rust swing_interval (world.rs:87512-87517) multiplies both 9 and 138 regardless of `offhand`. DB: 29 spells carry aura 9 (Juju Flurry 16322, Slow Poison etc.). No decision source; M4I lists 9 only as 'swing timer'."
+   },
+   {
+    "id": "a07-15",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellAuras.cpp:3745-3761 HandleStatModifier(UNIT_MOD_HEALTH, TOTAL_PCT) per aura (multiplicative), plus the 802 ModifyHealth arm. Rust recompute_max_vitals (world.rs:38794-38798) sums modifier_total(133), and pct_mod applies it once. Reach: Survivalist 19255+, Battle Standard 23033/23036, Fury of the Frostwolf 22751. Rust has no 802 arm, but creature max health is already inert per OPEN DEEP_W2_partial#F121."
+   },
+   {
+    "id": "a07-16",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellAuras.cpp:1266-1290 forces periodicity on 7057/21094/23487, and :5029-5041 PeriodicDummyTick casts 21095/23492 when out of radius. Rust molten_core.rs:894/:1528 cast 23487/21094, but force_aura_periodicity is called only from felwood.rs:447 and spell_scripts.rs:616. rg finds no 23_492/21_095/7_057 in content or world-core. DB: 23487/21094 are aura-4 dummies, and 23492/21095 are aura-79 enrages."
+   },
+   {
+    "id": "a07-17",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ HandleSpiritOfRedemption SpellAuras.cpp:4487-4489 calls InterruptNonMeleeSpells on apply. Rust handle_spirit_of_redemption (world.rs:56078-56100) and enter_spirit_of_redemption (:56032-56072) never touch sim.cast.pending. handle_shapeshift (world.rs:81691+) interrupts only SHAPESHIFTING auras, not casts. Reach: Spirit of Redemption talent priests."
+   },
+   {
+    "id": "a08-04",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellMgr.cpp:856-891: when procExtra has INTERNAL_HOT, a TAKE-periodic-only aura never procs, and a DEAL-periodic-only aura with family 0 never procs. HoT ticks carry INTERNAL_HOT (SpellAuras.cpp:4737). Rust aura_state.rs:1975-1993 dispatches HoT ticks as NORMAL_HIT under the harmful periodic flags. rg INTERNAL_HOT finds only that comment (aura_state.rs:1966), and trigger_procs has no gate. DB reach: 28845, 15286 Vampiric Embrace, 21063, 25820, 7131, 22697. Distinct from F102/F42/F50."
+   },
+   {
+    "id": "a08-06",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ SpellMgr.cpp:1339-1353 forces 2366->2368 and requires the forward spell to exist and be listed in SkillLineAbility. Rust dbc/src/lib.rs:2587-2592 ability_rank_links takes every non-zero forward, augment_chains (spells.rs:3910-3923) adds no filter, and rg finds no 2366 special case outside bot_ops.rs:3324. DB: zzOLD 7390/8974/19998 exist in spell_template, so 355/6795/10301 gain bogus next ranks. Low gameplay impact (rank numbers, Herb Gathering back-fill)."
+   },
+   {
+    "id": "a09-14",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ UnitAuraProcHandler.cpp:910-930 case 27539 picks the per-school resistance 27533-27540. Rust: rg finds no 27539 or 27_539, and no dummy-aura arm in world.rs:54548-55090. DB: 27539 aura 4, procflags 131072, 30%, spell_proc_event cooldown 10000. item 22196 Thick Obsidian Breastplate spellid_1=27539."
+   },
+   {
+    "id": "a09-15",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ UnitAuraProcHandler.cpp:1284-1292 case 27522 casts 29471 on self and 27526 on the victim. Rust world.rs:53988-53998 skips DUMMY_TRIGGER 18350 only when an aura_script is registered (none for 27522), so :54052 casts the inert 18350. rg finds no 27522/29471/27526. DB: 27522 aura 42 trigger 18350, procflags 340; item 22194 spellid_3=27522."
+   },
+   {
+    "id": "a09-16",
+    "verdict": "DUPLICATE",
+    "severity": "minor",
+    "evidence": "Same defect as OPEN DEEP_W2_partial#F102 'Cheat Death (Dreadnaught 8-piece) has no below-20%-health gate, so it procs on every hit taken'. Same C++ UnitAuraProcHandler.cpp:1377-1383 and same Rust gap: no 28845 arm before world.rs:54052."
+   },
+   {
+    "id": "a09-17",
+    "verdict": "DUPLICATE",
+    "severity": "minor",
+    "evidence": "The 2-piece (28716/4533) is OPEN DEEP_W2_partial#F143 (UnitAuraProcHandler.cpp:1628-1642). Residual not in F143: the 6-piece 4537 proc arm (:1643-1645 casts 28750 on the direct Regrowth heal). Rust druid.rs:85-97 covers only the per-tick Druid.cpp script, so that arm is a small extra to fold into F143."
+   },
+   {
+    "id": "a09-18",
+    "verdict": "DUPLICATE",
+    "severity": "minor",
+    "evidence": "Insight 18820 (aura 73 charge) is OPEN DEEP_W2_partial#F142, and the same 'plain kinds never spend charges' walk is F126. Focus 18803 (aura 65) is masked by OPEN F49: aura 65 never scales cast times (world.rs:80580 cast_speed_mult feeds only the GCD). So the lead's 'every spell instant' outcome does not occur in Rust: nothing becomes instant."
+   },
+   {
+    "id": "a09-19",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ UnitAuraProcHandler.cpp:1558-1560 fails an ADD_EXTRA_ATTACKS trigger while m_extraAttacksExecuting. In Rust, in_extra_attacks is read only by do_extra_attacks' re-entry guard (world.rs:53278) and Flurry (:54217). The generic cast at :54052 has no check, and the ADD_EXTRA_ATTACKS arm (world.rs:34510-34533) banks into melee.extra_attacks, which the next swing drains. Reach: HoJ, Sword Specialization, Windfury and Thrash procs during extra swings."
+   },
+   {
+    "id": "a09-20",
+    "verdict": "DUPLICATE",
+    "severity": "major",
+    "evidence": "Same defect as OPEN DEEP_W2_partial#F42 'Proc auras with no outcome requirement proc off non-damaging spells (missing CanProcFrom damaging gate)'. Same C++ SpellAuras.cpp:740-748 and same Rust spells.rs:2229-2237 proc_event_admits_outcome without damage, called at world.rs:53684."
+   },
+   {
+    "id": "a09-21",
+    "verdict": "UNREACHABLE",
+    "severity": "minor",
+    "evidence": "C++ UnitAuraProcHandler.cpp:582-583 refuses ONLY_PROC_OUTDOORS indoors, and Rust has no such gate. But the only 6 carriers (16689/16810-16813/17329 Nature's Grasp) also carry SPELL_ATTR_ONLY_OUTDOORS (attributes 98304 & 0x8000). Rust refuses the cast indoors (cast_state.rs:1143-1151) and strips the aura on walking indoors (world.rs:88739-88775 strip_outdoor_auras_if_indoors, mirroring Player.cpp:6196). The proc gate never decides an outcome."
+   },
+   {
+    "id": "a09-22",
+    "verdict": "REFUTED",
+    "severity": "minor",
+    "evidence": "C++ UnitAuraProcHandler.cpp:795-809 reflects triggerAmount% of (data.damage + data.absorb). Rust's spell school-damage arm passes the PRE-absorb `damage` to the victim trigger_procs (world.rs:37744-37750; apply_damage returns `absorbed` separately at :37719-37726, and only the log uses damage-absorbed). So the reflect at world.rs:55027 already equals damage+absorb. Eye for an Eye is magic-class only, so it always arrives through this arm. The comment at world.rs:54977-54979 is stale."
+   },
+   {
+    "id": "a10-12",
+    "verdict": "UNREACHABLE",
+    "severity": "minor",
+    "evidence": "C++ Unit.cpp:1272 treats SPELL_ATTR_EX3_TREAT_AS_PERIODIC (0x02000000, SpellDefines.h:163) as dot damage. Rust spell_pushback (world.rs:42453-42466) gates on DamageKind::Direct only. But DB: Stormstrike 17364 has attributesex3 0x04000000, not 0x02000000. The only 6 carriers are ZZOLDCurse of Agony 18277/22965/22966 and ZZOLDStarshards 27768-27770, with no trainer, trigger, EventAI or creature_template_spells reference."
+   },
+   {
+    "id": "a11-10",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ Unit.cpp:3887-3888 GetTotalAuraModifierByMiscMask(186, schoolMask). Rust world.rs:42975-42979 calls modifier_total(target, 186, 0), and auras.rs:1544-1551 matches only m==misc||m<0. DB: 30894/30895 Heightened Senses effect3 aura 186 misc 126 bp -3/-5, so it contributes 0. The same misread is at world.rs:57958 (feign resist)."
+   },
+   {
+    "id": "a11-11",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ Unit.cpp:3897-3898 auto-crits a melee ability only for `victim->IsPlayer() && !IsStandState()`, and SetFeignDeath (Unit.cpp:10095-10140) changes no stand state. Rust world.rs:85199-85204 also auto-crits any victim with AURA_FEIGN_DEATH, creatures included, from cfbc1a99. Not in any decision source. Reach: feigning hunters in PvP, and NPC feigners."
+   },
+   {
+    "id": "a11-12",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ GetCritChance(entry) (Unit.cpp:3512-3521) has no DmgClass NONE arm, so the chance is spellmod only, and :3842-3843 bails <0.005. Rust world.rs:85194-85212 sends NONE to spell_crit_chance_magic (:85077-85110), which adds aura crit and intellect crit. DB: 23880 Bloodthirst heal, 23583 Clean Escape and 26233 Wyvern Sting dmg are dmgclass 0. SPELLMOD_CRITICAL_CHANCE itself is unported (F83), so C++ is effectively 0."
+   },
+   {
+    "id": "a11-13",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ Unit.cpp:3872 uses GetLevelForTarget on both sides, and a world boss is target level+3 (Creature.cpp:2523-2534). Rust spell_miss_chance (world.rs:42985-42990) and magic_resist_percent (:42756-42757) use unit_level, although level_for_target exists (map_data_reads.rs:3801). DB: rank-3 levels are 63 x132, 62 x8, 60 x5, 61 x2, 58 x1, so only sub-63 bosses or sub-60 casters diverge."
+   },
+   {
+    "id": "a12-06",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ Spell.cpp:6280-6296 / Unit.cpp:1805-1813 route MELEE/RANGED DmgClass school damage through MeleeDamageBonusDone/Taken (113/125 flat, 114/126 pct, weapon-fit 79, no 180). Rust world.rs:37347-37394 folds every school_damage through the spell path. weapon_damage_taken_flat/pct (spell_math.rs:915-935) are used only for weapon damage. DB: 305 dmgclass 2/3 school-damage spells (Eviscerate, Arcane Shot), with reachable 125/113 carriers (Stoneskin 10405 -31, Elune's Grace 19293)."
+   },
+   {
+    "id": "a12-07",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ Unit.cpp:6990-6993 defaults coeff=1.0 for a non-player-controlled creature, and :7132-7133 applies the taken benefit through it. Rust world.rs:37381-37394 uses spell.bonus_coefficient only (verbatim import spells.rs:3113-3117), so a creature spell with table coeff 0 (e.g. 10578) ignores the victim's aura-14 Dampen Magic, Blessing of Sanctuary and Amplify Magic. Common in PvE."
+   },
+   {
+    "id": "a12-08",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ Unit.cpp:2915-2919 runs IsImmuneToSpell for positive spells, and the school arm (:7363-7366) exempts only when both the immunity aura and the spell are positive. Rust spell_immunity_verdict (world/spell_math.rs:1556-1558) returns NONE for any non-offensive spell before school_mask_immune. Reach: creature Banish 8994 (negative aura 39) on players; heals and shields land in Rust."
+   },
+   {
+    "id": "a12-09",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ DealHeal (Unit.cpp:6893-6899) logs only when the healer is a player or a totem's player owner, and sends from the owner. Rust world.rs:37800-37802 broadcasts spell_heal_log(caster, ..) for every caster, creatures included, with the totem as source. Combat-log only. Reach: NPC healers and Healing Stream Totem 5672."
+   },
+   {
+    "id": "a12-10",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ Unit::Attack (Unit.cpp:6284-6286) strips SPELL_AURA_MOD_UNATTACKABLE at attack start. Rust begin_attack (world.rs:39872-39960) has no aura-93 removal; the only 93 code is the apply/remove handler at world.rs:80982-80997. Reach: imp Phase Shift 4511 (aurainterruptflags 0x1000). Distinct from OPEN F81, which covers swing-time ATTACKING interrupts, while a caster imp may never swing."
+   },
+   {
+    "id": "a13-10",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ StopAttackFaction (Unit.cpp:10827-10855) also interrupts non-melee casts, deleteReferencesForFaction (all threat refs) and recurses into pets, guardians and charms. Rust stop_attack_faction (world.rs:66238-66266) only ends swings and drops threat from current melee attackers. Reach: FORCE_REACTION disguise auras (caller :66210)."
+   },
+   {
+    "id": "a14-06",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ HandleCancelCastOpcode (SpellHandler.cpp:408-409) -> Spell::cancel (Spell.cpp:3115-3124) sends SendInterrupted plus SendCastResult(INTERRUPTED) for a CASTING non-channel. Rust cancel_cast's pending arm (world.rs:41721-41738) removes the cast, GCD and mods but sends nothing (comment :41730). interrupt_cast (:41766-41788) does broadcast_spell_failure. Every Esc or /stopcasting is reachable."
+   },
+   {
+    "id": "a14-07",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ HandleUseItemOpcode SpellHandler.cpp:44-49 (IsSelfMover drop), :92-104 (in-combat loop over every proto spell -> EQUIP_ERR_NOT_IN_COMBAT), with binding after that (:107+). Rust use_item (world.rs:79914+) has no mover gate (the dispatch at :22970-22984 adds none). Binding at world.rs:~79998-80004 precedes the cast refusal, and inventory/equip_err.rs:155 NOT_IN_COMBAT has no sender."
+   },
+   {
+    "id": "a14-08",
+    "verdict": "CONFIRMED",
+    "severity": "minor",
+    "evidence": "C++ HandleCancelAuraOpcode (SpellHandler.cpp:435-437) returns if UNIT_FLAG_POSSESSED or HasCharmer. Rust cancel_aura (world/aura_state.rs:2642-2700) has no charm or possess gate, and is dispatched at world.rs:22747-22749. Reach: players under Dominate Mind 20604 or Cause Insanity 24327 can still right-click their buffs off."
+   }
+  ]
+ },
+ "sweep:Mage+Warlock+Druid": {
+  "findings": [
+   {
+    "id": "mage-01",
+    "title": "Re-applying a stacking DoT restarts its tick timer and rescales every stack to the newest application (Ignite, Deadly Poison)",
+    "severity": "major",
+    "claim": "When the same caster re-applies a stacking aura (StackAmount > 1), C++ keeps the existing holder. It raises the stack count, sets amount = stacks x the holder's ORIGINAL m_baseAmount, and only refreshes the duration; the periodic timer is untouched. Rust instead rebuilds the holder: the periodic value becomes the NEW application's rolled value x stacks, and next_tick_at is reset to now + amplitude.",
+    "cpp": "Unit.cpp:4717-4722 AddSpellAuraHolder: `if (aurSpellInfo->StackAmount) { foundHolder->ModStackAmount(holder->GetStackAmount(), holder->GetCaster()); return false; }`. SpellAuras.cpp:5446-5494 SetStackAmount: `int32 baseAmount = aur->GetModifier()->m_baseAmount; int32 amount = m_stackAmount * baseAmount;` then `if (refresh) RefreshHolder();`. RefreshHolder (:5722) only calls SetAuraDuration(GetAuraMaxDuration()), and m_periodicTimer is not touched.",
+    "rust": "crates/world-core/src/auras.rs:875-911 AuraBook::apply_holder refresh branch: `let stacks = (existing.stacks + 1).min(spell.stack_amount)`; `parse_aura_effects(spell, scale_rolled(rolled, stacks))` (rolled = the incoming application); `existing.next_tick_at = existing.periodic.first().map(|&(.., interval)| now + interval);`. The Ignite proc reaches it through world.rs:54928-54933 cast_custom_damage(holder, victim, 12654, banked).",
+    "example": "Fire mage with Ignite rank 5. A 500 crit banks 100/tick (12654: StackAmount 5, amplitude 2000, 4 s). A 2000 crit 1.5 s later banks 400. C++: 2 stacks x 100 = 200/tick, and the next tick is still 0.5 s away. Rust: 2 x 400 = 800/tick, and the next tick moves 2 s out. A mage who crits more often than every 2 s keeps pushing Ignite's first tick back. A rogue's Deadly Poison (2818..25349: StackAmount 5, amplitude 3000), re-applied on every hit faster than 3 s, never ticks.",
+    "reachability": "DB: 8 class stacking periodic-damage spells (12654 Ignite, Deadly Poison 2818/2819/11353/11354/25349, Venomhide 14795). Every Fire-spec mage with Ignite, which is a core Fire talent, and every rogue using Deadly Poison. Both fire many times per fight.",
+    "refutation_attempt": "Looked for a timer-preserving path: rg next_tick_at (auras.rs:903 resets it, :1092 is the tick rearm, :1585/1592 are ForcePeriodicity), with no stacking exemption. Checked aura_state.rs:1035 no_stack_removals, which returns early for the same-caster stacking case and leaves it to apply_holder. Checked the Ignite proc arm (world.rs:54921-54935): it has no rolling-damage carry either. Unit.cpp's 12654 'Rolling ignites' block is unreachable upstream because StackAmount=5 returns first, so the stacking path is the reference. BURNDOWN has no row on stack refresh, tick timers or Ignite (AURA_STACKING_SWEEP#F6 covers charges only). No ADR or divergence register entry."
+   },
+   {
+    "id": "mage-02",
+    "title": "SPELLMOD_SPEED (op 12) is never applied: Permafrost, Improved Curse of Exhaustion and Amplify Curse's slow do nothing",
+    "severity": "major",
+    "claim": "Spellmod op 12 (SPELLMOD_SPEED) should scale the value of MOD_DECREASE_SPEED / MOD_INCREASE_SPEED auras. Rust has no SPELLMOD_SPEED constant and no apply_spell_mods call with op 12, so Permafrost's extra slow, every rank of Improved Curse of Exhaustion, and Amplify Curse's Curse of Exhaustion boost add nothing. Upstream caveat: commit 1ffc3a574 (2023, 'Move SpellMods out of Handlers') moved this ApplySpellMod out of HandleAuraModDecreaseSpeed into Aura::CalculateAuraEffectValue, which HEAD calls only from CheckCast's stacking-strength comparison (Spell.cpp:4978). Current upstream therefore also drops it at runtime. That is an upstream regression; per UPSTREAM_BUGS policy it should be fixed here, not mirrored.",
+    "cpp": "SpellAuras.cpp:6066-6073 Aura::CalculateAuraEffectValue: `case SPELL_AURA_MOD_DECREASE_SPEED: case SPELL_AURA_MOD_INCREASE_SPEED: ... modOwner->ApplySpellMod(spellProto->Id, SPELLMOD_SPEED, value);`. Before 1ffc3a574 this was in HandleAuraModDecreaseSpeed/IncreaseSpeed (`ApplySpellMod(GetSpellProto()->Id, SPELLMOD_SPEED, m_modifier.m_amount)`). SpellDefines.h:408 `SPELLMOD_SPEED = 12`.",
+    "rust": "crates/world-core/src/spells.rs:2074-2128 defines ops 0,1,2,5,6,8,9,10,11,14,16,18,21,22,24 and nothing for 12, 23 or 3. The aura value pipeline (world/aura_state.rs:444-475) folds only SPELLMOD_ALL_EFFECTS and SPELLMOD_DOT. world.rs spell_mod_scan (:43219) is op-keyed (`aura_spell.misc_value.get(slot) != Some(&op_misc)`), so an op-12 modifier is never collected by any caller.",
+    "example": "Mage with Permafrost 3/3 (12571: 107/op1 +3000 ms and 107/op12 -11, mask 0x100000 = Frostbolt). Retail and pre-2023 upstream: Frostbolt's 40% slow becomes ~51% (-40 then -11). Rust: 40%, only the duration grows. Warlock with Improved Curse of Exhaustion 4/4 (18313 op12 -21): Curse of Exhaustion stays at its base slow. Amplify Curse (18288, effect 2 op12 -21 on mask 0x400000): the CoEx part is dead.",
+    "reachability": "DB: 23 spell_template rows carry a 107/108 aura with misc 12, including Permafrost 11175/12569/12571 (Frost talent), Improved Curse of Exhaustion 18310-18313, Amplify Curse 18288, plus hunter Pathfinding and rogue Camouflage. 6 rows use op 23 (SPELLMOD_HASTE, e.g. Improved Enslave Demon) and 15 use op 3 (SPELLMOD_ATTACK_POWER), all equally unapplied. Every Frost-spec mage reaches this.",
+    "refutation_attempt": "rg SPELLMOD_ over crates/world-core finds no op 12/23/3 use; modded_value callers use only ALL_EFFECTS, DOT, DURATION, CASTING_TIME, COOLDOWN, COST and GLOBAL_COOLDOWN. Checked whether upstream applies it elsewhere: rg CalculateAuraEffectValue shows only the definition and Spell.cpp:4978 (CheckCast). Aura::Aura (SpellAuras.cpp:266-289) calls only OnAuraValueCalculate. git log -S shows 1ffc3a574 moved the call. BURNDOWN has F83/F84/F9/F23/F65 for other ops but nothing for 12/23/3. Not in UPSTREAM_BUGS.md or DIVERGENCE_REGISTER.md."
+   },
+   {
+    "id": "mage-03",
+    "title": "Absorb shields (Ice Barrier, Fire/Frost Ward, Shadow Ward, Power Word: Shield) never add the caster's +healing bonus",
+    "severity": "minor",
+    "claim": "SCHOOL_ABSORB auras whose effectBonusCoefficient > 0 should add SpellBaseHealingBonusDone x coefficient x level penalty to the pool. Rust's apply pipeline adds spell power only to PERIODIC_DAMAGE/PERIODIC_HEAL and the mage Mana Shield. Absorb pools stay at the rolled value plus the ward talent scripts. As with mage-02, upstream HEAD only evaluates this in CheckCast (Spell.cpp:4978) after the 55d96c902/1ffc3a574 refactors. This is an upstream regression to fix rather than mirror.",
+    "cpp": "SpellAuras.cpp:6055-6064 Aura::CalculateAuraEffectValue: `case SPELL_AURA_SCHOOL_ABSORB: if (spellProto->effectBonusCoefficient[effIdx] > 0) { DoneActualBenefit = caster->SpellBaseHealingBonusDone(GetSpellSchoolMask(spellProto)) * spellProto->effectBonusCoefficient[effIdx]; DoneActualBenefit *= caster->CalculateLevelPenalty(spellProto); value += (int32)DoneActualBenefit; }`.",
+    "rust": "crates/world-core/src/world/aura_state.rs:444-602: ALL_EFFECTS fold, then the bonus block gated on `matches!(*kind, PERIODIC_DAMAGE | PERIODIC_HEAL)`, then the `AURA_MANA_SHIELD && is_mage_mana_shield` rider. No kind-69 arm exists. rg 'AURA_SCHOOL_ABSORB' finds only the consume side (auras.rs:1267) and map_data_reads.rs.",
+    "example": "Mage with +300 healing (1.12 '+damage and healing' gear carries aura 135) casts Ice Barrier rank 4 (13033, coefficient 0.1). Intended: about +30 absorb. Rust: +0. Same for Fire Ward, Frost Ward, Shadow Ward (6229/11739/11740) and every PW:S rank.",
+    "reachability": "DB: 29+ class absorb spells carry effectbonuscoefficient1 = 0.1 (Ice Barrier 11426/13031-13033, Fire Ward x5, Frost Ward x5, Shadow Ward x3, PW:S x10). Every mage and warlock who casts a ward or barrier with +healing gear.",
+    "refutation_attempt": "Checked the ward scripts (content/src/spells/mage.rs FireWard/FrostWard): they add only the Molten Shields / Frost Warding talent values. rg bonus_coefficient call sites: aura_state.rs:498 (periodic only), world.rs:35134/35552/37385/37452/42388. None reaches a kind-69 pool. BURNDOWN has no absorb-bonus row; DEEP_W2 F69 is PROC_TRIGGER_DAMAGE. Not in the decision docs."
+   },
+   {
+    "id": "warlock-01",
+    "title": "APPLY_AREA_AURA_PET (119) points the wrong way: Master Demonologist and Soul Link never reach the warlock",
+    "severity": "major",
+    "claim": "In C++, an AREA_AURA_PET aura on its caster (the pet, which casts its pet-aura spell on itself via Pet::CastPetAura) is pushed to the caster's MASTER (the warlock). Rust's effect-119 arm does the reverse: it copies the aura from the caster to the caster's own active pet. For pet-cast 119 spells, active_pet_of(pet) is None, so the owner never gets the aura. Master Demonologist's warlock-side bonuses (threat reduction, damage taken -%, damage +%, resistances) and Soul Link's +3% damage and 30% split to the pet do nothing for the warlock.",
+    "cpp": "SpellAuras.cpp:410-421 AreaAura::Update: `Unit* owner = caster->GetMaster(); if (!owner) owner = caster;`. :479-484 `case AREA_AURA_PET: if (owner != caster && caster->IsWithinDistInMap(owner, m_radius) && caster->CanAssistSpell(owner, GetSpellProto())) targets.push_back(owner);`. Pet.cpp:2189-2196 Pet::CastPetAura: `CastSpell(this, auraId, TRIGGERED_OLD_TRIGGERED)` (the pet is the caster).",
+    "rust": "crates/world-core/src/world.rs:34052-34092 `APPLY_AREA_AURA_PET => { ... && let Some(pet) = self.sim.controlled.active_pet_of(caster) && pet != target ... aura_state::apply_spell_auras(self, caster, pet, spell, ...) }`. world.rs:47436-47450 cast_pet_aura: `cast_state::execute_cast(self, pet, aura, pet, ...)`. The pet is the caster, has no pet of its own, and nothing resolves its owner.",
+    "example": "Warlock with Master Demonologist 5/5 (23825) and a Voidwalker. The pet casts 23844 (effect 119, aura 87 MOD_DAMAGE_PERCENT_TAKEN -11..-15%). C++: the warlock and the voidwalker both take less damage. Rust: only the voidwalker does. With Soul Link (19028 then 25228, effects 119/79 and 119/81 split 30%): C++ gives the warlock +3% damage and 30% of his damage taken goes to the pet. Rust gives the warlock nothing.",
+    "reachability": "DB: 25 effect-119 spells. All are pet-cast via spell_pet_auras: Master Demonologist 23759-23762 and 23826-23844 (20 rows across 5 ranks x 4 demons), Soul Link 25228, hunter Spirit Bond 19579/24529, Stalker's Ally 28758, Oozeling 25163. Every Demonology warlock with Master Demonologist (20 points deep) or Soul Link (31-point talent) and an active demon.",
+    "refutation_attempt": "rg for effect 119 in world-core: only spell_math.rs:193 (immunity), spells.rs:948/1475 (classifiers) and the world.rs:34052 arm. No master/owner resolution. add_pet_aura/cast_pet_aura/cast_pet_auras (world.rs:47394-47485) cast on the pet only. Split damage (world.rs:55386-55398) works for whoever holds aura 81, but the owner never holds it. Distinct from DEEP_W2_partial#F1, which is the effect-35 PARTY arm at world.rs:33978. This is the separate effect-119 arm with the opposite target direction, though both share the missing GetMaster step. Grepped BURNDOWN for Master Demonologist, Soul Link, Spirit Bond and AREA_AURA_PET: no row."
+   },
+   {
+    "id": "warlock-02",
+    "title": "Conflagrate (and Swiftmend) remove the first holder of the spell id, not the caster's own: one warlock's Conflagrate eats another warlock's Immolate",
+    "severity": "major",
+    "claim": "C++ Conflagrate removes the Immolate cast by the conflagrating warlock (RemoveAurasByCasterSpell(id, m_caster guid)). Rust finds the caster's own Immolate id with caster_periodic_damage_in_family, then calls ctx.remove_unit_aura(target, id). That routes to AuraBook::remove_spell, which removes the FIRST holder of that spell id in the book whatever its caster. With two warlocks' same-rank Immolates on one target, Conflagrate can strip the other warlock's DoT and leave its own, so it stays castable again.",
+    "cpp": "SpellEffects.cpp:289-307 EffectSchoolDMG: `if (i->GetCasterGuid() == m_caster->GetObjectGuid() && i->GetSpellProto()->IsFitToFamily(SPELLFAMILY_WARLOCK, uint64(0x4))) { unitTarget->RemoveAurasByCasterSpell(i->GetId(), m_caster->GetObjectGuid()); break; }`.",
+    "rust": "crates/content/src/spells/warlock.rs Conflagrate::on_hit: `if let Some(immolate) = ctx.caster_periodic_damage_in_family(target, caster, SPELLFAMILY_WARLOCK, IMMOLATE_FAMILY_MASK) { ctx.remove_unit_aura(target, immolate); }`. world.rs:7631 remove_unit_aura then aura_state.rs:2201 remove_aura then auras.rs:1208 `entries.iter().position(|aura| aura.spell == spell)`, which is caster-agnostic. The caster-scoped AuraBook::remove_caster_spell (auras.rs:1223) exists but no ScriptCtx wrapper exposes it.",
+    "example": "Raid boss carries Immolate rank 8 (11668) from warlock B (applied first) and from warlock A. A casts Conflagrate. C++ removes A's Immolate. Rust removes B's and A's stays, so A can Conflagrate again 10 s later off his own still-ticking Immolate, consuming B's next one too.",
+    "reachability": "Any two warlocks with the same Immolate rank on one target, where at least one has Conflagrate (31-point Destruction talent, ranks 17962/18930-18932). Immolate stacks across casters (periodic damage), so 40-man raids with several warlocks meet this routinely.",
+    "refutation_attempt": "Read caster_periodic_damage_in_family (world.rs:7524-7544): it filters by caster for the lookup only. Read remove_aura/remove_spell: no caster parameter. Checked the ScriptCtx surface (rg 'pub fn remove_.*aura'): no caster-scoped removal is offered to content scripts. Swiftmend has the same shape: druid.rs on_hit calls remove_unit_aura(target, spell) after swiftmend_consumed_aura picked the shortest holder by caster-agnostic min_by_key, so with two druids' Rejuvenations the removed holder can differ from the one whose ticks were paid out (C++ SpellEffects.cpp:1872 RemoveAurasByCasterSpell(targetAura->GetId(), targetAura->GetCasterGuid())). No BURNDOWN row."
+   },
+   {
+    "id": "warlock-03",
+    "title": "Re-casting a non-stacking DoT keeps the old tick counter: a refreshed Curse of Agony skips its half-damage ramp",
+    "severity": "major",
+    "claim": "Upstream treats a same-caster re-cast of a non-stacking aura as a brand-new holder (old one removed AURA_REMOVE_BY_STACK), so GetAuraTicks() restarts at 1. Rust refreshes the existing ActiveAura in place and never resets tick_count. The Curse of Agony script, keyed on the 1-based tick index, therefore keeps counting from where the old curse stopped, so the refreshed curse's ticks fall in the 1.5x band instead of starting at 0.5x.",
+    "cpp": "Unit.cpp:4711-4752 AddSpellAuraHolder: same-caster, no StackAmount, so `RemoveSpellAuraHolder(foundHolder, AURA_REMOVE_BY_STACK)` and the new holder is added (its Aura has m_periodicTick = 0). Warlock.cpp CurseOfAgony::OnPeriodicCalculateAmount: `if (aura->GetAuraTicks() <= 4) amount = amount / 2; else if (aura->GetAuraTicks() >= 9) amount += (amount + 1) / 2;`.",
+    "rust": "crates/world-core/src/auras.rs:875-911 apply_holder refresh branch re-sets caster, cast_item, triggered_by, diminish_group, applied_at, caster_level, periodic, modifiers, stacks, expires_at, next_tick_at and charges, but NOT tick_count. auras.rs:1088-1089 due_ticks: `aura.tick_count = aura.tick_count.saturating_add(1); let tick_index = aura.tick_count;`. world.rs:85429 passes it to CurseOfAgony::calc_periodic_amount (content/src/spells/warlock.rs curse_of_agony_amount).",
+    "example": "Warlock recasts Curse of Agony rank 6 (11713, 12 ticks, stackamount 0) after 8 ticks. C++: the new curse deals 4x0.5 + 4x1 + 4x1.5 = 12 base units. Rust: tick_count goes 9..20, all >= 9, so 12x1.5 = 18 units (+50%). A recast after 4 ticks gives 4x1 + 8x1.5 = 16 units (+33%).",
+    "reachability": "Any warlock who recasts his own Curse of Agony (ranks 980/1014/6217/11711-11713, all stackamount 0) before it expires, from a player or a playerbot recasting on a timer. The same stale counter is visible to every other script that reads tick_count (aura_tick_count/unit_aura_tick_progress, e.g. naxxramas.rs:4140).",
+    "refutation_attempt": "rg tick_count: assigned only in due_ticks (:1088) and zero-initialised at holder creation (:953/:1009). No reset in the refresh branch. Confirmed the recast reaches the refresh branch: aura_state.rs no_stack_removals skips the same-spell holder ('The holder the refresh path owns'), and apply_holder matches `aura.spell == spell.id && (!stacks_across_casters || aura.caster == caster)`. For the StackAmount case upstream keeps the holder, so leaving tick_count alone is right there; the defect is limited to non-stacking re-casts. No BURNDOWN row."
+   },
+   {
+    "id": "warlock-04",
+    "title": "Soul Shard minting skips the tap-rights, pet/totem and NO_XP gates",
+    "severity": "minor",
+    "claim": "Upstream mints a Soul Shard from a CHANNEL_DEATH_ITEM aura (Drain Soul, Shadowburn) only if isHonorOrXPTarget(victim) holds (not gray, not totem, not pet, not NO_XP) AND, for a creature, IsTappedBy(caster). Rust checks only the gray level, and its own doc comment says the tap gate 'waits on group tap tracking'. That tracking now exists: creature.tapper and loot_state.group are used by send_party_kill_log.",
+    "cpp": "SpellAuras.cpp:2096-2109 HandleChannelDeathItem: `if (!((Player*)caster)->isHonorOrXPTarget(victim)) return; if (victim->GetTypeId() == TYPEID_UNIT && !((Creature*)victim)->IsTappedBy((Player*)caster)) return;`. Player.cpp:18788-18802 isHonorOrXPTarget: trivial level, or `npc->IsTotem() || npc->IsPet() || npc->IsNoXp()`. Creature.cpp:2868 IsTappedBy: loot recipient or the recipient's group.",
+    "rust": "crates/world-core/src/world.rs:58827-58879 channel_death_items: for SOUL_SHARD only `if victim_level <= combat::gray_level(player.level) { continue; }`. There is no totem, pet, NO_XP or tapper/group test, while the tapper resolution it would need is already used at world.rs:58920-58936.",
+    "example": "Warlock Drain Souls a Spitelash Myrmidon (entry 6196, level 50, staticflags1 NO_XP) to death in Azshara. C++: no shard. Rust: a shard. Likewise a mob tagged by another player's group, or an enemy hunter's pet in PvP, yields a shard in Rust and none upstream.",
+    "reachability": "DB: 4417 creature_template rows carry the NO_XP static flag (staticflags1 & 2), many open-world and raid trash (Spitelash Myrmidon 64 spawns, Vekniss Drone 146, Flame Imp 50). Contested tagged mobs and BG pets add more. Every warlock farming shards.",
+    "refutation_attempt": "Read the whole channel_death_items body; the doc comment admits the tap gate is missing. rg for is_no_xp / NO_XP shows the XP path honours it (combat__Formulas_xp#F5 FIXED), but the shard path never calls it. Not in decision docs; no BURNDOWN row for soul shard gates."
+   },
+   {
+    "id": "druid-01",
+    "title": "Swiftmend applies the target's healing-taken modifiers twice to the consumed HoT",
+    "severity": "minor",
+    "claim": "Upstream stores a periodic heal's m_amount with only the DONE side folded in at apply (SpellHealingBonusDone, SpellAuras.cpp:3156) and applies the TAKEN side per tick. Swiftmend adds tick x tickcount from m_amount, then runs its own Done and Taken folds once. Rust snapshots both done AND taken (healing_taken_benefit + healing_taken_mult) into the stored periodic value at apply. swiftmend_consumed_aura reads that stored value and Swiftmend's heal then runs the taken chain again, so the consumed part is scaled by the target's taken modifiers twice.",
+    "cpp": "SpellAuras.cpp:3156 `default: m_modifier.m_amount = caster->SpellHealingBonusDone(target, GetSpellProto(), GetEffIndex(), m_modifier.m_amount, DOT, GetStackAmount());`. :4725 per tick `pdamage = target->SpellHealingBonusTaken(...)`. SpellEffects.cpp:1868-1880 `int32 tickheal = targetAura->GetModifier()->m_amount; ... addhealth += tickheal * tickcount;` then SpellHealingBonusDone and SpellHealingBonusTaken on addhealth.",
+    "rust": "crates/world-core/src/world/aura_state.rs:548-563 periodic-heal arm: `benefit = MOD_HEALING_DONE + spirit + healing_taken_benefit(target)`; `mult = healing_done_mult(caster) * healing_taken_mult(target)`, then `*value = apply_total_mult(additive, mult)`, stored as the tick. world.rs:7554-7598 swiftmend_consumed_aura returns `tick_heal.saturating_mul(tick_count)` from that stored value. content druid.rs Swiftmend::calc_amount adds it before the bonus chain (world.rs:38047-38051 'before the bonus chain'), and the heal arm applies healing_taken_mult(target) again (world.rs:37408/37426).",
+    "example": "Tank under a 50% healing-taken debuff (MOD_HEALING_PCT, e.g. Mortal Strike-type effects) with the druid's Rejuvenation (25299). C++: Swiftmend = (base + 4 x doneTick) x 0.5. Rust: (base + 4 x doneTick x 0.5) x 0.5, so the Rejuvenation portion is quartered. A flat taken-side healing bonus such as Amplify Magic is likewise counted twice.",
+    "reachability": "Every Swiftmend (18562, 31-point Restoration talent) cast on a target carrying any healing-taken modifier, which is common in raids (Mortal Strike/Wound debuffs, Amplify/Dampen Magic).",
+    "refutation_attempt": "Traced the stored periodic value from aura_state.rs's rolled loop into AuraBook periodic entries. Swiftmend reads `&(_, value, _, interval)` straight from aura.periodic, with no un-folding. Confirmed the C++ m_amount includes only the Done fold (line 3156) and Taken is per tick (4725). The swiftmend_consumed_aura doc claims parity with `tickheal * tickcount` but does not account for the extra taken fold. No BURNDOWN row on Swiftmend amounts."
+   }
+  ],
+  "checked_faithful": [
+   "Mage Cold Snap 12472: family + frost mask + recovery>0 predicate (content mage.rs ColdSnap -> world.rs:83258)",
+   "Mage Shatter AuraScript: crit bonus by misc 849/910-913, frozen gate via AURA_STATE_FROZEN",
+   "Fire Ward / Frost Ward OnAuraValueCalculate (Molten Shields HasSpell, Frost Warding HasAura, rank order) and rank bindings match sql/scriptdev2/spell.sql",
+   "Blizzard / Improved Blizzard override-script ladder 836/988/989",
+   "Magic Absorption (icon 459) and Master of Elements (icon 1920) dummy procs; deviations documented inline as upstream data defects",
+   "Combustion 11129 charge/crit handling and the 28682 buff",
+   "Adaptive Warding 28764 Mage Armor gate and school switch",
+   "Mana Shield +50% spell-power rider with level penalty (aura_state.rs:586)",
+   "Spell::ProcSpellAuraTriggers port (Frostbite, Improved Scorch, Winter's Chill chance = base+1)",
+   "Curse of Agony tick-ramp formula (except the tick-counter reset, warlock-03)",
+   "Inferno summon chain, Curse of Doom check/death roll/Doomguard buff, Demonic Sacrifice entry map",
+   "Create Healthstone item table and Improved Healthstone rank pick; Devour Magic check_cast",
+   "Life Tap native port (cost, Plagueheart, Improved Life Tap, 31818 energize)",
+   "Conflagrate check_cast (caster-own Immolate, TARGET_AURASTATE)",
+   "Nightfall (Shadow Trance) and Pyroclasm chance/tick math",
+   "Warlock fear DR group and curse LIMITONLY",
+   "Drain Soul / Shadowburn shard dedupe (1.11 rule) and gray-level gate",
+   "Master Demonologist / Soul Link carrier registration and per-entry aura pick (spell_pet_auras)",
+   "Swiftmend check_cast family mask 0x50 and shortest-duration selection",
+   "Regrowth Idol of the Claw 4537 -> 28750",
+   "Predatory Strikes form AP script (1178/3025/9635/24905)",
+   "Shapeshift: Furor 17099/17057 roll, power reset, Track Humanoids auto-cast, Leader of the Pack 24932, snare/root removal list",
+   "Druid Enrage 5229 dummy -> 25503 (27%/16%)",
+   "Ferocious Bite energy dump + AP x 0.03 x CP; Rip AP x min(cp,4)/100 rider",
+   "Dreamwalker 28719 and Idol of Longevity 28847 refunds",
+   "Nefarian druid class call 3655 shapeshift lock",
+   "Pounce facing exemption from NOT_BEHIND"
+  ],
+  "not_covered": [
+   "Exhaustive trainer/npc_trainer_template enumeration per class: I sampled the spells levelling and endgame players use rather than walking every trainer row",
+   "Per-row spell_proc_event review for every talent (only Ignite, Improved Counterspell, Omen, Nature's Grace, Winter's Chill rows were read)",
+   "Warlock demon pet abilities (Firebolt, Torment, Sacrifice, Seduction, Spell Lock, Phase Shift) and pet AI targeting beyond the Fire Shield self-cast check",
+   "Fire Shield: C++ refuses a self-cast by ANY caster (Spell.cpp:4894-4898 sits outside the player-only block), but Rust gates on is_player. Not reported because Rust's pet autocast never self-targets a target-requiring spell, so it is currently unreachable",
+   "Arcane Missiles channel/death interrupt, Evocation, Counterspell school lockout (F25 known), Polymorph/Banish/Hibernate type gates (F111 known)",
+   "Ritual of Summoning / Ritual of Doom, Soulstone resurrection, Eye of Kilrogg, Enslave Demon charm lifecycle",
+   "Druid feral combat (known F3/F4/F109/F58), Moonkin/Leader party auras (known F35/F36), Hurricane/Tranquility, Rebirth, Improved Starfire, Nature's Grasp",
+   "spell_affect higher-rank masks (known DEEP_W2 F2) for Frostbite/Improved Scorch ranks 2-3",
+   "Live verification: findings are from two-sided code reading plus DB queries; no failing tests were written (read-only audit)"
+  ]
+ },
+ "sweep:Warrior+Rogue+Hunter": {
+  "findings": [
+   {
+    "id": "warrior-01",
+    "title": "Casting a spell never resets the melee swing timer, so Slam is followed straight away by a white hit",
+    "severity": "major",
+    "claim": "Upstream resets both melee swing timers when a non-triggered spell with SPELL_INTERRUPT_FLAG_COMBAT (0x08) lands, unless the spell has DO_NOT_RESET_COMBAT_TIMERS. The port has no such reset. A swing that came due during a cast bar is held only while the cast is pending, and it fires on the first tick after the cast completes. Slam's core cost, the swing-timer reset, is therefore gone: each Slam is followed at once by an extra white swing.",
+    "cpp": "Spell.cpp:3442-3453 `_handle_immediate_phase`: `if (IsMeleeAttackResetSpell()) { if (!HasAttribute(SPELL_ATTR_EX2_DO_NOT_RESET_COMBAT_TIMERS)) { m_caster->resetAttackTimer(BASE_ATTACK); if (hasOffhandWeaponForAttack()) resetAttackTimer(OFF_ATTACK); } }`. Spell.h:589 `IsMeleeAttackResetSpell() { return !m_IsTriggeredSpell && (InterruptFlags & SPELL_INTERRUPT_FLAG_COMBAT); }`. The attack timers keep counting down during the cast (Unit::Update); UpdateMeleeAttackingState only skips the swing while IsNonMeleeSpellCasted.",
+    "rust": "world.rs:33039-33045 only holds the swing while `self.sim.cast.pending.contains_key(&attacker)`. Nothing in cast_state.rs (1543-1800, finish path) or world.rs touches `melee.state.next_swing_at` / `next_offhand_at` on cast landing. The only writers are swing() (53254/53256), the OH stagger (33113) and engage/test sites. The one `reset_attack_timer` (world.rs:4794) is a ScriptCtx helper for creature scripts. `rg INTERRUPT_FLAG_COMBAT` hits only the interrupt/condition code at world.rs:91320.",
+    "example": "Warrior with a 3.6 s two-hander. White swing at t=0; Slam (1464, 1.5 s cast, InterruptFlags 15, AttributesEx2 0) starts at t=2.5 and lands at t=4.0. C++: the swing due at 3.6 is held, then Slam's landing resets the MH timer, so the next white swing is at 7.6. Rust: the swing due at 3.6 is held, and on the first tick after 4.0 the white swing fires. That is one extra white hit per Slam, which breaks the Slam-weaving trade-off.",
+    "reachability": "Slam ranks 1464/8820/11604/11605 are trainer-taught to every warrior and are a core Fury/Arms 2H rotation spell. 6,205 spell_template rows carry InterruptFlags&8, including Aimed Shot, Mend Pet, poison application and every creature caster spell, so every melee unit that casts gets a free swing after its cast.",
+    "refutation_attempt": "Looked for a reset in cast_state.rs (begin/complete/finish), in swing() and in tick_melee. Grepped next_swing_at writers, `reset_attack_timer(` call sites, INTERRUPT_FLAG_COMBAT and DO_NOT_RESET_COMBAT_TIMERS. None of these resets on cast landing. Checked the DB: Slam has interruptflags 15 and attributesex2 0, so upstream does reset. No BURNDOWN row (grep slam / swing timer / attack timer / resetAttackTimer) and no entry in DIVERGENCE_REGISTER or UPSTREAM_BUGS."
+   },
+   {
+    "id": "warrior-02",
+    "title": "Extra-attack procs are not blocked during extra attacks, and extra attacks from abilities or off-hand swings wait for the next main-hand swing",
+    "severity": "major",
+    "claim": "Upstream refuses to proc any spell with ADD_EXTRA_ATTACKS while extra attacks are executing (aura procs) or still pending (item procs). It also replays pending extra attacks on the very next melee update. The port has neither guard: Sword Specialization, Hand of Justice, Windfury Totem, Ironfoe and Thrash Blade can roll on every replayed extra swing and queue more. And because the queue drains only after a main-hand white swing, an extra attack procced by an ability (Mortal Strike, Sinister Strike) or by an off-hand swing waits up to a full main-hand swing. It then stacks with the next one.",
+    "cpp": "UnitAuraProcHandler.cpp:1558-1560 `if (m_extraAttacksExecuting && IsSpellHaveEffect(triggerEntry, SPELL_EFFECT_ADD_EXTRA_ATTACKS)) return SPELL_AURA_PROC_FAILED;`. Player.cpp:7394-7396 and the enchant loop's `if (m_extraAttacks && IsSpellHaveEffect(spellInfo, SPELL_EFFECT_ADD_EXTRA_ATTACKS)) return/continue;`. Unit.cpp:659-661 UpdateMeleeAttackingState calls DoExtraAttacks(victim) at the top of every melee update, before the timer check. Unit.cpp:2680-2707 DoExtraAttacks sets m_extraAttacksExecuting.",
+    "rust": "world.rs:53258-53264: `if !offhand { self.do_extra_attacks(...) }` runs only at the end of a main-hand white swing. world.rs:53271-53308 do_extra_attacks: `in_extra_attacks` only stops nested draining; the replayed swing() still runs trigger_procs. In the generic PROC_TRIGGER_SPELL lane (world.rs:~53995-54056, cast at 54052) the only `in_extra_attacks` use is the Flurry charge test (54217). cast_item_combat_spells (53322-53375) and cast_weapon_enchant_procs have no pending/executing extra-attack test. EFFECT 19 just adds to `melee.extra_attacks` (34510-34536).",
+    "example": "A level-60 warrior with Sword Specialization 5/5 (13964, 5%) and Hand of Justice (15600, 2%). A main-hand swing procs Sword Spec, so one extra attack replays at once. During that replay Hand of Justice rolls 2% and Sword Spec rolls 5%. C++: both are refused (m_extraAttacksExecuting). Rust: either queues another extra attack, which fires after the next main-hand swing. A Sword Spec proc off Mortal Strike: C++ swings within one update; Rust swings only after the next MH white swing, up to 3.8 s later.",
+    "reachability": "Every warrior or rogue with Sword Specialization (12281/12812-12815, 13960-13964), every wearer of Hand of Justice, Ironfoe, Thrash Blade or Flurry Axe, and every melee player in a Windfury Totem group (8516/10608/10610). These are common endgame setups.",
+    "refutation_attempt": "Read do_extra_attacks, the proc walk (trigger_procs) with its was_in_proc / DUMMY_TRIGGER / combo-deferral guards, both item-proc functions, and the ADD_EXTRA_ATTACKS effect arm. Grepped in_extra_attacks (4 uses) and ADD_EXTRA_ATTACKS (effect arm only). Confirmed the DB effects: 16459, 15601, 8516, 15642 and 21919 all have effect 19. No BURNDOWN row mentions extra attacks, HoJ or Sword Specialization (only F30 about the WF enchant duration). F70 (PPM speed) and F62 (procs from abilities) are different mechanisms."
+   },
+   {
+    "id": "warrior-03",
+    "title": "Warriors gain no rage from spell, ability, ranged or DoT damage taken; only white melee swings pay rage",
+    "severity": "major",
+    "claim": "Upstream credits damage-taken rage for any DealDamage that carries a CleanDamage with damage and is not dodged or parried. That covers spell hits (DealSpellDamage), creature and player melee abilities, ranged attacks and periodic DoT ticks. The port calls reward_rage only from the melee white-swing path, so a warrior or tank hit by Fireball, Shadow Bolt, Hamstring, Mortal Strike, Auto Shot or a DoT gains nothing.",
+    "cpp": "Unit.cpp:1233-1237 `if (victim->GetTypeId()==TYPEID_PLAYER) if (dealer != victim && victim->GetPowerType()==POWER_RAGE) if (cleanDamage && cleanDamage->damage && hitOutCome != DODGE && != PARRY) RewardRage(cleanDamage->damage, false)` with no damagetype restriction. The same applies for zero-damage at :958-962. CleanDamage is built for spells (Unit.cpp:1865, DealSpellDamage) and for DoT ticks (SpellAuras.cpp:4588/4666). Player.cpp:2269-2290 RewardRage: `damage/rageconversion*2.5` (\u00d71.3 under Berserker Rage 18499).",
+    "rust": "world.rs:53168-53171 in swing(): `if spell_id.is_none() { reward_rage(attacker,..,true) } reward_rage(target, damage, false)`. These are the only two call sites of reward_rage (world.rs:87443); `rg rage_from_damage` finds only that function and tests. apply_damage / apply_damage_with (world.rs:55487-55640) has no rage logic. The comment at 53163-53165 even says 'the VICTIM is still paid: DealSpellDamage builds a real CleanDamage', but this is implemented only for on-next-swing spells.",
+    "example": "Level-60 warrior hit by a 1000-damage Fireball. C++: rageconversion = 0.0091107836*3600 + 3.225598133*60 + 4.2652911 \u2248 230.6, so 1000/230.6*2.5 \u2248 10.8 rage (108 internal). With Berserker Rage up, about 14 rage. Rust: 0. A Serpent Sting or Rend tick on a warrior: C++ pays rage per tick; Rust pays 0.",
+    "reachability": "Every warrior (1.12 rage class) taking any non-white-swing damage: caster mobs, boss spells (Ragnaros, Onyxia, Nefarian), NPC special attacks and all PvP abilities. Rage generation is the warrior's whole resource model.",
+    "refutation_attempt": "Searched for other rage credits: reward_rage callers, rage_from_damage callers, 'rage' inside apply_damage and the spell/DoT damage paths. None found. Checked that F3 (bear druids), F73 (absorbed/blocked melee rage) and combat__Unit_DealDamage#F4 (FIXED, melee-only fix) do not cover spell/DoT/ability damage taken. No DIVERGENCE_REGISTER entry."
+   },
+   {
+    "id": "warrior-04",
+    "title": "Charge and Intercept ignore roots and the path check: a rooted warrior can still charge, through terrain",
+    "severity": "major",
+    "claim": "Upstream CheckCast refuses SPELL_EFFECT_CHARGE when the caster is rooted (SPELL_FAILED_ROOTED). It also runs a PathFinder to the target's collision point, failing with OUT_OF_RANGE on a path longer than 1.5\u00d7 range and NOPATH when there is no path. The port has neither gate. charge_to writes the caster straight to the target's collision position, so a Frost-Novaed or Entangled warrior can Intercept out of the root. A warrior can also Charge targets on ledges, towers or across chasms with no walkable path.",
+    "cpp": "Spell.cpp:5475-5501 `case SPELL_EFFECT_CHARGE: if (!m_ignoreRoot && m_caster->hasUnitState(UNIT_STAT_ROOT)) return SPELL_FAILED_ROOTED;` plus a PathFinder with `setPathLengthLimit(range*1.5f)`, `PATHFIND_SHORT -> SPELL_FAILED_OUT_OF_RANGE`, `!result || PATHFIND_NOPATH -> SPELL_FAILED_NOPATH`. m_ignoreRoot (Spell.cpp:502, SpellMgr.h:1487) is true only for spells that self-apply root mechanic immunity.",
+    "rust": "world/cast_state.rs has no ROOTED or NOPATH reason (`rg -i root` in cast_state.rs finds only a doc comment at :88). world.rs:34565 `CHARGE => self.charge_to(caster, target)`. charge_to (world.rs:52517+) computes `first_collision_position(target, reach, angle)` and `self.sim.map.update_position(caster, \u2026)` with no root test and no nav path. Its own doc says the destination is 'written straight into the charger's position with no navmesh route behind it'.",
+    "example": "A mage Frost Novas a Berserker-stance warrior and blinks 20 yd away. The warrior casts Intercept (20252, effect1 = 96 CHARGE). C++: SPELL_FAILED_ROOTED. Rust: the warrior lands on the mage and the 20253 stun triggers. Charge (100) at a mob on a ledge with no walkable route: C++ SPELL_FAILED_NOPATH; Rust: the warrior appears on the ledge.",
+    "reachability": "Every warrior: Charge (100/6178/11578) from level 4 and Intercept (20252/20616/20617). Roots are everywhere in PvP (Frost Nova, Entangling Roots, Improved Hamstring) and common on PvE mobs.",
+    "refutation_attempt": "Read the whole begin_cast gate list (Reason:: uses in cast_state.rs) and charge_to. Checked that the effect handler itself does not test rooted state or the nav path. Grepped m_ignoreRoot/ignore_root (absent). Grepped BURNDOWN for charge/intercept/root: only DEEP_W0#F12 (creature combat-only root flags) and F61 (roots not breaking on damage), both unrelated."
+   },
+   {
+    "id": "warrior-05",
+    "title": "Shield-only abilities (Shield Wall, Shield Block, Shield Bash, Shield Slam) are castable without a shield",
+    "severity": "minor",
+    "claim": "Upstream CheckItems requires an equipped item that fits the spell's EquippedItemClass. For ITEM_CLASS_ARMOR it scans the armor slots, the off-hand and ranged. The port's cast plan checks only EquippedItemClass == 2 (weapon). The 265 armor-class-gated spells are never checked, including every shield-subclass warrior ability.",
+    "cpp": "Spell.cpp:6538-6542 `uint32 error = SPELL_FAILED_EQUIPPED_ITEM_CLASS; if (m_caster->IsPlayer() && !HasItemFitToSpellReqirements(m_spellInfo, nullptr, &error)) return \u2026`. Player.cpp HasItemFitToSpellReqirements: the `case ITEM_CLASS_ARMOR` arm checks EQUIPMENT_SLOT_START..MAINHAND, then OFFHAND (shields), then RANGED, and otherwise returns false.",
+    "rust": "spells.rs:4480-4497 plan(): `if spell.equipped_item_class == 2 { \u2026 main_hand / ranged_weapon \u2026 subclass mask \u2026 Err(CastFail::EquippedItem) }`. There is no class-4 arm. `rg EQUIPPED_ITEM_CLASS` finds only the constants (spells/cast_result.rs:94-99) and no use. No has_shield gate in cast_state.rs.",
+    "example": "A 2H Arms warrior in Defensive stance casts Shield Wall (871: EquippedItemClass 4, subclass mask 64 = shield). C++: SPELL_FAILED_EQUIPPED_ITEM_CLASS. Rust: -75% damage taken for 10 s. Shield Bash (72) interrupts and silences with no shield. Shield Slam (23922) and Shield Block (2565) also pass.",
+    "reachability": "Every warrior from level 8 (Shield Bash) onward: Shield Block (2565), Shield Wall (871) and Shield Slam (talent). Also other armor-gated spells such as paladin Holy Shield, 265 rows in total. The stock 1.12 client greys these out without a shield, so the reachable paths are server-side bot casts and crafted CMSG_CAST_SPELL packets. Hence minor.",
+    "refutation_attempt": "Read plan() and the whole begin_cast gate chain. Grepped equipped_item_class (only the class-2 test in cast gating; the other uses are hit chance, ammo haste and weapon-buff targeting), EQUIPPED_ITEM_CLASS and has_shield. Confirmed the DB values for 72/871/2565/23922 (class 4, mask 64). F140 (unequipping a shield does not remove Shield Wall/Block) is the removal side, not the cast gate. No BURNDOWN or divergence entry."
+   },
+   {
+    "id": "rogue-01",
+    "title": "Gouge is castable from behind: the SPELL_FAILED_NOT_INFRONT gate is not ported",
+    "severity": "major",
+    "claim": "Upstream refuses any spell whose Attributes word is exactly IS_ABILITY|NOT_SHAPESHIFT|DO_NOT_SHEATH|CANCELS_AUTO_ATTACK_COMBAT unless the caster is facing the target's front (IsFacingTargetsFront: the target must have the caster in its front arc). That word belongs exactly to Gouge. The port ports the NOT_BEHIND twin but not this one, and its only facing test is the caster's own arc. A rogue can Gouge (an incapacitate) a target from behind.",
+    "cpp": "Spell.cpp:4941-4943 `if (((m_spellInfo->Attributes == (SPELL_ATTR_IS_ABILITY | SPELL_ATTR_NOT_SHAPESHIFT | SPELL_ATTR_DO_NOT_SHEATH | SPELL_ATTR_CANCELS_AUTO_ATTACK_COMBAT)) && !m_trueCaster->IsFacingTargetsFront(target))) return SPELL_FAILED_NOT_INFRONT;`. Object.cpp:1546-1560 IsFacingTargetsFront requires `target->HasInArc(this)` and `this->HasInArc(target)`.",
+    "rust": "world/cast_state.rs:1328-1341 ports only the facing-back gate (`requires_facing_targets_back` -> NOT_BEHIND). cast_state.rs:1515-1520 tests only `has_in_arc(caster, target, PI)` (the caster facing the target, UNIT_NOT_INFRONT) for spell_facing rows. `rg NOT_INFRONT|facing_targets_front` finds only the unused constant spells/cast_result.rs:153. No Gouge script binding in crates/content.",
+    "example": "A rogue stands behind a player who is facing away and casts Gouge (11286). C++: SPELL_FAILED_NOT_INFRONT (0x36). Rust: the target is incapacitated for 4 s. Gouge followed by repositioning for Backstab is the intended combo; Gouge from behind removes its positional cost in PvP.",
+    "reachability": "Gouge ranks 1776/1777/8629/11285/11286, trainer-taught to every rogue from level 6. DB check: exactly 8 rows carry Attributes = 1376272 (the 5 rogue ranks plus NPC 12540/13579/24698).",
+    "refutation_attempt": "Read the begin_cast target block, the CheckRange facing arm and is_facing_targets_back. Grepped for any front-facing helper (none) and any content script on Gouge (none; only playerbot data). Confirmed by DB query that the attribute equality matches only Gouge. Grepped BURNDOWN for gouge/infront/facing: only SPELL_CAST_SWEEP#F3 (UNIT_NOT_INFRONT, caster-side, FIXED)."
+   },
+   {
+    "id": "rogue-02",
+    "title": "Pick Pocket on a creature with no pickpocket loot is not refused (SPELL_FAILED_TARGET_NO_POCKETS missing)",
+    "severity": "minor",
+    "claim": "Upstream CheckCast refuses SPELL_EFFECT_PICKPOCKET against a non-creature (BAD_TARGETS) or a creature with PickpocketLootId 0 (TARGET_NO_POCKETS), so the cast never starts. The port lets the cast through and the effect handler returns silently. The rogue gets no error, and the cast's side effects (hit roll, combat-log, any resist-driven aggro) happen against a target upstream would never let it touch.",
+    "cpp": "Spell.cpp:5609-5619 `case SPELL_EFFECT_PICKPOCKET: if (!target->IsCreature()) return SPELL_FAILED_BAD_TARGETS; if (!creatureTarget->GetCreatureInfo()->PickpocketLootId) return SPELL_FAILED_TARGET_NO_POCKETS;`",
+    "rust": "world.rs:83920-83930 pickpocket(): `let Some(Entity::Creature(creature)) = \u2026 else { return; }; if loot_id == 0 { return; }`, after the cast has already passed begin_cast. TARGET_NO_POCKETS exists only as a constant (spells/cast_result.rs:272-273) and has no use in cast_state.rs.",
+    "example": "A stealthed rogue casts Pick Pocket (921) on a beast (no pickpocket_loot). C++: 'No pockets to pick' and no cast. Rust: the cast goes off, the spell-go is broadcast, and the hit roll runs against the mob; on a miss or resist the mob can be alerted. The client gets no TARGET_NO_POCKETS error.",
+    "reachability": "Every rogue (Pick Pocket from level 4) against the many creatures with pickpocket_loot = 0 (beasts, elementals and most non-humanoids).",
+    "refutation_attempt": "Checked begin_cast for any effect-71 pre-check (none) and the pickpocket handler (silent return). Grepped TARGET_NO_POCKETS (constant only). No BURNDOWN row mentions pick pocket or pockets."
+   },
+   {
+    "id": "hunter-01",
+    "title": "Non-auto-repeat ranged spells never consume ammo and never check for it: Arcane/Multi/Aimed Shot, stings, Throw and Shoot Bow/Gun",
+    "severity": "major",
+    "claim": "Upstream calls TakeAmmo for every cast whose attack type is RANGED (DmgClass RANGED). That destroys one arrow or bullet, one stackable throwing weapon, or a durability point of a non-stackable thrown weapon. CheckItems also refuses ranged WEAPON_DAMAGE casts with SPELL_FAILED_NO_AMMO / EQUIPPED_ITEM when there is nothing to fire. The port implements both only inside the Auto Shot auto-repeat loop. Every other ranged spell is free and needs no ammo: hunter shots and stings, and the warrior/rogue pull spells Throw and Shoot Bow/Gun/Crossbow.",
+    "cpp": "Spell.cpp:3276-3278 in Spell::cast: `TakePower(); TakeReagents(); TakeAmmo();`. Spell.cpp:4406-4432 TakeAmmo: `if (m_attackType == RANGED_ATTACK && IsPlayer)`: thrown stack -> DestroyItemCount(1), non-stackable thrown -> DurabilityPointLossForEquipSlot, else DestroyItemCount(PLAYER_AMMO_ID, 1). SpellMgr.cpp:338-345 GetWeaponAttackType: DmgClass RANGED -> RANGED_ATTACK. Spell.cpp:~6729-6790 CheckItems for WEAPON_DAMAGE/NOSCHOOL with a ranged attack type: no ranged item -> EQUIPPED_ITEM; thrown with none left, or bow/gun with no or incompatible PLAYER_AMMO_ID -> SPELL_FAILED_NO_AMMO.",
+    "rust": "world.rs:87692 `consume_ranged_ammo(shooter)` is called only from fire_auto_shot (87679). ranged_ammo_available (87759) is called only by bot_ops.rs:2718. world/cast_state.rs references ammo only for the SPELL_GO cast-ammo display (1711-1727, 2200, 2414). spells.rs:4480-4497 plan() checks that a ranged weapon is present but not ammo. spells__Spell_lifecycle#F5 was closed FIXED on the auto-shot path only.",
+    "example": "A hunter with 200 arrows casts Arcane Shot (3044, DmgClass 3) and Multi-Shot (2643): C++ spends 1 arrow each; Rust spends 0. A warrior with 1 Heavy Throwing Dagger casts Throw (2764: effect 58, DmgClass 3, not auto-repeat) twenty times: C++ throws once, then SPELL_FAILED_NO_AMMO; Rust throws forever. A rogue with a bow and no arrows uses Shoot Bow (2480): C++ NO_AMMO; Rust fires.",
+    "reachability": "Every hunter shot and sting (Arcane Shot, Multi-Shot, Aimed Shot, Concussive, Scatter, Distracting, Serpent/Viper/Scorpid/Wyvern Sting, Tranquilizing, Volley), cast constantly. Throw is a starting spell for warriors and rogues (playercreateinfo_spell 2764), and Shoot Bow/Gun/Crossbow (2480/7918/7919) is the warrior/rogue pull.",
+    "refutation_attempt": "Grepped consume_ranged_ammo / ranged_ammo_available / take_ammo callers and 'ammo' in cast_state.rs; there is no consume or check outside auto-repeat. Confirmed in the DB that Throw/Shoot Bow have attributesex2 0 (spells::is_auto_repeat false), so they go through the ordinary cast path. Read the closed spells__Spell_lifecycle#F5 evidence: it cites only fire_auto_shot. F141 is about the weapon-speed cooldown on these spells, not ammo."
+   },
+   {
+    "id": "hunter-02",
+    "title": "Ranged-slot abilities miss upstream's +0.5 s cast and ranged-haste scaling: Multi-Shot and Arcane Shot are instant and Aimed Shot ignores Rapid Fire",
+    "severity": "major",
+    "claim": "Upstream GetSpellCastTime adds 500 ms to every USES_RANGED_SLOT spell that is not auto-repeat. For ability-flagged ranged spells it also scales the cast by m_modAttackSpeedPct[RANGED_ATTACK] (Rapid Fire, Quick Shots, quivers). The port takes the raw SpellCastTimes value and applies only SPELLMOD_CASTING_TIME. Multi-Shot, Arcane Shot, Concussive Shot and the stings have no 0.5 s wind-up, and Aimed Shot is a flat 3.0 s instead of 3.5 s divided by ranged haste.",
+    "cpp": "SpellMgr.cpp:147-149 `if (spellInfo->HasAttribute(SPELL_ATTR_USES_RANGED_SLOT) && (!spell || !spell->IsAutoRepeat())) castTime += 500;`. SpellMgr.cpp:158-161 `if (!IS_ABILITY && !IS_TRADESKILL && !IGNORE_CASTER_MODIFIERS) castTime *= UNIT_MOD_CAST_SPEED; else if (spell->IsRangedSpell() && !spell->IsAutoRepeat()) castTime = int32(castTime * unitCaster->m_modAttackSpeedPct[RANGED_ATTACK]);`",
+    "rust": "spells.rs:~4502 `cast_ms: dbc.spell_cast_ms(spell.casting_time_index)` (dbc/src/lib.rs:3325 returns the raw base). world/cast_state.rs:1543-1544 `plan.cast_ms = world.modded_value(caster, spell, SPELLMOD_CASTING_TIME, plan.cast_ms)`, with no USES_RANGED_SLOT addition and no ranged-haste factor. ranged_swing_interval (world.rs:87525) applies ranged haste only to the Auto Shot timer.",
+    "example": "Multi-Shot 2643 (castingtimeindex 1 = 0 ms, attributes 0x10002 has USES_RANGED_SLOT): C++ 500 ms cast, Rust instant. Aimed Shot 19434 (index 14 = 3000 ms, IS_ABILITY): C++ 3500 ms, and with Rapid Fire (+40% ranged haste, about 0.714 attack-speed pct) about 2500 ms; Rust 3000 ms in both cases.",
+    "reachability": "Every hunter: Arcane Shot (lvl 6), Serpent Sting, Concussive Shot, Multi-Shot (lvl 18), Aimed Shot (talent), Scatter/Distracting/Viper/Scorpid. All carry attribute 0x2 and run in every hunter rotation.",
+    "refutation_attempt": "Read the cast-time pipeline (plan(), the cast_state.rs:1535-1800 prepare path and the dbc accessor). Grepped USES_RANGED_SLOT and 500 in the cast path; nothing adds it. F49 (DEEP_W2_partial) covers only the UNIT_MOD_CAST_SPEED / aura-65 arm. Its text names Curse of Tongues, Mind-numbing and the GCD clamp, not the ranged-slot +500 or the m_modAttackSpeedPct[RANGED] arm. F89 is the Auto Shot timer, a different mechanism."
+   },
+   {
+    "id": "hunter-03",
+    "title": "Viper Sting can be cast on targets without mana (no partial-application BAD_TARGETS)",
+    "severity": "minor",
+    "claim": "Upstream CheckCast treats a PERIODIC_MANA_LEECH effect on a target whose power type is not mana as a partially failed effect. Viper Sting has only that effect, so the cast is refused with SPELL_FAILED_BAD_TARGETS. The port has no such gate. Viper Sting lands on warriors, rogues and non-mana creatures, costs the hunter mana, and (as a sting) can displace that hunter's other sting on the target, while every tick drains nothing.",
+    "cpp": "Spell.cpp:5916-5928 `case SPELL_AURA_PERIODIC_MANA_LEECH: if (expectedTarget && expectedTarget->GetPowerType() != POWER_MANA) { SpellCastResult result = partialApplication(i); if (result != SPELL_CAST_OK) return result; }`. Spell.cpp:5174-5183 partialApplication returns SPELL_FAILED_BAD_TARGETS once no effect remains.",
+    "rust": "world/cast_state.rs has no power-type target check (`rg power_type` finds only the focus/health pay-cost lines 2059/2173/2394). The aura applies. world.rs:39400+ mana_leech_tick -> mana_leech_drain returns None on a power-type mismatch, so the tick is skipped silently.",
+    "example": "A hunter casts Viper Sting (3034, single effect aura 64, misc 0) on a warrior. C++: SPELL_FAILED_BAD_TARGETS, no mana spent. Rust: mana spent, sting aura applied for 8 s, zero drain.",
+    "reachability": "Every hunter from level 24 (Viper Sting 3034/14279/14280) in PvP and against non-mana NPCs.",
+    "refutation_attempt": "Read mana_leech_tick/mana_leech_drain and the cast gate list. Grepped partial_application / POWER_MANA in cast_state.rs (none). The only content reference (ungoro_crater.rs) is a SpellHit reaction, not a gate. No BURNDOWN row mentions Viper Sting or mana leech."
+   }
+  ],
+  "checked_faithful": [
+   "Warrior Execute OnCast (rage x DmgMultiplier into 20647) and 20647 OnHit rage zeroing (content/spells/warrior.rs vs Warrior.cpp)",
+   "Bloodrage forced-combat aura script and Bloodthirst BTAura rider (Spell.cpp:1299-1315)",
+   "Retaliation: documented upstream bug U31, decision source honoured",
+   "Intimidating Shout OnCheckTarget primary-target veto",
+   "Warrior's Wrath 21977 dummy -> 21887",
+   "Bloodthirst AP%, Shield Slam +block value, Eviscerate AP*combo*0.03 school-damage riders (spells.rs:4879-4940)",
+   "Deep Wounds proc arm (world.rs:54303, weapon avg x {0.2,0.4,0.6} / 6, offhand-timer choice)",
+   "Overpower reactive: dodge banks a combo point on the victim with a 4 s REACTIVE_OVERPOWER expiry; NeedsComboPoints -> CASTER_AURASTATE for warriors",
+   "Reactive aura states DEFENSE / HUNTER_PARRY for Revenge, Riposte (rogue dodge skip), Mongoose Bite and Counterattack",
+   "Berserker Rage 1.3x damage-taken rage (in the swing path)",
+   "Rogue Preparation, Stealth Earthbind veto, Vanish highest-rank restealth with cooldown reset plus Improved Vanish 23583, Sap stealth strip, Improved Sap on 14093, Setup check-proc direction",
+   "Combo-point add/consume, finisher consume via NeedsComboPoints, deferral of Seal Fate/Ruthlessness until after the consume, Ruthlessness self-target skip, Relentless Strikes via ADD_TARGET_TRIGGER using pre-consume combo",
+   "Rupture/Rip combo AP fold-in, Kidney Shot/SnD combo-duration scaling",
+   "Vanish EffectSanctuary: CombatStop without combo clear, root removal, 1 s cannot-be-detected window",
+   "Combo holders cleared on victim death",
+   "Backstab/Shred NOT_BEHIND via IsFacingTargetsBack, ONLY_STEALTHED gate",
+   "Hunter Tame Beast channel redirect/HIGHLEVEL gate, Improved Mend Pet, Readiness cooldown predicate",
+   "Feign Death apply/remove incl. resist roll, CombatStop vs NPC offline refs, StrictCombatLockdown",
+   "Entrapment both lanes (Frost Trap pulse + trap activation), Wyvern Sting sleep -> DoT handover, Bestial Wrath immunity boosts",
+   "Hunter's Mark RANGED_ATTACK_POWER_ATTACKER_BONUS, Viper Sting mana-leech tick math (gain multiplier, threat 0.5x)",
+   "Ranged swing interval: MOD_RANGED_HASTE plus highest-quiver ammo haste; Auto Shot ammo draw/consume arms",
+   "IsSpellRequiresRangedAP for hunter non-melee spell AP source",
+   "SUMMON_OBJECT_SLOT trap slot replacement",
+   "Feed Pet CheckCast arms (WRONG_PET_FOOD, FOOD_LOWLEVEL, AFFECTING_COMBAT)",
+   "ADD_EXTRA_ATTACKS effect cap of 5 and its spell-log count"
+  ],
+  "not_covered": [
+   "Per-talent spell_affect/spellmod families for all ranks (DEEP_W2 F2/F83/F84 already cover the generic gaps); not re-traced talent by talent",
+   "Hunter pet AI, pet talents/skills (Great Stamina, Natural Armor, resistances), loyalty/happiness: many already OPEN in BURNDOWN",
+   "Stance switching beyond F38 (rage retention), Defiance/Defensive Stance threat multipliers",
+   "Rogue poison application rules (charges per enchant, Deadly Poison stacking to 5, poison item-level gating)",
+   "Disarm Trap / Pick Lock OPEN_LOCK on traps and lockboxes; Detect Traps; Distract facing",
+   "Volley channel / persistent area aura ticks with RAP, Flare stealth reveal, Scare Beast, Eyes of the Beast, Eagle Eye, Track spells",
+   "Riposte/Ghostly Strike/Hemorrhage damage formulas and Improved Kick/Improved Shield Bash silence proc masks",
+   "Disarm (676) TARGET_NO_WEAPONS gate: C++ refuses a weaponless player target. Not filed because the creature-side effect is nil upstream",
+   "Charge/Intercept stun trigger timing and the Improved Charge rage spellmod",
+   "Aspect exclusivity and Aspect of the Pack/Cheetah daze proc targeting (generic proc lane, not traced end to end)"
+  ]
+ },
+ "sweep:Paladin+Priest+Shaman": {
+  "findings": [
+   {
+    "id": "paladin-01",
+    "title": "Judgement of Righteousness (and the Judgement of Command hop) rolls its own spell hit; upstream casts every judgement with TRIGGERED_IGNORE_HIT_CALCULATION",
+    "severity": "major",
+    "claim": "Upstream casts the seal's judgement spell with TRIGGERED_IGNORE_HIT_CALCULATION, so it skips SpellHitResult entirely. The Judgement cast itself (20271) is DAMAGE_CLASS_NONE, which never misses. Net effect upstream: a judgement never misses and is never resisted. The port casts the judgement through execute_cast, which runs spell_hit_result on every target whether or not the cast is triggered. Judgement of Righteousness (20187/20280-20286) is MAGIC class and has no ALWAYS_HIT, so in the port it rolls the full magic miss. The Judgement of Command hop 20425 (MAGIC, attrEx3 0) also rolls. The port has no ignore-hit concept at all: rg IGNORE_HIT in crates/ returns nothing.",
+    "cpp": "Paladin.cpp:115 spell_judgement: `caster->CastSpell(unitTarget, spellId2, TRIGGERED_IGNORE_GCD | TRIGGERED_IGNORE_CURRENT_CASTED_SPELL | TRIGGERED_IGNORE_HIT_CALCULATION)`. Spell.cpp:458 sets `m_ignoreHitResult` from the flag. Spell.cpp:951: `targetInfo.missCondition = m_ignoreHitResult ? SPELL_MISS_NONE : Unit::SpellHitResult(...)`. Unit.cpp:2975-2977: DAMAGE_CLASS_NONE (20271) breaks out of the switch and returns SPELL_MISS_NONE.",
+    "rust": "world.rs:35854-35870, the script_effect arm for 20271, calls `cast_state::execute_cast(self, caster, judgement, target, 0, None, None, true)`. cast_state.rs:2128-2145 runs `world.spell_hit_result(caster, candidate, spell)` for every candidate with no triggered or ignore-hit gate. world.rs:42959+, the DAMAGE_CLASS_MAGIC arm of spell_hit_result, rolls combat::spell_miss_chance (floored at 1%).",
+    "example": "A level 60 paladin with Seal of Righteousness rank 8 (20293) casts Judgement at a level 63 boss. Upstream: 20271 class NONE cannot miss, and 20286 lands under IGNORE_HIT_CALCULATION, so 0% miss. Port: 20271 passes, then 20286 (dmgclass 1, attributesEx3 0x200, no ALWAYS_HIT) rolls a 17% magic miss (4+2+11), so about 1 in 6 judgements does nothing and the seal is still consumed. At equal level the port misses 4%. Judgement of Command (seal 20375) gets the same extra roll on the 20425 hop.",
+    "reachability": "Every paladin from level 4 (Judgement 20271 plus Seal of Righteousness is the starter pair). Local DB: 7 characters know 20271. 9 JoR ranks plus 20425 are affected.",
+    "refutation_attempt": "Checked DEEP_W2_partial#F77 (ALWAYS_HIT / NO_AVOIDANCE ignored). It covers the ALWAYS_HIT judgements (JotC 21183/20300, JoL 20185, JoW 20186, JoJ 20184, JoC damage 20467), but JoR 20187..20286 and 20425 have attributesEx3 without 0x40000 (queried: 512 and 0), so they stay broken even after F77 is fixed. This is a separate missing trigger flag. Checked spell_hit_result's NONE arm: the port also does not roll for 20271, so the extra roll comes only from the triggered judgement. Grepped BURNDOWN for Judgement/IGNORE_HIT: only F80 (melee refresh). No ADR, divergence or UPSTREAM_BUGS entry."
+   },
+   {
+    "id": "paladin-02",
+    "title": "Extra attacks (Reckoning) wait for the holder's next own main-hand swing instead of firing on the next melee update",
+    "severity": "minor",
+    "claim": "Upstream runs DoExtraAttacks at the top of Unit::UpdateMeleeAttackingState, before the isAttackReady gate. Player::Update calls it every tick while melee-attacking, so extra attacks granted by a TAKEN-side proc fire on the next tick, off the swing timer. In the port, the only drain is do_extra_attacks, called after the holder's own main-hand swing. Reckoning's extra attacks are granted when the paladin is crit, but in the port they sit until his next normal swing (up to a full weapon interval later). Reckonings that pile up in that window are also capped at 5 together, where upstream spends each one right away.",
+    "cpp": "Unit.cpp:650-662 UpdateMeleeAttackingState: `if (!victim || IsNonMeleeSpellCasted(false)) return false; ... if (m_extraAttacks) DoExtraAttacks(victim);` comes BEFORE `if (!isAttackReady(BASE_ATTACK) ...) return false;`. Player.cpp:1454-1456 calls it every update while UNIT_STAT_MELEE_ATTACKING. SpellEffects.cpp:4872-4881 EffectAddExtraAttacks: `m_extraAttacks += damage`, capped at 5.",
+    "rust": "world.rs:34531 (ADD_EXTRA_ATTACKS) queues into `melee.extra_attacks` (capped at 5). world.rs:53260-53264 is the single call site: `if !offhand { self.do_extra_attacks(attacker, target, attacker_pos, now); }` at the END of `swing`. world.rs:53271-53308 do_extra_attacks drains the queue. rg finds no other drain.",
+    "example": "A 3.5 s two-hander paladin with Reckoning 5/5 (20182) is auto-attacking a mob and takes a crit 0.2 s after his own swing. Upstream: 20178 grants 1 extra attack, which lands on the next ~100 ms update. Port: the extra attack is held for about 3.3 s and lands right after his next swing. If he is crit 4 more times in that window, upstream lands each one promptly. The port caps the pile at 5 and dumps 5 extra swings plus the normal one in a single burst.",
+    "reachability": "Paladin Protection talent Reckoning (20177/20179-20182, proc 20178 E19 on PROC_EX_CRITICAL_HIT taken, spell_proc_event 20177 procex 2). Local DB: 1 character. Also any other taken-side ADD_EXTRA_ATTACKS proc.",
+    "refutation_attempt": "Read the C++ order in UpdateMeleeAttackingState and Player::Update. Grepped the port for every do_extra_attacks caller (one). Checked that attacker-side procs (Windfury, Sword Spec, HoJ) behave the same either way because they fire during the holder's own swing, so only taken-side grants diverge. Grepped BURNDOWN, DIVERGENCE_REGISTER, UPSTREAM_BUGS and M4I_AUDIT for extra attack/Reckoning/DoExtraAttacks: nothing. COVERAGE_GRANULAR #6 predates the port of the counter."
+   },
+   {
+    "id": "priest-01",
+    "title": "SPELLMOD_THREAT only scales a spell_threat row's surplus; Shadow Affinity and Healing Grace reduce no threat",
+    "severity": "major",
+    "claim": "Upstream applies SPELLMOD_THREAT inside ThreatCalcHelper::CalcThreat to the WHOLE threat of any spell-sourced threat event: direct damage, DoT ticks, the flat spell_threat cast threat, and heal assist threat. The mod owner is hatedUnit->GetSpellModOwner(), so a totem's threat uses the owner's talents. The port banks damage threat 1:1 in apply_damage with no spellmod. apply_spell_threat applies SPELLMOD_THREAT only when a spell_threat row exists, and only to `damage \u00d7 (multiplier \u2212 1)`. threat_assist (heals) and handle_threat_spells (flat threat) never consult it. spell_mod_scan also rejects any non-player caster, so totem threat is never modded.",
+    "cpp": "ThreatManager.cpp:34-57 CalcThreat: `if (threatSpell) { if (Player* modOwner = hatedUnit->GetSpellModOwner()) modOwner->ApplySpellMod(threatSpell->Id, SPELLMOD_THREAT, threat); ... }` applied to the full threat before ApplyTotalThreatModifier. Reached for damage (Unit::DealDamage \u2192 AddThreat with spellProto), heals (threatAssist) and HandleThreatSpells.",
+    "rust": "world.rs:55711 `threat_state::add_threat(self, target, attacker, damage, now)`: raw, no spellmod. threat_state.rs:320-345 apply_spell_threat: `let mut extra = base * (multiplier - 1.0); if row.is_some() && ... { percent = apply_spell_mods(attacker, spell, SPELLMOD_THREAT, 100); extra = extra * percent / 100 }`. threat_state.rs:431-469 threat_assist: no spellmod. handle_threat_spells: no spellmod. world.rs:43219ff spell_mod_scan returns neutral when `!caster.is_player()`.",
+    "example": "A shadow priest with Shadow Affinity 3/3 (15320, 108/2 -25% on mask 109830400 = SW:P, Mind Flay, Mind Blast, Devouring Plague...) Mind Flays a boss for 1000. Upstream threat: 750. Port: 1000. Mind Blast has a spell_threat row, but its multiplier is 1.0, so extra = 0 and the talent touches nothing. A shaman with Healing Grace 3/3 (29191, mask 448 = Healing Wave / Lesser HW / Chain Heal) heals for 2000. Upstream assist threat: 2000\u00d70.5\u00d70.85 = 850. Port: 1000. Improved Fire Totems' -25/-50% Magma Totem threat (mask 4) is likewise inert.",
+    "reachability": "Shadow Affinity (Shadow tier 2, in essentially every shadow build), Healing Grace (Restoration), Improved Fire Totems' threat arm, plus every other class's SPELLMOD_THREAT talent (e.g. Arcane Subtlety). Local DB: 2 characters have Shadow Affinity, 4 have Healing Grace. spell_threat rows exist for only 1 priest spell family (Mind Blast) and none for shaman heals.",
+    "refutation_attempt": "Read CalcThreat and confirmed the spellmod hits the full threat for any threatSpell. Read apply_spell_threat, threat_assist, handle_threat_spells and the apply_damage threat line; only one SPELLMOD_THREAT reader exists (rg). Queried spell_threat: every Mind Blast row has multiplier 1 and the shadow/heal spells have none, so the gated branch is effectively dead for these talents. Checked DEEP_W2_partial#F90 (MOD_THREAT aura 10 school/additive), the 'HandleThreatSpells collapsed' row and the 'HoT ticks generate no threat' row. All are different mechanisms. Grepped BURNDOWN for Shadow Affinity/Healing Grace/SPELLMOD_THREAT: none."
+   },
+   {
+    "id": "priest-02",
+    "title": "SPELL_AURA_HOVER (106) has no aura handler: Levitate never hovers the player",
+    "severity": "minor",
+    "claim": "Upstream Aura::HandleAuraHover calls Unit::SetHover(apply). For a client-controlled player that sends SMSG_MOVE_SET_HOVER / SMSG_MOVE_UNSET_HOVER with the order counter. For anything else it toggles MOVEFLAG_HOVER. The port's aura side-effect dispatch has arms for WATER_WALK (104) and FEATHER_FALL (105) but none for HOVER (106), and the wire crate has no SMSG_MOVE_SET_HOVER builder. A doc comment justifies this as 'nothing in this port hovers a player', which is false: the priest trainer spell Levitate carries aura 106 on the player.",
+    "cpp": "SpellAuras.cpp:167 (`&Aura::HandleAuraHover, // 106`) and :1681-1688 `GetTarget()->SetHover(apply)`. Unit.cpp:12449-12481 SetHover sends SMSG_MOVE_SET_HOVER/UNSET_HOVER to the controlling player, or sets MOVEFLAG_HOVER.",
+    "rust": "world.rs:81017-81034 has the AURA_WATER_WALK and AURA_FEATHER_FALL arms. No AURA_HOVER arm exists: the only AURA_HOVER constant is world.rs:87250, a fall-damage exemption in handle_fall. crates/wire/src/server/movement_flags.rs:46-50 says 'nothing in this port hovers a player ... the two opcodes have no builder'. rg MOVE_SET_HOVER finds only opcode tables.",
+    "example": "A level 34 priest casts Levitate (1706: auras 105, 106, 104) on himself. Upstream sends SMSG_MOVE_FEATHER_FALL, SMSG_MOVE_SET_HOVER and SMSG_MOVE_WATER_WALK, and the client floats a little above the ground. The port sends feather-fall and water-walk only. The character never enters hover, and observers never see MSG_MOVE_HOVER.",
+    "reachability": "Levitate 1706 (priest trainer spell, level 34). 4 spells in the data carry aura 106. Local DB: 9 characters know 1706.",
+    "refutation_attempt": "Checked auras__SpellAuras_shapeshift_mount#F5 (FIXED). It covered aura 105 only. Grepped BURNDOWN for hover: only the ACK dispatch row (FIXED), not the server-initiated toggle. Checked DISPATCH_COVERAGE_AURAS row 106, which counts only the handle_fall exemption. Severity is minor: mostly a cosmetic and movement-flag difference, since fall-damage immunity is already exempted."
+   },
+   {
+    "id": "shaman-01",
+    "title": "SPELLMOD_ATTACK_POWER (op 3) and SPELLMOD_SPEED (op 12) are never applied: Elemental Weapons, Improved Seal of the Crusader, Libram of Fervor and the Ghost Wolf boots do nothing",
+    "severity": "major",
+    "claim": "Spellmod op 3 (ATTACK_POWER) is meant to scale the value of MOD_ATTACK_POWER(_PCT)/RANGED_AP auras of the matching spells, and op 12 (SPEED) scales MOD_INCREASE/DECREASE_SPEED. The port has no constant and no reader for either op (rg SPELLMOD_ATTACK_POWER/SPEED: nothing), and apply_spell_auras folds only ALL_EFFECTS, DOT and SPELL_BONUS_DAMAGE into aura values. Upstream regressed the same way: commit 1ffc3a574 ('Move SpellMods out of Handlers', 2023) moved these ApplySpellMod calls out of the aura handlers into Aura::CalculateAuraEffectValue, which is only called from the CheckCast stronger-aura comparison (Spell.cpp:4978). The rule is that upstream bugs are fixed here, not mirrored, so this is reported.",
+    "cpp": "SpellAuras.cpp:6065-6096 CalculateAuraEffectValue: MOD_INCREASE/DECREASE_SPEED \u2192 ApplySpellMod(SPELLMOD_SPEED); MOD_ATTACK_POWER/_PCT/RANGED_ATTACK_POWER/_PCT \u2192 ApplySpellMod(SPELLMOD_ATTACK_POWER). Before 1ffc3a574 these calls lived in HandleAuraModAttackPower/HandleAuraModIncreaseSpeed etc. and applied to every real aura (git show 1ffc3a574, removed lines 16-143).",
+    "rust": "aura_state.rs:440-505, the rolled-value fold in apply_spell_auras: modded_value(ALL_EFFECTS), modded_value(DOT) and modded_coeff(SPELL_BONUS_DAMAGE) only. spells.rs:2077-2128 lists the SPELLMOD_* constants and has no 3 or 12. No modded_value/apply_spell_mods call site passes op 3 or 12.",
+    "example": "An enhancement shaman with Elemental Weapons 3/3 (29080: 108/3 +20% on mask 0x400000 = Rockbiter passives 10400..16313, and 108/3 +40% on mask 0x800000 = Windfury Weapon AP 8233..16361) gets the raw Rockbiter AP (aura 99) and Windfury bonus AP. A paladin with Improved Seal of the Crusader 3/3 (20337: 108/3 +15% on the SotC MOD_ATTACK_POWER effect, effectitemtype 0x200) or Libram of Fervor (23203 \u2192 28852: 107/3 +48 AP) gets the unmodified SotC AP. PvP mail boots 16518/16573/22857 (22801: 107/12 +15% Ghost Wolf speed) do nothing.",
+    "reachability": "Elemental Weapons (Enhancement tier 2), Improved Seal of the Crusader (Retribution), Libram of Fervor, three PvP boot items. Local DB: 2 characters each have Elemental Weapons and Improved SotC. The same gap hits the mage/warlock/hunter op-12 talents (Permafrost, Improved Curse of Exhaustion, Pathfinding, Camouflage).",
+    "refutation_attempt": "Confirmed the C++ call graph: rg CalculateAuraEffectValue lists only Spell.cpp:4978 (CheckCast) and the definition. The Aura ctor (SpellAuras.cpp:258-292) calls only OnAuraValueCalculate and ACTIVATION_TIME, so upstream HEAD applies neither op to real auras (a regression, not documented as intentional; contrast 4d726efc1, which documented removing absorb scaling). Checked the Rockbiter doc comment in shaman.rs:99, which claims Elemental Weapons' Rockbiter arm is dead 'on cmangos' only for the dataless 36xxx selector, not this spellmod path. Grepped BURNDOWN/UPSTREAM_BUGS/DIVERGENCE_REGISTER/M4I_AUDIT for SPELLMOD_ATTACK_POWER, op 3, Elemental Weapons and Improved Seal of the Crusader: nothing. spell_affect masks verified in the DB."
+   },
+   {
+    "id": "shaman-02",
+    "title": "Improved Fire Totems is inert: SPELLMOD_ACTIVATION_TIME (19) is never applied to a periodic aura, and a totem's lifetime ignores SPELLMOD_DURATION",
+    "severity": "minor",
+    "claim": "Upstream's Aura constructor applies SPELLMOD_ACTIVATION_TIME to every periodic aura's periodictime via the caster's spellmod owner (a totem's owner). Upstream also sizes a summoned totem with m_duration = CalculateSpellDuration, which applies SPELLMOD_DURATION. Improved Fire Totems uses both: 107/19 -1 s/-2 s on Fire Nova (mask 0x20) and 107/1 -1 s/-2 s on the Fire Nova Totem summon (mask 0x8000000). The port ticks periodic auras at the raw template amplitude, and the totem summon arm passes the raw spell_duration_ms(duration_index) to summon_totem. spell_mod_scan also rejects non-player casters, so even a wired call would see no mods for the totem-cast 8443.",
+    "cpp": "SpellAuras.cpp:280-286: `Player* modOwner = caster ? caster->GetSpellModOwner() : nullptr; if (modOwner && m_modifier.periodictime) modOwner->ApplySpellMod(spellproto->Id, SPELLMOD_ACTIVATION_TIME, m_modifier.periodictime);`. Totem.cpp:193-199 GetSpellModOwner returns the owning player. SpellEffects.cpp:4535 `pTotem->SetDuration(m_duration)`, with m_duration from CalculateSpellDuration (SpellMgr.cpp:76-102, ApplySpellMod SPELLMOD_DURATION).",
+    "rust": "world.rs:34641-34658 SUMMON_TOTEM arm: `let duration = self.sim.dbc.spell_duration_ms(spell.duration_index); ... self.summon_totem(caster, entry, totem_slot, duration, health, spell.id)`, with no spellmod. auras.rs:615-662 ticks at `amplitude` raw. No SPELLMOD_ACTIVATION_TIME constant or reader exists (rg).",
+    "example": "A shaman with Improved Fire Totems 2/2 (16544) drops Fire Nova Totem rank 1 (1535, 5 s, casting 8443 with a 4000 ms periodic trigger to 8349). Upstream: the totem lives 3 s and Fire Nova goes off at 2 s. Port: the totem lives 5 s and the nova fires at 4 s, the talent's whole stated effect ('reduces the delay before your Fire Nova Totem activates').",
+    "reachability": "Shaman Elemental tier-1 talent (16086/16544). Every Fire Nova Totem rank (1535, 8498, 8499, 11314, 11315). Local DB: 2 characters. The duration half also affects any other SPELLMOD_DURATION that targets a totem summon.",
+    "refutation_attempt": "Verified the masks in spell_affect: 16086 eff0=32 (Fire Nova 8443.. family flag 0x20), eff1=0x8000000 (Fire Nova Totem summon spells, flags 0x28000000). Checked that the port does apply SPELLMOD_DURATION to aura durations (aura_state.rs:797) but not on the totem path. Grepped BURNDOWN for ACTIVATION, Improved Fire Totems and totem duration: none. DEEP_W2_partial#F91 (totems keep pulsing after owner death) and #F30 (enchant duration) are different defects."
+   },
+   {
+    "id": "shaman-03",
+    "title": "SPELLMOD_EFFECT_PAST_FIRST (20) is never applied to chain jumps: The Ten Storms 3-piece and Gift of the Gathering Storm do nothing",
+    "severity": "minor",
+    "claim": "Upstream scales each chain jump's DmgMultiplier by the caster's SPELLMOD_EFFECT_PAST_FIRST mods before compounding it. The port's chain_damage_falloff returns dmg_multiplier^chain_index with no spellmod, and the op has no constant or reader.",
+    "cpp": "Spell.cpp:4566-4574: `float multiplier = m_spellInfo->DmgMultiplier[i]; if (affectiveCaster) if (Player* modOwner = affectiveCaster->GetSpellModOwner()) modOwner->ApplySpellMod(m_spellInfo->Id, SPELLMOD_EFFECT_PAST_FIRST, multiplier); m_damageMultipliers[i] *= multiplier;`",
+    "rust": "spells.rs:1661-1691 chain_damage_falloff: `spell.dmg_multiplier[effect_index].powi(chain_index)`, called from world.rs:37513-37524. rg EFFECT_PAST_FIRST finds nothing in crates/.",
+    "example": "A shaman wearing 3 pieces of The Ten Storms (ItemSet 216, threshold 3 \u2192 21899: 108/20 +30% on Chain Heal) casts Chain Heal for 1000 on the primary. Upstream jumps: 1000 / 650 / 422 (0.5\u00d71.3 compounded). Port: 1000 / 500 / 250. Gift of the Gathering Storm (ItemSet 502, 26123: 108/20 +5% on Chain Lightning) likewise does nothing.",
+    "reachability": "Tier-1 shaman set (The Ten Storms 3pc) and the AQ ring set Gift of the Gathering Storm 3pc; both are live in ItemSet.dbc. Restoration shamans in raid gear are the main users.",
+    "refutation_attempt": "Confirmed the set spells via ItemSet.dbc (216: 21899/23570/23551 at 3/5/8; 502: 26123 at 3) and the spell_template rows. Read the port's chain falloff and every spellmod reader (the op list from rg spells::SPELLMOD_*). Checked DEEP_W2_partial#F9 (SPELLMOD_JUMP_TARGETS 17, the Earthfury 8-piece), a different op. Grepped BURNDOWN for EFFECT_PAST_FIRST/Improved Chain Heal: none."
+   },
+   {
+    "id": "shaman-04",
+    "title": "Searing Totem targeting: never acquires hostile players, prefers the owner's melee target, and has no sticky victim",
+    "severity": "major",
+    "claim": "Upstream TotemAI keeps a cached i_victimGuid while it stays valid. Otherwise it picks the NEAREST unit that is alive, attackable, visible and in range, and that is either attacking the totem or its owner, or is mutually an enemy. That includes enemy players. The port's totem_pulse_victim does something different. It (1) first takes the owner's own melee target. (2) Then it takes any unit whose melee fight targets the owner. (3) Only then does it fall back to nearest_attackable_creature, which scans creatures only. It has no cached victim. So a Searing Totem never shoots an enemy player unless the shaman is auto-attacking that player or the player is meleeing the shaman. With several mobs it switches to whatever the shaman meleed, not the nearest or the one it already engaged.",
+    "cpp": "TotemAI.cpp UpdateAI: `Unit* victim = GetUnit(i_victimGuid); if (!victim || !CanAttackOnSight(victim) || !IsWithinDistInMap(victim, maxRange) || CanAssist(victim) || !victim->IsVisibleForOrDetect(...)) { ... NearestAttackableUnitInObjectRangeCheck u_check(m_creature, m_creature->GetOwner(), maxRange); ... }`. GridNotifiers.h:1129-1139: `(m_source->IsAttackedBy(u) || m_owner->IsAttackedBy(u) || m_source->IsEnemy(u) || u->IsEnemy(m_source)) && m_source->CanAttack(u) && u->IsVisibleForOrDetect(...)`, and range shrinks to the nearest match.",
+    "rust": "world.rs:52287-52326 totem_pulse_victim: `owner.and_then(|owner| self.sim.melee.state.get(&owner).map(|fight| fight.target)).filter(in_range).or_else(melee attackers of owner).or_else(nearest_attackable_creature(at, c.faction, range))`. world.rs:86546-86566 nearest_attackable_creature matches `Entity::Creature(c)` only. Pulse loop at world.rs:52436-52472.",
+    "example": "In Warsong Gulch a shaman casts Lightning Bolt (no auto-attack) at a Horde rogue 15 yd from his Searing Totem (3599, pulse 3606, 20 yd range). Upstream: the rogue is IsEnemy, attackable and visible, so the totem fires every 2.2 s. Port: the owner has no melee state, the rogue is not meleeing the shaman, and the creature-only scan skips players, so the totem idles for its whole life. In PvE, with two mobs where the totem has been shooting mob A, the shaman auto-attacks mob B: upstream keeps shooting A (sticky), the port switches to B.",
+    "reachability": "Searing Totem, all 6 ranks (shaman trainer, level 10+). Every battleground and world-PvP encounter, plus multi-mob PvE pulls. Local DB: 10 characters know Searing Totem.",
+    "refutation_attempt": "Found ai__TotemAI_PetAI#F1 (FIXED). Its BURNDOWN note explicitly lists both residues as unfiled: '(a) nearest_attackable_creature matches Creature only, so upstream would also acquire a hostile PLAYER; (b) upstream keeps a sticky i_victimGuid preferred over the owner-combat target ... a fresh sweep would file separately'. Neither residue appears as an OPEN row (grepped BURNDOWN for totem). The visibility (stealth) gate is also missing from the port's scan. No divergence or ADR entry."
+   }
+  ],
+  "checked_faithful": [
+   "Paladin.cpp: DivineIntervention check_cast codes, JudgementOfLight/WisdomIntermediate rank tables, JudgementOfCommand halving (stunned gate), SealOfTheCrusader TOTAL_PCT reduction (double reduction is documented U36), BlessingOfLight healing-taken location with isAffectedOnSpell gating (world.rs apply_scripted_healing_taken)",
+   "spell_judgement base arm (world.rs:35854): seal search by eff-2 dummy value; the non-seal eff-2 dummy carriers in the data are all zzOLD, so the missing IsSealSpell check is unreachable",
+   "Holy Light / Flash of Light script-effect child heals 19968/19993 with bp1 = parent id; Illumination mana refund (icon 241) incl. Holy Shock remap",
+   "Holy Shock icon-156 dummy (CanAssist heal vs hurt), Judgement of Command icon-561 hop",
+   "Seal of Righteousness proc formula (1H/2H, coeff, seal level penalty, routed via cast_custom_damage)",
+   "Forbearance / Weakened Soul precasts, Holy Nova AddTriggeredSpell table (once from caster)",
+   "Priest.cpp: PowerInfusion (AuraBounced on 12042), SpiritOfRedemptionHeal, Blackout check_proc (all 5 ranks via spell_blackout name binding), Shadowguard rank table with rank-1 default, DispelMagic 0.5 helpful-threat coefficient",
+   "UnitAuraProcHandler priest arms: Vampiric Embrace 15286 (caster==victim gate, triggerAmount \u00d7 damage), Oracle 26169, Vestments of Faith 28809, Blessed Recovery icon-1875 remap; Touch of Weakness 28598 dummy",
+   "Spirit of Redemption talent intercept, aura 176 form, self-res save/restore",
+   "Self-res: GetResurrectionSpellId ladder (Soulstone > Twisting Nether > Reincarnation with ready + Ankh), CMSG_SELF_RES untriggered cast",
+   "Shaman.cpp: HealingWay, WindfuryTotemAura enchantment-modifier fold, SentryTotem radius and camera, RockbiterWeaponSelector (dormant, documented U30/CLASS_shaman#F8)",
+   "Shaman proc overrides: Lightning Shield 26363..26370 remap, Ten Storms 23551/23552, Flametongue weapon and totem dummy formulas, totem immunity carve-out 0x4006000",
+   "Loatheb/Nefarian override-script 4327/3655/3654 cast locks",
+   "Party roster targets (TARGET 20/33/34) via party_area_targets.rs; Lightwell spellcaster GO partyOnly",
+   "Silence aura interrupt (SILENCE prevention type, cast and channel), Concentration Aura RESIST_PUSHBACK, Spirit Tap kill gate (isHonorOrXPTarget), MOD_MANA_REGEN_INTERRUPT, MOUNTED_SPEED_NOT_STACK (Pursuit of Justice)",
+   "ADD_TARGET_TRIGGER (Shadow Weaving) per-landed-target chance roll",
+   "Lay on Hands USE_ALL_MANA cost; TargetAuraState (Hammer of Wrath <20%) is not server-checked upstream either, so not a finding"
+  ],
+  "not_covered": [
+   "Did not walk all 177/137/158 trainer spells per class individually; I traced effects by (effect, aura) kind and by the common-spec talent list from Talent.dbc",
+   "Did not re-verify the paladin aura and blessing area-aura plumbing beyond the known OPEN F1/F35 rows",
+   "Did not verify absorb spell-power: upstream intentionally removed it (4d726efc1), and the port's PW:S has none either, which is consistent",
+   "Did not live-verify any finding or write failing tests (read-only audit)",
+   "Shaman totem pulse spells other than Searing (Stoneclaw ATTACK_ME pulse, Tremor/cleansing pulses, Grounding magnet) were only spot-checked, not traced end to end",
+   "Mind Control / possess paths were left alone because several OPEN rows already cover them (F124, charm rows)",
+   "Character counts come from the local dev DB, not prod"
+  ]
+ }
+}

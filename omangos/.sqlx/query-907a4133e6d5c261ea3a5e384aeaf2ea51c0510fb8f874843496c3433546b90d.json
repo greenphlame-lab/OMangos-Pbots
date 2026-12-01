@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character\n                   (account_id, name, race, class, gender, skin, face, hair_style, hair_color,\n                    facial_hair, level, map, zone, position_x, position_y, position_z, orientation)\n               VALUES ($1, $2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 12, -8949.95, -132.493, 83.5312, 0)\n               RETURNING guid AS \"guid!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "guid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "907a4133e6d5c261ea3a5e384aeaf2ea51c0510fb8f874843496c3433546b90d"
+}

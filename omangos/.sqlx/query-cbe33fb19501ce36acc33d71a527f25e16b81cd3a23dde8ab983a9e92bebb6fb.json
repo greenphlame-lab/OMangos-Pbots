@@ -1,0 +1,232 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i1.displayid AS \"display1?\", i1.class AS \"class1?\", i1.subclass AS \"subclass1?\",\n                  i1.material AS \"material1?\", i1.inventorytype AS \"invtype1?\", i1.sheath AS \"sheath1?\",\n                  i2.displayid AS \"display2?\", i2.class AS \"class2?\", i2.subclass AS \"subclass2?\",\n                  i2.material AS \"material2?\", i2.inventorytype AS \"invtype2?\", i2.sheath AS \"sheath2?\",\n                  i3.displayid AS \"display3?\", i3.class AS \"class3?\", i3.subclass AS \"subclass3?\",\n                  i3.material AS \"material3?\", i3.inventorytype AS \"invtype3?\", i3.sheath AS \"sheath3?\"\n           FROM plugins.creature_template_all ct\n           LEFT JOIN vanilla.creature_equip_template e ON e.entry = ct.equipmenttemplateid\n           LEFT JOIN vanilla.item_template i1 ON i1.entry = e.equipentry1\n           LEFT JOIN vanilla.item_template i2 ON i2.entry = e.equipentry2\n           LEFT JOIN vanilla.item_template i3 ON i3.entry = e.equipentry3\n           WHERE ct.entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "display1?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "displayid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "class1?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "class"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "subclass1?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "subclass"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "material1?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "material"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "invtype1?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "inventorytype"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sheath1?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "sheath"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "display2?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "displayid"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "class2?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "class"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "subclass2?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "subclass"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "material2?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "material"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "invtype2?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "inventorytype"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "sheath2?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "sheath"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "display3?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "displayid"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "class3?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "class"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "subclass3?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "subclass"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "material3?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "material"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "invtype3?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "inventorytype"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "sheath3?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "sheath"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "cbe33fb19501ce36acc33d71a527f25e16b81cd3a23dde8ab983a9e92bebb6fb"
+}

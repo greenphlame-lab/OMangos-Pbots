@@ -1,0 +1,955 @@
+//! World opcode numbers (verified against `wow_world_messages` 0.3 / wowdev + vmangos
+//! `Opcodes_1_12_1.h`). All are 16-bit values — the client packet header's opcode field is 4 bytes
+//! wide but every value fits `u16`, so we keep one natural type and the senders widen to the wire field.
+
+// Server → client.
+pub const SMSG_CHAR_CREATE: u16 = 0x003A;
+pub const SMSG_CHAR_ENUM: u16 = 0x003B;
+// The delete pair (VERIFIED vmangos `Opcodes_1_12_1.h`: 56/60): CMSG body a full u64 guid,
+// SMSG body the result byte (`CHAR_DELETE_SUCCESS` = 0x39, `SharedDefines.h` ResponseCodes).
+pub const CMSG_CHAR_DELETE: u16 = 0x0038;
+pub const SMSG_CHAR_DELETE: u16 = 0x003C;
+pub const SMSG_NAME_QUERY_RESPONSE: u16 = 0x0051; // 81
+pub const SMSG_CREATURE_QUERY_RESPONSE: u16 = 0x0061; // 97
+/// VERIFIED vmangos `Opcodes_1_12_1.h:86`: 83. Answers `CMSG_PET_NAME_QUERY` — the only query that
+/// can name a pet, whose guid carries no template entry (`shared::ObjectGuid::counter`). Body: `u32
+/// petNumber`, cstring name, `u32 nameTimestamp` (`Server/Packets/Pet.cpp:79-84`). The server simply
+/// does not reply when the guid is not a live pet bearing that number (`PetHandler.cpp:190-192`), so
+/// there is no "unknown" answer shape to model.
+pub const SMSG_PET_NAME_QUERY_RESPONSE: u16 = 0x0053; // 83
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 95 (decision 0236). Answers `CMSG_GAMEOBJECT_QUERY`; body
+/// (`GameObjectQueryInfo`) in [`super::gameobject`].
+pub const SMSG_GAMEOBJECT_QUERY_RESPONSE: u16 = 0x005F; // 95
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 93. Answers `CMSG_QUEST_QUERY`; body in
+/// [`super::quest::read_quest_query_response`] ([`super::QuestTemplate`]).
+pub const SMSG_QUEST_QUERY_RESPONSE: u16 = 0x005D; // 93
+
+// The **page-text** query pair (VERIFIED vmangos `Opcodes_1_12_1.h`: 90/91) — the ask-once cache
+// behind every readable BOOK, and a different one from the mail letter's `CMSG_ITEM_TEXT_QUERY`
+// further down: a `PageText.wdb` id names one *page*, chained by `nextPageId`, and it is what a
+// readable item TEMPLATE (`PageText`) and a world book/plaque GameObject (`GAMEOBJECT_TYPE_TEXT`'s
+// `data[0]`) both read from. Bodies in [`super::page_text`]; decision 1105.
+pub const CMSG_PAGE_TEXT_QUERY: u16 = 0x005A; // 90
+pub const SMSG_PAGE_TEXT_QUERY_RESPONSE: u16 = 0x005B; // 91
+
+pub const SMSG_NEW_WORLD: u16 = 0x003E;
+// The far-teleport preamble pair (VERIFIED vmangos `Opcodes_1_12_1.h`: 63/64). TRANSFER_PENDING's
+// optional transport block decides how NEW_WORLD's coordinates read — boat-local when present,
+// world otherwise (decision 0455; vmangos `Player.cpp:2065-2068` / `SendNewWorld`).
+pub const SMSG_TRANSFER_PENDING: u16 = 0x003F;
+pub const SMSG_TRANSFER_ABORTED: u16 = 0x0040;
+pub const SMSG_LOGIN_SETTIMESPEED: u16 = 0x0042;
+pub const SMSG_BINDPOINTUPDATE: u16 = 0x0155;
+/// 295 — the per-item-class proficiency mask (VERIFIED vmangos `Opcodes_1_12_1.h` + Skill.h).
+pub const SMSG_SET_PROFICIENCY: u16 = 0x0127;
+pub const SMSG_LOGOUT_RESPONSE: u16 = 0x004C;
+pub const SMSG_LOGOUT_COMPLETE: u16 = 0x004D;
+/// 79 — the ack for [`CMSG_LOGOUT_CANCEL`] (VERIFIED vmangos `Opcodes_1_12_1.h`), empty body.
+pub const SMSG_LOGOUT_CANCEL_ACK: u16 = 0x004F;
+pub const SMSG_UPDATE_OBJECT: u16 = 0x00A9;
+pub const SMSG_DESTROY_OBJECT: u16 = 0x00AA;
+// The cinematic pair (VERIFIED vmangos `Opcodes_1_12_1.h`: 250/252). The server sends the trigger
+// on a character's first-ever login (the race intro) and for GameObject type-13 cameras; while one
+// runs UNACKED, vmangos re-anchors object visibility to the flying cinematic camera
+// (`Player::UpdateCinematic`), despawning everything around the body — so the client must answer.
+pub const SMSG_TRIGGER_CINEMATIC: u16 = 0x00FA;
+pub const CMSG_COMPLETE_CINEMATIC: u16 = 0x00FC;
+pub const SMSG_MONSTER_MOVE: u16 = 0x00DD;
+pub const SMSG_INITIALIZE_FACTIONS: u16 = 0x0122;
+/// A faction became visible in the reputation pane (VERIFIED vmangos `Opcodes_1_12_1.h`: 291,
+/// sender `ReputationMgr::SendVisible`) — body one `u32` reputation-list slot. The server sets the
+/// slot's `FACTION_FLAG_VISIBLE` on first contact and pushes *only* this, never a fresh standing:
+/// a client that ignores it keeps a correct standing on a row the pane refuses to list.
+pub const SMSG_SET_FACTION_VISIBLE: u16 = 0x0123;
+pub const SMSG_SET_FACTION_STANDING: u16 = 0x0124;
+/// The reputation pane's three send verbs (VERIFIED vmangos `Opcodes.cpp`'s `DEFINE_HANDLER`
+/// registrations: 293, 791, 792). Bodies in [`super::reputation`]; none is acked.
+pub const CMSG_SET_FACTION_ATWAR: u16 = 0x0125; // 293
+pub const CMSG_SET_FACTION_INACTIVE: u16 = 0x0317; // 791
+pub const CMSG_SET_WATCHED_FACTION: u16 = 0x0318; // 792
+pub const SMSG_AUTH_CHALLENGE: u16 = 0x01EC;
+pub const SMSG_AUTH_RESPONSE: u16 = 0x01EE;
+/// The Warden anticheat challenge. A server that sends this starts a response-timeout clock
+/// (vmangos `Warden::BeginTimeoutClock`, `Warden.ClientResponseDelay` — default 30 s) and kicks
+/// unconditionally when it expires (`Warden::Update`), so a client that can't answer cannot stay
+/// in the world. benilla does not implement Warden; [`crate::WorldSession::connect`] refuses such
+/// a server at the handshake rather than entering a 30-second kick/reconnect cycle.
+pub const SMSG_WARDEN_DATA: u16 = 0x02E6;
+pub const SMSG_COMPRESSED_UPDATE_OBJECT: u16 = 0x01F6;
+/// A zlib envelope holding a **batch of whole movement packets** (763, VERIFIED vmangos
+/// `Opcodes_1_12_1.h`). Not an edge case: vmangos moves a session onto this carrier the moment it
+/// has pushed 300 movement packets to it inside ten seconds (`Compression.Movement.Count`), which
+/// one nearby player moving at frame cadence reaches in about five. See
+/// [`super::ServerPacket::CompressedMoves`].
+pub const SMSG_COMPRESSED_MOVES: u16 = 0x02FB;
+pub const SMSG_LOGIN_VERIFY_WORLD: u16 = 0x0236;
+// The server-pushed sound trio (1.12.1 values VERIFIED vmangos `Opcodes_1_12_1.h`:
+// 631/632/722).
+pub const SMSG_PLAY_MUSIC: u16 = 0x0277;
+pub const SMSG_PLAY_OBJECT_SOUND: u16 = 0x0278;
+pub const SMSG_PLAY_SOUND: u16 = 0x02D2;
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 756.
+pub const SMSG_WEATHER: u16 = 0x02F4;
+// The emote pair + our send side (VERIFIED vmangos `Opcodes_1_12_1.h`: 259/260/261).
+pub const SMSG_EMOTE: u16 = 0x0103;
+pub const CMSG_TEXT_EMOTE: u16 = 0x0104;
+pub const SMSG_TEXT_EMOTE: u16 = 0x0105;
+// The spell-book/action-bar/cast/attack set (VERIFIED vmangos `Opcodes_1_12_1.h`:
+// 297/298/304/323/324 in, 302/321/322 out). Bodies in [`super::spells`].
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 88. Body in [`items`].
+pub const SMSG_ITEM_QUERY_SINGLE_RESPONSE: u16 = 0x0058;
+// The item-move CMSG family (VERIFIED vmangos `Opcodes_1_12_1.h:269-273`; bodies in [`items`]).
+pub const CMSG_AUTOEQUIP_ITEM: u16 = 0x010A; // 266
+pub const CMSG_AUTOSTORE_BAG_ITEM: u16 = 0x010B; // 267
+pub const CMSG_SWAP_ITEM: u16 = 0x010C; // 268
+pub const CMSG_SWAP_INV_ITEM: u16 = 0x010D; // 269
+pub const CMSG_SPLIT_ITEM: u16 = 0x010E; // 270
+pub const CMSG_DESTROYITEM: u16 = 0x0111; // 273 — the popup-confirmed world-drop delete (0216 §3)
+pub const SMSG_INVENTORY_CHANGE_FAILURE: u16 = 0x0112; // 274
+
+// The player-to-player trade family (VERIFIED vmangos `Opcodes_1_12_1.h:278-289`,
+// `Handlers/TradeHandler.cpp`, `Server/Packets/Trade.{h,cpp}`; bodies/parses in [`trade`],
+// decision 0592 P0). CMSG bodies: INITIATE = u64 target; ACCEPT = u32 (read-skipped);
+// SET_ITEM = 3×u8 (tradeSlot, bag, slot); CLEAR_ITEM = u8 tradeSlot; SET_GOLD = u32 copper;
+// BEGIN/BUSY/IGNORE/UNACCEPT/CANCEL are empty. SMSG: TRADE_STATUS = u32 status (+ a per-status
+// tail); TRADE_STATUS_EXTENDED = the 444-byte item/gold snapshot.
+pub const CMSG_INITIATE_TRADE: u16 = 0x0116; // 278
+pub const CMSG_BEGIN_TRADE: u16 = 0x0117; // 279
+pub const CMSG_BUSY_TRADE: u16 = 0x0118; // 280
+pub const CMSG_IGNORE_TRADE: u16 = 0x0119; // 281
+pub const CMSG_ACCEPT_TRADE: u16 = 0x011A; // 282
+pub const CMSG_UNACCEPT_TRADE: u16 = 0x011B; // 283
+pub const CMSG_CANCEL_TRADE: u16 = 0x011C; // 284
+pub const CMSG_SET_TRADE_ITEM: u16 = 0x011D; // 285
+pub const CMSG_CLEAR_TRADE_ITEM: u16 = 0x011E; // 286
+pub const CMSG_SET_TRADE_GOLD: u16 = 0x011F; // 287
+pub const SMSG_TRADE_STATUS: u16 = 0x0120; // 288
+pub const SMSG_TRADE_STATUS_EXTENDED: u16 = 0x0121; // 289
+/// Load ammo into the ammo "slot" (`PLAYER_AMMO_ID`) — VERIFIED wow-re `cursor-dragdrop-slots.md`
+/// (the client's auto-equip sender `0x5e1480` forks ammo-class here) + vmangos `Opcodes_1_12_1.h`:
+/// 616. Body in [`items::set_ammo`]. Note the hex/decimal trap: `0x0268` (this) ≠ `0x010C`
+/// (`CMSG_SWAP_ITEM`, "opcode 268" in decimal). Decision 0526.
+pub const CMSG_SET_AMMO: u16 = 0x0268; // 616
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 296 — `MiscHandler.cpp:885`'s `HandleSetActionButtonOpcode`
+/// (decision 0216 §7/0218 §4). Body in [`super::action_bar::set_action_button`].
+pub const CMSG_SET_ACTION_BUTTON: u16 = 0x0128; // 296
+pub const SMSG_ACTION_BUTTONS: u16 = 0x0129; // 297
+pub const SMSG_INITIAL_SPELLS: u16 = 0x012A; // 298
+
+// The incremental spell-learn pair (VERIFIED vmangos `Opcodes_1_12_1.h`: 299/300) — a spell added to
+// the book after login (trainer purchase / quest reward / level-up), and the rank-up in-place swap.
+// Bodies in [`super::spells`] (decision 0237).
+pub const SMSG_LEARNED_SPELL: u16 = 0x012B; // 299
+pub const SMSG_SUPERCEDED_SPELL: u16 = 0x012C; // 300
+pub const SMSG_CAST_RESULT: u16 = 0x0130; // 304
+
+// The pet action bar's inbound wire (decision 0982; VERIFIED vmangos `Opcodes_1_12_1.h`:
+// 377/378/710/312). Bodies in [`super::pet`].
+/// The control handoff (VERIFIED vmangos `Opcodes_1_12_1.h`: 345; built at
+/// `Server/Packets/Misc.cpp:677-682`). Body: **packed** mover guid, then a `u8` `allowMove`.
+///
+/// It is the whole of possession's control half, and it is a *statement about one unit*, not a
+/// swap: the server always sends it to our own session, naming some unit and whether we may drive
+/// it. Mind Control's start sends the caster `(victim, 1)` and the victim `(victim, 0)`; the end
+/// sends the caster `(self, 1)` **then** `(victim, 0)`, and the victim `(victim, 1)`.
+///
+/// **Two consequences the server leans on us for.** It expects a
+/// [`CMSG_SET_ACTIVE_MOVER`] reply and drops every `MSG_MOVE_*` for the new mover until it
+/// arrives (`Player::GetConfirmedMover`). And it never immobilises a possessed *player* — no root,
+/// no speed change, and its `StopMoving()` is a documented no-op for one — nor does it validate
+/// their movement, so `allowMove = 0` for our own guid is the **only** thing standing between a
+/// mind-controlled player and walking away. Enforcing that is the client's job.
+pub const SMSG_CLIENT_CONTROL_UPDATE: u16 = 0x0159; // 345
+/// The whole pet bar in one body — the ten slots, the react/command state, the pet's spell list
+/// and its cooldowns. Its **8-byte guid-only form is the teardown** (`Player::RemovePetActionBar`),
+/// and the only signal that the bar has gone away.
+pub const SMSG_PET_SPELLS: u16 = 0x0179; // 377
+/// The state-only refresh: the same four state bytes, with no bar behind them.
+pub const SMSG_PET_MODE: u16 = 0x017A; // 378
+/// One reason byte for a refused pet order (the red error line).
+pub const SMSG_PET_ACTION_FEEDBACK: u16 = 0x02C6; // 710
+/// The pet's twin of [`SMSG_CAST_RESULT`] — the same `SpellCastResult` vocabulary, its own opcode
+/// because the caster that failed is the pet, not us.
+pub const SMSG_PET_CAST_FAILED: u16 = 0x0138; // 312
+
+/// The client's ack that a server-authored spline (`SMSG_MONSTER_MOVE` to our own guid — Charge,
+/// knockback, taxi) finished. Body: a `MovementInfo` at the endpoint, the `splineId` being acked,
+/// and a trailing float the server `read_skip`s (VERIFIED vmangos `Opcodes_1_12_1.h`: 713;
+/// `MoveSplineDone::ReadFromWorldPacket`).
+pub const CMSG_MOVE_SPLINE_DONE: u16 = 0x02C9; // 713
+pub const SMSG_ATTACKSTART: u16 = 0x0143; // 323
+pub const SMSG_ATTACKSTOP: u16 = 0x0144; // 324
+pub const SMSG_ATTACKERSTATEUPDATE: u16 = 0x014A; // 330
+/// Creature aggro/alert flare (VERIFIED vmangos `Opcodes_1_12_1.h`: 316; body in
+/// [`super::attack::read_ai_reaction`]).
+pub const SMSG_AI_REACTION: u16 = 0x013C; // 316
+
+// The spell-visual pipeline wire (VERIFIED vmangos `Opcodes_1_12_1.h`: 305/306/499/668/678;
+// decision 0099 phase 1). Bodies in [`super::spells`].
+pub const SMSG_SPELL_START: u16 = 0x0131; // 305
+pub const SMSG_SPELL_GO: u16 = 0x0132; // 306
+pub const SMSG_PLAY_SPELL_VISUAL: u16 = 0x01F3; // 499
+/// `CMSG_ZONEUPDATE` — the client believes it entered a new zone; one `u32` zone id.
+pub const CMSG_ZONEUPDATE: u16 = 0x01F4; // 500
+pub const SMSG_CANCEL_AUTO_REPEAT: u16 = 0x029C; // 668
+pub const SMSG_SPELL_FAILED_OTHER: u16 = 0x02A6; // 678
+
+/// `SMSG_SPELL_UPDATE_CHAIN_TARGETS` (VERIFIED vmangos `Opcodes_1_12_1.h`: 816) — the **only**
+/// source of the client's chain-target list, and so the only way a beam gets more than one hop.
+/// The client's handler is `0x6e9820`; it fills the growable array at `unit+0xd44`, which the
+/// chain `CharProc` consumes once and zeroes (decision 0955). Body in [`super::spells`].
+pub const SMSG_SPELL_UPDATE_CHAIN_TARGETS: u16 = 0x0330; // 816
+
+// The cooldown wire (VERIFIED vmangos `Opcodes_1_12_1.h`: 308/176/309/478/481; the client
+// handlers are byte-verified in wow-re `wave-handlers.md` — 0x6e9460/0x6e95d0/0x6e9670/0x6e9730;
+// decision 0137 phase 4). Bodies in [`super::spells`].
+pub const SMSG_SPELL_COOLDOWN: u16 = 0x0134; // 308
+pub const SMSG_ITEM_COOLDOWN: u16 = 0x00B0; // 176
+pub const SMSG_COOLDOWN_EVENT: u16 = 0x0135; // 309
+pub const SMSG_CLEAR_COOLDOWN: u16 = 0x01DE; // 478
+pub const SMSG_COOLDOWN_CHEAT: u16 = 0x01E1; // 481
+
+/// `SMSG_ITEM_ENCHANT_TIME_UPDATE` (VERIFIED vmangos `Opcodes_1_12_1.h`: 491) — the **only** source
+/// of a temporary enchant's remaining time. The item's `ITEM_FIELD_ENCHANTMENT` duration field is
+/// never read for it: the reference's tooltip reads a client-side per-slot deadline array
+/// (`[obj + slot*4 + 0x324]`) whose only writers are this packet's handler `0x5e4f82` and the item
+/// refresh `0x5ebe34` (wow-re `ui/scratch/tooltip-content-law.md` §E3, byte-verified). Body in
+/// [`super::items::read_item_enchant_time`]; decision 0920.
+pub const SMSG_ITEM_ENCHANT_TIME_UPDATE: u16 = 0x01EB; // 491
+
+/// Pushback (VERIFIED vmangos `Opcodes_1_12_1.h`: 482): sent to the caster when a cast takes damage
+/// and the server delays it (`Spell::Delayed`, `Spell.cpp:7472` — a raw `u64` caster guid + `u32`
+/// delaytime ms). The cast bar slides its window out by it (`SPELLCAST_DELAYED`); a normal hit never
+/// interrupts a cast, it only pushes it back (decision 0256).
+pub const SMSG_SPELL_DELAYED: u16 = 0x01E2; // 482
+
+// The self-only channel UI pair (VERIFIED vmangos `Opcodes_1_12_1.h`: 313/314; sent only to the
+// casting player — `Spell::SendChannelStart` {spellId u32, duration_ms u32},
+// `Player::SendChannelUpdate` {remaining_ms u32, 0 = the channel is over}; decision 0137 phase 1,
+// the cast bar's channel half). Bodies in [`super::spells`].
+pub const MSG_CHANNEL_START: u16 = 0x0139; // 313
+pub const MSG_CHANNEL_UPDATE: u16 = 0x013A; // 314
+
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 311. Body in [`super::spells::read_update_aura_duration`] —
+/// `{u8 slot, u32 remaining_ms}`. **The only aura fact not carried by the descriptor**, and it is
+/// self-only: `SpellAuraHolder::UpdateAuraDuration` (`SpellAuras.cpp:7511-7523`) writes it to the
+/// aura's *target* (gated on `TYPEID_PLAYER`) and skips permanent auras entirely. So we learn how
+/// long our own buffs last, and never how long anyone else's do. It is also sent **before** the
+/// `UNIT_FIELD_AURA` delta that names the slot's spell — the server writes the descriptor dirty
+/// (flushed at end of tick) and then sends this immediately (decision 0255).
+pub const SMSG_UPDATE_AURA_DURATION: u16 = 0x0137; // 311
+
+/// The ding (VERIFIED vmangos `Opcodes_1_12_1.h`: 468) — our own level-up, self-addressed only
+/// (`Player::GiveLevel` builds it with no guid and sends straight to the leveling session). Body
+/// in [`super::progression::read_level_up_info`] — decision 0304.
+pub const SMSG_LEVELUP_INFO: u16 = 0x01D4; // 468
+/// A newly explored area — area id + the XP it granted (0 at max level). Body
+/// in [`super::progression::read_exploration_xp`] — decision 0828.
+pub const SMSG_EXPLORATION_EXPERIENCE: u16 = 0x01F8; // 504 (VERIFIED vmangos `Opcodes_1_12_1.h:505`)
+
+// The combat-log wire (VERIFIED vmangos `Opcodes_1_12_1.h`: 464/587/590/591/592) — decision 0137
+// phase 2's floating-combat-text data feed. Bodies in [`super::spells`].
+pub const SMSG_ENVIRONMENTALDAMAGELOG: u16 = 0x01FC; // 508
+pub const SMSG_LOG_XPGAIN: u16 = 0x01D0; // 464
+pub const SMSG_SPELLLOGMISS: u16 = 0x024B; // 587
+pub const SMSG_PERIODICAURALOG: u16 = 0x024E; // 590
+pub const SMSG_SPELLDAMAGESHIELD: u16 = 0x024F; // 591
+pub const SMSG_SPELLNONMELEEDAMAGELOG: u16 = 0x0250; // 592
+
+// The heal/energize pair (VERIFIED vmangos `Opcodes_1_12_1.h`: 336/337) — the center combat
+// text's HEAL / power-gain feed (decision 0578). Bodies in [`super::spells`].
+pub const SMSG_SPELLHEALLOG: u16 = 0x0150; // 336
+pub const SMSG_SPELLENERGIZELOG: u16 = 0x0151; // 337
+
+// Client → server.
+pub const CMSG_CHAR_CREATE: u16 = 0x0036;
+pub const CMSG_CHAR_ENUM: u16 = 0x0037;
+pub const CMSG_PLAYER_LOGIN: u16 = 0x003D;
+pub const CMSG_LOGOUT_REQUEST: u16 = 0x004B;
+/// 78 — call off a pending logout (VERIFIED vmangos `Opcodes_1_12_1.h`), empty body; answered by
+/// [`SMSG_LOGOUT_CANCEL_ACK`]. The CAMP/QUIT dialog's Cancel (decision 0674).
+pub const CMSG_LOGOUT_CANCEL: u16 = 0x004E;
+pub const CMSG_NAME_QUERY: u16 = 0x0050; // 80
+pub const CMSG_CREATURE_QUERY: u16 = 0x0060; // 96
+/// VERIFIED vmangos `Opcodes_1_12_1.h:85`: 82. Body in [`super::client::pet_name_query`]. Answered
+/// by [`SMSG_PET_NAME_QUERY_RESPONSE`].
+pub const CMSG_PET_NAME_QUERY: u16 = 0x0052; // 82
+
+// The pet action bar's outbound verbs (decision 0982; VERIFIED vmangos `Opcodes_1_12_1.h`:
+// 373/372/755/746). Bodies in [`super::pet`].
+/// One pet bar press: the slot's own packed word, echoed back with a target guid. The server
+/// re-splits it and dispatches on the type byte — command, reaction, or cast.
+pub const CMSG_PET_ACTION: u16 = 0x0175; // 373
+/// Move/swap a pet bar slot (the drag). One or two `(position, packed)` pairs; the server tells
+/// the two forms apart **by body size alone**.
+pub const CMSG_PET_SET_ACTION: u16 = 0x0174; // 372
+/// Ask for a pet spell's autocast bit to be set to a given value (the right-click).
+pub const CMSG_PET_SPELL_AUTOCAST: u16 = 0x02F3; // 755
+/// Call the pet off — the Attack button's second press.
+pub const CMSG_PET_STOP_ATTACK: u16 = 0x02EA; // 746
+/// Take an aura off the **pet** — a pet bar spell click on a spell already running on it. The
+/// player's own `CMSG_CANCEL_AURA` cannot serve: its body is a bare spell id with no room to name
+/// whose aura to drop.
+pub const CMSG_PET_CANCEL_AURA: u16 = 0x026B; // 619
+
+// The pet right-click menu's two outbound verbs (decision 1066; VERIFIED vmangos
+// `Opcodes_1_12_1.h`: 374/375). Bodies in [`super::pet`].
+/// **Give the pet up permanently** — the right-click menu's Abandon row, and `PetAbandon
+/// 0x4be4c0`'s only packet (wow-re `ui/scratch/pet-action-bar-api.md` §11c, `push 0x176`
+/// @`0x4bd765`). `HandlePetAbandon` deletes a hunter pet (`PET_SAVE_AS_DELETED`) and merely
+/// unsummons anything else (`PET_SAVE_NOT_IN_SLOT`, `PetHandler.cpp:347-374`).
+///
+/// The menu's **Dismiss** row is NOT this opcode, which is worth stating because the two would be
+/// indistinguishable in play: `PetDismiss 0x4be4d0` opens no packet at all and hands the packed
+/// word `0x07000003` to the pet bar's own dispatcher, so it leaves as [`CMSG_PET_ACTION`].
+pub const CMSG_PET_ABANDON: u16 = 0x0176; // 374
+/// Rename the pet — `PetRename 0x4be4e0` → `0x4bd840` (`push 0x177` @`0x4bd8fe`). Gated server-side
+/// on `UNIT_FLAG_PET_RENAME` and **one-shot**: the handler clears that bit on success, so the row
+/// disappears after the first rename (`PetHandler.cpp:302-345`). Nothing client-side clears it —
+/// wow-re's census found no writer of that byte anywhere in `.text`.
+///
+/// A refused name answers with `SMSG_PET_NAME_INVALID` (0x178), which is **not modelled** and does
+/// not need to be: vmangos sends it with an empty body — `SendPetNameInvalid` drops both the reason
+/// code and the name with the comment "not read by vanilla client" (`PetHandler.cpp:542-548`) — and
+/// the shipped 1.12 `FrameXML` has no event and no string for it. It lands in `ServerPacket::Other`
+/// under its own name, which is the whole of what there is to do with it.
+pub const CMSG_PET_RENAME: u16 = 0x0177; // 375
+
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 94 (decision 0236). Body in
+/// [`super::gameobject::gameobject_query`] — the ask-once GO template lookup, identical shape to
+/// `CMSG_CREATURE_QUERY`.
+pub const CMSG_GAMEOBJECT_QUERY: u16 = 0x005E; // 94
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 92. Body in [`super::quest::quest_query`].
+pub const CMSG_QUEST_QUERY: u16 = 0x005C; // 92
+pub const CMSG_ITEM_QUERY_SINGLE: u16 = 0x0056; // 86
+pub const CMSG_USE_ITEM: u16 = 0x00AB; // 171
+/// VERIFIED vmangos `Opcodes_1_12_1.h:175`: 172. Body in [`super::items::open_item`] — the bag
+/// position of an *openable* item (a clam, an unlocked lockbox, a wrapped gift). The right-click
+/// fork `CMSG_USE_ITEM` never takes: the server answers `SMSG_LOOT_RESPONSE` on the **item's own
+/// guid** (`HandleOpenItemOpcode` → `SendLoot(item, LOOT_CORPSE)`), so the loot window opens over
+/// a thing in your bag rather than a corpse in the world.
+pub const CMSG_OPEN_ITEM: u16 = 0x00AC; // 172
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 177. Body in [`super::gameobj_use`] — a full guid, the
+/// GameObject to use (decision 0236). Not interchangeable with `CMSG_LOOT`: the server rejects a
+/// GameObject guid on `CMSG_LOOT`, so a chest opens its loot through this opcode.
+pub const CMSG_GAMEOBJ_USE: u16 = 0x00B1; // 177
+/// A GameObject plays a one-shot **custom** animation (VERIFIED vmangos `Opcodes_1_12_1.h`: 179;
+/// body in [`super::read_gameobject_custom_anim`] — `u64 guid + u32 animId`, from
+/// `GameObject::SendGameObjectCustomAnim`). The client arms GO substate `8 + animId`
+/// (Custom0..3, AnimationData ids 153..156), rejecting `animId >= 4` — wow-re
+/// `gameobject-anim-arm.md` §"one-shot channel" step 8. The load-bearing sender: the fishing
+/// bobber's bite (`animId 0` — the splash; decision 1086).
+pub const SMSG_GAMEOBJECT_CUSTOM_ANIM: u16 = 0x00B3; // 179
+/// The **other** one-shot GameObject arm channel (VERIFIED vmangos `Opcodes_1_12_1.h`: 533,
+/// `WorldObject::SendObjectDeSpawnAnim` → `WorldPackets::Misc::GameObjectDespawnAnim`). Body in
+/// [`super::gameobject`]: a bare `u64` guid. The client arms substate **12** — AnimationData id
+/// **157 Despawn** — and the object then survives its own `SMSG_DESTROY_OBJECT` for the length of
+/// that play (wow-re `gameobject-anim-arm.md` §2c's code table `0x80b0e0[6]` → the `0x8607e4` LUT,
+/// and `go-display-sound-events.md` §6d's arm-time pin). The load-bearing sender: a TRAP that has
+/// spent its charges — UBRS's Rookery Eggs hatch on this packet (decision 1404).
+///
+/// It is **not** GameObject-only: `SendObjectDeSpawnAnim` lives on `WorldObject`, so a totem's
+/// death and a DynamicObject's expiry send it too. The consumer treats a guid with nothing armable
+/// as an ordinary destroy.
+pub const SMSG_GAMEOBJECT_DESPAWN_ANIM: u16 = 0x0215; // 533
+/// VERIFIED vmangos `Opcodes_1_12_1.h:183`: 180 — and the reference writes this literal
+/// (`0x5e2110`, its area-trigger check, builds `0xb4` + the trigger id). Body in
+/// [`super::area_trigger`]: the `AreaTrigger.dbc` id the player just walked into.
+pub const CMSG_AREATRIGGER: u16 = 0x00B4; // 180
+/// VERIFIED vmangos `Opcodes_1_12_1.h:697`: 696. Body in
+/// [`super::area_trigger::read_area_trigger_message`] — why a trigger refused (level, ghost form,
+/// battleground faction). The reference displays it through the same system-message sink as
+/// `SMSG_NOTIFICATION` (`0x4945b0`).
+pub const SMSG_AREA_TRIGGER_MESSAGE: u16 = 0x02B8; // 696
+pub const CMSG_MESSAGECHAT: u16 = 0x0095;
+pub const SMSG_MESSAGECHAT: u16 = 0x0096;
+// The channel family (VERIFIED vmangos `Server/Protocol/Opcodes_1_12_1.h:154-171`, decimal
+// 151-168): join/leave/list + the whole moderation set. Every CMSG here is `cstring channelName [+
+// cstring playerName]` (bodies in [`super::channel`]/[`super::client`]); no channel id rides the
+// 1.12 wire (that's a TBC+ addition). `SMSG_CHANNEL_NOTIFY`/`_LIST` layouts in [`super::channel`].
+pub const CMSG_JOIN_CHANNEL: u16 = 0x0097; // 151
+pub const CMSG_LEAVE_CHANNEL: u16 = 0x0098; // 152
+pub const SMSG_CHANNEL_NOTIFY: u16 = 0x0099; // 153
+pub const CMSG_CHANNEL_LIST: u16 = 0x009A; // 154
+pub const SMSG_CHANNEL_LIST: u16 = 0x009B; // 155
+pub const CMSG_CHANNEL_PASSWORD: u16 = 0x009C; // 156
+pub const CMSG_CHANNEL_SET_OWNER: u16 = 0x009D; // 157
+pub const CMSG_CHANNEL_OWNER: u16 = 0x009E; // 158
+pub const CMSG_CHANNEL_MODERATOR: u16 = 0x009F; // 159
+pub const CMSG_CHANNEL_UNMODERATOR: u16 = 0x00A0; // 160
+pub const CMSG_CHANNEL_MUTE: u16 = 0x00A1; // 161
+pub const CMSG_CHANNEL_UNMUTE: u16 = 0x00A2; // 162
+pub const CMSG_CHANNEL_INVITE: u16 = 0x00A3; // 163
+pub const CMSG_CHANNEL_KICK: u16 = 0x00A4; // 164
+pub const CMSG_CHANNEL_BAN: u16 = 0x00A5; // 165
+pub const CMSG_CHANNEL_UNBAN: u16 = 0x00A6; // 166
+pub const CMSG_CHANNEL_ANNOUNCEMENTS: u16 = 0x00A7; // 167
+pub const CMSG_CHANNEL_MODERATE: u16 = 0x00A8; // 168
+
+// The remaining decision-0288 "wire completeness" opcodes — small, single-purpose chat-adjacent
+// packets that don't belong to any of the families above.
+/// The ignore-list self-notice ("Name is now ignoring you" — VERIFIED vmangos `Opcodes_1_12_1.h`:
+/// 549). Body in [`super::client::chat_ignored`] — a raw `u64` guid
+/// (`WorldPackets::Misc::ChatIgnored::ReadFromWorldPacket`, `Server/Packets/Misc.cpp:127-130`).
+pub const CMSG_CHAT_IGNORED: u16 = 0x0225; // 549
+/// A whisper target wasn't found online (VERIFIED vmangos `Opcodes_1_12_1.h`: 681). Body:
+/// [`super::chat::read_chat_player_not_found`] (cstring name, `Server/Packets/Chat.cpp:26-29`).
+pub const SMSG_CHAT_PLAYER_NOT_FOUND: u16 = 0x02A9; // 681
+/// A cross-faction whisper was refused (VERIFIED vmangos `Opcodes_1_12_1.h`: 537); empty body
+/// (`WorldPackets::Chat::ChatWrongFaction::AppendBodyTo`, `Server/Packets/Chat.cpp:16-18`).
+pub const SMSG_CHAT_WRONG_FACTION: u16 = 0x0219; // 537
+/// The fishing channel ended with nothing on the hook (VERIFIED vmangos `Opcodes_1_12_1.h`: 456;
+/// empty body — `GameObject::Update`'s bobber-expiry arm and `Use(FISHINGNODE)`'s
+/// clicked-too-early arm both send size 0). The red `ERR_FISH_NOT_HOOKED` toast — "No fish are
+/// hooked." (decision 1086).
+pub const SMSG_FISH_NOT_HOOKED: u16 = 0x01C8; // 456
+/// The hooked fish got away — the fishing-skill roll failed on the click (VERIFIED vmangos
+/// `Opcodes_1_12_1.h`: 457; empty body — `GameObject::Use`'s FISHINGNODE failure arm). The red
+/// `ERR_FISH_ESCAPED` toast — "Your fish got away!" (decision 1086).
+pub const SMSG_FISH_ESCAPED: u16 = 0x01C9; // 457
+/// A server notice the real client flashes in the red UIErrorsFrame (VERIFIED vmangos
+/// `Opcodes_1_12_1.h`: 459): one cstring (`WorldSession::SendNotification`,
+/// `Server/WorldSession.cpp:900-915`) — "You do not know that language", trade refusals, and kin.
+pub const SMSG_NOTIFICATION: u16 = 0x01CB; // 459
+/// `/played` (VERIFIED vmangos `Opcodes_1_12_1.h`: 460/461): empty CMSG body
+/// (`NullClientPacket`), SMSG body `u32 total + u32 level` seconds
+/// (`WorldPackets::Misc::PlayedTime::AppendBodyTo`, `Server/Packets/Misc.cpp:278-282`; layout in
+/// [`super::chat::read_played_time`]).
+pub const CMSG_PLAYED_TIME: u16 = 0x01CC; // 460
+pub const SMSG_PLAYED_TIME: u16 = 0x01CD; // 461
+/// The server's wall clock (VERIFIED vmangos `Opcodes_1_12_1.h`: 462/463): empty CMSG body
+/// (`NullClientPacket`), SMSG body one `u32` = the server's `time(nullptr)`, i.e. **unix-epoch
+/// seconds** (`WorldSession::SendQueryTimeResponse`, `Handlers/QueryHandler.cpp:418-423`).
+///
+/// This is the epoch the quest-log slot's timer field is expressed in — a timed quest's deadline
+/// is written as `time(nullptr) + limitTime` (`Player::AddQuest`), an absolute stamp with no
+/// relative form anywhere on the wire. So a countdown needs the *server's* now, not ours: that is
+/// what this pair is for, and why benilla sends it (decision 1150). The CMSG body is
+/// [`super::query_time`]; the response is decoded inline beside `SMSG_LOGIN_SETTIMESPEED`, the
+/// other clock packet.
+pub const CMSG_QUERY_TIME: u16 = 0x01CE; // 462
+pub const SMSG_QUERY_TIME_RESPONSE: u16 = 0x01CF; // 463
+/// `/random` (VERIFIED vmangos `Opcodes_1_12_1.h`: 507) — same opcode both directions, different
+/// bodies: client sends `u32 min + u32 max` ([`super::client::random_roll`],
+/// `WorldPackets::Group::RandomRoll::ReadFromWorldPacket`, `Server/Packets/Group.cpp:39-43`); the
+/// server broadcasts `u32 min + u32 max + u32 roll + u64 guid`
+/// (`WorldSession::HandleRandomRollOpcode`, `Handlers/GroupHandler.cpp:394-422`; layout in
+/// [`super::chat::read_random_roll`]).
+pub const MSG_RANDOM_ROLL: u16 = 0x01FB; // 507
+
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 257. Body in [`super::stand_state_change`].
+pub const CMSG_STANDSTATECHANGE: u16 = 0x0101; // 257
+pub const SMSG_STANDSTATE_UPDATE: u16 = 0x029D; // 669
+pub const MSG_QUEST_PUSH_RESULT: u16 = 0x0276; // 630
+pub const CMSG_CAST_SPELL: u16 = 0x012E; // 302
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 310. Body in [`super::spells::cancel_aura`] — a lone `u32`
+/// spell id (`Server/Packets/Spell.h:55-62`): the server cancels **by spell, never by slot**, and
+/// its handler (`SpellHandler.cpp:333-405`) refuses passives, `SPELL_ATTR_NO_AURA_CANCEL` spells,
+/// and debuffs. wow-re independently records the real client's sender (`Spell_C::CancelAura`
+/// `0x6e7040`, `push 0x136`). Decision 0255.
+/// Body: one `u32` spell id (vmangos `HandleCancelCastOpcode`). The wand-only auto-repeat
+/// handoff sends it for the cached wand Shoot before the local cancel (`0x6095b8`, wow-re
+/// `nocked-ammo-cancel.md` §Q-B-5).
+pub const CMSG_CANCEL_CAST: u16 = 0x012F; // 303
+pub const CMSG_CANCEL_AURA: u16 = 0x0136; // 310
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 315. Body: one `u32` spell id — the server ignores it
+/// (`Server/Packets/Spell.h:69` "not used by server"; `HandleCancelChanneling` interrupts the
+/// current channel unconditionally) but the real client writes it, so ours does too. Sent by the
+/// cast bar's local self-cancel (`benilla::ui_cast`) when movement/Esc ends our own channel.
+pub const CMSG_CANCEL_CHANNELLING: u16 = 0x013B; // 315
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 276. Body: a raw 8-byte guid ([`super::full_guid`] —
+/// `WorldPackets::Misc::Inspect`). The server sets our selection to it, refuses beyond
+/// `INSPECT_DISTANCE` (10.0y) or on `IsValidAttackTarget`, and otherwise replies `SMSG_INSPECT`
+/// (277) carrying **only the echoed guid** (`MiscHandler.cpp:943-960`). We deliberately do not
+/// parse that reply: it carries no data, the real client's inspect frame paints from the already-
+/// streamed PUBLIC `PLAYER_VISIBLE_ITEM_*` fields without waiting on it, and no FrameXML handler
+/// registers an inspect event. Decision 0631.
+pub const CMSG_INSPECT: u16 = 0x0114; // 276
+pub const CMSG_SET_SELECTION: u16 = 0x013D; // 317
+pub const CMSG_ATTACKSWING: u16 = 0x0141; // 321
+pub const CMSG_ATTACKSTOP: u16 = 0x0142; // 322
+/// VERIFIED vmangos `Opcodes_1_12_1.h`: 480. Body in [`super::pose::set_sheathed`].
+pub const CMSG_SETSHEATHED: u16 = 0x01E0; // 480
+pub const CMSG_AUTH_SESSION: u16 = 0x01ED;
+pub const CMSG_SET_ACTIVE_MOVER: u16 = 0x026A;
+/// The other half of the mover handshake (VERIFIED vmangos `Opcodes_1_12_1.h`: 721,
+/// `MovementHandler.cpp:886-965`). Body: the full u64 guid of the mover we are *giving up*, then a
+/// whole `MovementInfo`. It clears the server's `m_clientMoverGuid` and re-broadcasts a stop under
+/// the old guid, so skipping it strands observers on that mover's last relayed pose.
+pub const CMSG_MOVE_NOT_ACTIVE_MOVER: u16 = 0x02D1; // 721
+/// The far-sight **toggle vote** (VERIFIED vmangos `Opcodes_1_12_1.h`: 634,
+/// `MiscHandler.cpp:1138-1155`). Body is a single `u8`: `1` = look through the object, `0` = look
+/// through my own body again.
+///
+/// **The client never names the object.** The server resolves it from `PLAYER_FARSIGHT`, which
+/// only the server writes — so this is a vote on a view it already chose, not a request. Both
+/// branches pass `update_far_sight_field = false`, so **neither touches the field**: it keeps
+/// naming the object while the view toggles under it.
+///
+/// **Sending `0` is destructive and must be deliberate.** It moves the server's *visibility*
+/// source back to our body while `PLAYER_FARSIGHT` still names the object — the world around that
+/// object stops streaming while the camera is still anchored to it. Sending nothing is the safe
+/// default: the server tracks no reply, and it has already attached the viewpoint before we could
+/// answer. `1` is a no-op in every normal flow (`Camera::SetView` early-returns on an unchanged
+/// source); it exists for the buff-click toggle, whose only shipped user is Sentry Totem.
+pub const CMSG_FAR_SIGHT: u16 = 0x027A; // 634
+/// Empty body. The real client sends it from exactly ONE site — inside the local auto-repeat
+/// cancel `0x6ea080` (`0x6ea0c6`) — so it rides along with *every* cancel trigger (wow-re
+/// `nocked-ammo-cancel.md`). vmangos `HandleCancelAutoRepeatSpellOpcode` interrupts the held
+/// auto-repeat spell (idempotent when the server already cancelled it first).
+pub const CMSG_CANCEL_AUTO_REPEAT_SPELL: u16 = 0x026D; // 621
+
+// The keepalive pair (VERIFIED twice: vmangos `Opcodes_1_12_1.h` 476/477 AND wow-re net W1 —
+// `SendPing 0x537e10` pushes opcode 0x1dc, `HandlePong 0x537d60` matches 0x1dd). The real client
+// pings every 30 000 ms (wow-re `0x537ff0`, the connection drain's cadence check); vmangos kicks a
+// player socket that pings *faster* than 27 s apart more than `MaxOverspeedPings` (default 2) times
+// (`WorldSocket::_HandlePing`). Bodies: CMSG `{u32 sequence, u32 lastRtt}`; SMSG echoes `{u32
+// sequence}`. vmangos handles the ping inline on the socket (pre-session-queue) and stores the
+// latency field for `.server info`.
+pub const CMSG_PING: u16 = 0x01DC; // 476
+pub const SMSG_PONG: u16 = 0x01DD; // 477
+
+// The force-speed-change family (VERIFIED vmangos `Opcodes_1_12_1.h`: 226-231 + 730-735): the
+// server tells the CONTROLLER of a unit its speed changed (an aura slow, a mount, GM `.modify
+// speed`) as `[packed mover guid][u32 movementCounter][f32 newSpeed]` (flat yd/s —
+// `MovementPacketSender::SendSpeedChangeToController`, 5875 = the `> 1_9_4` branch), and the client
+// MUST answer the matching ACK: `[u64 FULL guid][u32 movementCounter][MovementInfo][f32 speed]`
+// (`MoveSpeedAck::ReadFromWorldPacket` — plain `ObjectGuid` extraction reads a full 8 bytes,
+// `ObjectGuid.cpp:180`; the echoed speed must match the sent one ±0.01 and the counter must match
+// a pending change, `Unit::FindPendingMovementSpeedChange`). Unacked, the server force-resolves
+// after `Movement.PendingAckResponseTime` (4 s default) and flags the anticheat's
+// `OnFailedToAckChange` — every speed change desyncs for 4 s and looks like cheating.
+pub const SMSG_FORCE_RUN_SPEED_CHANGE: u16 = 0x00E2; // 226
+pub const CMSG_FORCE_RUN_SPEED_CHANGE_ACK: u16 = 0x00E3; // 227
+pub const SMSG_FORCE_RUN_BACK_SPEED_CHANGE: u16 = 0x00E4; // 228
+pub const CMSG_FORCE_RUN_BACK_SPEED_CHANGE_ACK: u16 = 0x00E5; // 229
+pub const SMSG_FORCE_SWIM_SPEED_CHANGE: u16 = 0x00E6; // 230
+pub const CMSG_FORCE_SWIM_SPEED_CHANGE_ACK: u16 = 0x00E7; // 231
+pub const SMSG_FORCE_WALK_SPEED_CHANGE: u16 = 0x02DA; // 730
+pub const CMSG_FORCE_WALK_SPEED_CHANGE_ACK: u16 = 0x02DB; // 731
+pub const SMSG_FORCE_SWIM_BACK_SPEED_CHANGE: u16 = 0x02DC; // 732
+pub const CMSG_FORCE_SWIM_BACK_SPEED_CHANGE_ACK: u16 = 0x02DD; // 733
+pub const SMSG_FORCE_TURN_RATE_CHANGE: u16 = 0x02DE; // 734
+pub const CMSG_FORCE_TURN_RATE_CHANGE_ACK: u16 = 0x02DF; // 735
+
+// The OBSERVER speed-change legs (VERIFIED vmangos `MovementPacketSender`, decision 0441): a
+// speed change on a unit we don't control reaches us one of two ways, neither acked. A
+// server-controlled mover (creature), or a player mid-spline, broadcasts
+// `SMSG_SPLINE_SET_*_SPEED` = `[packed guid][f32 speed]` (`SendSpeedChangeToAll` / the
+// non-finalized `SendSpeedChangeToObservers` branch; 766-771). A freely-moving player's change —
+// the common case: another player mounting up — broadcasts `MSG_MOVE_SET_*_SPEED` =
+// `[packed guid][MovementInfo][f32 speed]` (the finalized-spline branch; 205-216, gaps real),
+// which also carries a fresh authoritative pose.
+pub const SMSG_SPLINE_SET_RUN_SPEED: u16 = 0x02FE; // 766
+pub const SMSG_SPLINE_SET_RUN_BACK_SPEED: u16 = 0x02FF; // 767
+pub const SMSG_SPLINE_SET_SWIM_SPEED: u16 = 0x0300; // 768
+pub const SMSG_SPLINE_SET_WALK_SPEED: u16 = 0x0301; // 769
+pub const SMSG_SPLINE_SET_SWIM_BACK_SPEED: u16 = 0x0302; // 770
+pub const SMSG_SPLINE_SET_TURN_RATE: u16 = 0x0303; // 771
+pub const MSG_MOVE_SET_RUN_SPEED: u16 = 0x00CD; // 205
+pub const MSG_MOVE_SET_RUN_BACK_SPEED: u16 = 0x00CF; // 207
+pub const MSG_MOVE_SET_WALK_SPEED: u16 = 0x00D1; // 209
+pub const MSG_MOVE_SET_SWIM_SPEED: u16 = 0x00D3; // 211
+pub const MSG_MOVE_SET_SWIM_BACK_SPEED: u16 = 0x00D5; // 213
+pub const MSG_MOVE_SET_TURN_RATE: u16 = 0x00D8; // 216
+
+// Mount feedback (VERIFIED vmangos `Opcodes_1_12_1.h` 366-367, `Player::SendMountResult` /
+// `SendDismountResult` — one u32 result code; decision 0441). The success codes
+// (`MOUNTRESULT_OK` = 10 / `DISMOUNTRESULT_OK` = 3) are silent in the reference; the failure
+// codes map to red error lines (a P2 trimming — decoded and logged for now).
+pub const SMSG_MOUNTRESULT: u16 = 0x016E; // 366
+pub const SMSG_DISMOUNTRESULT: u16 = 0x016F; // 367
+
+// The mounted space-bar flourish (VERIFIED vmangos `HandleMountSpecialAnimOpcode`,
+// `MovementHandler.cpp:967`): the CMSG is an EMPTY body; the server rebroadcasts
+// `SMSG_MOUNTSPECIAL_ANIM` — one raw u64 guid — to everyone in range, INCLUDING the sender
+// on vmangos's non-broadcaster delivery path (its `self=false` only gates cheat-logging;
+// live-verified by the double-flourish probe 2026-07-17). The app plays its own flourish
+// locally at send time and self-suppresses the echo; receivers play MountSpecial(94) on
+// that unit's mount (decision 0441 P2).
+pub const CMSG_MOUNTSPECIAL_ANIM: u16 = 0x0171; // 369
+pub const SMSG_MOUNTSPECIAL_ANIM: u16 = 0x0172; // 370
+
+// Movement (`MSG_MOVE_*`, both directions). The player-movement relay set: the server rebroadcasts
+// each opcode bound to its `HandleMovementOpcodes` (VERIFIED vmangos `Opcodes.cpp`) to nearby clients
+// as `[packed mover guid][MovementInfo]`, same opcode. We *send* the locomotion subset to drive our
+// own avatar and *receive* the whole set as other players' movement (see [`is_movement_relay`]). The
+// two acks (TELEPORT/WORLDPORT) ride the same family but carry different bodies, handled separately.
+pub const MSG_MOVE_START_FORWARD: u16 = 0x00B5; // 181
+pub const MSG_MOVE_START_BACKWARD: u16 = 0x00B6; // 182
+pub const MSG_MOVE_STOP: u16 = 0x00B7; // 183
+pub const MSG_MOVE_START_STRAFE_LEFT: u16 = 0x00B8; // 184
+pub const MSG_MOVE_START_STRAFE_RIGHT: u16 = 0x00B9; // 185
+pub const MSG_MOVE_STOP_STRAFE: u16 = 0x00BA; // 186
+pub const MSG_MOVE_JUMP: u16 = 0x00BB; // 187
+pub const MSG_MOVE_START_TURN_LEFT: u16 = 0x00BC; // 188
+pub const MSG_MOVE_START_TURN_RIGHT: u16 = 0x00BD; // 189
+pub const MSG_MOVE_STOP_TURN: u16 = 0x00BE; // 190
+pub const MSG_MOVE_START_PITCH_UP: u16 = 0x00BF; // 191
+pub const MSG_MOVE_START_PITCH_DOWN: u16 = 0x00C0; // 192
+pub const MSG_MOVE_STOP_PITCH: u16 = 0x00C1; // 193
+pub const MSG_MOVE_SET_RUN_MODE: u16 = 0x00C2; // 194
+pub const MSG_MOVE_SET_WALK_MODE: u16 = 0x00C3; // 195
+pub const MSG_MOVE_TELEPORT_ACK: u16 = 0x00C7; // 199
+pub const MSG_MOVE_FALL_LAND: u16 = 0x00C9; // 201
+pub const MSG_MOVE_START_SWIM: u16 = 0x00CA; // 202
+pub const MSG_MOVE_STOP_SWIM: u16 = 0x00CB; // 203
+pub const MSG_MOVE_WORLDPORT_ACK: u16 = 0x00DC; // 220
+pub const MSG_MOVE_SET_FACING: u16 = 0x00DA; // 218
+pub const MSG_MOVE_SET_PITCH: u16 = 0x00DB; // 219
+pub const MSG_MOVE_HEARTBEAT: u16 = 0x00EE; // 238
+
+// The gossip/vendor interaction set — "right-click a friendly NPC → dialog/vendor" (VERIFIED
+// vmangos `Opcodes_1_12_1.h`: 379-384 gossip/NPC-text, 414-421 vendor). Bodies in
+// [`super::gossip`] (gossip + NPC text) and [`super::vendor`] (vendor list/buy/sell).
+pub const CMSG_GOSSIP_HELLO: u16 = 0x017B; // 379
+pub const CMSG_GOSSIP_SELECT_OPTION: u16 = 0x017C; // 380
+pub const SMSG_GOSSIP_MESSAGE: u16 = 0x017D; // 381
+pub const SMSG_GOSSIP_COMPLETE: u16 = 0x017E; // 382
+pub const CMSG_NPC_TEXT_QUERY: u16 = 0x017F; // 383
+pub const SMSG_NPC_TEXT_UPDATE: u16 = 0x0180; // 384
+// The questgiver panel set — "accept/turn-in a quest at an NPC" (VERIFIED vmangos
+// `Opcodes_1_12_1.h`: 386-402). Bodies + SMSG layouts in [`super::quest`] (decision 0088).
+pub const CMSG_QUESTGIVER_STATUS_QUERY: u16 = 0x0182; // 386
+pub const SMSG_QUESTGIVER_STATUS: u16 = 0x0183; // 387
+pub const CMSG_QUESTGIVER_HELLO: u16 = 0x0184; // 388
+pub const SMSG_QUESTGIVER_QUEST_LIST: u16 = 0x0185; // 389
+pub const CMSG_QUESTGIVER_QUERY_QUEST: u16 = 0x0186; // 390
+pub const SMSG_QUESTGIVER_QUEST_DETAILS: u16 = 0x0188; // 392
+pub const CMSG_QUESTGIVER_ACCEPT_QUEST: u16 = 0x0189; // 393
+pub const CMSG_QUESTGIVER_COMPLETE_QUEST: u16 = 0x018A; // 394
+pub const SMSG_QUESTGIVER_REQUEST_ITEMS: u16 = 0x018B; // 395
+pub const CMSG_QUESTGIVER_REQUEST_REWARD: u16 = 0x018C; // 396
+pub const SMSG_QUESTGIVER_OFFER_REWARD: u16 = 0x018D; // 397
+pub const CMSG_QUESTGIVER_CHOOSE_REWARD: u16 = 0x018E; // 398
+pub const SMSG_QUESTGIVER_QUEST_INVALID: u16 = 0x018F; // 399
+pub const SMSG_QUESTGIVER_QUEST_COMPLETE: u16 = 0x0191; // 401
+pub const SMSG_QUESTGIVER_QUEST_FAILED: u16 = 0x0192; // 402
+
+// The quest-log wire (VERIFIED vmangos `Opcodes_1_12_1.h`: 403-410) — swap/abandon a logged
+// quest, the full-log refusal, and the log's live progress/state pushes. Bodies + the
+// `SMSG_QUEST_QUERY_RESPONSE` full template in [`super::quest`].
+pub const CMSG_QUESTLOG_SWAP_QUEST: u16 = 0x0193; // 403
+pub const CMSG_QUESTLOG_REMOVE_QUEST: u16 = 0x0194; // 404
+pub const SMSG_QUESTLOG_FULL: u16 = 0x0195; // 405
+/// `CMSG_PUSHQUESTTOPARTY` — share the selected quest with the party.
+pub const CMSG_PUSHQUESTTOPARTY: u16 = 0x019D; // 413
+pub const SMSG_QUESTUPDATE_FAILED: u16 = 0x0196; // 406
+pub const SMSG_QUESTUPDATE_FAILEDTIMER: u16 = 0x0197; // 407
+pub const SMSG_QUESTUPDATE_COMPLETE: u16 = 0x0198; // 408
+pub const SMSG_QUESTUPDATE_ADD_KILL: u16 = 0x0199; // 409
+pub const SMSG_QUESTUPDATE_ADD_ITEM: u16 = 0x019A; // 410
+
+pub const CMSG_LIST_INVENTORY: u16 = 0x019E; // 414
+pub const SMSG_LIST_INVENTORY: u16 = 0x019F; // 415
+pub const CMSG_SELL_ITEM: u16 = 0x01A0; // 416
+pub const SMSG_SELL_ITEM: u16 = 0x01A1; // 417
+pub const CMSG_BUY_ITEM: u16 = 0x01A2; // 418
+/// Buy into a specific bag slot — value pinned for completeness; unused (out of scope, plain
+/// `CMSG_BUY_ITEM` auto-place is sufficient for v1, decision 0081).
+pub const CMSG_BUY_ITEM_IN_SLOT: u16 = 0x01A3; // 419
+pub const SMSG_BUY_ITEM: u16 = 0x01A4; // 420
+pub const SMSG_BUY_FAILED: u16 = 0x01A5; // 421
+/// Buy a sold item back (VERIFIED wow-re `BuybackItem 0x4fb950`'s PutUint32 opcode immediate,
+/// ui/scratch/buyback-data-path.md + vmangos `Opcodes_1_12_1.h` 656 — NOT in the 0x19E vendor run).
+pub const CMSG_BUYBACK_ITEM: u16 = 0x0290; // 656
+/// Repair one item (guid) or everything (guid 0) at a repair-capable vendor (VERIFIED wow-re
+/// ui/scratch/repair-machinery.md: `68 a8 02 00 00` at all 4 client send sites; vmangos 680).
+pub const CMSG_REPAIR_ITEM: u16 = 0x02A8; // 680
+
+// The taxi/flight-master set (VERIFIED vmangos `Opcodes_1_12_1.h`: 425-431 the status/menu/
+// activate family, 786 the express-route activate — added later in the opcode table but the same
+// wire family, kept here rather than off with the vendor-era outliers). Guid fields on every one
+// of these (both directions) are a PLAIN u64, never a packed guid (vmangos `ObjectGuid::operator
+// >>/<<`, `ObjectGuid.cpp:174-186` — `PackedGuid` is a distinct type these packets never use).
+// Bodies in [`super::taxi`] (decision 0484).
+pub const SMSG_SHOWTAXINODES: u16 = 0x01A9; // 425
+pub const CMSG_TAXINODE_STATUS_QUERY: u16 = 0x01AA; // 426
+pub const SMSG_TAXINODE_STATUS: u16 = 0x01AB; // 427
+pub const CMSG_TAXIQUERYAVAILABLENODES: u16 = 0x01AC; // 428
+pub const CMSG_ACTIVATETAXI: u16 = 0x01AD; // 429
+pub const SMSG_ACTIVATETAXIREPLY: u16 = 0x01AE; // 430
+pub const SMSG_NEW_TAXI_PATH: u16 = 0x01AF; // 431
+/// `> CLIENT_BUILD_1_9_4` — active for 5875. Multi-hop route activate (guid, totalcost, node
+/// list); a single hop still goes through plain `CMSG_ACTIVATETAXI` above (vmangos accepts both).
+pub const CMSG_ACTIVATETAXIEXPRESS: u16 = 0x0312; // 786
+
+// The class/profession trainer set (VERIFIED vmangos `Opcodes_1_12_1.h`: 432-436) — one window for
+// both, reached through the gossip trainer option (`GOSSIP_OPTION_TRAINER`), not a trainer-specific
+// open verb. `CMSG_TRAINER_LIST` requests/refreshes the list; buy is `CMSG_TRAINER_BUY_SPELL`.
+// Bodies in [`super::trainer`] (decision 0237).
+pub const CMSG_TRAINER_LIST: u16 = 0x01B0; // 432
+pub const SMSG_TRAINER_LIST: u16 = 0x01B1; // 433
+pub const CMSG_TRAINER_BUY_SPELL: u16 = 0x01B2; // 434
+pub const SMSG_TRAINER_BUY_SUCCEEDED: u16 = 0x01B3; // 435
+pub const SMSG_TRAINER_BUY_FAILED: u16 = 0x01B4; // 436
+
+// The innkeeper bind set (VERIFIED vmangos `Opcodes_1_12_1.h`: 437, 344, 747; decision 1331).
+// Selecting an innkeeper's `GOSSIP_OPTION_INNKEEPER` line makes the server close the gossip menu
+// and send `SMSG_BINDER_CONFIRM` — a QUESTION, not a bind. Nothing is bound until the client
+// answers `CMSG_BINDER_ACTIVATE`, which is what the confirm dialog's Accept sends; the server then
+// has the innkeeper cast spell 3286 "Bind" on the player, whose `SPELL_EFFECT_BIND` sends
+// `SMSG_BINDPOINTUPDATE` (above) and `SMSG_PLAYERBOUND` (vmangos `SpellEffects.cpp` `EffectBind`).
+// Bodies in [`super::binder`]. `SMSG_PLAYERBINDERROR` (0x01B6) is the refusal and is not parsed:
+// vmangos never sends it on any path (`SendBindPoint` simply returns inside an instance).
+pub const CMSG_BINDER_ACTIVATE: u16 = 0x01B5; // 437
+pub const SMSG_PLAYERBOUND: u16 = 0x0158; // 344
+pub const SMSG_BINDER_CONFIRM: u16 = 0x02EB; // 747
+
+// The bank set (VERIFIED vmangos `Opcodes_1_12_1.h`: 439,440-441,642-643).
+// `CMSG_BANKER_ACTIVATE` right-clicks a pure banker;
+// `SMSG_SHOW_BANK` also arrives unprompted from the `GOSSIP_OPTION_BANKER` gossip option. Slot
+// purchase and deposit/withdraw bodies in [`super::bank`].
+pub const CMSG_BANKER_ACTIVATE: u16 = 0x01B7; // 439
+pub const SMSG_SHOW_BANK: u16 = 0x01B8; // 440
+pub const CMSG_BUY_BANK_SLOT: u16 = 0x01B9; // 441
+pub const SMSG_BUY_BANK_SLOT_RESULT: u16 = 0x01BA; // 442
+pub const CMSG_AUTOSTORE_BANK_ITEM: u16 = 0x0282; // 642
+pub const CMSG_AUTOBANK_ITEM: u16 = 0x0283; // 643
+
+/// Spend talent points (VERIFIED vmangos `Opcodes_1_12_1.h`: 593) — body in
+/// [`super::progression::learn_talent`]; the server answers with the rank spell's learn effects
+/// (`SMSG_LEARNED_SPELL` etc.) and the refreshed `PLAYER_CHARACTER_POINTS1`. Decision 0304.
+pub const CMSG_LEARN_TALENT: u16 = 0x0251; // 593
+
+/// Unlearn (abandon) a whole skill line — the skills pane's red circle-slash (VERIFIED vmangos
+/// `Opcodes.cpp` handler registration + `Opcodes_1_9_4.h`: 514). Body in
+/// [`super::skills::unlearn_skill`]; no ack — the removal returns as a `PLAYER_SKILL_INFO`
+/// field update.
+pub const CMSG_UNLEARN_SKILL: u16 = 0x0202; // 514
+
+/// Ask to flip our own PvP flag (decision 0646). A **two-way** opcode: vmangos reads a `bool`
+/// target state iff the body is exactly one byte (`Server/Packets/Misc.cpp`
+/// `TogglePvP::ReadFromWorldPacket`) and otherwise *toggles* `PLAYER_FLAGS_PVP_DESIRED`
+/// (`Handlers/MiscHandler.cpp` `HandleTogglePvP`). benilla sends the **empty** body — the verb is
+/// a toggle. No ack: the answer arrives as the `UNIT_FIELD_FLAGS` PvP bit in a descriptor update,
+/// and turning the preference *off* changes nothing until the server's 300 s drop timer expires.
+pub const CMSG_TOGGLE_PVP: u16 = 0x0253; // 595
+
+// The solo-loot wire family (VERIFIED vmangos `Opcodes_1_12_1.h`: 264, 349-355, 357-358).
+// Bodies in [`super::loot`].
+pub const CMSG_AUTOSTORE_LOOT_ITEM: u16 = 0x0108; // 264
+pub const CMSG_LOOT: u16 = 0x015D; // 349
+pub const CMSG_LOOT_MONEY: u16 = 0x015E; // 350
+pub const CMSG_LOOT_RELEASE: u16 = 0x015F; // 351
+pub const SMSG_LOOT_RESPONSE: u16 = 0x0160; // 352
+pub const SMSG_LOOT_RELEASE_RESPONSE: u16 = 0x0161; // 353
+pub const SMSG_LOOT_REMOVED: u16 = 0x0162; // 354
+pub const SMSG_LOOT_MONEY_NOTIFY: u16 = 0x0163; // 355
+pub const SMSG_LOOT_CLEAR_MONEY: u16 = 0x0165; // 357
+pub const SMSG_ITEM_PUSH_RESULT: u16 = 0x0166; // 358
+
+// The group-loot roll family (VERIFIED vmangos `Opcodes_1_12_1.h:671-675`) — the Need/Greed/Pass
+// flow the `GroupLootFrame`s drive when the group's loot method is group/need-before-greed and a
+// drop is at or above the quality threshold (decision 0591). Bodies in [`super::loot`]. Master
+// loot (`CMSG_LOOT_MASTER_GIVE` 675 / `SMSG_LOOT_MASTER_LIST` 676) stays out of scope.
+pub const SMSG_LOOT_ALL_PASSED: u16 = 0x029E; // 670
+pub const SMSG_LOOT_ROLL_WON: u16 = 0x029F; // 671
+pub const CMSG_LOOT_ROLL: u16 = 0x02A0; // 672
+pub const SMSG_LOOT_START_ROLL: u16 = 0x02A1; // 673
+pub const SMSG_LOOT_ROLL: u16 = 0x02A2; // 674
+
+// The death arc (decision 0308) — release/repop, corpse query, reclaim, spirit healer, resurrect
+// requests (all VERIFIED vmangos `Opcodes_1_12_1.h`: 346-348, 466, 534, 540, 546, 617). Bodies in
+// [`super::death`]. `CMSG_REPOP_REQUEST` and our `MSG_CORPSE_QUERY` request are EMPTY bodies.
+pub const CMSG_REPOP_REQUEST: u16 = 0x015A; // 346
+pub const SMSG_RESURRECT_REQUEST: u16 = 0x015B; // 347
+pub const CMSG_RESURRECT_RESPONSE: u16 = 0x015C; // 348
+pub const CMSG_RECLAIM_CORPSE: u16 = 0x01D2; // 466
+pub const MSG_CORPSE_QUERY: u16 = 0x0216; // 534
+pub const CMSG_SPIRIT_HEALER_ACTIVATE: u16 = 0x021C; // 540
+pub const SMSG_SPIRIT_HEALER_CONFIRM: u16 = 0x0222; // 546
+pub const SMSG_CORPSE_RECLAIM_DELAY: u16 = 0x0269; // 617
+/// Sent with the 10% durability loss a natural (non-PvP) death applies (VERIFIED vmangos
+/// `Opcodes_1_12_1.h` 701 + `Unit.cpp:1170-1182` — an EMPTY body; the client's cue for the red
+/// "Your equipped items suffer a 10%% durability loss." error line).
+pub const SMSG_DURABILITY_DAMAGE_DEATH: u16 = 0x02BD; // 701
+
+// **The ack'd movement-mode family** — four granted mover modes, one wire shape (decision 0866).
+// This is not our grouping: the server names the set itself in `IsFlagAckOpcode`
+// (`Server/Protocol/Opcodes.h`) and routes all four through one sender
+// (`MovementPacketSender::AddMovementFlagChangeToController`, whose `MovementChangeType` is exactly
+// `{ROOT, WATER_WALK, SET_HOVER, FEATHER_FALL}`). Opcode numbers VERIFIED vmangos `Opcodes_1_1x.h`
+// (unchanged into 1.12.1) and cross-checked against the client's own name table
+// ([`super::opcode_names`]).
+//
+// **The wire shape is uniform.** The SMSG to the mover carries `packed guid + u32 counter`; the ack
+// echoes `full u64 guid + u32 counter + MovementInfo`, plus a trailing `u32 apply` for every mode
+// **except root** — the root ack lands on vmangos's `HandleMoveRootAck`, the other three on
+// `HandleMovementFlagChangeToggleAck`, which reads that extra dword
+// (`Server/Packets/Movement.cpp:38-59`). Un-acked changes never reach observers, and wrong/zero
+// counters trip the server's cheat log — the counter must be echoed. Modelled as
+// [`super::MoveMode`], whose docs carry what each flag does to the mover.
+pub const SMSG_MOVE_WATER_WALK: u16 = 0x00DE; // 222
+pub const SMSG_MOVE_LAND_WALK: u16 = 0x00DF; // 223
+pub const CMSG_MOVE_WATER_WALK_ACK: u16 = 0x02D0; // 720
+pub const SMSG_FORCE_MOVE_ROOT: u16 = 0x00E8; // 232
+pub const CMSG_FORCE_MOVE_ROOT_ACK: u16 = 0x00E9; // 233
+pub const SMSG_FORCE_MOVE_UNROOT: u16 = 0x00EA; // 234
+pub const CMSG_FORCE_MOVE_UNROOT_ACK: u16 = 0x00EB; // 235
+pub const SMSG_MOVE_FEATHER_FALL: u16 = 0x00F2; // 242
+pub const SMSG_MOVE_NORMAL_FALL: u16 = 0x00F3; // 243
+pub const SMSG_MOVE_SET_HOVER: u16 = 0x00F4; // 244
+pub const SMSG_MOVE_UNSET_HOVER: u16 = 0x00F5; // 245
+pub const CMSG_MOVE_HOVER_ACK: u16 = 0x00F6; // 246
+pub const CMSG_MOVE_FEATHER_FALL_ACK: u16 = 0x02CF; // 719
+
+// The social family — the friend list, the ignore list, and `/who` (VERIFIED vmangos
+// `Opcodes_1_12_1.h` + `Server/Packets/Social.{h,cpp}`, `Handlers/MiscHandler.cpp`,
+// `SocialMgr.{h,cpp}`; client side wow-re's `FriendList.cpp` TU, `system/net/scratch/w2b.md`).
+// Bodies in [`super::social`]; decision 0668.
+pub const CMSG_WHO: u16 = 0x0062; // 98
+pub const SMSG_WHO: u16 = 0x0063; // 99
+pub const CMSG_FRIEND_LIST: u16 = 0x0066; // 102
+pub const SMSG_FRIEND_LIST: u16 = 0x0067; // 103
+pub const SMSG_FRIEND_STATUS: u16 = 0x0068; // 104
+pub const CMSG_ADD_FRIEND: u16 = 0x0069; // 105
+pub const CMSG_DEL_FRIEND: u16 = 0x006A; // 106
+pub const SMSG_IGNORE_LIST: u16 = 0x006B; // 107
+pub const CMSG_ADD_IGNORE: u16 = 0x006C; // 108
+pub const CMSG_DEL_IGNORE: u16 = 0x006D; // 109
+
+// The guild family — the query/roster caches, invitations, the member verbs, rank administration
+// and the event broadcast (VERIFIED vmangos `Opcodes_1_12_1.h:87-88`, `:132-151`, `:562-566`,
+// `:765` + `Server/Packets/Guild.{h,cpp}`, `Guild/Guild.{h,cpp}`, `Handlers/GuildHandler.cpp`; the
+// client side of `SMSG_GUILD_EVENT` is wow-re's RF-0077,
+// `system/object-layer/scratch/rf77-smsg-chat-wire-order.md`, which pins handler `0x5e7180` to
+// this 0x92 and reads its guild-init registration/teardown block). Bodies in [`super::guild`].
+//
+// The numbers are two contiguous runs plus two strays: the query pair sits with the other ask-once
+// caches at 0x54/0x55, the core family runs 0x81-0x93 immediately after the group family, rank
+// administration was appended at 0x231-0x235, and the guild info text at 0x2FC. The
+// charter/petition/tabard opcodes that *found* a guild are a separate slice and are not here.
+pub const CMSG_GUILD_QUERY: u16 = 0x0054; // 84
+pub const SMSG_GUILD_QUERY_RESPONSE: u16 = 0x0055; // 85
+/// vmangos registers this `STATUS_NEVER` (`Opcodes.cpp:210`): at 1.12 a guild is founded through
+/// the charter/petition flow, not by this packet. Modelled for completeness; no reply comes back.
+pub const CMSG_GUILD_CREATE: u16 = 0x0081; // 129
+pub const CMSG_GUILD_INVITE: u16 = 0x0082; // 130
+pub const SMSG_GUILD_INVITE: u16 = 0x0083; // 131
+pub const CMSG_GUILD_ACCEPT: u16 = 0x0084; // 132
+pub const CMSG_GUILD_DECLINE: u16 = 0x0085; // 133
+pub const SMSG_GUILD_DECLINE: u16 = 0x0086; // 134
+pub const CMSG_GUILD_INFO: u16 = 0x0087; // 135
+pub const SMSG_GUILD_INFO: u16 = 0x0088; // 136
+pub const CMSG_GUILD_ROSTER: u16 = 0x0089; // 137
+/// The widest packet in the game — the sender truncates its member list to `0x8000 - 4` bytes —
+/// and the one conditional-field trap in the family: see [`super::guild::read_guild_roster`].
+pub const SMSG_GUILD_ROSTER: u16 = 0x008A; // 138
+pub const CMSG_GUILD_PROMOTE: u16 = 0x008B; // 139
+pub const CMSG_GUILD_DEMOTE: u16 = 0x008C; // 140
+pub const CMSG_GUILD_LEAVE: u16 = 0x008D; // 141
+pub const CMSG_GUILD_REMOVE: u16 = 0x008E; // 142
+pub const CMSG_GUILD_DISBAND: u16 = 0x008F; // 143
+pub const CMSG_GUILD_LEADER: u16 = 0x0090; // 144
+pub const CMSG_GUILD_MOTD: u16 = 0x0091; // 145
+pub const SMSG_GUILD_EVENT: u16 = 0x0092; // 146
+pub const SMSG_GUILD_COMMAND_RESULT: u16 = 0x0093; // 147
+pub const CMSG_GUILD_RANK: u16 = 0x0231; // 561
+pub const CMSG_GUILD_ADD_RANK: u16 = 0x0232; // 562
+pub const CMSG_GUILD_DEL_RANK: u16 = 0x0233; // 563
+pub const CMSG_GUILD_SET_PUBLIC_NOTE: u16 = 0x0234; // 564
+pub const CMSG_GUILD_SET_OFFICER_NOTE: u16 = 0x0235; // 565
+pub const CMSG_GUILD_INFO_TEXT: u16 = 0x02FC; // 764
+
+// The group/party family — invite/accept/decline/kick/leader/disband, the loot-method setting, the
+// roster push (`SMSG_GROUP_LIST`), party command feedback, live member stats for the party/raid
+// frame, minimap pings, raid subgroup management, raid-target icons, and ready checks (VERIFIED
+// vmangos `Opcodes_1_12_1.h` + `Server/Packets/Group.{h,cpp}`, `Handlers/GroupHandler.cpp`,
+// `Group/Group.{h,cpp}`). Bodies in [`super::group`].
+pub const CMSG_GROUP_INVITE: u16 = 0x006E; // 110
+pub const SMSG_GROUP_INVITE: u16 = 0x006F; // 111
+pub const CMSG_GROUP_ACCEPT: u16 = 0x0072; // 114
+pub const CMSG_GROUP_DECLINE: u16 = 0x0073; // 115
+pub const SMSG_GROUP_DECLINE: u16 = 0x0074; // 116
+pub const CMSG_GROUP_UNINVITE: u16 = 0x0075; // 117
+pub const CMSG_GROUP_UNINVITE_GUID: u16 = 0x0076; // 118
+pub const SMSG_GROUP_UNINVITE: u16 = 0x0077; // 119
+pub const CMSG_GROUP_SET_LEADER: u16 = 0x0078; // 120
+pub const SMSG_GROUP_SET_LEADER: u16 = 0x0079; // 121
+pub const CMSG_LOOT_METHOD: u16 = 0x007A; // 122
+pub const CMSG_GROUP_DISBAND: u16 = 0x007B; // 123
+pub const SMSG_GROUP_DESTROYED: u16 = 0x007C; // 124
+pub const SMSG_GROUP_LIST: u16 = 0x007D; // 125
+pub const SMSG_PARTY_MEMBER_STATS: u16 = 0x007E; // 126
+pub const SMSG_PARTY_COMMAND_RESULT: u16 = 0x007F; // 127
+/// Same opcode both directions (VERIFIED vmangos `Group.cpp:33-37` client read, `Handlers/
+/// GroupHandler.cpp:382-391` server rebroadcast): the client's own ping carries no guid, the
+/// server stamps ours on before relaying to the rest of the group (see
+/// [`super::group::minimap_ping`] / the parse arm).
+pub const MSG_MINIMAP_PING: u16 = 0x01D5; // 469
+pub const CMSG_GROUP_CHANGE_SUB_GROUP: u16 = 0x027E; // 638
+pub const CMSG_REQUEST_PARTY_MEMBER_STATS: u16 = 0x027F; // 639
+pub const CMSG_GROUP_SWAP_SUB_GROUP: u16 = 0x0280; // 640
+pub const CMSG_GROUP_RAID_CONVERT: u16 = 0x028E; // 654
+pub const CMSG_GROUP_ASSISTANT_LEADER: u16 = 0x028F; // 655
+pub const SMSG_PARTY_MEMBER_STATS_FULL: u16 = 0x02F2; // 754
+/// Same opcode both directions, mode-prefixed shapes on the server's side (VERIFIED vmangos
+/// `Server/Packets/Group.cpp:77-82` client read, `:132-147` server write; see
+/// [`super::group::RaidTargetUpdate`]).
+pub const MSG_RAID_TARGET_UPDATE: u16 = 0x0321; // 801
+/// Same opcode both directions — an empty body starts/requests, a non-empty one answers (VERIFIED
+/// vmangos `Server/Packets/Group.cpp:84-96`, `:126-130`; see [`super::group::ReadyCheck`]).
+pub const MSG_RAID_READY_CHECK: u16 = 0x0322; // 802
+
+// The duel family (decision 0633) — the six inbound handlers WoW.exe registers in
+// `Ui/DuelInfo.cpp` at `0x4d4710` plus the two it sends from `AcceptDuel 0x4d4830` /
+// `CancelDuel 0x4d48b0`; server side VERIFIED vmangos `Server/Packets/Duel.{h,cpp}` +
+// `Handlers/DuelHandler.cpp`. There is no CMSG for *starting* a duel: the challenge is a normal
+// `CMSG_CAST_SPELL` of the spellbook spell whose `Effect[0]` is `SPELL_EFFECT_DUEL` (83).
+// Bodies in [`super::duel`].
+pub const SMSG_DUEL_REQUESTED: u16 = 0x0167; // 359
+pub const SMSG_DUEL_OUTOFBOUNDS: u16 = 0x0168; // 360
+pub const SMSG_DUEL_INBOUNDS: u16 = 0x0169; // 361
+pub const SMSG_DUEL_COMPLETE: u16 = 0x016A; // 362
+pub const SMSG_DUEL_WINNER: u16 = 0x016B; // 363
+pub const CMSG_DUEL_ACCEPTED: u16 = 0x016C; // 364
+pub const CMSG_DUEL_CANCELLED: u16 = 0x016D; // 365
+/// Milliseconds, not seconds — the client divides by 1000 (`0x4d4aef`). Live on 5875 despite the
+/// opcode's high number: `0x4d474a` registers a handler for it alongside the 0x167 block.
+pub const SMSG_DUEL_COUNTDOWN: u16 = 0x02B7; // 695
+
+// The mirror timers — breath / fatigue / feign-death (decision 0874; VERIFIED vmangos
+// `Opcodes_1_12_1.h:474-476` + `Server/Packets/Misc.{h,cpp}`). Server-authoritative countdowns the
+// client only mirrors and integrates; the family has no CMSG and no separate "update" opcode — a
+// running timer that changes anything is re-sent as a whole START. Bodies in
+// [`super::mirror_timer`].
+pub const SMSG_START_MIRROR_TIMER: u16 = 0x01D9; // 473
+/// Never sent by vmangos, on purpose (`Player::SendMirrorTimers` substitutes a full START and says
+/// why in the source): the shipped 1.12 `MirrorTimer.lua` handler reads the same `arg1` as both a
+/// timer name and a number, so a real pause packet errors out in the reference UI. Decoded anyway.
+pub const SMSG_PAUSE_MIRROR_TIMER: u16 = 0x01DA; // 474
+pub const SMSG_STOP_MIRROR_TIMER: u16 = 0x01DB; // 475
+
+// The mail arc (decision 0544; VERIFIED vmangos `Opcodes_1_12_1.h` + `Handlers/MailHandler.cpp`).
+// There is no `SMSG_SHOW_MAILBOX` on 5875 — the mailbox window opens entirely client-side; every
+// CMSG below carries the mailbox guid at its head, and the server independently re-validates the
+// 5 yd interact distance (`CheckMailBox`) on each one. Bodies in [`super::mail`].
+pub const CMSG_SEND_MAIL: u16 = 0x0238; // 568
+pub const SMSG_SEND_MAIL_RESULT: u16 = 0x0239; // 569
+pub const CMSG_GET_MAIL_LIST: u16 = 0x023A; // 570
+pub const SMSG_MAIL_LIST_RESULT: u16 = 0x023B; // 571
+/// Letter bodies never ride the list inline — the client fetches them ask-once by `itemTextId`.
+pub const CMSG_ITEM_TEXT_QUERY: u16 = 0x0243; // 579
+pub const SMSG_ITEM_TEXT_QUERY_RESPONSE: u16 = 0x0244; // 580
+pub const CMSG_MAIL_TAKE_MONEY: u16 = 0x0245; // 581
+pub const CMSG_MAIL_TAKE_ITEM: u16 = 0x0246; // 582
+/// No response packet — the app flips the local `checked` READ bit and repaints.
+pub const CMSG_MAIL_MARK_AS_READ: u16 = 0x0247; // 583
+pub const CMSG_MAIL_RETURN_TO_SENDER: u16 = 0x0248; // 584
+pub const CMSG_MAIL_DELETE: u16 = 0x0249; // 585
+pub const CMSG_MAIL_CREATE_TEXT_ITEM: u16 = 0x024A; // 586
+/// Same opcode both directions (VERIFIED vmangos `Opcodes_1_12_1.h`: 644): our request is an EMPTY
+/// body; the reply (same opcode) is one `f32` — `0.0` unread mail waiting, `-86400.0` none.
+pub const MSG_QUERY_NEXT_MAIL_TIME: u16 = 0x0284; // 644
+/// One `u32` (always 0) — sent when a mail *arrives* (instant for text-only, on the delivery
+/// timer's expiry otherwise).
+pub const SMSG_RECEIVED_MAIL: u16 = 0x0285; // 645
+
+// The world-state table (VERIFIED both ways: vmangos `Opcodes_1_12_1.h` 706-707, and wow-re's read
+// of the reference's own handler `0x48f690`, whose registration at `0x48f515-0x48f52f` selects these
+// two arms as the ONLY writers of the table setter `0x4c5870`). Bodies in
+// [`super::world_state`]. Backs the NPC-text `$<n>w`/`$<n>e` tokens today; the BG/PvP scoreboard
+// later.
+pub const SMSG_INIT_WORLD_STATES: u16 = 0x02C2; // 706
+pub const SMSG_UPDATE_WORLD_STATE: u16 = 0x02C3; // 707

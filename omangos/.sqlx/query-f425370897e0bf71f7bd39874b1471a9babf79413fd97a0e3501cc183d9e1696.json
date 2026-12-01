@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.gameobject (guid, id, map, position_x, position_y, position_z, orientation) VALUES ($1, $2, $3, $4::real, $5::real, $6::real, $7::real)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Int4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Float4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f425370897e0bf71f7bd39874b1471a9babf79413fd97a0e3501cc183d9e1696"
+}

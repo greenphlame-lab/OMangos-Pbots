@@ -1,0 +1,158 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, target_map, target_position_x, target_position_y, target_position_z,\n                  target_orientation, required_level, required_item, required_item2,\n                  required_quest_done, condition_id, status_failed_text\n           FROM vanilla.areatrigger_teleport",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "target_map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "target_map"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "target_position_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "target_position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "target_position_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "target_position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "target_position_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "target_position_z"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "target_orientation",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "target_orientation"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "required_level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "required_level"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "required_item",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "required_item"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "required_item2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "required_item2"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "required_quest_done",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "required_quest_done"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "condition_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "condition_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "status_failed_text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_teleport",
+            "name": "status_failed_text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "c8f28da3976244d9f56a9fd390d67b33007b3602c0dff99b8cd9b45754eed262"
+}

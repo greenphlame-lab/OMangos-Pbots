@@ -1,0 +1,106 @@
+diff --git a/crates/world-core/src/quests.rs b/crates/world-core/src/quests.rs
+index 813c42d9..1e74e6f3 100644
+--- a/crates/world-core/src/quests.rs
++++ b/crates/world-core/src/quests.rs
+@@ -1197,6 +1197,7 @@ pub use wire::opcodes::SMSG_QUESTGIVER_QUEST_DETAILS;
+ pub fn quest_details(
+     giver: u64,
+     quest: &QuestTemplate,
++    rate_drop_money: f32,
+     display_of: impl Fn(u32) -> u32,
+ ) -> (wire::ServerOpcode, Vec<u8>) {
+     /// upstream: QuestDef.h `QUEST_FLAGS_HIDDEN_REWARDS`.
+@@ -1240,7 +1241,12 @@ pub fn quest_details(
+         hidden_rewards,
+         choice_rewards: &choice_rewards,
+         item_rewards: &item_rewards,
+-        money: quest.rew_or_req_money.cast_unsigned(),
++        // upstream: `Quest::GetRewOrReqMoney` — a positive reward is scaled by Rate.Drop.Money.
++        money: if quest.rew_or_req_money > 0 {
++            crate::loot::scale_money(quest.rew_or_req_money.unsigned_abs(), rate_drop_money)
++        } else {
++            quest.rew_or_req_money.cast_unsigned()
++        },
+         reward_spell: quest.rew_spell,
+         details_emotes: &details_emotes,
+     })
+@@ -1332,7 +1338,7 @@ mod tests {
+         };
+ 
+         // Act
+-        let (_, body) = quest_details(0, &quest, |_| 0);
++        let (_, body) = quest_details(0, &quest, 1.0, |_| 0);
+ 
+         // Assert: `count` then `(emote, delay)` triples close the packet.
+         let mut want = Vec::new();
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..1d099684 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -126453,3 +126453,53 @@ mod convert_item_cap_tests {
+         assert_eq!(carried(&mut map, who), vec![UNIQUE_PRODUCT]);
+     }
+ }
++
++#[cfg(test)]
++mod parity_s6_06_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// `SendQuestGiverQuestDetails`' non-hidden branch writes `uint32(pQuest->GetRewOrReqMoney())`
++    /// (mangos-classic GossipDef.cpp:411), and `Quest::GetRewOrReqMoney` (QuestDef.cpp:211-217)
++    /// returns `int32(RewOrReqMoney * sWorld.getConfig(CONFIG_FLOAT_RATE_DROP_MONEY))` for a
++    /// positive value. With `RewOrReqMoney = 1000` and `Rate.Drop.Money = 2`: 2000 =
++    /// `D0 07 00 00`.
++    ///
++    /// Offset: guid8 + quest u32 + three empty C-strings (3) + ActivateAccept u32 + choice count
++    /// u32 (0) + reward count u32 (0) = 27, so the money word is body[27..31].
++    #[tokio::test]
++    async fn s6_06_details_money_is_scaled_by_the_drop_money_rate() {
++        const QUEST: u32 = 4_242;
++        let template = quests::QuestTemplate {
++            entry: QUEST,
++            method: 2,
++            rew_or_req_money: 1000,
++            ..quests::QuestTemplate::default()
++        };
++        let mut fixture = TestMap::new()
++            .with_config(|config| config.rate.drop.money = 2.0)
++            .with_quest_store(quests::QuestStore::from_templates([template]));
++        let player = fixture.spawn_player(|_| {});
++        let giver = fixture.spawn_creature(|creature| creature.entry = 7_777);
++
++        questgiver_ops::questgiver_query_quest(fixture.map(), player, giver, QUEST);
++
++        let body = fixture
++            .drain_packets(player)
++            .into_iter()
++            .find_map(|packet| match packet {
++                Outgoing::Packet { opcode, body }
++                    if opcode == wire::opcodes::SMSG_QUESTGIVER_QUEST_DETAILS =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .expect("the accept dialog is sent");
++        assert_eq!(
++            body.get(27..31),
++            Some(&[0xD0, 0x07, 0x00, 0x00][..]),
++            "the details money word is GetRewOrReqMoney(), scaled by Rate.Drop.Money"
++        );
++    }
++}
+diff --git a/crates/world-core/src/world/questgiver_ops.rs b/crates/world-core/src/world/questgiver_ops.rs
+index 6862f4ae..9413937d 100644
+--- a/crates/world-core/src/world/questgiver_ops.rs
++++ b/crates/world-core/src/world/questgiver_ops.rs
+@@ -141,7 +141,7 @@ pub(crate) fn questgiver_query_quest(
+             return;
+         }
+     }
+-    let (opcode, body) = quests::quest_details(giver.raw(), template, |item| {
++    let (opcode, body) = quests::quest_details(giver.raw(), template, world.sim.config.rate.drop.money, |item| {
+         world
+             .sim
+             .loot_state

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guid, id AS \"id!\", map FROM plugins.creature WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature",
+            "name": "map"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4cc92ecd396002fbd4d34603322f17e6bcdb1b36986e6b4acff2865924a05bc9"
+}

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ench, chance FROM vanilla.item_enchantment_template WHERE entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ench",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_enchantment_template",
+            "name": "ench"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "chance",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_enchantment_template",
+            "name": "chance"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f9906e831aaadbe4786382b761b49d196f53baead39aba0569814a01314dab20"
+}

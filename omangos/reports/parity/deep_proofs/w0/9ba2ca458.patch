@@ -1,0 +1,48 @@
+diff --git a/bin/vanilla-world/src/server.rs b/bin/vanilla-world/src/server.rs
+index 2c608362..d478ae12 100644
+--- a/bin/vanilla-world/src/server.rs
++++ b/bin/vanilla-world/src/server.rs
+@@ -3882,10 +3882,13 @@ fn relay_opcode(inbound: u32) -> Option<u16> {
+         0x00F6 => Some(0x00F7), // CMSG_MOVE_HOVER_ACK        -> MSG_MOVE_HOVER
+         0x02CF => Some(0x02B0), // CMSG_MOVE_FEATHER_FALL_ACK -> MSG_MOVE_FEATHER_FALL
+         0x02D0 => Some(0x02B1), // CMSG_MOVE_WATER_WALK_ACK   -> MSG_MOVE_WATER_WALK
++        0x00E9 => Some(0x00EC), // CMSG_FORCE_MOVE_ROOT_ACK   -> MSG_MOVE_ROOT
++        0x00EB => Some(0x00ED), // CMSG_FORCE_MOVE_UNROOT_ACK -> MSG_MOVE_UNROOT
++        0x00F0 => Some(0x00F1), // CMSG_MOVE_KNOCK_BACK_ACK   -> MSG_MOVE_KNOCK_BACK
+         // `0x2CA CMSG_MOVE_FALL_RESET` is applied and never relayed. The
+         // `*_SPEED_CHANGE_ACK` family and `CMSG_MOVE_NOT_ACTIVE_MOVER` have their own handlers,
+         // which do their own broadcasting; this path does not relay them either.
+-        0x02CA | 0x00E3 | 0x00E5 | 0x00E7 | 0x00E9 | 0x00EB | 0x00F0 | 0x02DB | 0x02DD | 0x02D1 => {
++        0x02CA | 0x00E3 | 0x00E5 | 0x00E7 | 0x02DB | 0x02DD | 0x02D1 => {
+             None
+         }
+         other => u16::try_from(other).ok(),
+@@ -5638,6 +5641,28 @@ mod tests {
+         }
+     }
+ 
++    /// The root / unroot / knockback ACKs relay their `MSG_MOVE_*` counterpart to everyone who
++    /// sees the mover: `MSG_MOVE_ROOT = 0x0EC`, `MSG_MOVE_UNROOT = 0x0ED`,
++    /// `MSG_MOVE_KNOCK_BACK = 0x0F1` (`Opcodes.h:274`, :275, :279).
++    ///
++    /// upstream: classic/src/game/MotionGenerators/MovementHandler.cpp
++    /// `WorldSession::HandleMoveRootAck` / `HandleMoveKnockBackAck`
++    /// (`mover->SendMessageToAllWhoSeeMe*`, re-targeted by 9ba2ca458)
++    #[test]
++    fn root_unroot_and_knockback_acks_relay_their_msg_move_counterparts() {
++        for (ack, expected, name) in [
++            (0x00E9_u32, 0x00EC_u16, "MSG_MOVE_ROOT"),
++            (0x00EB, 0x00ED, "MSG_MOVE_UNROOT"),
++            (0x00F0, 0x00F1, "MSG_MOVE_KNOCK_BACK"),
++        ] {
++            assert_eq!(
++                relay_opcode(ack),
++                Some(expected),
++                "{ack:#06X} must relay {name} ({expected:#06X}) to the mover's observers",
++            );
++        }
++    }
++
+     /// `0x2CA CMSG_MOVE_FALL_RESET` runs the full position update but must NOT be relayed: the
+     /// reference `return`s before the broadcast because "CMSG opcode has no handler in client,
+     /// should not be sent to others".

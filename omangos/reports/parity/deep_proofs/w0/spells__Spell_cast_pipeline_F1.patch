@@ -1,0 +1,140 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..c5714a2b 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -38550,6 +38550,30 @@ impl MapState {
+             {
+                 continue;
+             }
++            // Immunity is re-tested on impact: a target that turned immune mid-flight (Ice Block,
++            // Divine Shield) takes nothing and the caster sees IMMUNE. upstream:
++            // `Spell::DoSpellHitOnUnit` (Spell.cpp:1362-1386), gated on `!SPELL_ATTR_NO_IMMUNITIES`.
++            if landing.spell.attributes & 0x2000_0000 == 0 {
++                let verdict = spell_immunity_verdict(
++                    &landing.spell,
++                    self.sim.aura.book.of(landing.struck),
++                    landing.struck == landing.caster,
++                );
++                let immune = matches!(verdict, Some(SpellMiss::IMMUNE | SpellMiss::IMMUNE2))
++                    || self
++                        .sim
++                        .aura
++                        .damage_immune_mask(landing.struck, 1_u32 << landing.spell.school);
++                if immune {
++                    let (opcode, body) = update::spell_log_miss(
++                        landing.spell.id,
++                        landing.caster,
++                        &[(landing.struck, SpellMiss::IMMUNE)],
++                    );
++                    self.broadcast_near_raw(landing.caster, opcode, &body);
++                    continue;
++                }
++            }
+             // The flight kept the cast's item binding; put it back in scope for the landing so an
+             // aura applied on impact still records the item it came from.
+             // upstream: `Spell::handle_delayed` runs on the same `Spell`, `m_CastItem` intact.
+@@ -104433,6 +104457,104 @@ mod tests {
+     ///
+     /// upstream: classic/src/game/Spells/Spell.cpp `Spell::prepare` (:2968-2982) +
+     /// `Spell::SendSpellStart` (:3814) + `Spell::IsNeedSendToClient` (:7108)
++    /// A projectile that reaches a target which became school-immune during the flight (Ice Block,
++    /// Divine Shield) lands NOTHING — neither its damage nor its slow — and the caster's client is
++    /// told `SPELL_MISS_IMMUNE`. Upstream re-tests immunity in `DoSpellHitOnUnit` for every
++    /// traveling spell.
++    ///
++    /// upstream: classic/src/game/Spells/Spell.cpp `Spell::DoSpellHitOnUnit` (:1362-1386)
++    #[tokio::test]
++    async fn a_projectile_landing_on_a_target_that_turned_immune_mid_flight_is_immune() {
++        /// `SPELL_EFFECT_SCHOOL_DAMAGE` / `SPELL_EFFECT_APPLY_AURA`.
++        const EFFECT_SCHOOL_DAMAGE: i32 = 2;
++        const EFFECT_APPLY_AURA: i32 = 6;
++        /// `SPELL_AURA_MOD_DECREASE_SPEED` / `SPELL_AURA_SCHOOL_IMMUNITY`.
++        const MOD_DECREASE_SPEED: u32 = 33;
++        const SCHOOL_IMMUNITY: u32 = 39;
++        /// `TARGET_UNIT_ENEMY`.
++        const TARGET_UNIT_ENEMY: u32 = 6;
++        const SCHOOL_FROST: u8 = 4;
++        const DURATION_INDEX: u32 = 5;
++        const FROSTBOLT: u32 = 116;
++        const ICE_BLOCK: u32 = 11_958;
++
++        // Frostbolt: frost damage + a slow, on a 28 yd/s projectile. DmgClass NONE keeps the
++        // launch-time hit roll out of the picture.
++        let mut frostbolt = spells::SpellTemplate::test_zeroed();
++        frostbolt.id = FROSTBOLT;
++        frostbolt.school = SCHOOL_FROST;
++        frostbolt.effect = [EFFECT_SCHOOL_DAMAGE, EFFECT_APPLY_AURA, 0];
++        frostbolt.apply_aura = [0, MOD_DECREASE_SPEED, 0];
++        frostbolt.base_points = [19, -41, 0];
++        frostbolt.implicit_target_a = [TARGET_UNIT_ENEMY, TARGET_UNIT_ENEMY, 0];
++        frostbolt.duration_index = DURATION_INDEX;
++        frostbolt.speed = 28.0;
++        let mut ice_block = spells::SpellTemplate::test_zeroed();
++        ice_block.id = ICE_BLOCK;
++        ice_block.apply_aura = [SCHOOL_IMMUNITY, 0, 0];
++        ice_block.misc_value = [127, 0, 0];
++
++        let mut fixture = TestMap::new()
++            .with_dbc(|dbc| {
++                dbc.spell_durations.rows.push(
++                    wow_dbc::vanilla_tables::spell_duration::SpellDurationRow {
++                        id: wow_dbc::vanilla_tables::spell_duration::SpellDurationKey::new(
++                            DURATION_INDEX,
++                        ),
++                        duration: 10_000,
++                        duration_per_level: 0,
++                        max_duration: 10_000,
++                    },
++                );
++            })
++            .with_spells([frostbolt.clone(), ice_block.clone()]);
++        let mage = fixture.spawn_player(|_| {});
++        let victim = fixture.spawn_creature(|unit| {
++            unit.faction = 21;
++            unit.max_health = 10_000;
++            unit.health = 10_000;
++            unit.position.x = 20.0;
++        });
++
++        // Act: launch, then the victim ice-blocks while the bolt is in the air.
++        cast_state::execute_cast(fixture.map(), mage, FROSTBOLT, victim, 0, None, None, true);
++        assert_eq!(
++            fixture.map().sim.cast.landings.len(),
++            1,
++            "the bolt is in flight"
++        );
++        hold_aura_with(
++            &mut fixture,
++            victim,
++            &ice_block,
++            [(SCHOOL_IMMUNITY, 1), (0, 0), (0, 0)],
++        );
++        let _ = fixture.drain_packets(mage);
++        fixture
++            .map()
++            .land_traveling_spells(Instant::now() + Duration::from_secs(5));
++
++        // Assert
++        assert_eq!(health_of(&mut fixture, victim), 10_000, "no damage lands");
++        assert!(
++            !fixture
++                .map()
++                .sim
++                .aura
++                .book
++                .of(victim)
++                .iter()
++                .any(|aura| aura.spell == FROSTBOLT),
++            "the slow does not land on the now-immune target"
++        );
++        assert!(
++            fixture
++                .sent_opcodes(mage)
++                .contains(&wire::opcodes::SMSG_SPELLLOGMISS),
++            "the caster is told SPELL_MISS_IMMUNE"
++        );
++    }
++
+     #[tokio::test]
+     async fn a_triggered_cast_sends_spell_go_but_never_opens_a_cast_bar() {
+         /// `SPELL_EFFECT_SCHOOL_DAMAGE`.

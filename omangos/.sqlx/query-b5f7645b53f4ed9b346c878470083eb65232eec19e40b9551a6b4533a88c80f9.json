@@ -1,0 +1,208 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT prob0, prob1, prob2, prob3, prob4, prob5, prob6, prob7, broadcasttextid0, broadcasttextid1, broadcasttextid2, broadcasttextid3, broadcasttextid4, broadcasttextid5, broadcasttextid6, broadcasttextid7 FROM vanilla.npc_text_broadcast_text WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "prob0",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "prob0"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "prob1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "prob1"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "prob2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "prob2"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "prob3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "prob3"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "prob4",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "prob4"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "prob5",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "prob5"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "prob6",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "prob6"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "prob7",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "prob7"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "broadcasttextid0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "broadcasttextid0"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "broadcasttextid1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "broadcasttextid1"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "broadcasttextid2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "broadcasttextid2"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "broadcasttextid3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "broadcasttextid3"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "broadcasttextid4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "broadcasttextid4"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "broadcasttextid5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "broadcasttextid5"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "broadcasttextid6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "broadcasttextid6"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "broadcasttextid7",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text_broadcast_text",
+            "name": "broadcasttextid7"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b5f7645b53f4ed9b346c878470083eb65232eec19e40b9551a6b4533a88c80f9"
+}

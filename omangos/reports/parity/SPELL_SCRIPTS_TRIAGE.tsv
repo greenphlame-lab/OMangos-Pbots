@@ -1,0 +1,90 @@
+name	rows	state	upstream	evidence
+spell_ab_effect_000	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/scarlet_monastery/instance_scarlet_monastery.cpp	
+spell_anastari_possess	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/stratholme/boss_baroness_anastari.cpp	
+spell_anubisath_share_powers	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/mob_anubisath_sentinel.cpp	
+spell_arcane_concentration	5	CORE-IMPLEMENTED		crates/content/src/spells/mage.rs (channel exclusion at crates/world-core/src/scripts.rs:659) — and NOT implemented in CMaNGOS classic or VMaNGOS either
+spell_arlokk_vanish	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/zulgurub/boss_arlokk.cpp	
+spell_banish_exile	3	ALREADY-NATIVE	AI/ScriptDevAI/scripts/world/item_scripts.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_battleground_banner_trigger	6	PORT	AI/ScriptDevAI/scripts/battlegrounds/battlegrounds.cpp	
+spell_calm_dragonkin	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/blackwing_lair/boss_razorgore.cpp	
+spell_capture_faerie_dragon	1	PORT	AI/ScriptDevAI/scripts/kalimdor/feralas.cpp	
+spell_capture_hippogryph	1	PORT	AI/ScriptDevAI/scripts/kalimdor/feralas.cpp	
+spell_capture_mountain_giant	1	PORT	AI/ScriptDevAI/scripts/kalimdor/feralas.cpp	
+spell_capture_treant	1	PORT	AI/ScriptDevAI/scripts/kalimdor/feralas.cpp	
+spell_capture_wildkin	1	PORT	AI/ScriptDevAI/scripts/kalimdor/feralas.cpp	
+spell_check_gothik_side	2	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_gothik.cpp	
+spell_clear_web_wrap	2	ALREADY-NATIVE	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_maexxna.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_communique_trigger	1	PORT	AI/ScriptDevAI/scripts/world/scourge_invasion.cpp	
+spell_conjure_dream_rift	1	PORT	AI/ScriptDevAI/scripts/kalimdor/moonglade.cpp	
+spell_cthun_check_reset	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_cthun.cpp	
+spell_cthun_digestive_acid_periodic	1	ALREADY-NATIVE	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_cthun.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_cthun_exit_stomach	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_cthun.cpp	
+spell_cthun_mouth_tentacle	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_cthun.cpp	
+spell_cthun_periodic_eye_trigger	2	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_cthun.cpp	
+spell_cthun_periodic_rotate	2	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_cthun.cpp	
+spell_cthun_rotate_trigger	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_cthun.cpp	
+spell_cthun_tentacles_summon	4	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_cthun.cpp	
+spell_despawn_chained_spirits	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/zulgurub/boss_mandokir.cpp	
+spell_despawner_self	1	PORT	AI/ScriptDevAI/scripts/world/scourge_invasion.cpp	
+spell_devour_magic	4	ALREADY-NATIVE	Spells/Scripts/Scripting/ClassScripts/Warlock.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_entangle_fankriss	3	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_fankriss.cpp	
+spell_flag_aura_bg	3	PORT	AI/ScriptDevAI/scripts/battlegrounds/battlegrounds.cpp	
+spell_flag_click_bg	2	PORT	AI/ScriptDevAI/scripts/battlegrounds/battlegrounds.cpp	
+spell_forsaken_skill	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/shadowfang_keep/shadowfang_keep.cpp	
+spell_gluth_call_all_zombies	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_gluth.cpp	
+spell_gluth_decimate	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_gluth.cpp	
+spell_gluth_zombie_search	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_gluth.cpp	
+spell_gluth_zombie_search_heal	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_gluth.cpp	
+spell_greater_invisibility_mob	1	ALREADY-NATIVE		every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_hakkar_summoned	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/sunken_temple/sunken_templeScripts.cpp	
+spell_hook_tentacle_trigger	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_cthun.cpp	
+spell_icecrown_guardian_periodic	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_kelthuzad.cpp	
+spell_initialize_image	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_skeram.cpp	
+spell_initialize_images	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_skeram.cpp	
+spell_judgement	1	CORE-IMPLEMENTED	Spells/Scripts/Scripting/ClassScripts/Paladin.cpp	crates/world-core/src/world.rs:36058 — the `20271` script-effect arm consumes the seal and unleashes its effect-2 dummy
+spell_life_tap	6	CORE-IMPLEMENTED	Spells/Scripts/Scripting/ClassScripts/Warlock.cpp	crates/world-core/src/world.rs `life_tap` + world/cast_state.rs `life_tap_refusal` — OnInit/OnCheckCast/OnEffectExecute all ported
+spell_lunar_festival_cluster_big_d	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_cluster_big_n	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_cluster_big_se	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_cluster_big_sw	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_cluster_big_u	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_cluster_small_d	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_cluster_small_n	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_cluster_small_se	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_cluster_small_sw	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_cluster_small_u	6	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_firework	21	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_lunar_festival_firework_single	12	PORT	AI/ScriptDevAI/scripts/world/lunar_festival.cpp	
+spell_opening_capping	1	PORT	AI/ScriptDevAI/scripts/battlegrounds/battlegrounds.cpp	
+spell_periodic_scarab_trigger	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_ouro.cpp	
+spell_placing_beacon_torch	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/western_plaguelands.cpp	
+spell_plague_wave_controller	2	ALREADY-NATIVE	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_heigan.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_possess_razorgore	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/blackwing_lair/boss_razorgore.cpp	
+spell_rejoin_viscidus	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_viscidus.cpp	
+spell_renataki_vanish	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/zulgurub/boss_renataki.cpp	
+spell_renataki_vanish_teleport	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/zulgurub/boss_renataki.cpp	
+spell_ritual_candle_aura	1	PORT	AI/ScriptDevAI/scripts/kalimdor/dire_maul/dire_maul.cpp	
+spell_sapphiron_blizzard	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_sapphiron.cpp	
+spell_sapphiron_despawn_buffet	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_sapphiron.cpp	
+spell_sapphiron_icebolt	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_sapphiron.cpp	
+spell_seal_of_the_crusader	6	ALREADY-NATIVE	Spells/Scripts/Scripting/ClassScripts/Paladin.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_soul_link	1	CORE-IMPLEMENTED	Spells/Scripts/Scripting/ClassScripts/Warlock.cpp	crates/content/src/spells/warlock.rs `SoulLink::OnAuraInit`
+spell_summon_boss	1	PORT	AI/ScriptDevAI/scripts/world/scourge_invasion.cpp	
+spell_summon_shade_of_jindo	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/zulgurub/zulgurubScripts.cpp	
+spell_summon_toxic_slime	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_viscidus.cpp	
+spell_summon_unrelenting	3	ALREADY-NATIVE		every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_tame_beast_dummy	1	CORE-IMPLEMENTED	Spells/Scripts/Scripting/ClassScripts/Hunter.cpp	crates/content/src/spells/hunter.rs `SPELL_TAME_BEAST_DUMMY` + world/cast_state.rs:718
+spell_teleport_image	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_skeram.cpp	
+spell_thaddius_charge_buff	2	ALREADY-NATIVE	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_thaddius.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_thaddius_charge_damage	2	ALREADY-NATIVE	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_thaddius.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_thekal_resurrect	1	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/zulgurub/boss_thekal.cpp	
+spell_tribal_death	4	ALREADY-NATIVE	AI/ScriptDevAI/scripts/world/spell_scripts.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_trigger_KT_add	4	PORT	AI/ScriptDevAI/scripts/eastern_kingdoms/naxxramas/boss_kelthuzad.cpp	
+spell_viscidus_despawn_adds	2	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_viscidus.cpp	
+spell_viscidus_explode	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_viscidus.cpp	
+spell_viscidus_grows	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_viscidus.cpp	
+spell_viscidus_shrinks	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_viscidus.cpp	
+spell_viscidus_suicide	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_viscidus.cpp	
+spell_viscidus_summon_globs	1	PORT	AI/ScriptDevAI/scripts/kalimdor/temple_of_ahnqiraj/boss_viscidus.cpp	
+spell_warrior_execute	5	ALREADY-NATIVE	Spells/Scripts/Scripting/ClassScripts/Warrior.cpp	every one of this row-set's spell ids resolves through registry.spell_script/aura_script
+spell_web_wrap	1	PORT		

@@ -1,0 +1,27 @@
+f8ce5c311 [z2835] Refactor PetAI
+cec5d348b Spell: Remove drain spell log from power burn based on evidence
+e39543ecd Implement passing of bag slot for EQUIP_ERR_ITEM_DOESNT_GO_INTO_BAG2
+137de11cb Fix port compilation
+bf5522146 fix(spells): use std::equal for SpellVisual array comparison
+b1906186b GameObject: Add rest of CanUseNow for GO checks
+aa7ddd2d9 GameObject: Add CanUseNow logic to gameobject use packet
+c2d43df41 Reimplement Mend Pet using spell script
+2c1eee653 Fix compiler warnings about enums and arithmetics (#634)
+2872ec958 Code quality : overrides. (#632)
+0166c81d6 Various (very minor) fixes suggested by CppCheck
+cbd26aee8 Spell: Fix uninit values in spellcastargs
+12bc8ce1a Spell: Add missing break to fishing req
+8b8406979 Spell: Add all per-zone area fishing requirements
+01f539619 Disable SetFacingTo to prevent animation interruption during channel (#827)
+63ba563e1 Hunter: Reimplement script for tame beast and add level check
+b37631fd4 Spell: Swap hook use to fix functionality
+4fa5e7726 [z2833] Implement effect inverse mask for spell_threat
+fff315c00 Fix epic typo
+5e645778b Warrior: Move intimidating shout to spell script and add it to three creature spells
+20cbeb408 Mage: Remove now redundant arcane concentration impl
+f881698aa Spell: Fill amount for aura shapeshift in order to have data for displayid restore
+09b26c989 Fix aura removal of tracking from tracker button
+ce341ae2d Add flag convertible enum for enum class case Closes https://github.com/cmangos/mangos-tbc/pull/766
+cfadfaf3a Refactor: Make function for generating Bitmasks
+0952fb28d [Hunter] Fix 'Taming the Beast' issues Closes https://github.com/cmangos/mangos-tbc/pull/777
+38705808a Add threat wipe to gahzrilla slam

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.corpse (owner_guid, map, instance, position_x, position_y, position_z, orientation, zone, death_time, display_id, race, gender, skin, face, hair_style, hair_color, facial_hair, flags, dynamic_flags, rank_snapshot, equipment, guild_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) ON CONFLICT (owner_guid) DO UPDATE SET map = EXCLUDED.map, instance = EXCLUDED.instance, position_x = EXCLUDED.position_x, position_y = EXCLUDED.position_y, position_z = EXCLUDED.position_z, orientation = EXCLUDED.orientation, zone = EXCLUDED.zone, death_time = EXCLUDED.death_time, display_id = EXCLUDED.display_id, race = EXCLUDED.race, gender = EXCLUDED.gender, skin = EXCLUDED.skin, face = EXCLUDED.face, hair_style = EXCLUDED.hair_style, hair_color = EXCLUDED.hair_color, facial_hair = EXCLUDED.facial_hair, flags = EXCLUDED.flags, dynamic_flags = EXCLUDED.dynamic_flags, rank_snapshot = EXCLUDED.rank_snapshot, equipment = EXCLUDED.equipment, guild_id = EXCLUDED.guild_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Int4",
+        "Int8",
+        "Int4",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int4",
+        "Int4",
+        "Int2",
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ffde40690f5c13f5dce0bb355ca2e5ebe6826230ee32a3a8db4219f9d4455443"
+}

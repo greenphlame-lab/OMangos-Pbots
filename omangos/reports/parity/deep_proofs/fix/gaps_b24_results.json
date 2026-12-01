@@ -1,0 +1,84 @@
+[
+ {
+  "branch": "fix/deep-gap24-engine",
+  "head": "653492d5",
+  "fixed": [
+   {
+    "id": "GAP-pet-totem-spellmod-scope",
+    "test": "world::cast_state::charged_spellmod_tests::a_pets_cast_books_its_owners_charge_against_its_own_scope",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs",
+    "summary": "Commit da1ee430. open_spell_mod_scope_for now opens the scope of spell_mod_owner(caster) instead of refusing non-player casters, as Spell::cast's SpellModRAII(this, m_trueCaster->GetSpellModOwner()) (Spell.cpp:3163) does. Scope stacks are keyed by the owner, and each SpellModScope records its casting unit, so resume, liveness (on bar / next swing) and cancel match the unit that cast it. close_spell_mod_scope and reset_spell_mods_due_to_canceled_spell resolve the owner. execute_cast resolves the owner before the cast, so a cast that unsummons its own caster still closes its scope. The old comment that called this a deliberate choice is replaced. Before the fix, an owner charge spent by a pet cast was taken on the spot; now it is booked, then taken on success or handed back on failure."
+   },
+   {
+    "id": "GAP-pet-focus-triggered-item",
+    "test": "world::cast_pipeline_tests::a_triggered_pet_ability_neither_checks_nor_takes_focus",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 2a7975d3. New pet_focus_cost(spell, triggered, item) returns the spell's manaCost only for a non-triggered, non-item POWER_FOCUS cast, and 0 otherwise. Upstream works the same way: CheckCast runs CheckPower only when the cast is not triggered (Spell.cpp:5151), CalculatePowerCost returns 0 for a cast item, and TakePower returns early on m_CastItem || m_triggeredByAuraSpell (:4381). spend_pet_focus now takes that cost, and the affordability gate reads it too, so a focus-starved pet is no longer refused a triggered ability. Both take sites use it: the hit path and the all-missed path."
+   },
+   {
+    "id": "GAP-takepower-before-takereagents",
+    "test": "world::cast_pipeline_tests::a_cast_takes_its_power_before_its_reagents",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commits f6386e1f and 653492d5 (a clippy similar-names rename in the test). Both take sites now pay power (pay_cast_cost / spend_pet_focus), then reagents (new take_reagents helper), then ammo, matching Spell::cast's TakePower(); TakeReagents(); TakeAmmo(); (Spell.cpp:3276-3278). The two sites are execute_cast_inner and finish_all_missed_cast. The 'Crafting reagents leave first' comments were wrong and are removed. Reagents still leave before the effect handlers, which is the only ordering upstream needs for the crafted item to take the freed slot. The test checks that the caster's power update packet comes before the reagent stack-count packet. No existing test pinned the old order."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "take_reagents (cast_state.rs, the loop moved out of execute_cast_inner and finish_all_missed_cast) is unconditional. Upstream Spell::TakeReagents (Spell.cpp:4437-4447) returns early for a non-player true caster and when IgnoreItemRequirements() is true. That is m_channelOnly || m_ignoreCosts, and m_ignoreCosts is true for any triggered spell without TRIGGERED_FORCE_COSTS (Spell.cpp:467), so a triggered cast whose template lists reagents takes them in the port but not upstream.",
+   "Same function: upstream TakeReagents adds 1 to the reagent count when the cast item is itself the reagent and the item will be used up (charges < 0 && abs(charges) < 2; Spell.cpp:4458-4470). The port has no such branch.",
+   "pay_cast_cost has the same triggered/item shape as the focus gap fixed here. Whether the player and creature `cost` that callers pass is already 0 for triggered and item casts on every route was not audited. Only the item-cast player path is covered by an existing test (an_item_cast_costs_no_power)."
+  ],
+  "checks": "All green at 653492d5: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, and the bot-debug clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world). cargo nextest run --workspace: 7932 passed. Bot-debug nextest: 5698 passed. Also clean: typos; ast-grep scan (exit 0); check_upstream_bug_refs.py (89 refs, 0 mismatches); parity drift (0 errors, 0 warnings). No UPSTREAM_BUGS entries were needed: all three items were port divergences, not upstream bugs. Commits are SSH-signed via /home/cg/.ssh/agent/s.DJazck0stC.sshd.761319.dcGNAQ4haP. Scratch commit messages are in /scratch/omangos-agent-1/."
+ },
+ {
+  "branch": "fix/deep-gap24-targets",
+  "head": "f9b97cec",
+  "fixed": [
+   {
+    "id": "GAP-per-effect-target-lists",
+    "test": "crates/world-core/src/world/cast_pipeline_tests.rs: dominion_of_soul_lands_each_effect_on_its_own_slots_targets, a_require_all_targets_spell_fails_when_one_slots_list_is_empty, holy_novas_creature_version_damages_its_enemies_and_heals_its_friends",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/unit_target_lists.rs (new), crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/party_area_targets.rs, crates/world-core/src/spells.rs, docs/porting/UPSTREAM_SYNC.md",
+    "summary": "Confirmed real at d1b9defc: execute_cast_inner built one list per cast. Ported Spell::FillTargetMap's per-slot lists in the new world/unit_target_lists.rs. Each target-side effect slot now gathers from its own source: its area enumerator (new per-slot spell_area_targets_at / area_gather_at / party_area_targets_at), its TARGET_UNIT_SCRIPT_NEAR_CASTER creature, or the explicit target (magnet or chain). A TARGET_TYPE_UNKNOWN effect folded onto an earlier slot (new spells::unknown_effect_fold_sources) rides that slot's list, and identical gathers share one list. CheckTarget's script veto and spell-wide filters run per list. REQUIRE_ALL_TARGETS is judged per slot (spells::requires_unit_targets_at replaces requires_unit_targets_or_fails). Each unit carries a per-unit slot_mask, the OR of the effects whose lists held it. That mask is used by the hit roll's carried/IMMUNE2 mask, the threat pass, the instant landing (new apply_unit_landings), the projectile timetable (TravelingLanding.slot_mask, also used in the impact immunity recheck) and the reflected landing. The mode-38 creature now fills only its own slot: when a spell also resolves a slot from the explicit target, that target stays the cast's unit target. Results: Dominion of Soul 16053 possesses Emberstrife with slot 0 and hastes the explicit enemy with slot 2 (before, it hasted the script creature), and it fails BAD_TARGETS when only its enemy slot is empty. Holy Nova's mob version 23858 now damages its enemy sweep and heals its friendly sweep. Intimidating Shout 5246's effect-0 trigger reaches only the explicit target. No existing test pinned the old behaviour. Red was confirmed by restoring the base sources with the new tests in place: all of them failed on their assertions."
+   },
+   {
+    "id": "GAP-spell-go-caster-hit-entry",
+    "test": "crates/world-core/src/world/cast_pipeline_tests.rs: a_caster_side_effect_puts_the_caster_in_the_spell_go_hit_list (Slice and Dice 5171 shape; GO hits must be [enemy, caster])",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/unit_target_lists.rs",
+    "summary": "Confirmed real: the caster's own m_UniqueTargetInfo entry (a caster-targeted effect on a cast that did not gather the caster) was listed only when it was immune (IMMUNE2), never as a hit. It is now listed in SMSG_SPELL_GO's hit list. Its position is its m_UniqueTargetInfo order (effect order from the merged lists); this replaces the old trailing_zeros front/back insert. It is IMMUNE2 when it is immune or wiped by a REQUIRE_ALL_TARGETS primary avoid. Misses and hits are both sorted into unique-target order. A cast whose only struck entry is the caster no longer takes the all-missed shortcut, so its caster-side effects land, as upstream's caster TargetInfo does."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Combo points on a finisher whose enemy entry misses while its caster entry hits (Slice and Dice shape): this cast now takes the normal landing path, so apply_unit_landings' primary_outcome comes from the caster landing. Upstream Spell::finish (Spell.cpp:3768-3786) keeps the points for a non-positive spell when any non-caster entry missed. Not verified whether the port's land_spell drops them in this case.",
+   "The caster's own TargetInfo gets no SpellHitResult roll in the port (only the immunity mask decides IMMUNE2). Upstream AddUnitTarget rolls SpellHitResult(caster, caster, effectMask) for it too, which matters for a negative caster-targeted effect: IMMUNE, or EVADE in evade mode.",
+   "Effects with no unit target mode of their own (src/dest/gameobject-only modes, or NONE with no defaultTarget) still land on the cast's representative unit list (first area list, else the explicit target). Upstream runs them targetless (m_targetlessMask, Spell::DoAllTargetlessEffects); the port has no targetless execution for unit-kind effects.",
+   "The A and B sides of one effect slot merge into one list. Upstream fills tmpUnitList[A] and [B] separately: REQUIRE_ALL_TARGETS is judged per side, and an effect with A=TARGET_UNIT_CASTER plus a unit mode in B lands on the caster too. split_effects_by_caster_target keeps such an effect on the target side only.",
+   "SpellTargetMgr 'Dropped' verdicts are not modelled for the per-slot lists. When an area-aura (SPECIAL_UNIT) source meets a later identical area unit target, or a later LOCATION_DEST effect re-names a unit target, upstream ignores that later side without folding it, so the later effect gets no units. The port still lands that effect on the shared list."
+  ],
+  "checks": "All passed at f9b97cec (SSH-signed): cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; bot-debug clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world); cargo nextest run --workspace (7933 passed, 219 skipped); bot-debug nextest (5699 passed, 145 skipped); cargo test --workspace --doc; typos; ast-grep scan; check_upstream_bug_refs.py (0 mismatches); parity drift (0 errors, 0 warnings); docgen --check. The 4 new tests were confirmed red against the d1b9defc sources before the fix. Scratch and backups are in /scratch/omangos-agent-0."
+ },
+ {
+  "branch": "fix/deep-gap24-content",
+  "head": "31d32d99",
+  "fixed": [
+   {
+    "id": "GAP-cthun-birth-tentacles",
+    "test": "world-core: a_scripted_wild_summon_fires_on_summon_when_it_lands; content: a_claw_or_eye_tentacle_opens_its_portal_and_ruptures_the_ground, a_giant_tentacle_opens_the_giant_portal, birth_from_anything_but_a_tentacle_opens_nothing",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/content/src/kalimdor/temple_of_ahnqiraj.rs, crates/content/src/lib.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Confirmed the gap, and it goes deeper than reported. Upstream's Spell::EffectSummonWild (SpellEffects.cpp:2726-2815) never calls OnSummon, while EffectSummon, EffectSummonGuardian and EffectSummonPet all do. Every tentacle summon spell is SUMMON_WILD (41), so upstream's four OnSummon scripts and BirthTentacles are dead code. sql/scriptdev2/spell.sql also has no row for any of the five names. Root fix in world-core: summon_wild_creature now parks a scripted spell's summon in pending_on_summon, so on_summon runs when the creature lands, the same as guardians. The parking is gated on the spell having a bound script, so unscripted wild summons leave nothing behind. In content: BirthTentacles hooks on_effect_execute, because Birth's only effect is SPELL_EFFECT_SPAWN (46). A Claw or Eye Tentacle casts 26396 and 26139; a Giant Claw or Giant Eye Tentacle casts 26477; a non-creature or any other entry does nothing. SummonTentacle (the four identical upstream OnSummon bodies) makes the summon cast 26586. Both are bound by id (26586; 26140, 26144-26151, 26216, 26768) and by upstream's five script names. All eight Eye Tentacle ring spells are bound, although upstream names only 26150. CODE_BOUND_SPELL_SCRIPT_IDS grows by those 12 ids. Documented as a new UPSTREAM_BUGS entry, '## U?? — A wild summon never runs its spell's `OnSummon`'. Side effect: Instill Lord Valthalak's Spirit (27360, also SUMMON_WILD) now runs its on_summon, which was dead upstream and dead here before this change. Red seen: the world-core test failed on its assertion (None vs Some(2)) before the core fix. Disabling the core insert also turned both content tentacle tests red; the file was restored from a /scratch backup. Commit 31d32d99, SSH-signed (G)."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Teleport Giant Hook Tentacle (26191, SUMMON_WILD 15728) is cast by HookTentacleTrigger when a Giant Claw Tentacle goes untanked. Neither upstream nor the port binds an OnSummon or Birth to 26191, so the relocated Giant Claw Tentacle comes up without a Giant Tentacle Portal. Its JustDied cast of 26404 then finds no portal at the new spot. Check whether retail opened a portal on relocation before changing it.",
+   "Birth's SPELL_EFFECT_SPAWN (46) has no world-core handler. Upstream Spell::EffectSpawn clears UNIT_FLAG_SPAWNING for 15750 (Rookery Whelp Spawn-in) and 26262 (Birth). In the port, effect 46 falls through to log_unported_effect, so those two ids never drop UNIT_FLAG_SPAWNING. Not verified in depth."
+  ],
+  "checks": "All green at 31d32d99: cargo fmt --check OK; taplo fmt --check OK; cargo clippy --workspace --all-targets -D warnings rc=0; cargo clippy -p world-core --no-default-features --all-targets rc=0; bot-debug clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world) rc=0; cargo nextest run --workspace 7933/7933 passed; bot-debug nextest 5696/5696 passed; typos OK; ast-grep scan rc=0; check_upstream_bug_refs.py 0 mismatches (89 refs, 178 entries); parity drift 0 errors 0 warnings across 263 reports and 1663 ledger rows. Logs are in /scratch/omangos-agent-2/."
+ }
+]

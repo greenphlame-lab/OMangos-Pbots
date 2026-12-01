@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT lvl, xp_for_next_level FROM vanilla.player_xp_for_level",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lvl",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_xp_for_level",
+            "name": "lvl"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "xp_for_next_level",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_xp_for_level",
+            "name": "xp_for_next_level"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "01ca1b7e8adc99c5c127d6e0a70a24632762d60ab09c938c1ef4015bb00aa44b"
+}

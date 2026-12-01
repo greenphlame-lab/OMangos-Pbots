@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.item_instance WHERE item_guid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ed5b02f3b73e7fbc8629cf9a8ef3908901d46cc648eb56852f6b80e0e9b5fb46"
+}

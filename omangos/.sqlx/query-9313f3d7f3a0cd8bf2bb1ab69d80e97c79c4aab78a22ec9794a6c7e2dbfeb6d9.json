@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"c!\" FROM (\n                         SELECT buy_time / (3600 * 24 * 5) AS bucket\n                         FROM vanilla.ai_playerbot_ahbot_history\n                         WHERE item_id = $1 AND won = 1 AND buy_time <= $2 AND auction_house = $3\n                         GROUP BY bucket\n                       ) q",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "c!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9313f3d7f3a0cd8bf2bb1ab69d80e97c79c4aab78a22ec9794a6c7e2dbfeb6d9"
+}

@@ -1,0 +1,112 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..f53de059 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -63336,6 +63336,7 @@ impl MapState {
+         // `WorldObject::MonsterText`.
+         let observers = match chat_type {
+             6 | 7 => self.players_on_map(MapAudience::Zone(position.zone)),
++            0 => self.monster_say_listeners(creature, &position),
+             _ => self.players_near_pos(&position),
+         };
+         // The `uint32` the reference writes; a modelled-language clamp here would make an
+@@ -63394,6 +63395,8 @@ impl MapState {
+         // `WorldObject::MonsterText`.
+         let observers = if monster_chat_reaches_zone(effective_type) {
+             self.players_on_map(MapAudience::Zone(position.zone))
++        } else if effective_type == 0 {
++            self.monster_say_listeners(creature, &position)
+         } else {
+             self.players_near_pos(&position)
+         };
+@@ -90278,6 +90281,28 @@ impl MapState {
+         self.sim.all_near(position)
+     }
+ 
++    /// The players within a monster SAY's reach of `speaker`: `ListenRange.Say`, doubled for a
++    /// large-AOI speaker and quadrupled for a gigantic one. upstream: `WorldObject::MonsterSay` /
++    /// `WorldObject::MonsterText`'s `CHAT_TYPE_SAY` arm.
++    pub(crate) fn monster_say_listeners(&self, speaker: ObjectGuid, position: &Position) -> Vec<ObjectGuid> {
++        let mut range = self.sim.config.chat.listen_range_say;
++        let visibility = self.visibility_distance_for(speaker);
++        if visibility >= 400.0 {
++            range *= 4.0;
++        } else if visibility >= 200.0 {
++            range *= 2.0;
++        }
++        self.players_near_pos(position)
++            .into_iter()
++            .filter(|guid| {
++                self.sim
++                    .map
++                    .get(*guid)
++                    .is_some_and(|e| distance_3d(&e.position(), position) <= range)
++            })
++            .collect()
++    }
++
+     /// The guids of players (observers with a connection) within visibility range of a position.
+     fn players_near_pos(&self, position: &Position) -> Vec<ObjectGuid> {
+         self.sim
+@@ -117221,6 +117246,61 @@ mod tests {
+         );
+     }
+ 
++    /// A `DoScriptText` SAY is heard within `ListenRange.Say` (25 yd), doubled for a large-AOI
++    /// speaker (visibility >= 200) and quadrupled for a gigantic one (>= 400).
++    ///
++    /// upstream: classic/src/game/Entities/Object.cpp `WorldObject::MonsterText`'s `CHAT_TYPE_SAY`
++    /// arm (49f8ff39b) → `_DoLocalizedTextAround(.., sayRange)`
++    #[tokio::test]
++    async fn a_script_text_say_reaches_the_listen_range_scaled_by_the_speakers_aoi() {
++        const SCRIPT_TEXT: i32 = -1_000_000;
++
++        // Arrange
++        let mut fixture = TestMap::new();
++        fixture.map().sim.script_services.texts =
++            Arc::new(crate::scripts::ScriptTexts::from_rows([(
++                SCRIPT_TEXT,
++                crate::scripts::ScriptText {
++                    content: crate::locales::LocaleText::new("Bloodfist smash!".to_owned()),
++                    chat_type: 0,
++                    language: 0,
++                },
++            )]));
++        let hogger = fixture.spawn_creature(|creature| creature.entry = 448);
++        let near = fixture.spawn_player(|player| player.position.x = 20.0);
++        let mid = fixture.spawn_player(|player| player.position.x = 40.0);
++        let far = fixture.spawn_player(|player| player.position.x = 60.0);
++        for who in [near, mid, far] {
++            let _ = monster_chat_heard(&mut fixture, who);
++        }
++
++        // Act: an ordinary speaker.
++        ScriptCtx::new(fixture.map(), hogger).script_text(SCRIPT_TEXT, None);
++
++        // Assert
++        assert_eq!(monster_chat_heard(&mut fixture, near), vec!["Bloodfist smash!"]);
++        assert!(
++            monster_chat_heard(&mut fixture, mid).is_empty(),
++            "40 yd is beyond an ordinary speaker's 25 yd say range"
++        );
++        let _ = monster_chat_heard(&mut fixture, far);
++
++        // Act: the same speaker with a large AOI (200 yd visibility) doubles the range to 50 yd.
++        fixture.map().sim.visibility_overrides.insert(hogger, 200.0);
++        ScriptCtx::new(fixture.map(), hogger).script_text(SCRIPT_TEXT, None);
++
++        // Assert
++        assert_eq!(
++            monster_chat_heard(&mut fixture, mid),
++            vec!["Bloodfist smash!"],
++            "a large-AOI speaker is heard at 40 yd"
++        );
++        assert!(
++            monster_chat_heard(&mut fixture, far).is_empty(),
++            "60 yd is beyond a large-AOI speaker's 50 yd say range"
++        );
++    }
++
+     /// The same, one table over: a `broadcast_text` line — the table `broadcast_text_locale`'s
+     /// 66,624 rows translate — is resolved against the hearer's locale too.
+     ///

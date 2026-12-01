@@ -1,0 +1,55 @@
+[
+ {
+  "branch": "fix/deep-gap45-castlate",
+  "head": "910055ec",
+  "fixed": [
+   {
+    "id": "GAP-all-missed-oncast-action-late",
+    "test": "world::cast_pipeline_tests::a_cast_every_target_avoided_still_runs_on_cast_and_the_late_aura_purge",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 321195a0, plus the refactor in 910055ec. finish_all_missed_cast now runs OnCast and RemoveAurasOnCast(ACTION_LATE) right after the all-missed GO and before the dest/item/GO effects, matching the Spell::cast order at :3283-3291. Both cast paths now share a new run_on_cast helper. Before the fix the test failed on the OnCast assertion (finish read 0, expected 7). A mutation check confirmed the Lesser Invisibility assertion fails on its own when the purge is disabled. ranged_nuke_fixture now also teaches Lesser Invisibility (3680)."
+   },
+   {
+    "id": "GAP-instant-combo-drop-at-finish",
+    "test": "world::cast_pipeline_tests::an_instant_finisher_drops_its_points_after_its_successful_finish",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/spells.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 72fdac8f. Every cast's LandingPlan now carries its flight (finish_flight: Option<u64> became flight: u64). apply_unit_landings now only banks builder points and holds the combo-granting triggers under that flight; it flushes them directly only when no plan exists (direct test drive). finish_successful_cast now takes FinishCombo (not Option) and always runs, in this order: OnSuccessfulFinish, then the drop on player && NeedsComboPoints && !keep, then the held-trigger flush. SpellOutcome::consumed_combo and land_spell's bool return are removed. That return had also dropped points for per-combo-damage spells without the finisher attributes, for creature casters, and for any spell landing as instakill or immune. Before the fix the test failed: a per-point spell without the finisher attributes dropped the points. A mutation check that moved OnSuccessfulFinish after the drop also turned it red. Updated premeditation_keeps_its_own_retain_aura_until_a_finisher_spends_the_points (world.rs), which drove apply_landings directly and expected the landing-time drop: it now asserts the points survive the landing, then runs finish_successful_cast."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Unverified: execute_cast_inner calls finish_successful_cast (OnSuccessfulFinish, the combo drop, the trigger flush, the auto-attack stop and the encounter cast credit) as a channeled spell is cast. Upstream leaves a channel in SPELL_STATE_CHANNELING and calls Spell::finish only when the channel ends, so channels may run their finish too early.",
+   "Unverified: upstream gates the ACTION_LATE purge on !m_trueCaster->IsGameObject() (Spell.cpp:3287). run_on_cast checks only !triggered and NOT_AN_ACTION. A gameobject-cast path that reaches execute_cast_inner untriggered would need checking.",
+   "Unverified: in the partially-hit path of execute_cast_inner, finish_avoiders (reactives and avoidance procs for avoiders processed now) runs before OnCast and the late purge. Upstream processes every target in _handle_immediate_phase, after OnCast."
+  ],
+  "checks": "All green at 910055ec: cargo fmt --check, taplo fmt --check (exit 0), cargo clippy --workspace --all-targets -D warnings, clippy -p world-core --no-default-features, clippy with the bot-debug set, cargo nextest run --workspace (8596 passed), nextest with the bot-debug set (6207 passed), typos, ast-grep scan (exit 0), check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors, 0 warnings). No ignored or DB tests were run. All three commits are SSH-signed, and the signature was verified as good. The scratch dir /scratch/omangos-agent-1 was removed. The target dir /scratch/omangos-fix-1 was kept for the gate."
+ },
+ {
+  "branch": "fix/deep-gap45-petcombat",
+  "head": "c805066907760078ca2fe6261fdd1b6cf04a14a7",
+  "fixed": [
+   {
+    "id": "GAP-attacked_by passive pet swings back",
+    "test": "world::tests::a_struck_pet_fights_back_only_when_not_passive_or_retreating",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "MapState::attacked_by now applies the PetAI::AttackedBy gates to a pet or plain charm (anything in sim.controlled that is not a possess). It fights back only when it has no victim, is not combat-scripted (combat_ai.is_scripted), is not retreating (controlled.is_retreating), is not REACT_PASSIVE (controlled.react), and, for a pet, its actions are not disabled (the PetAI::AttackStart gate). PetAI has no IsInCombat gate, so the pet_combat (swingless combat) refusal no longer applies to such units. A defensive pet already in swingless combat now answers the next hit. A possessed creature and an uncontrolled creature keep the UnitAI !IsInCombat && !GetVictim gate. Red before the fix on 'a passive pet does not swing back'. Commit c8050669."
+   },
+   {
+    "id": "GAP-pet combat arms bypass controlled_enters_combat_with",
+    "test": "world::tests::a_pet_engaged_by_a_unit_without_a_threat_list_draws_its_owner_in",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "engage_on_hostile_spell's player-controlled caster arm and victim_enters_combat_with's pet arm now both call controlled_enters_combat_with instead of recording the swingless combat inline. For the caster arm the behaviour is unchanged. The victim arm now runs SetInCombatState's controller arm (Unit.cpp:7924-7938), so a pet engaged by an enemy with no threat list puts its owner in combat. A PvP entry for a pet already in combat re-propagates as upstream does. The doc comments in victim_enters_combat_with and begin_attack that claimed owner-linking covered this were updated. Red before the fix on 'its owner is drawn into the fight'. Same commit c8050669 (one tight cluster in the same functions)."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "begin_attack (world.rs) treats a player's pet attacker as AI melee (is_ai_melee is true for every non-possessed creature). Its engage therefore runs arm_combat_for_attack plus victim_enters_combat_with plus the attacker's controller propagation, which puts both sides in combat at the swing intent. Upstream PetAI::AttackStart (classic/src/game/AI/BaseAI/PetAI.cpp:102-119) calls only Unit::Attack, which engages nobody. Only CreatureAI::AttackStart (CreatureAI.cpp:93) and UnitAI::AttackStart (UnitAI.cpp:291) call EngageInCombatWith. As a result a pet's victim (and through it the pet's owner) enters combat on the pet's attack start, not on its first landed hit or spell.",
+   "attacked_by keeps UnitAI::AttackedBy for a possessed creature. Upstream gives it PossessedAI (UnitAI-derived) and, for a player possessor not possessing his own pet, sets the AI to REACT_PASSIVE (Unit.cpp:11340-11343). The Rust possess record stores react REACT_DEFENSIVE and begin_attack's passive gate skips controlled units, so a possessed creature with no swing and no combat that is struck may still take the attacker as victim. Verify against Unit::AI() routing for charmed units before fixing."
+  ],
+  "checks": "All green at c8050669: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy with bot-debug on playerbot, playerbot-host, playerbot-world, world-core and vanilla-world -D warnings; cargo nextest run --workspace (8596 passed, 225 skipped); cargo nextest with bot-debug on the same 5 crates (6207 passed, 147 skipped, bot_pet and pet-assist tests included); typos; ast-grep scan; check_upstream_bug_refs.py (0 mismatches); parity drift (0 errors, 0 warnings). The commit is SSH-signed (good signature). Scratch dir /scratch/omangos-agent-0 was removed. Build target left at /scratch/omangos-fix-0."
+ }
+]

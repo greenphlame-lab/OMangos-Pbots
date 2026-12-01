@@ -1,0 +1,64 @@
+[
+ {
+  "branch": "fix/deep-gap9-nav",
+  "head": "5a671f05",
+  "fixed": [
+   {
+    "id": "GAP-random-point heights ignore the .map grid (gap follow-up 8)",
+    "test": "crates/nav/src/backend_rust.rs: random_point_ground_comes_from_the_map_grid, height_in_range_reconciles_grid_and_vmap_within_the_window; the existing air_random_point_keeps_clear_of_the_ground / underwater_random_point_needs_a_water_column / ground_random_point_rejects_a_due_north_candidate were turned red by making their fixture write the shipped .navbvh shape (query_geometry, no terrain), then green after the fix with a lent flat grid",
+    "red_seen": true,
+    "files": "crates/nav/src/backend_rust.rs, crates/nav-query/src/collision_bvh.rs, crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit c4e3ca86. Confirmed: the shipped .navbvh comes from CollisionTile::query_geometry(), which drops terrain, so CollisionBvh::height_below never saw ADT ground. LosView::ground_height is now Map::GetHeight (LosView::get_height over the grid height), and height_in_range is a faithful Map::GetHeightInRange (vmap ray from z+2 over maxSearch+2, grid and vmap each kept within the window, higher wins unless the grid is nearer, raised to the dynamic tree from height+1). NavMap/LosView::reachable_random_point take a terrain closure; the wander leg passes HeightMap::height_at. Upstream's fabs(fabs(z)-fabs(h)) window is fixed to |z-h| and documented as U?? 'GetHeightInRange measures the distance between absolute heights'. height_below (now unused, wrong doc) is removed with its test."
+   },
+   {
+    "id": "GAP-chase straight-line PathFinder first (gap follow-up 8)",
+    "test": "crates/world-core/src/world/pathfinder_route_tests.rs: a_chase_leg_tries_the_straight_line_before_the_full_route (red: the dense full route was returned instead of [here, dest]), a_chase_legs_straight_line_gate_reads_distance_height_and_water",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/motion_state.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit 5a671f05. Confirmed this was not ported anywhere: plan_leg always used route_filtered. The new MapState::chase_straight_first checks the map-thread half of DispatchSplineToPosition's gate: within 200 yd plus the chaser's combat reach, |dz| < 5, and neither unit IsInWater (a player uses its ENVIRONMENT_FLAG_IN_WATER override). It is set as LegRequest.straight_first on every Chase-generator leg. plan_leg then casts the LoS from the chaser's eye to dest plus the target's collision height (M2 blocking) and runs LosView::route_straight_filtered with the chaser's collision width. It keeps that route when PATHFIND_NORMAL or the swim/fly far-from-poly shortcut, otherwise falls back to the full route."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "PathFinder.NormalizeZ (CONFIG_BOOL_PATH_FIND_NORMALIZE_Z, default 0) is not ported. That covers both PathFinder::NormalizePath (PathFinder.cpp:988, which re-grounds every path point through UpdateAllowedPositionZ) and DispatchSplineToPosition's rejection of a straight chase path with a >1 yd Z step (TargetedMovementGenerator.cpp:507-517). At the default (off) neither has any effect, so the straight-first arm matches upstream's shipped config.",
+   "The front-leap probe (crates/world-core/src/world.rs impl LeapProbe for MapState::height_in_range, with the FlatMap test double and its test in crates/world-core/src/world/math.rs:~991) deliberately copies upstream's fabs(fabs(z)-fabs(h)) GetHeightInRange window. UPSTREAM_BUGS.md now documents that as a bug fixed in nav. The probe also reads ground_z instead of the grid/vmap reconcile. It could call nav's height_in_range, but its 55-yard-drop test depends on the mirrored bug.",
+   "The chase straight-line gate uses the scaled DEFAULT_COLLISION_HEIGHT for both units' GetCollisionHeight, as the rest of the port does. Per-model CreatureModelData collision heights are not plumbed."
+  ],
+  "checks": "All green at 5a671f05: cargo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace (7670 passed, 220 skipped); typos; ast-grep scan; cargo run -p docgen -- --check. Both commits are SSH-signed (Good signature). No nav data was regenerated, and none needs to be."
+ },
+ {
+  "branch": "fix/deep-gap9-content",
+  "head": "40b7faf0",
+  "fixed": [
+   {
+    "id": "GAP-script range searches capped at visibility",
+    "test": "crates/world-core/src/world/script_range_tests.rs: a_wide_creature_search_reaches_past_the_visibility_cells, a_wide_dead_creature_search_reaches_past_the_visibility_cells, a_wide_friendly_search_reaches_past_the_visibility_cells, a_wide_gameobject_search_reaches_past_the_visibility_cells (red before the fix: each returned None for a target 280 yd away with a 300 yd radius), plus entities_within_covers_its_whole_circle (a regression pin on the Map method)",
+    "red_seen": true,
+    "files": "crates/world-core/src/maps.rs, crates/world-core/src/world.rs, crates/world-core/src/world/script_range_tests.rs",
+    "summary": "Commit 3561f89c. 20 range searches now walk Map::entities_within(origin, radius) instead of entities_near, so the cell area is sized by the search radius as upstream's Cell::VisitGridObjects is. They cover every EventCtx, GoSpawnCtx and ScriptCtx search (nearest_creature, creatures_near_source, nearest_gameobject_guid_to, creatures_in_range, creatures_of_entry_in_range, lowest_hp_friendly, random_in_combat_friendly_missing_aura, nearest_creature_to, nearest_gameobject_guid, despawn_gameobjects_near_unit, gameobject_spawns_near, creatures_near, unfriendly_units_in_range), the MapState helpers they call (nearest_dead_creature, nearest_gameobject_filtered, nearest_flagged_gameobject, respawn_nearest_gameobject_to), and Creature::CallForHelp. The fixture's continent visibility is a single 66 yd cell, and production's defaults are likely similar, so even 200 yd lookups were coming back short. entities_within also got the per-cell reserve() trick. A radius inside visibility walks a rectangle no larger than the visibility one, so the fast path is kept, and small radii now cost less. Measured in a debug build on a 20k-entity map: visibility walk 23 us, 30 yd 8 us, 200 yd 137 us, 533 yd 718 us."
+   },
+   {
+    "id": "GAP-JustDied runs after SetDeathState teardown",
+    "test": "crates/world-core/src/world/lifecycle_tests.rs: a_dying_creatures_just_died_still_sees_its_own_auras (red before the fix: JustDied saw has_aura == false)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit de9098a4. In kill_creature_inner, the SetDeathState(JUST_DIED) block now runs after the hooks that upstream's Unit::JustKilledCreature fires first: JustDied/ai Death, SummonedCreatureJustDied, map/instance OnCreatureDeath, AV, linking DIE, the death dbscript and the creature-group MEMBER_DIED. It still runs before the pet, summon and respawn arms. The block covers move-fall/idle, channel settle, totem unsummon, diminishing clear, aura clear with Death-mode aura scripts, vitals recompute and viewpoint detach. No existing test pinned the old order. The world-core and content suites were green after the change."
+   },
+   {
+    "id": "GAP-SetRespawnTime(0) read as own-window uptime",
+    "test": "crates/world-core/src/world.rs tests: a_script_raise_with_no_time_stands_for_good. It was red before the fix: the raised object was on a despawn clock. A mutation check (Indefinite mapped back to the own window) turns it red again.",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/go_use_state.rs, crates/content/src/kalimdor/razorfen_kraul.rs",
+    "summary": "Commit 91e4d25f. Added GoUptime {OwnWindow, For(secs), Indefinite} to the GO raise path (raise_gameobject_spawn and activate_gameobject_with_uptime). The script-facing raises (respawn_gameobjects_near, respawn_nearest_gameobject on both ctxs, raise_gameobject, raise_gameobject_for) now map 0 to Indefinite, following upstream SetRespawnTime(0): m_respawnDelay=0 and IsSpawned() for good. Pool and event placement keep OwnWindow. Checked against live data: the summoning circle (181136), necropolis models and camp doodads all have spawntimesecsmin -1, so the port stood them for only 1 second. ScriptCtx::raise_gameobject now means SetRespawnTime(0). The Snufflenose gopher, whose upstream raise is SetRespawnTime(5*MINUTE), now calls raise_gameobject_for(tubber, 300). The existing test a_gameobject_despawned_for_good_waits_until_raised was updated only for the new signature (GoUptime::OwnWindow); its assertion is unchanged."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "The RESPAWN_GAMEOBJECT dbscript step (world.rs, the raise_gameobject_spawn call with step.datalong[1]) and the GM respawn command still read despawnDelay 0 as 'keep the object's own -spawntimesecs window'. Upstream ScriptMgr.cpp SCRIPT_COMMAND_RESPAWN_GAMEOBJECT calls pGo->SetRespawnTime(despawnDelay) unconditionally, so 0 leaves the object standing for good. They now go through GoUptime::override_or_own; switching them to GoUptime::set_respawn_time would be the faithful fix, but it changes data-driven content and was left out of this batch.",
+   "The MapEffect entry sweep (world.rs, the 'Raise every spawn of this entry' loop, upstream ScriptedInstance::DoRespawnGameObject(entry, timeToDespawn = MINUTE)) raises with the object's own window. Upstream's default is a 60 s window unless the caller passes another time.",
+   "A script-spawned GO raised with SetRespawnTime(0) still parks dormant again once it is used or looted (despawn_gameobject's script_spawn_secs arm). Upstream's GameObject::Update returns early on '!m_respawnDelay', so such an object never despawns on use.",
+   "Spell-side script targeting (world/script_near_caster.rs, script_near_caster creature and gameobject arms) still walks Map::entities_near. Upstream Spell::CheckScriptTargeting visits Cell::VisitGridObjects(m_trueCaster, checker, radius), and radius can be 200 yd (the 50000 sentinel) or the map's visibility. This was out of the ScriptCtx scope."
+  ],
+  "checks": "All run on the final HEAD 40b7faf0, which is SSH-signed. 'cargo fmt --check' passed. 'cargo clippy --workspace --all-targets -- -D warnings' passed after a doc_markdown backtick fix, committed as 40b7faf0. 'cargo clippy -p world-core --no-default-features --all-targets -- -D warnings' passed. 'cargo nextest run --workspace' ran 7674 tests: all passed, 220 skipped. 'typos' and 'ast-grep scan' were both clean. Every cargo command used CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-0 and SQLX_OFFLINE=true."
+ }
+]

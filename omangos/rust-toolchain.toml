@@ -1,0 +1,9 @@
+[toolchain]
+channel = "1.98.1"
+components = ["clippy", "rustfmt"]
+targets = [
+  "wasm32-unknown-unknown",    # the `portal` (bin/portal) Leptos frontend compiles to WASM
+  "wasm32-wasip2",             # plugins (plugins/) compile to WASI components; wasm-host tests load one
+  "x86_64-unknown-linux-gnu",
+  "x86_64-unknown-linux-musl",
+]

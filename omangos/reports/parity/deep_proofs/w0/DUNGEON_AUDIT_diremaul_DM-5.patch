@@ -1,0 +1,67 @@
+diff --git a/crates/content/src/kalimdor/dire_maul.rs b/crates/content/src/kalimdor/dire_maul.rs
+index c607a482..4f7b0125 100644
+--- a/crates/content/src/kalimdor/dire_maul.rs
++++ b/crates/content/src/kalimdor/dire_maul.rs
+@@ -535,17 +535,17 @@ impl MapScript for InstanceDireMaul {
+                             faction: FACTION_OGRE_FRIENDLY,
+                         });
+                     }
+-                    if self.slot(TYPE_CHORUSH) != ENCOUNTER_DONE
+-                        && let Some(chorush) = self.chorush
+-                    {
+-                        self.pending.push(MapEffect::MonsterScriptTextGuid {
+-                            guid: chorush,
+-                            text_id: SAY_CHORUSH_KING_DEAD,
+-                        });
+-                        self.pending.push(MapEffect::SetCreatureFaction {
+-                            guid: chorush,
+-                            faction: FACTION_OGRE_FRIENDLY,
+-                        });
++                    if let Some(chorush) = self.chorush {
++                        if self.slot(TYPE_CHORUSH) != ENCOUNTER_DONE {
++                            self.pending.push(MapEffect::MonsterScriptTextGuid {
++                                guid: chorush,
++                                text_id: SAY_CHORUSH_KING_DEAD,
++                            });
++                            self.pending.push(MapEffect::SetCreatureFaction {
++                                guid: chorush,
++                                faction: FACTION_OGRE_FRIENDLY,
++                            });
++                        }
+                         self.pending.push(MapEffect::SummonCreatureOnPath {
+                             entry: NPC_MIZZLE_THE_CRAFTY,
+                             position: MIZZLE_SPAWN,
+@@ -1084,6 +1084,33 @@ mod tests {
+         )));
+     }
+ 
++    #[test]
++    fn king_gordoks_death_calls_mizzle_even_when_chorush_was_killed() {
++        // upstream: instance_dire_maul.cpp `case TYPE_KING_GORDOK` — only the yell/faction/evade sit
++        // behind `pOgre->IsAlive()`; Mizzle is summoned whenever Cho'rush is in storage.
++        let mut dm = InstanceDireMaul::default();
++        let chorush = shared::ObjectGuid::from_raw(51);
++        dm.on_creature_create(NPC_CHO_RUSH_THE_OBSERVER, chorush, at(0.0, 0.0));
++        dm.on_creature_death(NPC_CHO_RUSH_THE_OBSERVER, chorush);
++        let _ = dm.take_effects();
++
++        dm.on_creature_death(NPC_KING_GORDOK, shared::ObjectGuid::EMPTY);
++
++        let effects = dm.take_effects();
++        assert!(
++            effects.iter().any(|e| matches!(
++                e,
++                MapEffect::SummonCreatureOnPath { entry, path_id, .. }
++                    if *entry == NPC_MIZZLE_THE_CRAFTY && *path_id == 0
++            )),
++            "Mizzle must be summoned after a kill-all tribute run: {effects:?}"
++        );
++        assert!(!effects.iter().any(|e| matches!(
++            e,
++            MapEffect::SetCreatureFaction { guid, .. } if *guid == chorush
++        )));
++    }
++
+     #[test]
+     fn immolthars_death_springs_prince_tortheldrins_betrayal() {
+         // Arrange: Prince Tortheldrin stands by as a friendly gaoler.

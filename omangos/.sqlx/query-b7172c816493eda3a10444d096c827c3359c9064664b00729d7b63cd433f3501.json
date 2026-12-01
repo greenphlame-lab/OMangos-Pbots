@@ -1,0 +1,292 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.guid, c.name, c.race, c.class, c.gender, c.skin, c.face, c.hair_style,\n                  c.hair_color, c.facial_hair, c.level, c.map, c.zone, c.position_x, c.position_y,\n                  c.position_z, c.orientation, c.player_flags, c.at_login_flags,\n                  gm.guild_id AS \"guild_id?\",\n                  cp.model_id AS \"pet_model_id?\",\n                  cp.level AS \"pet_level?\",\n                  ct.family AS \"pet_family?\"\n           FROM vanilla.character c\n           LEFT JOIN vanilla.guild_member gm ON gm.player_guid = c.guid\n           LEFT JOIN vanilla.character_pet cp ON cp.owner_guid = c.guid AND cp.slot = 0\n           LEFT JOIN vanilla.creature_template ct ON ct.entry = cp.entry\n           WHERE c.account_id = $1 ORDER BY c.guid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "race",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "race"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "class",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "class"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "gender",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "gender"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "skin",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "skin"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "face",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "face"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "hair_style",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "hair_style"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "hair_color",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "hair_color"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "facial_hair",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "facial_hair"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "zone",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "zone"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "position_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "position_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "position_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "position_z"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "orientation",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "orientation"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "player_flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "player_flags"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "at_login_flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "at_login_flags"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "guild_id?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "pet_model_id?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "model_id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "pet_level?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "pet_family?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_template",
+            "name": "family"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "b7172c816493eda3a10444d096c827c3359c9064664b00729d7b63cd433f3501"
+}

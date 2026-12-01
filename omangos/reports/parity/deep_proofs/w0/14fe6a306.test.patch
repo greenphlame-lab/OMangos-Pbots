@@ -1,0 +1,78 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..911f2b19 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -104662,6 +104662,73 @@ mod tests {
+         );
+     }
+ 
++    /// Blood Pact rank 1, exactly as `vanilla.spell_template` row 6307 stores it:
++    /// `effect1` **35** (`SPELL_EFFECT_APPLY_AREA_AURA_PARTY`), aura **29** (`MOD_STAT`),
++    /// `implicitTargetA1` **1** (`TARGET_UNIT_CASTER`).
++    fn blood_pact_spell() -> spells::SpellTemplate {
++        let mut spell = spells::SpellTemplate::test_zeroed();
++        spell.id = 6307;
++        spell.effect = [35, 0, 0];
++        spell.apply_aura = [29, 0, 0];
++        spell.implicit_target_a = [1, 0, 0];
++        spell.range_index = 1;
++        spell
++    }
++
++    /// An imp with `pet` holding Blood Pact on itself, fighting `mob`.
++    fn imp_with_blood_pact() -> (TestMap, ObjectGuid, ObjectGuid, ObjectGuid) {
++        let spell = blood_pact_spell();
++        let mut fixture = TestMap::new().with_spells([spell.clone()]);
++        let warlock = fixture.spawn_player(|_| {});
++        let pet = fixture.spawn_creature(|unit| unit.name = "Imp".to_owned());
++        let mob = fixture.spawn_creature(|unit| unit.health = 100_000);
++        register_pet(
++            &mut fixture,
++            warlock,
++            pet,
++            pets::Aspect::SummonPet(pets::SummonPet {
++                pet_number: 1,
++                name: "Imp".to_owned(),
++                level: 60,
++                created_by_spell: 688,
++            }),
++        );
++        fixture.map().sim.aura.book.apply(
++            &auras::Application {
++                target: pet,
++                caster: pet,
++                spell: &spell,
++                positive: true,
++                duration_ms: 1_800_000,
++                rolled: [(29, 3), (0, 0), (0, 0)],
++                caster_level: 60,
++                stacks_across_casters: false,
++                cast_item: None,
++                triggered_by: None,
++                diminish_group: spells::DiminishingGroup::None,
++            },
++            std::time::Instant::now(),
++        );
++        (fixture, warlock, pet, mob)
++    }
++
++    /// Out of combat, with no victim, an imp still holding Blood Pact does not recast it.
++    /// `CanAutoCastAreaAura`'s self-cast arm (`TARGET_UNIT_CASTER` / `TARGET_NONE`) checks the
++    /// PET's own auras, whatever target the pick resolved to.
++    ///
++    /// upstream: classic/src/game/AI/BaseAI/PetAI.cpp `PetAI::CanAutoCastAreaAura` (:423-446)
++    #[tokio::test]
++    async fn an_idle_imp_holding_blood_pact_does_not_selfcast_it_again() {
++        let (mut fixture, warlock, pet, _mob) = imp_with_blood_pact();
++        let pick = fixture
++            .map()
++            .pick_pet_autocast(pet, warlock, None, &[6307], false, Instant::now());
++        assert_eq!(
++            pick, None,
++            "the self-cast area aura is checked on the pet itself, which already holds it"
++        );
++    }
++
+     /// Sap rank 1, exactly as `vanilla.spell_template` row 6770 stores it: `effectApplyAuraName1`
+     /// **12** (`SPELL_AURA_MOD_STUN`) and `auraInterruptFlags` **2**
+     /// (`AURA_INTERRUPT_FLAG_DAMAGE`) — the pair `HasBreakableByDamageCrowdControlAura` looks for.

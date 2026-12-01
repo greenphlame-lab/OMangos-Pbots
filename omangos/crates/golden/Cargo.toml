@@ -1,0 +1,13 @@
+[package]
+name        = "golden"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Golden packet-capture fixtures and parity comparison for protocol tests."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }

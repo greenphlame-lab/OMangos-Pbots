@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT 'raw-sql' = ANY(capabilities) AS \"granted!\"\n               FROM plugins.plugin WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "granted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cecd6a5b99679173ec42ef539af238809b2f6dc4da6cd16a69a583c9ed5cc3c1"
+}

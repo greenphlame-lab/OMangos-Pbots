@@ -1,0 +1,170 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT faction, faction1, rate_1, rank_1, faction2, rate_2, rank_2, faction3, rate_3, rank_3, faction4, rate_4, rank_4 FROM vanilla.reputation_spillover_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "faction",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "faction"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "faction1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "faction1"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rate_1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "rate_1"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "rank_1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "rank_1"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "faction2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "faction2"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "rate_2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "rate_2"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "rank_2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "rank_2"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "faction3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "faction3"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "rate_3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "rate_3"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "rank_3",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "rank_3"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "faction4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "faction4"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "rate_4",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "rate_4"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "rank_4",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_spillover_template",
+            "name": "rank_4"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6e5e0ca09c21d6853334f042c68cc84a84fe08cfd8186f9655b787c0ee9a973f"
+}

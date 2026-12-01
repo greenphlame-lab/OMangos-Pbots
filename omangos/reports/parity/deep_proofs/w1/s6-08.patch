@@ -1,0 +1,147 @@
+diff --git a/crates/world-core/src/quests.rs b/crates/world-core/src/quests.rs
+index 813c42d9..6556d654 100644
+--- a/crates/world-core/src/quests.rs
++++ b/crates/world-core/src/quests.rs
+@@ -222,6 +222,14 @@ pub struct QuestTemplate {
+     /// `OfferRewardEmoteDelay[4]` — milliseconds before the emote in the matching slot.
+     /// upstream: `Quest::OfferRewardEmoteDelay`.
+     pub offer_reward_emote_delay: [u32; 4],
++    /// upstream: `Quest::IncompleteEmote` (request-items panel, not completable).
++    pub incomplete_emote: u32,
++    /// upstream: `Quest::IncompleteEmoteDelay` (written as `int32`).
++    pub incomplete_emote_delay: i32,
++    /// upstream: `Quest::CompleteEmote` (request-items panel, completable).
++    pub complete_emote: u32,
++    /// upstream: `Quest::CompleteEmoteDelay` (written as `int32`).
++    pub complete_emote_delay: i32,
+ }
+ 
+ impl QuestTemplate {
+@@ -755,15 +763,31 @@ impl QuestStore {
+                         u32::try_from(row.offerrewardemotedelay3.unsigned_abs()).unwrap_or(0),
+                         u32::try_from(row.offerrewardemotedelay4.unsigned_abs()).unwrap_or(0),
+                     ],
++                    ..QuestTemplate::default()
+                 };
+                 (template.entry, template)
+             })
+             .collect();
+ 
+         let mut store = Self {
+             templates,
+             ..Self::default()
+         };
++        // upstream: QuestDef.cpp:125-128 — the request-items panel's emote pair.
++        let emotes: Vec<(i32, i32, i64, i32, i64)> = sqlx::query_as(
++            "SELECT entry, incompleteemote, incompleteemotedelay, completeemote, \
++             completeemotedelay FROM vanilla.quest_template",
++        )
++        .fetch_all(pool)
++        .await?;
++        for (entry, inc, inc_delay, comp, comp_delay) in emotes {
++            if let Some(template) = store.templates.get_mut(&entry.unsigned_abs()) {
++                template.incomplete_emote = inc.unsigned_abs();
++                template.incomplete_emote_delay = i32::try_from(inc_delay).unwrap_or(0);
++                template.complete_emote = comp.unsigned_abs();
++                template.complete_emote_delay = i32::try_from(comp_delay).unwrap_or(0);
++            }
++        }
+         let creature_starts = sqlx::query!("SELECT id, quest FROM vanilla.creature_questrelation")
+             .fetch_all(pool)
+             .await?;
+diff --git a/crates/world-core/src/world/questgiver_ops.rs b/crates/world-core/src/world/questgiver_ops.rs
+index 6862f4ae..db1368e5 100644
+--- a/crates/world-core/src/world/questgiver_ops.rs
++++ b/crates/world-core/src/world/questgiver_ops.rs
+@@ -422,11 +422,17 @@ pub(crate) fn questgiver_complete_quest(
+         quest_id: quest,
+         title: &template.title,
+         request_items_text: &template.request_items_text,
+-        // The reference writes the quest's COMPLETE or INCOMPLETE emote pair here. This port's
+-        // `QuestTemplate` does not carry those four columns yet, so both words are zero — the
+-        // field widths are the reference's, the content is not.
+-        emote_delay: 0,
+-        emote: 0,
++        // upstream: GossipDef.cpp:543-552 — the Complete or Incomplete emote pair.
++        emote_delay: if completable {
++            template.complete_emote_delay
++        } else {
++            template.incomplete_emote_delay
++        },
++        emote: if completable {
++            template.complete_emote
++        } else {
++            template.incomplete_emote
++        },
+         close_on_cancel: false,
+         // Only the CHARGE is shown: the reference clamps a paying quest's money to zero on this
+         // panel. upstream: `GetRewOrReqMoney() < 0 ? -GetRewOrReqMoney() : 0`.
+@@ -1394,3 +1400,68 @@ mod tests {
+         );
+     }
+ }
++
++#[cfg(test)]
++mod parity_s6_08_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// Goretusk Liver Pie (22), straight from the live content DB: `IncompleteEmote = 4`,
++    /// `IncompleteEmoteDelay = 0`, `CompleteEmote = 5`, one required item (723), and a non-empty
++    /// `RequestItemsText`. A player holding it INCOMPLETE gets the collection panel, and
++    /// `SendQuestGiverRequestItems` (mangos-classic GossipDef.cpp:543-552) writes the
++    /// not-`Completable` arm: `int32(GetIncompleteEmoteDelay())` = `00 00 00 00`, then
++    /// `uint32(GetIncompleteEmote())` = `04 00 00 00`, right after the two C-strings.
++    #[tokio::test]
++    #[ignore = "requires a running Postgres with imported content (docker-compose)"]
++    async fn s6_08_request_items_carries_the_quests_incomplete_emote() {
++        const QUEST: u32 = 22;
++        let pool = sqlx::postgres::PgPoolOptions::new()
++            .connect("postgres://mangos:mangos@127.0.0.1:5432/mangos")
++            .await
++            .expect("live content DB");
++        let store = quests::QuestStore::load(&pool)
++            .await
++            .expect("quest store loads");
++        let mut fixture = TestMap::new().with_quest_store(store);
++        let player = fixture.spawn_player(|player| {
++            player.quest_log.push(crate::entities::QuestSlot {
++                quest: QUEST,
++                status: quests::status::INCOMPLETE,
++                counts: [0; 4],
++                explored: false,
++                fail_at: 0,
++            });
++        });
++        let giver = fixture.spawn_creature(|creature| creature.entry = 7_777);
++
++        super::questgiver_complete_quest(fixture.map(), player, giver, QUEST);
++
++        let body = fixture
++            .drain_packets(player)
++            .into_iter()
++            .find_map(|packet| match packet {
++                crate::world::Outgoing::Packet { opcode, body }
++                    if opcode == wire::opcodes::SMSG_QUESTGIVER_REQUEST_ITEMS =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .expect("an incomplete item quest opens the collection panel");
++        // guid8 + quest u32, then Title\0 and RequestItemsText\0.
++        let mut at = 12;
++        for _ in 0..2 {
++            at += body[at..]
++                .iter()
++                .position(|&b| b == 0)
++                .expect("terminated C-string")
++                + 1;
++        }
++        assert_eq!(
++            body.get(at..at + 8),
++            Some(&[0, 0, 0, 0, 4, 0, 0, 0][..]),
++            "the panel carries IncompleteEmoteDelay (0) and IncompleteEmote (4)"
++        );
++    }
++}

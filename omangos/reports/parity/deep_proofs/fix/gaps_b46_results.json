@@ -1,0 +1,64 @@
+[
+ {
+  "branch": "fix/deep-gap46-castorder",
+  "head": "f1042c54",
+  "fixed": [
+   {
+    "id": "GAP-channel-finish-at-open",
+    "test": "world::cast_pipeline_tests::a_channel_runs_its_successful_finish_when_it_ends_not_when_it_opens, world::cast_pipeline_tests::a_cancelled_channel_never_runs_its_successful_finish",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs (+ `finish: None` in SpellChannel test literals in eventai_tests.rs, pvp_parity_tests.rs, aura_state.rs, world.rs)",
+    "summary": "Commits 3f5844dc and f1042c54 (a clippy follow-up). Confirmed against C++: _handle_immediate_phase leaves an opened channel in SPELL_STATE_CHANNELING, so handle_immediate skips finish(true). The finish then runs from Spell::update when the channel's timer reaches zero, or from Unit::FinishSpell. Spell::cancel calls finish(false), which runs none of it. The Rust code ran finish_successful_cast in execute_cast_inner, and the all-avoided path ran finish_all_missed_tail, as soon as the channel opened. Now the cast stores a ChannelFinish (target, cost, and either a Struck {misses, combo} or an AllMissed tail) in a new SpellChannel::finish field. stop_channel runs it on ChannelStop::Completed, after the channel teardown. On ChannelStop::Cancelled it drops it and removes the held combo triggers and the cast's script value. The per-second health-cost FinishSpell(CURRENT_CHANNELED_SPELL) in aura_state.rs now uses stop_channel(Completed), so it runs the finish too. No existing test had pinned the old behaviour."
+   },
+   {
+    "id": "GAP-partial-hit-avoiders-before-oncast",
+    "test": "world::cast_pipeline_tests::a_partially_hit_casts_avoiders_are_processed_after_on_cast_and_the_late_purge",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit eb7c0dac. Upstream processes unit targets in handle_immediate's DoAllEffectOnTarget walk. That happens after OnCast, the ACTION_LATE purge and the CAST_END proc. In the partially-hit path, the Rust code ran finish_avoiders before run_on_cast. Before the fix the test recorded [miss (caster still invisible), cast]. finish_avoiders now runs right after the unit landings (or after the caster's own landing at launch for a projectile) and before the gameobject effects. The landing plan is taken around the call so casts triggered by the avoiders' procs cannot consume it, matching what a landing's procs see."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-gameobject-true-caster-action-late-gate",
+    "reason": "No observable divergence at this HEAD, so no failing test could be written. Only one path makes an untriggered cast whose true caster is a gameobject: begin_gameobject_cast / finish_gameobject_casts (gameobject_cast.rs) call execute_cast with caster = the object's own guid. run_on_cast then calls remove_auras_on_cast on the object's guid. That function iterates world.sim.aura.book.of(object), and a gameobject never holds auras there (APPLY_AURA effects land on units only), so the purge does nothing. This matches upstream's gate, which exists because m_caster is null for a GO cast. Every other GO-sourced cast is triggered: cast_trap_spell, gameobject_cast_triggered_as, execute_cast_reporting(object, ..., true). cast_triggered_from_object makes the unit the true caster. Adding an explicit `!caster.is_gameobject()` term would only document the gate."
+   }
+  ],
+  "new_gaps": [
+   "All-avoided path (finish_all_missed_cast, cast_state.rs): finish_avoiders runs before the CAST_END proc, which execute_cast_inner raises only after finish_all_missed_cast returns. It also runs after the gameobject effects. Upstream raises CAST_END in Spell::cast before handle_immediate, and handle_immediate walks unit targets before GO targets.",
+   "Even with the fix, the partially-hit instant path processes avoiders as a block after all struck landings. Upstream interleaves hits and avoiders in m_UniqueTargetInfo gathering order (handle_immediate), so the relative order of avoider procs and struck-target procs can differ when an avoider was gathered before a struck target.",
+   "TRIGGERED_CHANNEL_ONLY casts (finish_channel_only_cast, cast_state.rs) never run Spell::finish(true). This applies both when their channel ends (e.g. a ritual helper finished by FinishSpell) and to a non-channeled channel-only cast. So OnSuccessfulFinish, the attribute-gated auto-attack stop and the ENCOUNTER_CREDIT_CAST_SPELL credit are skipped for them.",
+   "A channel whose pushback drives its timer to zero (world.rs, the stop_channel(victim, ChannelStop::Completed) in the channel-pushback path) is ended without credit_completed_channel. Upstream's next Spell::update takes the m_timer == 0 arm, which runs the RewardPlayerAndGroupAtCast quest walk before finish().",
+   "A channeled spell with speed > 0: upstream switches it to SPELL_STATE_TRAVELING at channel end and finishes it in handle_delayed. spells::is_delayed excludes channels, so the port never travels a channel's targets."
+  ],
+  "checks": "All run on HEAD f1042c54 unless noted.\n\nPassed:\n- cargo fmt --check\n- taplo fmt --check\n- cargo clippy --workspace --all-targets -D warnings (clean after the f1042c54 needless_pass_by_value fix)\n- cargo clippy -p world-core --no-default-features --all-targets -D warnings\n- cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --all-targets --features bot-debug -D warnings\n- cargo nextest run --workspace: 8601 passed, 225 skipped. The f1042c54 change was not in the build this run tested; the code is the same apart from taking the argument by reference.\n- typos, ast-grep scan: clean\n- check_upstream_bug_refs.py: 0 mismatches\n- parity drift: 0 errors, 0 warnings\n\nNot confirmed: cargo nextest run -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug. It was still building when I had to report, so its result is unknown. The same crates passed the full workspace nextest, and world-core alone passed 4114 tests.\n\nNo UPSTREAM_BUGS entries were needed: both fixes bring the port back to upstream behaviour. /scratch/omangos-agent-1 was deleted. Build dir /scratch/omangos-fix-1 was kept."
+ },
+ {
+  "branch": "fix/deep-gap46-petengage",
+  "head": "76eba33c1b59de3580082da5bbba8194ff913d32",
+  "fixed": [
+   {
+    "id": "GAP-pet-attackstart-engages",
+    "test": "world::tests::a_pet_entering_combat_puts_its_owner_on_the_enemys_threat_list (updated: it pinned the old engage at swing intent), world::tests::a_pets_first_swing_at_a_passive_victim_drags_its_owner_in (new)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 76eba33c. New runs_pet_ai: a player-controlled creature on PetAI, meaning a pet or a non-possess charm. New attack_start_engages: is_ai_melee && !runs_pet_ai. begin_attack now runs its engage block (arm_combat_for_attack, victim_enters_combat_with, controller propagation) and its aggro raises only when attack_start_engages holds, and attack_start's switch arm uses the same gate. The pet's engagement now happens at DealMeleeDamage's EngageInCombatWithAggressor: in swing, after the outcome roll and only when the outcome is not Immune or Evade. apply_damage's dealer->SetInCombatWith arm now also covers a PetAI dealer. New has_own_combat: for a PetAI creature this reads its pet_combat record, not its melee entry. pet_enters_combat_with and controlled_enters_combat_with now use it as the notInCombat read, so the pet's first landed swing or spell launch still puts its owner in combat and on the enemy's threat list. Mutation check: with both new engage arms removed, the passive-victim test fails."
+   },
+   {
+    "id": "GAP-possessed-attackedby-passive",
+    "test": "world::tests::a_creature_a_player_possesses_takes_no_victim_from_a_hit (new)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Same commit, 76eba33c. Checked first how Unit::AI() routes for a charmed unit: Creature::AI() returns CharmInfo's AI, and TakePossessOf sets that to PossessedAI, which is a UnitAI. The possess record's react state now follows upstream: REACT_PASSIVE when a player possesses a creature that is not his own pet (TakePossessOf :11334-11343); PossessedAI's default REACT_AGGRESSIVE for any other possess; REACT_DEFENSIVE for a plain charm. attacked_by's possessed path now refuses a passive record, which is UnitAI::AttackStart's REACT_PASSIVE gate. begin_attack gets no such gate, because the possessor's own CMSG_ATTACKSWING goes through mover->Attack, not AttackStart. Mutation check: with the attacked_by gate disabled, the test fails on the victim assertion."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "MapData::unit_in_combat (crates/world-core/src/world/map_data_reads.rs:371-375) still counts a PetAI pet's melee entry as combat, so refresh_combat_flag still shows UNIT_FLAG_IN_COMBAT / PET_IN_COMBAT on the pet itself from its attack start. Upstream's Unit::Attack raises no flag. The fix is to exclude PetAI creatures there the way possessed ones are excluded, but that file belongs to BOT-BEHAVE, so I stayed out of it. In world.rs, has_own_combat already gives the right answer for the combat-propagation reads.",
+   "A creature charmed by a creature also runs PetAI upstream (TakeCharmOf :11414, changeAI unless CreatureStaticFlags2::ACTION_TRIGGERS_WHILE_CHARMED). runs_pet_ai is limited to player-controlled creatures, so a creature-charmed creature still engages at attack start. The Rust port also models neither ACTION_TRIGGERS_WHILE_CHARMED nor SetInCombatState's controller arms for a creature master (the controller->IsInCombat AddThreat arm and the controller->AI()->AttackStart arm).",
+   "PetAI::MoveInLineOfSight (PetAI.cpp:95-98) calls owner->SetInCombatState(true, who) right after an aggressive pet's AttackStart on sight. The Rust aggressive-acquire branch in the pet driver (world.rs, the nearest_attackable_creature begin_attack call) does not put the owner in combat on that acquisition. Its first swing now does it instead.",
+   "A pet's own creatureNotInCombat block (EnterCombat / the Aggro trigger, TriggerAggroLinkingEvent, combat start position) is not raised anywhere for a player's pet. controlled_enters_combat_with deliberately skips it. Before this change begin_attack raised it at intent for pets."
+  ],
+  "checks": "All green at 76eba33c: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy for the playerbot / playerbot-host / playerbot-world / world-core / vanilla-world set with --features bot-debug -D warnings; cargo nextest run --workspace (8600 passed); cargo nextest run on the same five crates with --features bot-debug (6211 passed, bot pet and pet-assist tests among them); typos; ast-grep scan (rc 0); check_upstream_bug_refs.py (0 mismatches); parity drift (0 errors, 0 warnings). No ignored tests were run. The commit is SSH-signed and the signature verifies as good. No bot files and no cast_state.rs were edited. The /scratch/omangos-agent-0 scratch dir is removed; the build target /scratch/omangos-fix-0 is kept."
+ }
+]

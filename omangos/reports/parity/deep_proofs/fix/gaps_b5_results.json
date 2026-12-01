@@ -1,0 +1,90 @@
+[
+ {
+  "branch": "fix/deep-gap5-content",
+  "head": "32362a37",
+  "fixed": [
+   {
+    "id": "GAP-necrotic-shard-stale-self-cast-comment",
+    "test": "necropolis_tests::the_communique_starts_the_camp_through_its_impact_visuals_hit",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs",
+    "summary": "The comment was stale: hits from a self-cast are queued in scripts.deferred_spell_hits and delivered after the hook returns. Because of that, receive_communique ran twice, and the camp also started when the visual never landed. Removed the inline call and rewrote the comment, so the camp now starts only from the SPELL_CAMP_RECEIVES_COMMUNIQUE hit, as in upstream. camp_map() now includes 28449 with its real 1.12 data (DUMMY on TARGET_SELF). Commits 50a980cf, plus 32362a37 (a test change clippy required)."
+   },
+   {
+    "id": "GAP-necrotic-shard-spell-hit-target",
+    "test": "necropolis_tests::a_broken_shard_goes_once_its_death_bolt_lands",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/world-core/src/world.rs, crates/world-core/src/world/script_state.rs",
+    "summary": "Ported NecroticShard::SpellHitTarget: a damaged shard despawns once its SPELL_COMMUNIQUE_CAMP_TO_RELAY_DEATH lands. Fixed the engine cause at the root too: a caster's spell_hit_target used to be dropped when its script was busy in its own hook (here the bolt is cast from just_died). Those calls now queue in scripts.deferred_spell_hit_targets and are delivered when the hook returns, the same way deferred_spell_hits already works. Commit 581f4180."
+   },
+   {
+    "id": "GAP-summon-cultists-custom-a",
+    "test": "necropolis_tests::a_seated_cultist_raises_its_shield_and_channels_at_the_crystal",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/content/src/lib.rs",
+    "summary": "The Cultist Engineer AI does need the event. The shard now sends EVENT_SEAT_CULTIST (AI_EVENT_CUSTOM_A / NPC_CULTIST_ENGINEER) from on_summoned, because summons land off-task. CultistEngineerAi (now a stateful Default struct) handles it: corpse delay of 10 s, SPELL_CREATE_SUMMONER_SHIELD and SPELL_MINION_SPAWN_IN on itself, then SPELL_BUTTRESS_CHANNEL 1 s later. The channel reaches the damaged shard through its spell_script_target row 28078 -> 16172. Commit 23e82a02."
+   },
+   {
+    "id": "GAP-testkit-kill-leaves-dummy-alive",
+    "test": "world-core world::testkit::tests::a_killed_creature_is_left_dead",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/testkit.rs, crates/content/src/world_scripts/scourge_invasion.rs",
+    "summary": "ScriptHarness::kill called kill_creature, which only handles what happens after death; in production the killing blow has already set health to 0. kill now sets the creature's health to 0 first. The scourge test that worked around this with ctx.instakill now uses map.kill. Commit 34b33ad3."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "npc_cultist_engineer::JustDied is not ported. When a cultist dies, the nearest Damaged Necrotic Shard within 15 yd should self-cast SPELL_DAMAGE_CRYSTAL (28041, 100 physical damage, which passes the shard's own-faction damage gate), and the GO_SUMMONER_SHIELD within CONTACT_DISTANCE should be deleted. The CultistEngineerAi doc still calls this out of scope.",
+   "The cultist ritual (CultistEngineerAi::on_gossip_select) despawns the cultist. Upstream kills it with SPELL_QUIET_SUICIDE, so its JustDied and the 10 s corpse run. Switching to a self-instakill from inside the hook is not enough: dispatch_script drops the dying creature's own just_died while its script is busy (in_flight). Fixing it needs a deferred death-hook delivery, like the deferred spell_hit and spell_hit_target queues.",
+   "Same engine root as above: ScourgeMinionAi's doc says 'our dispatch forbids the shard re-entering its own hooks', and it applies the Shadow of Doom zap's quarter-health damage from the Shadow, because a self-inflicted killing blow inside a hook loses just_died. Deferring just_died (and other self-reentrant hooks) the way spell hits are deferred would allow the faithful shard-side SpellHit self-damage."
+  ],
+  "checks": "All passed. cargo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace (7566 passed, 220 skipped); typos; ast-grep scan (exit 0). Every commit is SSH-signed and ends with the Co-Authored-By line."
+ },
+ {
+  "branch": "fix/deep-gap5-nav",
+  "head": "e7f924e1",
+  "fixed": [
+   {
+    "id": "GAP-victim_reachable-pathfinder_route",
+    "test": "crates/world-core/src/world/pathfinder_route_tests.rs a_chaser_reaches_a_victim_beside_the_mesh_but_not_one_on_a_ledge",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (victim_reachable), crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit b5c811cc. victim_reachable (EventAI TARGET_NOT_REACHABLE) used the complete-only point-in-polygon find_path and accepted an endpoint within 5 yd. It now routes through MapState::pathfinder_route (the mover's filter, ends located within the 5/10-yd boxes, swim/fly no-poly shortcut). It then tests the route's last point with the existing is_reachable_position_to_target (combined combat reach in 2D, plus the flier Z arm). On PATHFIND_NOPATH it tests the creature's own position, as ChaseMovementGenerator::Update does after a failed dispatch. Red before: the victim 2 yd off the mesh edge was reported unreachable."
+   },
+   {
+    "id": "GAP-canPathTo-stricter-than-PATHFIND_NORMAL",
+    "test": "crates/world-core/src/world/pathfinder_route_tests.rs a_bot_swims_across_a_flooded_trench_but_not_a_dry_one (new harness::terrain::trench fixture plus a resident flooded .map tile)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (bot_can_path, bot_can_path_to, bot_path_step_end, liquid_status_resident/liquid_status_over), crates/terrain/src/lib.rs (HeightMap::liquid_status_resident), crates/world-core/src/bot_host.rs (BotCoreConfig.target_pos_recalc_distance), crates/playerbot-host/src/lib.rs, crates/world-core/src/world/{bot_decide,bot_ops,bot_travel_exec}.rs (predicate sites only), crates/world-core/src/world/harness.rs",
+    "summary": "Commit 8b9bb00c (lint follow-up e7f924e1). Ported WorldPosition::canPathTo faithfully for every bot predicate: bot_can_pathfind_to on the map thread and in the decide pass, the cross-continent dock pick, the travel planner's can_walk, nav_can_reach, and the summon stranded check. The port chains up to 40 getPathStepFrom attempts and stops on an empty step or one that moves less than recalc_distance. It then requires the chain's end within TargetPosRecalcDistance (2D, configurable, default 0.1) and within 2 yd of height. NORMAL and INCOMPLETE steps both count. A partial step that ends underwater within 50 yd of an underwater target in line of sight swims on 5 yd toward it. Both passes run the one predicate over the same resident LosView. To support that, I added a read-only liquid query with the ReqLiquidType mask. Red before: a plain PATHFIND_NORMAL test gave false where the swim-on gives true (I checked by disabling the swim-on branch). The playerbot area costs (water 10, areas 12 and 13) are not carried: they choose between complete routes and cannot change the verdict, and the code doc says so."
+   },
+   {
+    "id": "GAP-per-tile-walkableClimb",
+    "test": "crates/nav-query/src/poly_mesh.rs tests a_routes_start_is_located_by_the_tiles_own_agent_climb (owned mesh, mmap MeshHandle and TileSet) and a_navtile_carries_its_agent_climb_and_a_v6_tile_still_reads",
+    "red_seen": true,
+    "files": "crates/nav-build/src/{lib,collision,navmesh,pipeline}.rs, crates/nav-build/tests/real_navmesh.rs, crates/nav-query/src/poly_mesh.rs, crates/nav-query/tests/terrain_route.rs, crates/nav/src/backend_rust.rs",
+    "summary": "Commit 7afea488. NAV_FORMAT_VERSION is now 7, and readers accept v6..=v7 (nav_format_readable). v7 writes the tile's walkableClimb (f32 yards) into the flattened navtile's 16-byte header pad. The rkyv archive layout is unchanged, so the zero-copy MeshHandle reads both versions. A v6 tile falls back to TERRAIN_AGENT_CLIMB (MODEL_AGENT_CLIMB for a model). The collision and postcard layouts did not change. The build's MeshEncoder now passes config.walkable_climb_yards() through with_agent_climb. PolyNavMesh carries the climb as an rkyv-skipped field set from the header, MeshHandle reads it at open, and TileSet entries carry each tile's climb into locate. Red: the 7-cell case fails when the constant is used. Checked against the CURRENT shipped data/nav (header bytes show v6): real_poly_mesh and facade_tile_residency pass. To activate the climb, re-extract only Azeroth and DireMaul: rm -r data/nav/rnav/Azeroth data/nav/rnav/DireMaul && cargo run --release -p extractor -- nav --client /games/games/Karatefylla-Vanilla --out data --maps Azeroth --maps DireMaul (data/nav was not regenerated here)."
+   },
+   {
+    "id": "GAP-neighbour-ADT-edge-strips",
+    "test": "crates/nav-geom/src/terrain.rs a_neighbour_lends_only_its_edge_strip + each_neighbour_lends_the_strip_that_touches_the_tile; crates/nav-geom/tests/real_data.rs terrain_tile_extracts_in_the_server_frame (ignored, needs OMANGOS_CLIENT_DIR; run against /games/games/Karatefylla-Vanilla/Data)",
+    "red_seen": true,
+    "files": "crates/nav-geom/src/{terrain,extract}.rs, crates/nav-geom/tests/real_data.rs",
+    "summary": "Commit e81aa03c. terrain::Portion ports TerrainBuilder's Spot/getLoopVars (ENTIRE plus the one-quad LEFT/RIGHT/TOP/BOTTOM strips) onto our row (-X) / column (-Y) grid. add_terrain and tessellate take a portion; a neighbour's strip sets no area ids. extract_tile appends each neighbour's touching strip (terrain and liquid), but only when the tile has a surface of its own, as upstream's loadMap does. A missing or unparsable neighbour lends nothing. I updated the existing real-data test, which had pinned terrain to the tile span within 1 yd: it now allows the one-quad strip and requires terrain beyond all four edges. Red without the strips: beyond=[0,0,0,0]. Green: [1024,896,1024,960]. Takes effect only after re-extraction: rm -rf data/nav/rnav && cargo run --release -p extractor -- nav --client /games/games/Karatefylla-Vanilla --out data --threads 16 (not run here)."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-decide-pass-swim-no-poly-shortcut",
+    "reason": "Not a divergence once the bot predicates are PlayerBots' canPathTo (fixed above). WorldPosition::getPathStepFrom (classic/src/modules/PlayerBots/playerbot/WorldPosition.cpp:1013-1016) returns the path only if `type == PATHFIND_INCOMPLETE || type == PATHFIND_NORMAL`, compared exactly. The swim/fly no-polygon shortcut sets PathType(PATHFIND_NORMAL | PATHFIND_NOT_USING_PATH) (PathFinder.cpp:434/438), so that step yields an empty path and canPathTo is false. The bot predicates therefore must NOT apply the shortcut, and neither pass does. The water case that does matter for bots is the underwater swim-on of an INCOMPLETE step, which needs IsUnderWater. It is now available read-only in the decide pass (liquid_status_resident), and both passes apply it identically (commit 8b9bb00c)."
+   }
+  ],
+  "new_gaps": [
+   "MapState::pathfinder_route / nav-query route_filtered do not port BuildPolyPath's farFromPoly shortcut (PathFinder.cpp:452-491). When an end is more than 7 yd from its polygon and the far point is underwater (CanSwim), or not underwater and CanFly, upstream returns PATHFIND_NORMAL|NOT_USING_PATH over a straight shortcut. The playerbots build skips it if a player's end is higher than its start. Ours always returns INCOMPLETE with the goal pulled onto the polygon. This affects every mover; for bot canPathTo, upstream's shortcut step is empty (false) where ours may swim on.",
+   "sweep_unreachable_victim_evades' doc comment (world.rs ~37450) still claims chase never launches a leg that ends short ('nav-query's route discards partial corridors'). plan_leg now routes through find_path_filtered, which returns partial routes, so the derived IsReachable there (spline in flight => reachable) may treat an in-flight partial leg as reachable. Upstream DispatchSplineToPosition(checkReachable=true) refuses such a leg.",
+   "EventAI TARGET_NOT_REACHABLE (victim_reachable) does not check that the top motion generator is Chase. Upstream calls GetMotionMaster()->GetCurrent()->IsReachable(), and the base MovementGenerator::IsReachable returns true for a non-chase generator.",
+   "The map-thread bot_can_pathfind_to (bot_ops.rs ~5450) still fails open (true) on a map with no nav data, while the decide pass (LosView::empty) answers false. Upstream canPathTo on a map without mmaps gets PATHFIND_NORMAL|NOT_USING_PATH and therefore false."
+  ],
+  "checks": "cargo fmt --check: pass. cargo clippy --workspace --all-targets -- -D warnings: pass. cargo clippy -p world-core --no-default-features --all-targets -- -D warnings: pass. cargo nextest run --workspace: 7568 passed, 220 skipped. typos: pass. ast-grep scan: exit 0. cargo run -p docgen -- --check: pass. The real-data tests real_poly_mesh and facade_tile_residency ran against the shipped v6 data/nav (/home/cg/Code/gitea/CarlG/omangos/data/nav, Azeroth 49_31) and pass. The ignored nav-geom real_data terrain test was run with OMANGOS_CLIENT_DIR=/games/games/Karatefylla-Vanilla/Data and passes. All 5 commits are SSH-signed (%G? = G)."
+ }
+]

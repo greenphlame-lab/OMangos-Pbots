@@ -1,0 +1,206 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.minplayersperteam, t.maxplayersperteam, t.minlvl, t.maxlvl, t.playerskinreflootid, a.map AS amap, a.x AS ax, a.y AS ay, a.z AS az, a.o AS ao, h.map AS hmap, h.x AS hx, h.y AS hy, h.z AS hz, h.o AS ho FROM vanilla.battleground_template t JOIN vanilla.world_safe_locs a ON a.id = t.alliancestartloc JOIN vanilla.world_safe_locs h ON h.id = t.hordestartloc",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.battleground_template",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "minplayersperteam",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.battleground_template",
+            "name": "minplayersperteam"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "maxplayersperteam",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.battleground_template",
+            "name": "maxplayersperteam"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "minlvl",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.battleground_template",
+            "name": "minlvl"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "maxlvl",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.battleground_template",
+            "name": "maxlvl"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "playerskinreflootid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.battleground_template",
+            "name": "playerskinreflootid"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "amap",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "ax",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "ay",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "az",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "z"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "ao",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "o"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "hmap",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "hx",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "hy",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "hz",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "z"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "ho",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "o"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "24af1a40c219d6582daad2cdc94a4901bda4c5d58b3351afb5341d4e60269041"
+}

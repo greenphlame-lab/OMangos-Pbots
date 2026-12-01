@@ -1,0 +1,89 @@
+[
+ {
+  "branch": "fix/deep-gap25-engine",
+  "head": "2429be48",
+  "fixed": [
+   {
+    "id": "GAP-take_reagents ignores triggered / IgnoreItemRequirements",
+    "test": "cast_pipeline_tests::a_triggered_cast_takes_neither_its_reagents_nor_its_power; trade_ops::tests::an_enchant_on_the_nontraded_slot_is_held_until_the_trade_completes (existing; checks that FORCE_COSTS still pays its reagents)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/trade_ops.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 2cf208db. take_reagents now returns early for a non-player caster and when the new ignores_item_requirements() holds. That is a triggered cast with no TRIGGERED_FORCE_COSTS, or a FORCE_COSTS cast whose target item is the caster's own (the double-shard arm, Spell.cpp:6404-6431). FORCE_COSTS is carried by a new one-shot sim.cast.next_force_costs flag, which execute_cast_inner takes on entry. Only cast_held_trade_spell sets it, matching upstream, where TradeHandler is the only FORCE_COSTS caller. finish_all_missed_cast gets the flag too."
+   },
+   {
+    "id": "GAP-take_reagents cast item that is its own reagent",
+    "test": "cast_pipeline_tests::a_used_up_cast_item_that_is_its_own_reagent_counts_as_one_more; cast_pipeline_tests::a_cast_item_that_is_its_own_reagent_spends_no_charge",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 2cf208db. A cast item whose entry is a reagent stops being the cast item, as upstream sets m_CastItem = nullptr. When its template charge is negative and fewer than two charges are left, it adds 1 to the reagent count. take_reagents returns the cast item still in play. After it, the SPELL_GO (caster guid in place of the item), the landing's cast_item scope, the SUMMON_CHANGE_ITEM conversion and take_cast_item all use that returned item. The cooldown keeps the original item's overrides, because upstream's SendSpellCooldown runs before TakeReagents. Before the fix, the used-up case left one item too many: take_item ate the cast item, so take_cast_item found nothing to take. The multi-charge case also spent a charge that upstream does not."
+   },
+   {
+    "id": "GAP-pay_cast_cost triggered/item cost audit",
+    "test": "cast_pipeline_tests::a_triggered_cast_takes_neither_its_reagents_nor_its_power; trade_ops::tests::a_traded_enchant_takes_its_reagent_but_no_mana",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/trade_ops.rs",
+    "summary": "Commit 2cf208db. I audited every execute_cast caller with a script (calls.py, kept under /scratch/omangos-agent-1). The only one passing a non-zero cost on a triggered or item cast was cast_held_trade_spell: it priced its triggered FORCE_COSTS spell with power_cost and took the mana. Upstream never prices a triggered spell: CheckPower runs only when !m_ignoreCosts && !m_IsTriggeredSpell, at Spell.cpp:5151. It also never prices an item cast (CalculatePowerCost returns 0 for one). The fix is at the root: execute_cast_inner zeroes the cost for any triggered or item cast, which also zeroes the discount-on-miss refund. The trade path now passes 0."
+   },
+   {
+    "id": "GAP-SPELL_EFFECT_SPAWN (46) UNIT_FLAG_SPAWNING",
+    "test": "effect_parity_tests::the_spawn_in_spells_clear_the_spawning_flag_and_nothing_else_does",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/effect_parity_tests.rs",
+    "summary": "Commit 2429be48. The gap was real, though not quite as reported. Effect 46 was not falling through to log_unported_effect: it sat in the SILENT no-op list. That entry rested on a false claim that creatures never carry the flag. A creature takes its template UnitFlags, and in the local DB Rookery Whelp 10161 and Onyxian Whelp 11262 have UnitFlags 2 and cast 15750 when they spawn (EventAI 1016101/1126201), so both stayed unattackable. Effect 46 now has its own arm, which clears UNIT_FLAG_SPAWNING from the caster through set_unit_flag_bit, for spells 15750 and 26262 only. The stale SILENT doc comment is corrected."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "check_items_refusal (cast_state.rs, the reagent loop in Spell::CheckItems) has no branch for a cast item that is itself a reagent. Upstream Spell.cpp:6571-6586 adds 1 to the required count when that item will be used up, so a lone expendable reagent item with reagent count 1 is refused SPELL_FAILED_REAGENTS upstream but allowed in the port. check_items_refusal also does not skip its reagent and totem tests under IgnoreItemRequirements(), the check at Spell.cpp:6558. Whether it is ever reached for a triggered cast was not audited.",
+   "TRIGGERED_IGNORE_COSTS on a non-triggered cast (e.g. Warrior.cpp:71, Retaliation 20240) and TRIGGERED_CHANNEL_ONLY (GameObject.cpp:1882, the summoning-ritual channel) have no port representation. Both also set IgnoreItemRequirements upstream. Each matters only if a spell cast with that flag lists reagents or a cost, which I did not check."
+  ],
+  "checks": "All green at 2429be48: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, clippy -p world-core --no-default-features, the bot-debug clippy set, cargo nextest run --workspace (7945 passed), bot-debug nextest (5708 passed), typos, ast-grep scan (exit 0), check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors, 0 warnings). Every new test was seen failing on its assertion before its fix: I put back the pre-fix source from git show HEAD, kept backups under /scratch/omangos-agent-1/, then copied the fixed files back. Both commits are SSH-signed (G)."
+ },
+ {
+  "branch": "fix/deep-gap25-targets",
+  "head": "65766ceb",
+  "fixed": [
+   {
+    "id": "GAP-finisher-combo-on-enemy-miss",
+    "test": "crates/world-core/src/world/cast_pipeline_tests.rs::a_hostile_finisher_avoided_by_its_enemy_keeps_the_combo_points",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit d2fa1ca6. Confirmed real: when the enemy entry missed and the caster entry hit, the caster landing in apply_unit_landings reported consumed_combo, so the points were dropped. Fixed with a new LandingPlan (caster_mask, target_mask, caster_struck, keep_combo). execute_cast_inner sets it and TravelingLanding carries it, and apply_unit_landings reads it. keeps_combo_points ports Spell::finish :3768-3786: a non-positive spell keeps its points when any non-caster entry missed. finish_all_missed_cast applies the same verdict, so a positive finisher whose entries all missed now drops its points, as upstream does."
+   },
+   {
+    "id": "GAP-caster-targetinfo-hit-roll",
+    "test": "crates/world-core/src/world/cast_pipeline_tests.rs::an_evading_caster_evades_its_own_hostile_self_targeted_effect",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs",
+    "summary": "Commit d2fa1ca6. The caster's own entry now gets spell_hit_roll_masked(caster, caster, caster-side mask), as AddUnitTarget :946 does for every new entry. A positive mask is checked for immunity only. A hostile mask can evade or resist, and a rolled resist records its heartbeat chance. An avoided caster entry is listed under its miss, and apply_unit_landings skips the caster landing when plan.caster_struck is false. The IMMUNE2 rewrite still wins."
+   },
+   {
+    "id": "GAP-A-B-sides-merged",
+    "test": "crates/world-core/src/world/cast_pipeline_tests.rs::a_slot_lands_on_the_units_of_both_its_sides, ::an_effect_naming_the_caster_in_a_and_a_unit_in_b_lands_on_both, ::a_require_all_targets_spell_fails_when_one_side_of_a_slot_is_empty",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world/unit_target_lists.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 65766ceb. Effects whose implicit type fills units (UNIT, UNIT_DEST, CORPSE, SPECIAL_UNIT) now gather one list per side (A and B). A slot whose two sides are both unit modes is gathered through a single-mode view. REQUIRE_ALL_TARGETS is judged per side, on the row's own unit modes. A TARGET_UNIT_CASTER side adds the caster's entry (lists.caster_mask), so caster-in-A plus unit-in-B CREATE_ITEM quest spells now give the player the item: Empty Phial 11513, Filling Empty Jar 15698/15699/15702, Soul Claim 17048 and others. The hit walk, the threat pass and apply_unit_landings now take their masks from the lists' caster_mask and target_mask instead of split_effects_by_caster_target. Also ported FillFromTargetFlags/CanEffectBeFilledWithMask for rows that name no target mode, and the area-aura owner rules (B side skipped when it is an area mode; the caster when the aura has no single target). A unit-type effect with neither now gets no units, as upstream. 11 existing tests had zeroed target modes that relied on the old fallback; they now carry their live rows' modes, listed in the commit message."
+   },
+   {
+    "id": "GAP-spelltargetmgr-dropped-verdicts",
+    "test": "crates/world-core/src/world/cast_pipeline_tests.rs::a_side_an_area_aura_dropped_gathers_nothing",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world/unit_target_lists.rs",
+    "summary": "Commit 65766ceb. New spells::spell_targeting_data ports SpellTargetMgr::Initialize in full: implicitType (effect_implicit_type), targetMask[eff][side] and ignoredTargets[eff][side], built on the existing subsequent_target_verdict. For unit-filling effects, a dropped side (an area-aura source meeting a later identical area unit target) now gathers nothing, and a folded side's effect rides the earlier side's targetMask. Only partly fixed: when the later effect is LOCATION_DEST, it is not unit-filling and still uses the per-slot path, so it still lands on the representative list. That part depends on the targetless/dest execution described under the targetless-effects item."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-targetless-effects-ride-representative-list",
+    "reason": "Confirmed real but not fixed. Effects whose implicit type fills no units (NONE, LOCATION_DEST, and likewise GAMEOBJECT/LOCK/ITEM) still use riding_list: they land once per unit of the first area list, else on the explicit target. Upstream runs them once with no unit (m_targetlessMask / AddDestExecution -> DoAllTargetlessEffects). In 1.12 data that is 99 TRIGGER_SPELL 0/0 slots in AoE spells (e.g. Breath 17086), dummies on dest-only modes, and summons (Poison Cloud 12766's SUMMON_WILD). What is needed: a targetless execution path, an extension of run_dest_effects/execute_dest_effects (which today only handle PERSISTENT_AREA_AURA). It must run the effect handlers once per cast with no unit target: the apply_world_effects arms, effect script hooks, trigger chance and spell log. Those handlers sit inside land_spell's per-target hit handling (engagement, procs, crit, AI SpellHit), so this is a refactor of the land_spell monolith in world.rs. Once that path exists, riding_list can be removed and the non-unit-filling effects masked out of the lists. One part of this item is fixed in 65766ceb: unit-TYPE effects with no unit mode now get no units, as upstream, instead of riding."
+   }
+  ],
+  "new_gaps": [
+   "Delayed (projectile) casts: apply_unit_landings runs the caster-side landing on every projectile landing, so a caster-targeted effect of a multi-target projectile spell lands once per struck unit. Also, when every unit entry of a projectile cast missed but the caster entry was struck, nothing is queued (hit is empty and it is not the all-missed path), so the caster-side effects never land. Upstream's caster TargetInfo has timeDelay 0 and is processed once ('process self immediately', _handle_immediate_phase).",
+   "When the caster is both gathered by a target-side list (e.g. a party/raid list) and named by a caster-targeted effect, apply_unit_landings calls land_spell on it twice: the target-side mask in the per-unit loop, then the caster mask in the caster landing. Upstream merges both into one TargetInfo and calls DoAllEffectOnTarget once.",
+   "The caster's own entry is not checked for reflect (try_reflect) before its hit roll. Upstream's SpellHitResult(caster, caster, ...) with m_reflectable can answer SPELL_MISS_REFLECT for a hostile self-targeted magic effect.",
+   "FillFromTargetFlags' neutralFlagFill (CheckTarget's neutral-fill exception) is not modelled. A row with no target mode now fills from the explicit target, but the CheckTarget relation exception it implies is not carried."
+  ],
+  "checks": "All green at 65766ceb (logs in /scratch/omangos-agent-0/gate/). Exit 0 for: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world), typos, ast-grep scan, check_upstream_bug_refs.py, and parity drift. cargo nextest run --workspace: 7946 passed. Bot-debug nextest: 5709 passed. All five new or changed-behaviour tests were seen red against the pre-fix sources. Commits d2fa1ca6 and 65766ceb are SSH-signed via /home/cg/.ssh/agent/s.DJazck0stC.sshd.761319.dcGNAQ4haP. No UPSTREAM_BUGS entries were needed: every item was a port divergence. The upstream single-target fold onto a LOCATION_DEST source was checked and has no 1.12 data instance."
+ }
+]

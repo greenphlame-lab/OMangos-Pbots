@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT displayid1 AS \"displayid1!\" FROM plugins.creature_template_all WHERE entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "displayid1!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid1"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ba013701b3c13539ffde15a10ade96e15c3f1cd746b67d44c4e6f8e2e90499da"
+}

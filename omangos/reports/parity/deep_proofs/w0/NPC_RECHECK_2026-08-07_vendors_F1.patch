@@ -1,0 +1,93 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..a5f6bdd7 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -19060,8 +19060,19 @@ impl MapState {
+         }
+         // The generic interaction relation on top of this handler's own VENDOR mask. upstream:
+         // classic/src/game/Entities/ItemHandler.cpp `WorldSession::HandleListInventoryOpcode`
+-        // (`GetNPCIfCanInteractWith(vendorGuid, UNIT_NPC_FLAG_VENDOR)`) → `Unit::CanInteract`
+-        if !self.can_interact(player_guid, vendor) {
++        // (`GetNPCIfCanInteractWith(vendorGuid, UNIT_NPC_FLAG_VENDOR)`) → `Unit::CanInteract`,
++        // plus its `IsWithinDistInMap(this, INTERACTION_DISTANCE)` reach gate. A refusal is
++        // `SendSellError(SELL_ERR_CANT_FIND_VENDOR, nullptr, ObjectGuid(), 0)` (ItemHandler.cpp:715).
++        if !self.can_interact(player_guid, vendor)
++            || !self.npc_within_interaction_distance(player_guid, vendor)
++        {
++            let (opcode, body) = wire::server::vendor::sell_item_result(
++                0,
++                0,
++                wire::server::vendor::sell_result::CANT_FIND_VENDOR,
++                0,
++            );
++            self.send_raw(player_guid, opcode, body);
+             return;
+         }
+         let Some(Entity::Creature(creature)) = self.sim.map.get(vendor) else {
+@@ -65664,6 +65675,20 @@ impl MapState {
+         self.is_pvp_flagged(target)
+     }
+ 
++    /// Whether `target` is within `INTERACTION_DISTANCE` of `unit`, widened by both combat reaches.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::GetNPCIfCanInteractWith` (:2449)
++    /// `unit->IsWithinDistInMap(this, INTERACTION_DISTANCE)` → `WorldObject::_IsWithinDist`
++    fn npc_within_interaction_distance(&self, unit: ObjectGuid, target: ObjectGuid) -> bool {
++        /// upstream: ObjectDefines.h `INTERACTION_DISTANCE`.
++        const INTERACTION_DISTANCE: f32 = 5.0;
++        let (Some(a), Some(b)) = (self.sim.map.get(unit), self.sim.map.get(target)) else {
++            return false;
++        };
++        let reach = INTERACTION_DISTANCE + self.combat_reach(unit) + self.combat_reach(target);
++        geometry::distance_3d(&a.position(), &b.position()) < reach
++    }
++
+     /// Whether `unit` may interact with `target` — the one predicate behind every "walk up to an NPC
+     /// and open its window" handler (gossip, vendor, trainer, stable master, petitioner, …). Three
+     /// parts, in upstream's order: the target must be selectable, it must carry at least one
+@@ -126316,6 +126341,45 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// The vendor window only opens within `INTERACTION_DISTANCE` of the vendor. A list request from
++    /// across the map is refused with `SMSG_SELL_ITEM(SELL_ERR_CANT_FIND_VENDOR)` and no inventory.
++    ///
++    /// upstream: classic/src/game/Entities/ItemHandler.cpp `WorldSession::SendListInventory`
++    /// (:711-717) → classic/src/game/Entities/Player.cpp `Player::GetNPCIfCanInteractWith`
++    /// (:2449, `IsWithinDistInMap(this, INTERACTION_DISTANCE)`)
++    #[tokio::test]
++    async fn a_vendor_list_from_two_hundred_yards_is_refused() {
++        // Arrange: a vendor 200 yards from the player, on the same map.
++        let mut fixture = TestMap::new();
++        let player = fixture.spawn_player(|_| {});
++        let vendor = fixture.spawn_creature(|creature| {
++            creature.npc_flags = npcflag::VENDOR;
++            creature.position.x = 200.0;
++        });
++        let _ = fixture.drain_packets(player);
++
++        // Act
++        fixture.map().send_vendor_list(player, vendor);
++
++        // Assert
++        let sent = fixture.drain_packets(player);
++        assert!(
++            !sent.iter().any(|out| matches!(out,
++                Outgoing::Packet { opcode, .. } if *opcode == wire::opcodes::SMSG_LIST_INVENTORY)),
++            "no vendor window opens from 200 yards"
++        );
++        let refusal = sent.iter().find_map(|out| match out {
++            Outgoing::Packet { opcode, body } if *opcode == wire::opcodes::SMSG_SELL_ITEM => {
++                body.last().copied()
++            }
++            _ => None,
++        });
++        assert_eq!(
++            refusal,
++            Some(wire::server::vendor::sell_result::CANT_FIND_VENDOR),
++            "the refusal is SELL_ERR_CANT_FIND_VENDOR"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

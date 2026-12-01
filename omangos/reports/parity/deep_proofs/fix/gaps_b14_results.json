@@ -1,0 +1,56 @@
+[
+ {
+  "branch": "fix/deep-gap14-area",
+  "head": "e71f4a1bec8d702bb9d59ad8d82193b95836a72d",
+  "fixed": [
+   {
+    "id": "GAP-persistent-area-aura-spawns-per-target",
+    "test": "world::persistent_area_cast_tests::a_persistent_area_spawns_one_ground_object_per_cast_whatever_it_sweeps_up, ::a_striking_ground_spell_hits_each_enemy_and_lays_one_object, ::a_projectiles_ground_aura_lands_when_it_reaches_the_destination",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/persistent_area_cast_tests.rs",
+    "summary": "Confirmed real: with 3 enemies, Consecration 20922 and Flamestrike each spawned 3 dynobjects, and with 0 enemies they spawned none. I ported upstream's SPECIAL_DEST handling. New spells::executionless_effect_mask and split_landing_effects. New MapState::execute_dest_effects and run_dest_effects (AddDestExecution plus DoAllTargetlessEffects(true)) run once per cast, ahead of the unit landings and also on the all-missed path. A delayed projectile cast queues them on a new cast_state::DestLanding timetable, which land_dest_executions drains and the cancel-delayed path drops. apply_landings, the impact recheck and the threat split remove the executionless bits. The PAA arm of apply_world_effects is now a documented no-op. spawn_persistent_area takes the center fixed at cast time. The port still makes one object per cast, from the first PAA slot only."
+   },
+   {
+    "id": "GAP-spell-go-executionless-targets",
+    "test": "world::persistent_area_cast_tests::the_executionless_enemies_ride_the_spell_go_and_take_nothing_from_the_cast",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs",
+    "summary": "Confirmed real: SMSG_SPELL_GO for a mode-28 Blizzard listed the caster as its only hit ([1]) instead of the enemies at the dest. area_gather_slot now gathers TARGET_ENUM_UNITS_ENEMY_AOE_AT_DYNOBJ_LOC (28) as the PUSH_DEST_CENTER hostile sweep (TARGET_LOS_CASTER). A spell whose only unit-side effects are executionless lists that sweep and nothing else, with no fallback to the packet unit. Those units roll their hit result and go into the GO hit or miss lists (WriteSpellGoTargets :4068-4091). They get no effect, engagement, procs, miss log or reflected landing, and they count only toward the spell_threat divisor."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Upstream Spell::EffectPersistentAA creates one DynamicObject per PAA effect slot, each with its own eff_idx. The port keeps a deliberate one-object-per-cast policy built on the first PAA slot, and apply_persistent_area_hit only does that slot's damage aura. Result: Hurricane 16914's second slot (aura 138, the attack-speed slow) is never applied. 13 spells in 1.12 carry 27 in two or more slots.",
+   "Upstream SendChannelStart uses the slot-0 PAA dynobject as the channel object (Spell.cpp :4208-4209), and EffectPersistentAA calls SetChannelObject. The port's start_spell_channel uses the cast's unit target for UNIT_FIELD_CHANNEL_OBJECT and SMSG_SPELL_UPDATE_CHAIN_TARGETS on channeled ground spells (Blizzard, Rain of Fire, Volley, Hurricane).",
+   "The port broadcasts SMSG_SPELLLOGMISS for every ordinary avoided target (cast_state::execute_cast_inner and finish_all_missed_cast). Upstream sends SPELLLOGMISS only from immunity and damage-shield paths (Unit::SendSpellMiss callers at Spell.cpp :1382/:1405/:1433 and Unit.cpp :2270)."
+  ],
+  "checks": "All green at e71f4a1b, with CARGO_TARGET_DIR=$HOME/.cache/omangos-fix-0 and SQLX_OFFLINE=true: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings; cargo nextest run --workspace (7684 passed, 220 skipped); the same bot-debug package set under nextest (5490 passed, 146 skipped); typos and ast-grep scan clean. I did not run taplo, cargo test --doc or docgen: no TOML or doc-generating source was touched. The commit is SSH-signed (%G? = G). Before the fix, all 4 new tests were red on their assertions. I mutation-checked the delayed-dest test: with the delay bypassed it fails."
+ },
+ {
+  "branch": "fix/deep-gap14-lint",
+  "head": "cf412263",
+  "fixed": [
+   {
+    "id": "GAP-allow-to-expect-lint-sweep",
+    "test": "Lint attributes have no runtime test. The proof is the clippy gate: workspace --all-targets, world-core --no-default-features, the bot-debug gate set, portal under ssr / hydrate (native and wasm32), and the ruleset plugin. All are clean, so every remaining #[expect] is fulfilled in every set the gate builds.",
+    "red_seen": true,
+    "files": "214 files: world-core (except bot_*.rs and inspect.rs), wire (src + tests), nav-*, content, wasm-host, portal, realmd, dbc, db/shared build.rs, observability, plugin-idl, terrain, admin-proto, dbtool, extractor, nav-viewer, omangos-mcp, mangos-admin, plugins/ruleset",
+    "summary": "Commit 6c774ea3. Every #[allow(...)] outside the bot area is now #[expect(...)], including apply_world_effects in world.rs and level_penalty in spells.rs. Switching to #[expect] exposed about 150 suppressions that had already gone stale. A script removed each one clippy reported as unfulfilled, and a comment was deleted where it only justified the removed attribute. Lints that fire in only one build use cfg_attr: roll_swing_outcome's unused_self and map_data_reads' wildcard_imports apply outside test builds only. Two stay #[allow] with a reason, because no #[expect] can be fulfilled there: the leptos #[server] fns in bin/portal/src/auth.rs (the lint lands on the macro-generated fn) and crates/wire/tests/common/mod.rs (every test binary compiles it, only some use hx). portal's hydrate-only unsafe_code allow was dead even on wasm32 and is removed."
+   },
+   {
+    "id": "GAP-skill-step-target-type-unknown",
+    "test": "crates/world-core/src/spells.rs tests: an_untargeted_skill_step_reaches_no_unit, a_lone_unknown_typed_effect_reaches_no_unit_even_with_targets, an_area_target_folds_an_unknown_effect_only_over_an_identical_gather, and a_skill_step_sharing_the_learn_effects_caster_target_runs_on_the_caster (this last one pins the fold path)",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs",
+    "summary": "Commit cf412263. The gap is real. Upstream SKILL_STEP's requiredTarget is TARGET_TYPE_UNKNOWN, and FillTargetMap's type switch has no arm for it, so the effect's own unit list is thrown away. It lands only when SpellTargetMgr::Initialize folds it into an earlier effect's targetMask for the same implicit target. In the live data that happens only for the 6 cookbook spells (19886 etc., both effects on TARGET_UNIT_CASTER) and Silithyst Cap Reward. The 71 untargeted trainer teach spells (2021, 1810 Lockpicking, riding, tracking) never run SKILL_STEP upstream, but the port ran it on the packet target. split_effects_by_caster_target now ports that fold and takes the spell_script_target rows. The port covers the ignore/targetMask walk, CanEffectConsumeTarget, the chain/radius rule, CheckBoundsEqualForEffects, the two drop-without-fold exceptions, and DYNAMIC source resolution. It also adds effect_required_target, a port of the SpellEffectInfoTable requiredTarget column, and MapState::split_effects, which feeds every call site."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "#[allow] remains in BOT-BEHAVE's area, skipped on purpose: bin/vanilla-world (e2e.rs, server.rs, query.rs, main.rs, gmticket.rs, admin.rs, playerbots.rs, about 45 sites), tools/bot-inspector (decisions.rs, breakpoints.rs), crates/playerbot*, and world-core's bot_host.rs, bot_ops.rs, bot_travel_exec.rs and bot_decide.rs.",
+   "Other TARGET_TYPE_UNKNOWN effects now also reach no unit unless folded: PORTAL 12 (2 spells), STEALTH 48, DETECT 49, GUARANTEE_HIT 52, THREAT_ALL 91 (2 spells) and 122. This matches upstream. Any port arm for these that relied on the packet target, such as a THREAT_ALL handler, is now dead code for spells without a fold, so it is worth an audit of whether upstream reaches it some other way (for example through a script).",
+   "world-core's `default_effect_target` still lists 44 (SKILL_STEP) as TARGET_UNIT. That matches the upstream defaultTarget column, but split_effects_by_caster_target no longer reads it for UNKNOWN effects."
+  ],
+  "checks": "All run on HEAD cf412263 with CARGO_TARGET_DIR=~/.cache/omangos-fix-1 and SQLX_OFFLINE=true, and all clean:\n- cargo fmt --check\n- cargo clippy --workspace --all-targets -D warnings\n- cargo clippy -p world-core --no-default-features --all-targets -D warnings\n- cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings\n- cargo clippy on portal with --features ssr, with --features hydrate (native and wasm32-unknown-unknown), and with no features\n- cargo clippy on observability, realmd, content and wasm-host standalone, plus observability and realmd with --no-default-features\n- cargo clippy on plugins/ruleset, which is outside the workspace\n- cargo nextest run --workspace: 7684 passed\n- cargo nextest run on the bot-debug set: 5490 passed\n- typos, ast-grep scan, taplo fmt --check, cargo run -p docgen -- --check\n\nBoth commits are SSH-signed (Good signature)."
+ }
+]

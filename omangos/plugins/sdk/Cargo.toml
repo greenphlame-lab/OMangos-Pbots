@@ -1,0 +1,15 @@
+[package]
+name        = "mangos-plugin-sdk"
+description = "Rust SDK for writing OMaNGOS WASM plugins: generated bindings + ergonomic layer."
+version     = { workspace = true }
+edition     = { workspace = true }
+publish     = { workspace = true }
+
+[dependencies]
+mangos-plugin-macro = { workspace = true }
+serde               = { workspace = true }
+serde_json          = { workspace = true }
+wit-bindgen         = { workspace = true }
+
+[dev-dependencies]
+serde = { workspace = true, features = ["derive"] }

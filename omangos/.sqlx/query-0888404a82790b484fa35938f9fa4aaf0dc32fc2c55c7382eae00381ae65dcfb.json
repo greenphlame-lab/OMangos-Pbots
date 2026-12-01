@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT race FROM vanilla.character WHERE account_id = $1 LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "race",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "race"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0888404a82790b484fa35938f9fa4aaf0dc32fc2c55c7382eae00381ae65dcfb"
+}

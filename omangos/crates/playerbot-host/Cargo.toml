@@ -1,0 +1,37 @@
+[package]
+name        = "playerbot-host"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Native in-map host for server-side playerbots: the live World adapter and bot-session plumbing."
+publish     = false
+
+[features]
+# Forward the read-only inspection surface: the inspection DTOs in `world-core` and the
+# `BotHost::bot_count` census row the map summaries count bots with. No bot brain capture.
+inspect = ["world-core/inspect"]
+# `bot-debug` (off by default) compiles in all bot debug capture — the decision trace, arbiter log,
+# "why" line, SPATIAL lease and the bot-brain snapshot builder in `playerbot` — and the `BotHost`
+# brain-inspection methods here (`list_bots` / `snapshot_bot` / `set_trace_enabled`) plus the
+# spatial seam reads. Off, a production bot pays nothing per tick for any of it.
+bot-debug = ["inspect", "playerbot/bot-debug", "world-core/bot-debug"]
+
+[lints]
+workspace = true
+
+[dependencies]
+arc-swap        = "1"
+auth            = { path = "../auth" }
+character       = { path = "../character" }
+dbc             = { path = "../dbc" }
+nav             = { path = "../nav" }
+parking_lot     = { workspace = true }
+playerbot       = { path = "../playerbot" }
+playerbot-world = { path = "../playerbot-world" }
+rand            = { workspace = true }
+shared          = { path = "../shared" }
+sqlx            = { workspace = true }
+terrain         = { workspace = true }
+tokio           = { workspace = true, features = ["rt", "sync"] }
+tracing         = { workspace = true }
+world-core      = { path = "../world-core", features = ["playerbots"] }

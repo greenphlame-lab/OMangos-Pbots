@@ -1,0 +1,153 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..6af224a0 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -24947,7 +24947,9 @@ pub struct MapData {
+     /// `battlemaster_entry`, so `CMSG_BATTLEMASTER_HELLO` can resolve the list synchronously. A
+     /// world/continent concern (battlemasters stand in cities), not battleground-instance state —
+     /// loaded on every map. upstream: `MapDataContainer::GetBattleMasterBG` / `battlemaster_entry`.
+-    battlemaster_bgs: HashMap<u32, bg::BattlegroundType>,
++    /// The value carries the battleground template's `(minlvl, maxlvl)` for
++    /// `Player::GetBGAccessByLevel`.
++    battlemaster_bgs: HashMap<u32, (bg::BattlegroundType, u8, u8)>,
+     /// This map's active-locomotion state: the per-unit `MotionMaster` arbiters plus the scripted
+     /// move-arrival, summon-scatter, follow-suppression, and walk-while-chase tables.
+     motion_state: MotionState,
+@@ -73710,22 +73712,42 @@ impl MapState {
+     /// Loads `battlemaster_entry` (creature entry → battleground), so a hello can resolve its list
+     /// without an async query in the tick loop. upstream: `LoadBattleMastersEntry`.
+     async fn load_battlemaster_bgs(&mut self) {
+-        let Ok(rows) = sqlx::query!("SELECT entry, bg_template FROM vanilla.battlemaster_entry")
+-            .fetch_all(&self.sim.pool)
+-            .await
++        use sqlx::Row as _;
++        // Runtime query: the template level range is joined in for `GetBGAccessByLevel`.
++        let Ok(rows) = sqlx::query(
++            "SELECT b.entry, b.bg_template, t.minlvl, t.maxlvl \
++             FROM vanilla.battlemaster_entry b \
++             JOIN vanilla.battleground_template t ON t.id = b.bg_template",
++        )
++        .fetch_all(&self.sim.pool)
++        .await
+         else {
+             return;
+         };
+         self.sim.battlemaster_bgs = rows
+             .into_iter()
+             .filter_map(|row| {
+-                let entry = u32::try_from(row.entry).ok()?;
+-                let bg_type = bg::BattlegroundType::from_id(u32::try_from(row.bg_template).ok()?)?;
+-                Some((entry, bg_type))
++                let entry = u32::try_from(row.try_get::<i32, _>("entry").ok()?).ok()?;
++                let bg_type = bg::BattlegroundType::from_id(
++                    u32::try_from(row.try_get::<i32, _>("bg_template").ok()?).ok()?,
++                )?;
++                let min = u8::try_from(row.try_get::<i16, _>("minlvl").ok()?).unwrap_or(0);
++                let max = u8::try_from(row.try_get::<i16, _>("maxlvl").ok()?).unwrap_or(0);
++                Some((entry, (bg_type, min, max)))
+             })
+             .collect();
+     }
+ 
++    /// Whether `player_level` may use the battleground battlemaster `entry` offers.
++    /// upstream: `Creature::CanInteractWithBattleMaster(player, false)` →
++    /// `Player::GetBGAccessByLevel` (classic Player.cpp:18391-18402).
++    fn bg_access_by_level(&self, entry: u32, player_level: u8) -> bool {
++        self.sim
++            .battlemaster_bgs
++            .get(&entry)
++            .is_some_and(|&(_, min, max)| player_level >= min && player_level <= max)
++    }
++
+     /// Replies to `MSG_BATTLEGROUND_PLAYER_POSITIONS` with the default empty position set (no flag
+     /// carriers / teammate dots) — faithful for AB/AV, and the minimum for WSG (its carrier-dot
+     /// build is a minimap nicety). upstream: `WorldSession::HandleBattleGroundPlayerPositionsOpcode`
+@@ -73792,7 +73814,7 @@ impl MapState {
+         let Some(Entity::Creature(npc)) = self.sim.map.get(creature) else {
+             return;
+         };
+-        let Some(&bg_type) = self.sim.battlemaster_bgs.get(&npc.entry) else {
++        let Some(&(bg_type, _, _)) = self.sim.battlemaster_bgs.get(&npc.entry) else {
+             return; // not a battlemaster
+         };
+         self.sim.script_services.world.battleground(
+diff --git a/crates/world-core/src/world/gossip_state.rs b/crates/world-core/src/world/gossip_state.rs
+index 79954ba3..efa860d3 100644
+--- a/crates/world-core/src/world/gossip_state.rs
++++ b/crates/world-core/src/world/gossip_state.rs
+@@ -837,6 +837,9 @@ pub(crate) fn build_gossip(
+                 .npc_store
+                 .has_vendor_items(creature.entry, creature.vendor_template),
+             npc::option::TRAINER => trainer_ops::trainer_fits(world, player, creature),
++            // upstream: PrepareGossipMenu's GOSSIP_OPTION_BATTLEFIELD —
++            // `CanInteractWithBattleMaster(this, false)`.
++            npc::option::BATTLEFIELD => world.bg_access_by_level(creature.entry, player.level),
+             // Taxi/innkeeper/banker/…: listed like the reference; unported services
+             // close the window on click.
+             _ => true,
+@@ -1719,4 +1722,65 @@ mod tests {
+             "the conversation-ending row credits the speak-to objective"
+         );
+     }
++
++    /// Registers `entry` as a battlemaster for `bg_type`, whose template admits levels
++    /// `min..=max` (`battlemaster_entry` joined to `battleground_template`).
++    fn seed_battlemaster(
++        map: &mut crate::world::MapState,
++        entry: u32,
++        bg_type: crate::bg::BattlegroundType,
++        min: u8,
++        max: u8,
++    ) {
++        map.sim.battlemaster_bgs.insert(entry, (bg_type, min, max));
++    }
++
++    /// PROVER (NPC_RECHECK gossip#F4): the BATTLEFIELD row is hidden from a player outside the
++    /// battleground's level range.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::PrepareGossipMenu` (:11603-11606)
++    /// `if (!pCreature->CanInteractWithBattleMaster(this, false)) hasMenuItem = false;` →
++    /// Creature.cpp:1033-1043 → `Player::GetBGAccessByLevel` (:18391-18402)
++    #[tokio::test]
++    async fn prover_gossip_f4_an_underlevel_player_is_not_offered_the_battlefield_row() {
++        const MENU_ID: u32 = 4002;
++        const WSG_MASTER: u32 = 14_981;
++        let flags = crate::world::npcflag::GOSSIP | 0x0800;
++        let mut fixture = TestMap::new().with_gossip_menu_options([(
++            MENU_ID,
++            vec![crate::npc::GossipOption {
++                id: 0,
++                text: crate::locales::LocaleText::new("I would like to go to the battleground.".to_owned()),
++                option_id: crate::npc::option::BATTLEFIELD,
++                npc_flag: 0x0800,
++                ..crate::npc::GossipOption::default()
++            }],
++        )]);
++        seed_battlemaster(
++            fixture.map(),
++            WSG_MASTER,
++            crate::bg::BattlegroundType::WarsongGulch,
++            10,
++            60,
++        );
++        let level_5 = fixture.spawn_player(|player| player.level = 5);
++        let level_20 = fixture.spawn_player(|player| player.level = 20);
++        let master = fixture.spawn_creature(|creature| {
++            creature.entry = WSG_MASTER;
++            creature.npc_flags = flags;
++            creature.gossip_menu_id = MENU_ID;
++        });
++
++        super::prepare_gossip(fixture.map(), level_20, master, MENU_ID, true);
++        assert_eq!(
++            gossip_options_sent(&mut fixture, level_20).len(),
++            1,
++            "precondition: an in-range player sees the battlefield row"
++        );
++        super::prepare_gossip(fixture.map(), level_5, master, MENU_ID, true);
++        assert!(
++            gossip_options_sent(&mut fixture, level_5).is_empty(),
++            "a level-5 player must not be offered the WSG battlefield row"
++        );
++    }
+ }

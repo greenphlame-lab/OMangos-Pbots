@@ -1,0 +1,20 @@
+id: health-fraction-const-out-of-range
+snapshots:
+  'const GANDLING_PORTAL_MIN_HP: f32 = 3.0;':
+    labels:
+    - source: 'const GANDLING_PORTAL_MIN_HP: f32 = 3.0;'
+      style: primary
+      start: 0
+      end: 40
+  'const HENDEL_SURRENDER_PCT: f32 = 20.0;':
+    labels:
+    - source: 'const HENDEL_SURRENDER_PCT: f32 = 20.0;'
+      style: primary
+      start: 0
+      end: 39
+  'const LORIK_HOLY_LIGHT_HEALTH: f32 = 60.0;':
+    labels:
+    - source: 'const LORIK_HOLY_LIGHT_HEALTH: f32 = 60.0;'
+      style: primary
+      start: 0
+      end: 42

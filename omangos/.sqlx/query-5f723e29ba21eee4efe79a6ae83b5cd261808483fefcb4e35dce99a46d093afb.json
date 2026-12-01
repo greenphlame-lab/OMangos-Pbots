@@ -1,0 +1,134 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.entry, t.name, t.period, g.displayid, g.size::real AS \"size!\", g.flags,\n                  g.faction, g.data0, g.data1, g.data2\n           FROM vanilla.transports t\n           JOIN vanilla.gameobject_template g ON g.entry = t.entry AND g.type = 15",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.transports",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.transports",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "period",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.transports",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "displayid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "displayid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "size!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "flags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "flags"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "faction",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "faction"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "data0",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data0"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "data1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data1"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "data2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data2"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5f723e29ba21eee4efe79a6ae83b5cd261808483fefcb4e35dce99a46d093afb"
+}

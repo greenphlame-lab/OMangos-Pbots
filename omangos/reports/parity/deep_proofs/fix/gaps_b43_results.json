@@ -1,0 +1,61 @@
+[
+ {
+  "branch": "fix/deep-gap43-possess",
+  "head": "54b904f7",
+  "fixed": [
+   {
+    "id": "GAP-possessed-creature-swing-intent-is-combat",
+    "test": "world::tests::a_possessed_creatures_swing_intent_is_not_its_combat_until_a_swing_lands, world::tests::a_possessed_creature_enters_combat_from_the_damage_it_deals_or_takes",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/map_data_reads.rs (MapData::unit_in_combat only), crates/world-core/src/world.rs",
+    "summary": "MapData::unit_in_combat no longer counts a possessed creature's own melee.state as combat (upstream HandleAttackSwingOpcode -> mover->Attack raises UNIT_FLAG_IN_COMBAT on nobody). AI creatures, bot pets and the player arm are unchanged. The possessed creature's own combat now starts where upstream's does: deal_damage calls the new possessed_enters_combat_with for the dealer and the victim (HandleDamageDealt's SetInCombatWith on both sides, which also drags the possessor in on the first or a PvP entry). The two pet_combat guards that treated 'has a swing' as 'in combat' (victim_enters_combat_with, enter_combat_on_launch) now read unit_in_combat. Both tests failed on their assertions before the fix."
+   },
+   {
+    "id": "GAP-possessed-creature-swing-facing-and-errors",
+    "test": "world::tests::a_possessed_creatures_swing_errors_reach_its_possessor",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "try_melee_swing's range-error and facing gates now apply to every client-driven mover (!is_ai_melee), not only players. Facing uses a new faces_in_arc that reads the mover's own client-set orientation, because MapData::has_in_arc points a creature at its victim. send_swing_error now resolves GetClientControlling() (client_controlling), so the range, facing, dead-target and can't-attack errors all reach the possessor. The dedupe is keyed by that player, as upstream's m_lastSwingErrorMsg is. A new clear_swing_error clears it on a clean swing and on end_attack. Side effect, which matches upstream: a mind-controlled player (no client in control) is no longer sent the dead/can't-attack errors. Also moved client_controlled's doc comment, which had landed on client_controlling, back onto it."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "A possessed creature hit by a PLAYER's swing went through swing() -> set_in_combat_with_aggressor, which bails for any player-controlled creature, so before this batch it never entered combat from that hit. The new deal_damage arm (possessed_enters_combat_with on the victim side) now covers it. Any other player-controlled (non-possessed) pet or charm that is hit by a player while it is not swinging still gets no combat record from that path, unless its AI swings back.",
+   "MapData::has_in_arc (map_data_reads.rs) treats every non-player unit's facing as pointing at its melee victim, so any other reader of it (Retaliation's frontal arc, script has_in_arc) is wrong for a possessed creature that faces away. Fixing it there was outside the one-function exception for map_data_reads.rs, so this batch added faces_in_arc in world.rs for the swing gate only."
+  ],
+  "checks": "All green at 54b904f7 (CARGO_TARGET_DIR=/scratch/omangos-fix-0, SQLX_OFFLINE=true): cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --all-targets --features bot-debug -D warnings; cargo nextest run --workspace (8569 passed); cargo nextest run on the 5 bot crates with and without --features bot-debug (6180 / 6142 passed); typos; ast-grep scan; check_upstream_bug_refs.py (0 mismatches); parity drift (0 errors, 0 warnings). No bot code edited, no DB-ignored tests run. Commit is SSH-signed. Scratch dir /scratch/omangos-agent-0 removed."
+ },
+ {
+  "branch": "fix/deep-gap43-castmisc3",
+  "head": "fef88dc5fcfa602da1bf8973bd131784ed0c8678",
+  "fixed": [
+   {
+    "id": "GAP-spell_ready item category from prototype",
+    "test": "an_item_slot_naming_no_category_keeps_the_spells_category_cooldown (crates/world-core/src/world/cast_pipeline_tests.rs, rewritten to use an item_store fixture; the new two-slot prototype case failed before the fix)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs, crates/world-core/src/world/trade_ops.rs, crates/world-core/src/world/generic_effects.rs, crates/world-core/src/world/generic_effects_tests.rs, crates/world-core/src/world/aura_state.rs",
+    "summary": "Commit 1c4c3dab. MapState::spell_ready now reads the category from the item prototype's first slot that names the spell (ItemUseStore::slot_cooldowns), as WorldObject::IsSpellReady does. It keeps the U204 rule: a slot with no category falls back to the spell's own category. ItemCast.category_override is removed, along with every initialiser of it."
+   },
+   {
+    "id": "GAP-.mount and creature_mount via mount_custom",
+    "test": "the_display_mounts_purge_the_mounting_interrupt_auras (crates/world-core/src/world.rs tests)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/commands.rs, docs/gm-commands.md",
+    "summary": "Commit a4425ed8. GmCommand::Mount and creature_mount (non-zero display) now go through mount_custom, which is Unit::Mount: it purges AURA_INTERRUPT_FLAG_MOUNTING, and a zero display does nothing, so `.mount 0` no longer dismounts. A script's 0 still dismounts, as before. The dismount (creature_unmount) is now a real Unit::Unmount that purges AURA_INTERRUPT_FLAG_DISMOUNT when a mount is up. Provenance: HandleMountCommand does not exist in classic. `.mount` is this port's own shorthand for `.gm mountup <displayid>`; the security table already listed it as a port row. I corrected the tag and doc comment rather than removing the command, and regenerated docs/gm-commands.md."
+   },
+   {
+    "id": "GAP-all-missed delayed cast finish timing",
+    "test": "a_projectiles_avoiders_hear_the_miss_when_their_bolt_arrives, a_projectile_every_target_avoided_finishes_when_its_bolt_arrives (crates/world-core/src/world/cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit fef88dc5. A delayed cast's avoided and executionless entries now travel as TravelingLandings tagged LandingEntry::Avoided / Executionless and share the cast's flight. On arrival, an avoided entry runs finish_avoiders (engagement, reactives, procs, OnHit(missInfo), AI SpellHit). A reflector's entry returns at delay + delay/2, the same timing as the reflected landing. The caster's own entry is still processed at launch. This covers partially hit casts, whose finish now waits for the avoiders' bolts. On the all-missed path the cast now opens a flight, and when anything is still in the air its finish (finish_all_missed_tail) waits in delayed_finishes via DelayedFinish.all_missed. A missed primary target now gets enter_combat_on_launch, as Spell::cast gives it whatever the target rolled. Pure refactors to stay under clippy's line limits: send_all_missed_go and land_unit_execution were extracted."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "The all-missed finish (finish_all_missed_tail in crates/world-core/src/world/cast_state.rs) never calls dispatch_spell_on_successful_finish, and it never drops the cast's script_values on the immediate path. Upstream Spell::finish(true) runs OnSuccessfulFinish whether or not any target was hit, so a SpellScript's on_successful_finish (e.g. Goblin Jumper Cables, Improved Sap) is skipped when every unit avoids the cast. Its (caster, spell) script value also leaks until the next cast overwrites it.",
+   "Hit-path combo-point clearing for delayed casts happens per landing (world.rs apply_unit_landings, the plan.keep_combo check) rather than once in Spell::finish. Now that avoiders also fly, check whether a projectile combo spell drops its points at the right moment."
+  ],
+  "checks": "Full gate passed on HEAD fef88dc5, every step rc=0: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features, the bot-debug clippy (playerbot/playerbot-host/playerbot-world/world-core/vanilla-world), cargo nextest run --workspace, the bot-debug nextest, cargo test --workspace --doc, typos, ast-grep scan, check_upstream_bug_refs.py, parity drift, docgen --check. No DB or ignored tests were run. All three commits are SSH-signed. Scratch dir /scratch/omangos-agent-1 has been removed; the target dir is /scratch/omangos-fix-1."
+ }
+]

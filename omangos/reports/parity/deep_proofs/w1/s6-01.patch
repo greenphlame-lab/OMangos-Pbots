@@ -1,0 +1,145 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..d80bce6d 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -65022,10 +65022,17 @@ impl MapState {
+             if !self.quest_event_open(quest_id) {
+                 continue;
+             }
+-            if player.quest_status(quest_id) != quests::status::NONE {
++            // upstream: PrepareQuestMenu — COMPLETE -> REWARD_REP, INCOMPLETE -> INCOMPLETE,
++            // anything else (FAILED) adds no row.
++            let icon = match player.quest_status(quest_id) {
++                quests::status::COMPLETE => quests::dialog::REWARD_REP,
++                quests::status::INCOMPLETE => quests::dialog::INCOMPLETE,
++                _ => continue,
++            };
++            {
+                 quest_items.push(wire::server::quest_giver::QuestMenuRow {
+                     quest_id,
+-                    icon: 4,
++                    icon: u32::from(icon),
+                     level: u32::from(quest.quest_level),
+                     title: quest.title.clone(),
+                 });
+@@ -65049,7 +65056,12 @@ impl MapState {
+             {
+                 quest_items.push(wire::server::quest_giver::QuestMenuRow {
+                     quest_id,
+-                    icon: 2,
++                    // upstream: IsAutoComplete() && CanTakeQuest -> REWARD_REP, else AVAILABLE.
++                    icon: u32::from(if quest.is_auto_complete() {
++                        quests::dialog::REWARD_REP
++                    } else {
++                        quests::dialog::AVAILABLE
++                    }),
+                     level: u32::from(quest.quest_level),
+                     title: quest.title.clone(),
+                 });
+@@ -126453,3 +126465,106 @@ mod convert_item_cap_tests {
+         assert_eq!(carried(&mut map, who), vec![UNIQUE_PRODUCT]);
+     }
+ }
++
++#[cfg(test)]
++mod parity_s6_01_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// The per-row `uint32 icon` of `SMSG_QUESTGIVER_QUEST_LIST` is the `DIALOG_STATUS_*` that
++    /// `Player::PrepareQuestMenu` chose for the row, and the client splits the greeting into its
++    /// ACTIVE (icon 3/4) and AVAILABLE (anything else) lists by it.
++    ///
++    /// Derivation from the C++ (mangos-classic Player.cpp:12051-12083, QuestDef.h:103-110):
++    /// * ender, `QUEST_STATUS_INCOMPLETE`             -> `DIALOG_STATUS_INCOMPLETE`  = 3
++    /// * ender, `QUEST_STATUS_COMPLETE`, not rewarded -> `DIALOG_STATUS_REWARD_REP`  = 4
++    /// * ender, `QUEST_STATUS_FAILED`                 -> no `AddMenuItem` at all (no row)
++    /// * starter, `IsAutoComplete()` (method 0) and takeable -> `DIALOG_STATUS_REWARD_REP` = 4
++    /// * starter, normal (method 2), status NONE, takeable   -> `DIALOG_STATUS_AVAILABLE`  = 5
++    ///
++    /// GossipDef.cpp:321 writes `uint32(qmi.m_qIcon)`, so the row icon words are
++    /// `03 00 00 00`, `04 00 00 00`, `04 00 00 00`, `05 00 00 00` in menu order, count 4.
++    #[tokio::test]
++    async fn s6_01_quest_list_row_icons_follow_prepare_quest_menu() {
++        const GO_ENTRY: u32 = 1_234;
++        const INCOMPLETE_ENDER: u32 = 101;
++        const COMPLETE_ENDER: u32 = 102;
++        const FAILED_ENDER: u32 = 103;
++        const AUTO_STARTER: u32 = 201;
++        const NORMAL_STARTER: u32 = 202;
++        let quest = |entry: u32, method: u32| quests::QuestTemplate {
++            entry,
++            method,
++            title: format!("Quest {entry}"),
++            max_level: 255,
++            ..quests::QuestTemplate::default()
++        };
++        let store = quests::QuestStore::with_gameobject_relations(
++            [
++                quest(INCOMPLETE_ENDER, 2),
++                quest(COMPLETE_ENDER, 2),
++                quest(FAILED_ENDER, 2),
++                quest(AUTO_STARTER, 0),
++                quest(NORMAL_STARTER, 2),
++            ],
++            [(GO_ENTRY, vec![AUTO_STARTER, NORMAL_STARTER])],
++            [(
++                GO_ENTRY,
++                vec![INCOMPLETE_ENDER, COMPLETE_ENDER, FAILED_ENDER],
++            )],
++        );
++        let mut fixture = TestMap::new().with_quest_store(store);
++        let slot = |quest: u32, status: u8| entities::QuestSlot {
++            quest,
++            status,
++            counts: [0; 4],
++            explored: false,
++            fail_at: 0,
++        };
++        let player = fixture.spawn_player(|player| {
++            player
++                .quest_log
++                .push(slot(INCOMPLETE_ENDER, quests::status::INCOMPLETE));
++            player
++                .quest_log
++                .push(slot(COMPLETE_ENDER, quests::status::COMPLETE));
++            player
++                .quest_log
++                .push(slot(FAILED_ENDER, quests::status::FAILED));
++        });
++        let giver = fixture.spawn_gameobject(|object| {
++            object.entry = GO_ENTRY;
++            object.go_type = 2; // GAMEOBJECT_TYPE_QUESTGIVER
++        });
++
++        let map = fixture.map();
++        let Some(Entity::Player(p)) = map.sim.map.get(player) else {
++            panic!("the player was spawned");
++        };
++        let rows = map.quest_menu_items(p, giver);
++        let (_, body) = wire::server::quest_giver::quest_list(giver.raw(), "", 0, 0, &rows);
++
++        // Expected body per the C++: guid8, "" (00), delay 0, emote 0, u8 count 4, then rows.
++        let mut expected = Vec::new();
++        expected.extend_from_slice(&giver.raw().to_le_bytes());
++        expected.push(0);
++        expected.extend_from_slice(&0_u32.to_le_bytes());
++        expected.extend_from_slice(&0_u32.to_le_bytes());
++        expected.push(4);
++        for (id, icon) in [
++            (INCOMPLETE_ENDER, 3_u32),
++            (COMPLETE_ENDER, 4),
++            (AUTO_STARTER, 4),
++            (NORMAL_STARTER, 5),
++        ] {
++            expected.extend_from_slice(&id.to_le_bytes());
++            expected.extend_from_slice(&icon.to_le_bytes());
++            expected.extend_from_slice(&0_u32.to_le_bytes()); // GetQuestLevel() = 0
++            expected.extend_from_slice(format!("Quest {id}\0").as_bytes());
++        }
++        assert_eq!(
++            body, expected,
++            "QUEST_LIST rows must carry PrepareQuestMenu's DIALOG_STATUS icons (3/4/4/5, FAILED dropped)"
++        );
++    }
++}

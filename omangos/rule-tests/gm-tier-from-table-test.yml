@@ -1,0 +1,19 @@
+id: gm-tier-comes-from-the-leaf-table
+valid:
+  # The convention: the leaf table answers, every time.
+  - 'if security_level >= cmd.required_level() { run(cmd); }'
+  - 'if level >= command.required_level() { dispatch(); }'
+  # An OPCODE handler has no `ChatCommand` row to read, so it tests the session tier and REFUSES —
+  # upstream's `HandleWhoisOpcode` is `if (GetSecurity() < SEC_ADMINISTRATOR)` (MiscHandler.cpp:1043).
+  # The rule is scoped to the admitting form so this stays legal.
+  - 'if security_level < world_core::commands::security::ADMINISTRATOR { refuse(); }'
+  - 'if security_level <= commands::security::MODERATOR { refuse(); }'
+invalid:
+  # The two literals that actually drifted, in opposite directions.
+  # `.scourge` was gated here at GAMEMASTER; `scourgeInvasionTable` is SEC_ADMINISTRATOR throughout.
+  - 'if security_level >= world_core::commands::security::GAMEMASTER { set_scourge(on); }'
+  # `.guild` was gated here at ADMINISTRATOR; all five rows are SEC_GAMEMASTER.
+  - 'if security_level >= world_core::commands::security::ADMINISTRATOR { guild(action); }'
+  # The unqualified spelling must not slip through either.
+  - 'if security_level >= commands::security::MODERATOR { notify(text); }'
+  - 'if level > commands::security::PLAYER { announce(text); }'

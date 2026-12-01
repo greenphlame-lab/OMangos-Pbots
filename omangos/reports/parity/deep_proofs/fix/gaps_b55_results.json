@@ -1,0 +1,158 @@
+[
+ {
+  "branch": "fix/deep-gap55-cast",
+  "head": "8fd156887760c7a1770c15ae374e0df426250443",
+  "fixed": [
+   {
+    "id": "GAP-update_auto_repeat-moving-player (follow-up 54)",
+    "test": "a_moving_player_fires_no_shot_between_his_movement_packets (world.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 82aa69f6. update_auto_repeat now reads sim.is_moving for every shooter, each update, and the movement handler's duplicate call is gone. Reachability: live Auto Shot 75 and wand Shoot 5019."
+   },
+   {
+    "id": "GAP-fire_auto_shot-no-per-shot-start (follow-up 54)",
+    "test": "an_auto_repeat_shot_is_a_cast_of_its_own (cast_pipeline_tests.rs); an_auto_repeat_refire_checks_both_ends_of_the_ranged_band rewritten to fire real shots",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 0e1c1945. A shot now goes through begin_cast or start_creature_cast under the new CastState::next_auto_repeat_shot, so the full CheckCast(true) runs per shot (LOS, mount, crowd control). Each shot sends SMSG_SPELL_START and CAST_RESULT, purges ACTION auras, and a wand resets swing timers. SPELL_GO no longer carries CAST_FLAG_HIDDEN_COMBATLOG. A refusal is reported and ends the loop. AddGCD has no live effect: all four auto-repeat rows have StartRecoveryTime 0. vmangos runs the per-shot checks but fires a triggered shot with no SPELL_START. Its triggered shot predates 25da640a2, the commit that made the base's shot untriggered, so I followed the base and did not record an upstream bug for it. The orchestrator may want to review that call."
+   },
+   {
+    "id": "GAP-player-queue-no-target (follow-up 54)",
+    "test": "a_players_queued_swing_spell_ends_when_its_target_leaves_the_map; a_swing_spell_strikes_the_swings_victim (cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/melee_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit c6423601. The queue is now QueuedSwing{spell,cost,target}, and drop_lost_melee_slot_casts cancels it when the target leaves the map (Spell::update, the same in both oracles). This departs from the gap text on the strike half: CMaNGOS cast() strikes the queued unit, but vmangos Objects/Unit.cpp:2177-2181 sets the swing's victim first. I recorded that as an upstream bug, U?? 'A queued melee spell strikes the unit it was queued at, not the swing's victim'. Player swings already struck the victim, and creature cast_melee_slot now does too, so its two lost-target arms went."
+   },
+   {
+    "id": "GAP-timed-channel-read-as-generic (follow-up 53)",
+    "test": "a_timed_channel_holds_the_channel_slot_from_its_first_moment (cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit b712b2d1. New pending_channel and timed_channel helpers. Channel flags, the damage sweep's channel arm, casting_holds_movement, a new flagged channel and channel cancels now reach a plain channel still on the bar; the IS_CASTING condition no longer counts it as generic. Live: 30 channels with a cast time, including 605 and 698. No live channel carries EX4 ALLOW_CAST_WHILE_CASTING, so the new-flagged-channel arm is correct but currently has no live row behind it. I kept such channels on the bar rather than moving them, because map_data_reads and bot_ops read pending and are out of scope."
+   },
+   {
+    "id": "GAP-unit_is_casting-channels (follow-up 53)",
+    "test": "target_casting_leaves_out_a_triggered_channel (eventai_tests.rs); a_triggered_channel_is_no_cast_to_a_script_or_a_target_pick (cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/select_attacking.rs, crates/world-core/src/world/eventai_tests.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 14407862. ScriptCtx::unit_is_casting and SELECT_FLAG_CASTING now read is_non_melee_spell_casted; EVENT_T_TARGET_CASTING reads non_melee_cast_running. The duplicate non_melee_spell_casted is removed and the gift wrap uses is_non_melee_spell_casted, which does not model withDelayed for a generic spell still travelling. Live: 48 event rows. Triggered channels exist in spell data (Control Shredder 21556, Panda 19231, Whirlwind 28334) plus 1 AI row."
+   },
+   {
+    "id": "GAP-dbscript-and-possessed-raw-cast (follow-up 53)",
+    "test": "a_raw_script_or_possessed_cast_takes_the_bar_over (dbscript_cast_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/dbscript_cast_tests.rs",
+    "summary": "Commit 0fd4e9f8. The untriggered SCRIPT_COMMAND_CAST_SPELL arm and possessed_cast now set next_raw_cast, so they take the bar and interrupt the running cast. Live: 142 command-15 rows in relay and creature_movement."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-spell-update-on-next-swing-triggered-cast-time (follow-up 54)",
+    "reason": "no live data. Only spell_template rows with an on-next-swing attribute and castingtimeindex>1 are 3237 and 27794. Both reach the server only as EventAI untriggered casts: action1_param3 is 32 and 16, with no CAST_TRIGGERED 0x02 bit, 11 rows in all. No effecttriggerspell names them, and there are no dbscript, item, creature_spell_list or content-script casts of them. An untriggered cast already takes the melee slot."
+   },
+   {
+    "id": "GAP-begin_cast-on_next_swing-gcd (follow-up 54)",
+    "reason": "no live data. The only next-swing row with StartRecoveryTime>0 is 24337 Ambush. Its only caster is creature 15067 (creature_ai_scripts 1506702). It has no trainer, playercreateinfo, pet, item, trigger-effect or character_spell row. The creature path start_creature_cast_at already stamps the GCD, and begin_cast is player-only."
+   },
+   {
+    "id": "GAP-triggered-channel-with-cast-time-in-delayed_triggered (follow-up 53)",
+    "reason": "no live data. Channels with a cast time and no mana cost number 11 (a mana cost makes a triggered cast instant in triggered_cast_ms, as upstream's IsTriggeredSpellWithRedundantCastTime does). No effecttriggerspell names any of them. There are no creature_ai_scripts rows with CAST_TRIGGERED and no dbscripts_on_* command-15 rows for them. Their item uses (Ornate Spyglass and the like) are untriggered casts, and no content script casts them triggered."
+   }
+  ],
+  "new_gaps": [],
+  "checks": "All green at 8fd15688 unless noted. cargo fmt --check passes after the fix-up commit, and taplo fmt --check printed only its INFO lines (its exit code was not captured). cargo clippy --workspace --all-targets, the world-core --no-default-features clippy and the bot-debug clippy all pass; they ran before the formatting commit, and clippy -p world-core was re-run after it. cargo nextest run --workspace: 8863 passed, also before that commit. nextest with --features bot-debug: 6460 passed, and nextest -p world-core: 4299 passed, re-run after it. typos, ast-grep scan, check_upstream_bug_refs (0 mismatches), parity drift (0 errors, 0 warnings) and docgen --check pass. All commits are SSH-signed. /scratch/omangos-agent-1 is deleted; the target dir /scratch/omangos-fix-1 is kept for the orchestrator. UPSTREAM_BUGS.md has one new '## U??' entry to number at merge."
+ },
+ {
+  "branch": "fix/deep-gap55-creature",
+  "head": "ebc8f292",
+  "fixed": [
+   {
+    "id": "GAP-flee-combat-script-and-flee-help",
+    "test": "world::assistance_state::tests::{a_timed_flee_holds_the_combat_script_status_until_it_ends,a_timed_flee_says_nothing_and_seeks_no_friend,a_neighbour_joining_a_fleeing_creature_ends_its_panic,a_timed_flee_runs_around_where_its_victim_stood,a_flee_with_no_fight_panics_and_ends_like_any_other}; world::eventai_tests::{a_refused_flee_fails_its_combat_action_row,a_flee_holds_back_combat_action_rows_only}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, world/assistance_state.rs, world/eventai_tests.rs, world/harness.rs, world/melee_state.rs, world/threat_state.rs, config.rs, docs/config/world.example.toml, docs/porting/UPSTREAM_BUGS.md, crates/content/src/kalimdor/{darkshore,feralas,thousand_needles}.rs",
+    "summary": "Commit bdecaecb. flee is now plain DoFlee. vmangos agrees: 387 of 389 flee script rows pass seekAssistance=0. It sets the combat script status, cleared by a new end_timed_flee (TimedFleeingEnded). The core emote is gone: live 1,288 action-25 rows, 1,247 with TEXT 1150 and 18 with TEXT_NEW, so every one of those doubled. No run to a friend, no rally, no distract-hold. flee reports refusal, so a COMBAT_ACTION row fails and skips its text (457 live rows). flee also works with no fight, which fixes the cured Sickly Critter's silent no-op. check_for_help no longer reads a panic as UNIT_STAT_RETREATING, and a joining helper ends the panic (InterruptPanic). The AI sweep no longer skips all EventAI while scripted; only COMBAT_ACTION rows stop. Added U?? (DoFlee panics from itself; vmangos flees the victim, and the port keeps that). Removed call_assistance plus its 2 tests, assist_distracted, and config keys family_flee_assistance_radius and family_assistance_delay: upstream's only remaining reader is DoRetreat, and 0 live rows use action 65. a_flee_holds_back_combat_action_rows_only passed before the status existed; the other six failed on their assertions."
+   },
+   {
+    "id": "GAP-panic_until-doc",
+    "test": "doc comment only, no test",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/assistance_state.rs",
+    "summary": "Commit bdecaecb. AssistanceState::panic_until's doc now names its three users: flee-from-call-for-help, the critter panic, and a DoFlee with no fight."
+   },
+   {
+    "id": "GAP-acquire_targets_for_player-gates",
+    "test": "world::creature_sight::tests::{a_creature_out_of_action_does_not_open_on_a_player,a_swimmer_does_not_open_on_a_player_on_land}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, world/creature_sight.rs",
+    "summary": "Commit 3585eb9d. The player scan skips a creature that is confused, feared, stunned (CanInitiateAttack) or evading. The apply phase asks IsVisible and isInAccessablePlaceFor (32 live water-only templates pulled players on land). See not_fixed for the IsNeutralToAll and flier z parts of this item."
+   },
+   {
+    "id": "GAP-guardians-excluded-from-sweep",
+    "test": "world::creature_sight::tests::a_guardian_looks_for_itself_and_a_companion_does_not",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/creature_sight.rs",
+    "summary": "Commit 3585eb9d. Confirmed real: EffectSummonGuardian sets no react state, so UnitAI's REACT_AGGRESSIVE default stands, and GuardianAI inherits the base look. Live: 205 summon-guardian spells. Guardians now look; companions stay out because EffectSummonCritter sets REACT_PASSIVE."
+   },
+   {
+    "id": "GAP-script-sight-does-not-chain",
+    "test": "world::creature_sight::tests::a_script_with_its_own_sight_opens_on_nobody; content eastern_kingdoms::western_plaguelands::sight_tests::the_overrides_that_never_chain_do_their_own_looking",
+    "red_seen": true,
+    "files": "crates/world-core/src/scripts.rs, world.rs, world/creature_sight.rs, crates/content/src/eastern_kingdoms/{western_plaguelands,naxxramas}.rs, kalimdor/{desolace,felwood}.rs, world_scripts/bosses_emerald_dragons.rs",
+    "summary": "Commit 3585eb9d. New CreatureScript::sees_for_itself, read by the player scan, the sweep and the help check. Set on the overrides that never chain upstream: Isillien (entry 1840, faction 14), Tirion, the Scourge Cauldron, the kodos and the kitten. Living Poison and the Spirit Shade have an empty AttackStart upstream, so they use refuses_attack. The content test covers Isillien, Tirion and the cauldron only."
+   },
+   {
+    "id": "GAP-creatures_sighted_by-partial-visibility",
+    "test": "world::creature_sight::tests::{an_invisible_creature_is_no_sighting_unless_detected,an_invisible_player_draws_no_aggro,stealth_hides_from_behind_until_somebody_attacks,a_player_stealther_is_found_at_the_alert_range,nobody_answers_a_fight_against_what_they_cannot_see}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, world/assistance_state.rs, world/creature_sight.rs",
+    "summary": "Commit 3585eb9d. New visible_to_creature is IsVisibleForOrDetect(detect=true) for a creature observer, built on the existing detect=false half: invisibility and detection, the rear arc, attackers revealing the unit, a stunned observer, M2-blocking LoS and the player-controlled alert margin. Both scans use it. check_for_help and handle_assistance_call now apply the detect=false term the stale note said could not exist. Live: 39 spells carry the invisibility aura."
+   },
+   {
+    "id": "GAP-creature_respawn_relocation-no-initialize",
+    "test": "world::tests::{a_creature_sent_home_wanders_again,a_follower_turned_back_at_a_grid_keeps_its_slot}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 8e0cddb3. Extracted clear_movement and initialize_movement from rebuild_uncharmed_motion. The relocation now restores default movement and the formation slot, broadcasts the stop at home, and runs the combat stop before the attempt as upstream does. U220 now names this second road to the same bug."
+   },
+   {
+    "id": "GAP-HandleMasterDistanceCheck",
+    "test": "motion::motion_master::tests::{a_follower_past_its_run_range_runs_to_the_master,a_follower_past_its_teleport_range_is_put_at_the_master,a_follower_inside_its_run_range_walks_to_its_slot}; world::tests::a_lost_follower_goes_to_its_master_and_not_its_slot",
+    "red_seen": true,
+    "files": "crates/world-core/src/motion/motion_master.rs, world.rs, world/motion_state.rs, world/entry_reset_tests.rs",
+    "summary": "Commit ebc8f292. Live: 231 formations. Past min(3d,100) yards a follower runs to the master's own position and rechecks half the run later. Past max(5d,200) yards it near-teleports (new MotionAction::NearTeleport). Inside that it walks to its slot; the boost no longer applies to slots. pull_formation_slots leaves a lost follower to its follow. The m_mirrorState half of this GAP is under not_fixed. a_lost_follower_goes_to_its_master_and_not_its_slot was added after the fix, so no red run was seen for it; the three motion_master tests failed first. Proven by unit tests only, with no navmesh and no live watch."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-SpawnGroup-Active-or-forced-spawn",
+    "reason": "no live data. m_entry.Active is set only from spawn_group_entry rows with CREATURE_EXTRA_FLAG_ACTIVE: join of vanilla.spawn_group_entry to creature_template with extraflags&4096<>0, type=0, returned 0 rows. Forced spawns: SCRIPT_COMMAND_SPAWN_SPAWN_GROUP (58) has 0 rows across 9 dbscripts_on_* tables, though dbscripts_on_spell-style tables beyond those 9 were not queried. The other forced caller, AreaTrigger_at_southwind_tower, needs string_id SILITHUS_HIVE_ASHI_TRAP_AREATRIGGER (0 rows), and area trigger 3146 is bound to at_hive_tower in the live DB. No code written."
+   },
+   {
+    "id": "GAP-formation-mirror-state",
+    "reason": "no live data. FormationSlotData::GetAngle mirrors only under CREATURE_GROUP_FORMATION_MIRRORING (0x10). vanilla.spawn_group.flags holds only 0,1,2,3,8,10,11 across 1,346 groups; none sets 0x10. No code written."
+   },
+   {
+    "id": "GAP-acquire_targets_for_player-IsNeutralToAll",
+    "reason": "no live effect, part of the gates item. A template passing dbc.is_neutral_to_all has no enemy mask, so is_hostile is false and the scan never nominates it. Rep-listed factions are excluded from Unit::IsNeutralToAll upstream, so the gate cannot block their reputation arm either. Not checked against live DBC rows; this is from reading the code."
+   },
+   {
+    "id": "GAP-acquire_targets_for_player-flier-z-clearance",
+    "reason": "no live data for the player's end: IsFlying reads MOVEFLAG_FLYING, which a normal 1.12 client never sends, and taxi riders are outside this gate. Owned units would need a script-set hover. No code written. Whether taxi riders are actually excluded by the attack flags was assumed from the code path, not tested."
+   },
+   {
+    "id": "GAP-script-sight-hive-zara-larva",
+    "reason": "Partly left: upstream's Hive'Zara Larva skips its base look only during Ayamiss. The port's REACT_DEFENSIVE covers on-sight aggro for that window, but the help check still runs at defensive, and sees_for_itself takes no ctx, so it cannot read the encounter state. No live occurrence was checked."
+   }
+  ],
+  "new_gaps": [
+   "CombatState::flee_help is now unread and carries #[expect(dead_code)], because you told me to stay out of cast_state.rs and map_data_reads.rs. Removing it needs one deleted line in each (`flee_help: None` at cast_state.rs:8696 and map_data_reads.rs:7875), plus the field and its other `flee_help: None` fixture lines.",
+   "creature_cell_relocation ignores active objects: upstream's `!c->isActiveObject() && !loaded(...)` refuses only non-active units, but the port refuses all, so an active walker is turned back at a cold grid. Its doc comment ('This port has no isActiveObject') is stale, since sim.active_objects exists. Live: 48 templates over 102 spawns carry extraflags 0x1000, including the Gizelton Caravan (group 19019).",
+   "check_for_help's `me` loop lacks UnitVisitObjectsNotifierWorker's LOST_CONTROL/evade gates, so a confused, feared or evading neighbour can still join a fight. Its `who` guard also uses aura.crowd_controlled, which includes fear, where upstream's guard is only IsConfused/IsStunned, so a feared creature running past neighbours draws no help. Reachable with any player Fear beside a camp.",
+   "hidden_from (player observers) lacks the alert margin of GetStealthVisibilityDistance(u, HasFlag(PLAYER_CONTROLLED)): upstream looks 8% + 1.5 yd further for a player-controlled stealther, and the port does this for creature observers only. Reachable by any player against a stealthed player.",
+   "The IsVisibleForOrDetect term of Unit::Attack and enter_combat_on_launch is still not reproduced for player-controlled casters. Their doc comments now say why, but hidden_from could answer it. Reachable by a normal client targeting a stealthed or invisible unit."
+  ],
+  "checks": "All run at ebc8f292 and clean: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; bot-debug clippy; cargo nextest run --workspace (8876 passed, 227 skipped); bot-debug nextest (6472 passed, 148 skipped); typos; ast-grep scan; check_upstream_bug_refs (103 refs, 0 mismatches); parity drift (0 errors, 0 warnings); docgen --check; cargo test -p world-core --doc. taplo fmt --check reported no errors in its visible output; its exit status was not captured. The four commits are signed; the signature was verified on bdecaecb only. No ignored DB tests were run. None of this was live-verified, and the patrol and flee changes touch all 231 formations and 1,288 flee rows. /scratch/omangos-agent-0 was deleted; /scratch/omangos-fix-0 (the build dir) is still there."
+ }
+]

@@ -1,0 +1,197 @@
+[
+ {
+  "branch": "fix/deep-gap31-pet",
+  "head": "4352740e",
+  "fixed": [
+   {
+    "id": "GAP-pet_set_action-command-state-and-ownership",
+    "test": "world::pet_ops::tests::a_bar_edit_moves_buttons_and_never_changes_the_pets_stance",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/pet_ops.rs",
+    "summary": "pet_set_action no longer writes the command state from ACT_COMMAND entries or the react state from ACT_REACTION entries. A lone command/reaction entry drops the whole packet, as upstream's remove attempt does. Known spell entries still toggle autocast. The handler sends nothing back and admits GetPet() or GetCharm() (advertised_charm_of). Commit 4352740e."
+   },
+   {
+    "id": "GAP-pet_spell_autocast-ownership-and-bar-resend",
+    "test": "world::pet_ops::tests::an_autocast_toggle_reaches_a_charm_and_is_not_answered",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/pet_ops.rs",
+    "summary": "pet_spell_autocast now admits the pet or HasCharm(guid), through a shared is_pet_or_charm_of that pet_cast_spell also uses now. It gates on HasSpell + IsAutocastable and no longer re-sends the pet bar. A new toggle_autocast holds the ToggleCreatureAutocast (charm) and Pet::ToggleAutocast (pet) gates. Commit 4352740e."
+   },
+   {
+    "id": "GAP-pet_command_acknowledge-for-charm",
+    "test": "world::pet_ops::tests::only_a_pet_growls_at_an_attack_order",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "MapState::pet_command_attack calls pet_command_acknowledge (voice line + SMSG_AI_REACTION) only when the controlled record is a Pet (upstream `if (pet)`). The spell-opener path keeps its unconditional SendPetAIReaction, which is upstream. Commit 4352740e."
+   },
+   {
+    "id": "GAP-pet_action-dismiss-hunter-and-possessed-pet",
+    "test": "world::pet_ops::tests::dismiss_leaves_a_hunters_beast_where_it_is",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/pet_ops.rs, crates/world-core/src/pets.rs",
+    "summary": "COMMAND_DISMISS on a Pet, including the owner's possessed pet found through the new ControlledSet::possessed_pet_record, now plays Pet::PlayDismissSound. That sound is SMSG_PET_DISMISS_SOUND to players in sight: imp 11/371, voidwalker 162, succubus 37, doomguard 68, otherwise 0. Only a non-hunter pet is removed. A charmed temp summon is still despawned and any other charm broken. Every arm resets stay_pos. Commit 4352740e."
+   },
+   {
+    "id": "GAP-pet_action-stay-position-timing",
+    "test": "world::pet_ops::tests::a_stay_order_takes_its_stay_point_on_the_ais_next_beat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/pet_ops.rs, crates/world-core/src/world.rs, crates/world-core/src/pets.rs",
+    "summary": "STAY now resets stay_pos (CharmInfo::SetCommandState \u2192 ResetStayPosition). tick_pets sets it on the next out-of-combat STAY beat (UpdateStayPosition): from MotionMaster::current_location if a spline leg is in flight, else the pet's own position, and before the heel master is dropped. Orientation is not stored. Upstream passes it only to the first MoveStay, which is issued at the pet's own spot, and the port's return walk never reads it. Commit 4352740e."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "The pet action bar has no stored state. Upstream CharmInfo::PetActionBar (SetActionBar / LoadPetActionBar / BuildActionBar) holds per-slot button positions, but send_pet_bar rebuilds a fixed layout from command/react/spells every time. A button move from CMSG_PET_SET_ACTION therefore never persists. The swap validation (position >= MAX_UNIT_ACTION_BAR_INDEX, command-move correctness against GetActionBarEntry) cannot run either, because bin/vanilla-world/src/server.rs strips the (position, data) pairs down to data before MapCommand::PetSetAction. That file belongs to the excluded vanilla-world area.",
+   "MapState::pet_command_attack acknowledges and engages even when the pet's victim is already the target. Upstream runs SetPetLastAttackCommandTime, the ack and AttackStart only inside `if (petUnit->GetVictim() != targetUnit)` (PetHandler.cpp:212-249). The port gates only the timestamp, so re-issuing Attack on the current victim growls again. The same handler also lacks the `!targetUnit->isInAccessablePlaceFor(petUnit)` and `targetUnit->GetCombatManager().IsEvadingHome()` silent-ignore gates.",
+   "The port's MoveStay is approximate. Upstream PetAI issues MoveStay(x,y,z[,o]) and holds UNIT_STAT_STAY. The port only drops the motion master each beat and walks back with creature_move_point once more than PET_STAY_RETURN_DIST (2 yd) away. Removing the master mid-spline does not stop the client-side leg."
+  ],
+  "checks": "All passed on 4352740e: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, cargo clippy (playerbot*/world-core/vanilla-world --features bot-debug) -D warnings, cargo nextest run --workspace (8121 passed), cargo nextest run bot-debug set (5876 passed), typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors/0 warnings). The five new tests were each seen failing on their assertions with the HEAD (4d0a0144) production code plus the new tests. cargo test --doc was not run. The scratch dir /scratch/omangos-agent-2 was removed."
+ },
+ {
+  "branch": "fix/deep-gap31-bg",
+  "head": "c790a857",
+  "fixed": [
+   {
+    "id": "GAP-wsg-capture-sound-and-pvp-interrupt",
+    "test": "world::battlegrounds::tests::a_wsg_capture_plays_the_scorers_fanfare_and_clears_pvp_cancelled_auras",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/battlegrounds.rs",
+    "summary": "f248075c: the WsgEvent::Captured arm now runs RemoveAurasWithInterruptFlags(PVP_ACTIVE_CANCELS) on the captor first and plays wsgFlagData[teamIdx][CAPTURED].soundId (8173 alliance / 8213 horde). Its packets now follow upstream order: sound, reputation, honor, score, HUD, despawn, message. A mutation check showed the interrupt assertion kills its own mutant."
+   },
+   {
+    "id": "GAP-wsg-dropped-pickup-packet-order",
+    "test": "world::battlegrounds::tests::a_dropped_wsg_flag_pickup_announces_before_its_sound",
+    "red_seen": true,
+    "files": "crates/world-core/src/bg_wsg.rs, crates/world-core/src/world/battlegrounds.rs",
+    "summary": "f68a067f: WsgEvent::FlagTaken now carries from_ground. A pickup off the ground sends the message and then the sound (ProcessDroppedFlagActions); a pickup off the base still sends the sound first. Updated the bg_wsg unit test that pinned the event shape."
+   },
+   {
+    "id": "GAP-wsg-drop-via-drop-spell",
+    "test": "world::pvp_parity_tests::a_wsg_carrier_drops_the_flag_by_casting_its_drop_spell",
+    "red_seen": true,
+    "files": "crates/world-core/src/bg_wsg.rs, crates/world-core/src/world/battlegrounds.rs, crates/world-core/src/world.rs, crates/world-core/src/world/pvp_parity_tests.rs",
+    "summary": "da08a9c5: the FlagDropped arm casts the drop spell (23334/23336, triggered) from the carrier, dead or alive. The spell's SUMMON_OBJECT_WILD places the flag. BgWsg keeps per-team drop timers (m_flagsDropTimer) separate from dropped_flag_guids (m_droppedFlagGuid). finish_temp_object calls the new BgWsg::handle_gameobject_create (HandleGameObjectCreate). The preloaded drop prototypes and load_wsg_drop_prototypes are removed. The drop_horde_flag test helper now lands the summoned object. The first red was on an SMSG_SPELL_GO assertion. That assertion was wrong: IsNeedSendToClient is false for this visual-less triggered spell, so upstream sends no GO packet. The final assertions (summon count, and the summoned flag despawning when its timer expires) were each confirmed to fail under a mutation."
+   },
+   {
+    "id": "GAP-start-events-outdoor-pvp-arm",
+    "test": "world::continent::tests::an_outdoor_pvp_event_reaches_its_zones_script_from_any_event_source",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/battlegrounds.rs, crates/world-core/src/world/continent.rs, crates/world-core/src/world.rs",
+    "summary": "f19114f7: MapState::start_events now has the non-battleground arm: OutdoorPvpState::handle_event for the source's zone (a player's cached zone, otherwise the zone from the terrain). It ports OutdoorPvPEP::HandleEvent, including the check that the source is the tower's own banner. The capture tick now returns its fired events, and the map raises them through start_events, as TickCapturePoint does, so the native event script runs first. HandleObjectiveComplete now runs before the event is raised. The two capture-point tests now discard the returned events."
+   },
+   {
+    "id": "GAP-dire-maul-candle-aura-fallback",
+    "test": "kalimdor::dire_maul::tests::the_candle_casts_nothing_without_its_aura_trap",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/dire_maul.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "f61dbb2e (+c790a857 doc backticks): the candle casts Ritual Candle Aura only from GO_RITUAL_CANDLE_AURA, with no fallback to the candle itself. Upstream's gating of the bell and wheel pulses on that trap is documented as a new entry, U?? 'The Dire Maul bell and wheel pulse only while the candle's aura trap exists', and is not mirrored."
+   },
+   {
+    "id": "GAP-goober-doc-citation-drift",
+    "test": "cargo run -q -p parity -- drift (0 errors, 0 warnings)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/go_use_tests.rs",
+    "summary": "60cd197d: the drift tool reported no errors. The one wrong citation was in go_use_tests.rs: GOOBER :1625-1707 started inside the CHAIR arm, and is now :1640-1714, matching the oracle and the other call sites. Doc-only, so no red test applies."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-player-route-generic-arm",
+    "reason": "Already ported at this HEAD, so no code was changed. MapState::gameobject_use_unchecked in crates/world-core/src/world.rs has the arm `entities::go_type::GENERIC if !script_consumed => self.despawn_gameobject(object_guid, Instant::now())`, added in d398254f. script_consumed is the dispatch_go_use_script result, the equivalent of upstream's scriptReturnValue (GameObject.cpp:1567-1574). Note that no test pins this player-route arm."
+   }
+  ],
+  "new_gaps": [
+   "MapState::summon_wild_object (world.rs) does not match Spell::EffectSummonObjectWild in three ways. It places the object on the effect target and ignores the cast destination (TARGET_FLAG_DEST_LOCATION, e.g. TARGET_LOCATION_CASTER_FRONT with its radius; upstream uses m_targets.getDestination, otherwise GetClosePoint). It never calls SetSpellId. For an infinite duration it falls back to a 5-minute despawn, where upstream uses SetRespawnTime(0).",
+   "A WSG dropped flag that returns on its drop timer (RespawnDroppedFlag) plays no sound. Upstream plays wsgFlagData[team][RESPAWN].soundId (8232). The FlagReturned arm with an empty actor sends only the message.",
+   "BgWsg::player_dropped_flag / WarsongGulch::drop_flag drop the flag on the ground, with cast, message and timer, whatever the match status. Upstream HandlePlayerDroppedFlag, when the match is not STATUS_IN_PROGRESS (e.g. during the end linger), only clears the carrier and removes the aura. Its IsFlagPickedUp(teamIdx) uses the player's own team index, which may itself be an upstream bug.",
+   "MapState::source_zone_id (world.rs ~112302) reads entity.position().zone, which is 0 for every creature and gameobject (world_load sets zone: 0); only players carry a zone. Any non-player caller gets zone 0 where upstream's GetZoneId reads the terrain.",
+   "On a dropped-flag pickup, ProcessDroppedFlagActions does not remove the carrier aura's interrupt flags until after the message and sound, and the base-pickup path order was not re-audited beyond sound/message. The base flag is also despawned via despawn_base_flag before the HUD write, whereas upstream's SpawnEvent(otherTeamIdx, 0, false) comes before SetFlagCarrier: the order matches, but the despawn's packets are worth confirming."
+  ],
+  "checks": "All checks green at c790a857. Passing: cargo fmt --check, taplo fmt --check, typos, ast-grep scan, python3 docs/porting/check_upstream_bug_refs.py (97 references, 0 mismatches) and cargo run -q -p parity -- drift (0 errors, 0 warnings). Both workspace clippy runs (--all-targets and world-core --no-default-features) and the bot-debug clippy run (playerbot*, world-core, vanilla-world) are clean with -D warnings. The workspace clippy failed once on a doc_markdown lint in the new Dire Maul test, fixed in c790a857 and re-run clean. cargo nextest run --workspace: 8121 passed. bot-debug nextest: 5875 passed. Every commit is SSH-signed. The /scratch/omangos-agent-3 scratch directory has been removed; the build target dir /scratch/omangos-fix-3 is left in place."
+ },
+ {
+  "branch": "fix/deep-gap31-clientcast",
+  "head": "1ea4ed33",
+  "fixed": [
+   {
+    "id": "GAP-client ground-target destination dropped",
+    "test": "bin/vanilla-world/src/e2e.rs a_ground_targeted_cast_carries_its_clicked_point (ignored e2e; run with MANGOS_DATA_DIR + RUST_MIN_STACK=67108864: red before = CastResult reason 10 BAD_TARGETS, green after); crates/world-core/src/world/cast_pipeline_tests.rs a_client_ground_cast_carries_its_point_and_is_held_to_its_range",
+    "red_seen": true,
+    "files": "bin/vanilla-world/src/server.rs, bin/vanilla-world/src/e2e.rs, crates/wire/src/messages/client.rs (cast_spell_at_dest builder), crates/world-core/src/lib.rs, crates/world-core/src/world.rs (ClientCastTargets, MapCommand::CastSpell, MapHandle::cast_spell), crates/world-core/src/world/cast_state.rs, PendingCast literal updates in aura_state/gameobject_cast/testkit/eventai_tests/persistent_area_cast_tests, client_cast test callers in trade_ops/loot_state/world.rs",
+    "summary": "Commit d2b0a2c6. The CMSG_CAST_SPELL handler now forwards the whole target block (unit, item, trade-slot bit, source, destination, raw mask) as a ClientCastTargets. client_cast turns it into CastPoints, and begin_cast_with_trade_slot carries the points; begin_cast keeps its signature. A player's Blizzard, Flamestrike or Rain of Fire now carries the clicked point. Also ports CheckRange's TARGET_FLAG_DEST_LOCATION arm (range, minimum range and LOS to the point; strict at start, with the non-strict tolerance at completion). Mutation-checked."
+   },
+   {
+    "id": "GAP-client CMSG_CAST_SPELL source dropped + CheckRange source-only arm",
+    "test": "crates/world-core/src/world/cast_pipeline_tests.rs a_client_source_cast_carries_its_point_and_is_held_to_its_range",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs (CastPoints, location_range_refusal, PendingCast.source/target_mask, finish_casts), bin/vanilla-world/src/server.rs",
+    "summary": "Same commit, d2b0a2c6. An instant cast puts the source in CastState::sources for its execute. A timed cast carries it in PendingCast::source next to dest, and finish_casts re-exposes it and clears it afterwards. CheckRange's source-only arm (Spell.cpp:6263-6273: range, minimum range, LOS to m_srcPos when the mask is exactly SOURCE_LOCATION) is ported at cast start and at completion. The mask is the client's raw mask plus the bits of every field the cast carries, as setUnitTarget/setDestination build it. Red was proven by mutation: removing the range arm, the source re-exposure or the dest re-exposure each fails exactly its own pin."
+   },
+   {
+    "id": "GAP-begin_cast lacks CheckCast check-targets loop",
+    "test": "crates/world-core/src/world/cast_pipeline_tests.rs a_players_cast_needs_a_unit_its_target_modes_admit",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs (check_targets_refusal), crates/world-core/src/world/check_cast_triggered.rs (visibility only: GROUP_CHECK_TARGETS, TARGET_UNIT_PARTY, unit_in_group -> pub(super)), crates/world-core/src/world/cast_state.rs test a_rank_seven_buff_is_refused_on_a_level_twenty_target fixture",
+    "summary": "Commit fd0f7f66. Ports Spell.cpp:5046-5094 into begin_cast, after the target block and before the location gate. Every single or chain unit A mode needs the named unit, or the caster for a self-targeting cast. Harmful modes need CanAttackSpell, helpful ones CanAssistSpell, and party/raid modes assist plus the same group; otherwise BAD_TARGETS. TARGET_UNIT_CASTER_PET gives NO_PET, TARGETS_DEAD or LINE_OF_SIGHT. Updated a_rank_seven_buff_is_refused_on_a_level_twenty_target: its fixture had no faction rows, so the TARGET_UNIT_FRIEND recipient was not assistable."
+   },
+   {
+    "id": "GAP-exclude-caster / Fire Shield arms on explicit self-cast (player path)",
+    "test": "crates/world-core/src/world/cast_pipeline_tests.rs an_explicit_self_cast_meets_the_exclude_caster_and_fire_shield_arms",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs (self_target_refusal)",
+    "summary": "Commit 1ea4ed33. begin_cast knows whether the cast named a unit, so it now ports both arms after the tapped check. Fire Shield (warlock family, icon 16) at its own caster is BAD_TARGETS. An EXCLUDE_CASTER spell the caster named himself for is BAD_TARGETS too, but a self-targeting no-unit cast is spared. Skipped for a TARGET_UNIT_SCRIPT_NEAR_CASTER fill-in, as upstream does. The triggered half is listed under not_fixed."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-exclude-caster / Fire Shield arms on explicit self-cast (triggered execute_cast half)",
+    "reason": "Only the player half is fixed. A triggered cast still cannot tell an explicit self-cast from a no-target one: every execute_cast caller passes an ObjectGuid target, so upstream's CastSpell(this, ...) and CastSpell(nullptr, ...) both arrive as target == caster. check_cast_triggered.rs skips the arm on purpose (its comment says so). To fix it: (1) give execute_cast / execute_cast_reporting a way to mark a cast as naming no unit, either an Option<ObjectGuid> target or a CastState::next_no_unit transient like next_channel_only; (2) audit every triggered-cast call site (hundreds, across world-core and crates/content) against its C++ original to classify it as explicit-self or null-target; (3) in triggered_target_refusal, run the block for an explicit self-cast and add the two arms. That is the triggered CheckCast code the brief told me to stay out of (other agents work there), and the audit reaches far past this item's files."
+   }
+  ],
+  "new_gaps": [
+   "SMSG_SPELL_START / SMSG_SPELL_GO always write a unit-only SpellCastTargets block (crates/world-core/src/update/combat_wire.rs spell_start/spell_go/SpellGo::body use SpellCastTargets::unit). Upstream's SendSpellStart/SendSpellGo write m_targets as they are, destination included, so observers of a ground-targeted cast never get the point.",
+   "CMSG_USE_ITEM forwarding (bin/vanilla-world/src/server.rs, ClientPacket::UseItem \u2192 map.use_item) also drops targets.destination and targets.source, and MapState::use_item passes CastPoints::default() to begin_cast_with_trade_slot. Ground-targeted item spells (engineering bombs such as Iron Grenade, TARGET_ENUM_UNITS_ENEMY_AOE_AT_DEST_LOC) never carry the clicked point.",
+   "client_cast's possessed-creature arm (possessed_cast(world, mover, spell, target)) ignores the block's source and destination, so a possessed creature's ground-targeted spell loses its point. Upstream passes the same SpellCastTargets to the mover's Spell.",
+   "begin_cast's bot entry (bot_ops.rs bot_cast_spell_pos \u2192 begin_cast with ground_dest) now meets CheckRange's DEST_LOCATION arm, because its mask is derived as exactly DEST_LOCATION, as upstream's CastSpell(x,y,z) builds it. This is faithful, but a bot that casts a ground spell out of range or line of sight is now refused where it used to be accepted. BOT-BEHAVE should know.",
+   "The ignored vanilla-world e2e tests overflow the default test-thread stack (SIGABRT 'has overflowed its stack', e.g. reflected_spell_bounces_to_the_caster) unless RUST_MIN_STACK is raised (67108864 works). The harness should set a bigger stack or run the map task off the test thread.",
+   "begin_cast still keeps its own early 'offensive && no unit && no dest \u2192 BAD_TARGETS' gate (ahead of combo/LOS) in addition to the now-ported check-targets loop. Upstream has no such early gate. The loop covers it, but the early gate can order the failure byte ahead of gates upstream runs first."
+  ],
+  "checks": "Every check passed at HEAD 1ea4ed33: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; clippy with --features bot-debug on playerbot, playerbot-host, playerbot-world, world-core and vanilla-world; cargo nextest run --workspace (8120 passed); nextest with --features bot-debug on those five crates (5875 passed); cargo test --workspace --doc; typos; ast-grep scan; python3 docs/porting/check_upstream_bug_refs.py; cargo run -p parity -- drift (0 errors, 0 warnings); cargo run -p docgen -- --check. The ignored e2e a_ground_targeted_cast_carries_its_clicked_point passes against local Postgres with MANGOS_DATA_DIR=/home/cg/Code/gitea/CarlG/omangos/data and RUST_MIN_STACK=67108864. All 3 commits are SSH-signed. /scratch/omangos-agent-0 has been deleted; the build cache at /scratch/omangos-fix-0 is left in place."
+ },
+ {
+  "branch": "fix/deep-gap31-triggeredcheck",
+  "head": "c73af9f5",
+  "fixed": [
+   {
+    "id": "GAP-triggered CheckCast effect/aura switches",
+    "test": "crates/world-core/src/world/check_cast_effects_tests.rs (7 tests: execute_and_hammer_of_wrath_refuse_a_target_above_a_fifth_of_its_health, a_triggered_blink_is_refused_while_rooted, a_triggered_summon_pet_is_refused_while_the_caster_holds_a_charm, a_triggered_charm_is_refused_on_a_target_above_its_level_cap, a_triggered_water_walk_is_refused_on_a_shapeshifted_player, a_triggered_distract_is_refused_when_every_foe_at_the_point_is_fighting, a_triggered_no_active_pets_spell_is_refused_while_a_pet_is_out)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/check_cast_effects.rs (new), check_cast_triggered.rs, cast_state.rs (helpers pub(super) + call site), world.rs (mod lines), docs/porting/UPSTREAM_BUGS.md (U?? absent unit caster)",
+    "summary": "Commit 368022ff. The triggered CheckCast now runs upstream's effect switch (Awaken Peon, Execute/Hammer of Wrath 20% gate, Holy Shock, Distract, create item, tame, learn pet spell, feed pet, power burn/drain, charge, skinning, open lock, pickpocket, revive/summon pet, summon/possessed/phantasm/demon, leap/teleport-face-caster), its aura switch (possess, charm, possess pet, AoE charm, mount without the map rung, Hunter's Mark, mana leech/disarm, water walk) and the no-active-pets arm. These run after the spell focus check and before the spell script. Pet-tame refusals send SMSG_PET_TAME_FAILURE and answer DONT_REPORT. A channel-only cast now returns before the switches and the script (m_channelOnly). A GO caster reads as a unit with no pet, charm, charmer, root or taxi seat, logged as a new U?? entry. All 7 tests failed on their assertions with the switch call stubbed out. No existing test had to change."
+   },
+   {
+    "id": "GAP-dbscript CAST_SPELL untriggered target block",
+    "test": "crates/world-core/src/world/dbscript_cast_tests.rs: an_untriggered_script_cast_carries_the_targets_position_as_its_destination, a_gameobject_script_cast_whose_target_was_dropped_casts_nothing",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (dbscript arm 15, begin_creature_cast_timed_at, start_creature_cast_at), cast_source.rs (CastPoints, with_cast_points), cast_state.rs (PendingCast.source + finish_casts), plus mechanical `source: None` in every PendingCast literal (aura_state.rs, gameobject_cast.rs, testkit.rs, eventai_tests.rs, persistent_area_cast_tests.rs, world.rs tests)",
+    "summary": "Commit c73af9f5. An untriggered SCRIPT_COMMAND_CAST_SPELL now builds the same DEST/SOURCE target block as the triggered one (ScriptMgr.cpp:2184-2198). For an instant cast the block wraps the execute. For a timed cast it rides on PendingCast (new `source` field beside `dest`). Before this, a timed dest-flagged script cast followed the target as it moved instead of staying where the script aimed it. Upstream's GO-sourced branch builds no target block, so that part of the gap report is not a divergence. That branch did have a real divergence, now fixed: it cast at the original target even when COMMAND_ADDITIONAL had nulled it (upstream: LogIfNotUnit(pTarget) -> break)."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-triggered CheckCast: SPELL_EFFECT_SUMMON_PLAYER arm",
+    "reason": "Upstream (Spell.cpp:5699-5736) reads the caster's selection, the group, and, in a dungeon, the instance_template level range, both players' instance binds and Player::GetAreaTriggerLockStatus for the summoned player. The target may be on another map task. The bind and lock-ladder inputs are async and live only in the registry (area_lock.rs transfer_lock_status / LockCandidate built from DB + group registry), and instance_template is not on MapState. To port it: put instance templates on the map's sim, and give the map a synchronous answer (or a registry round-trip that delays the cast) for the target's binds and lock status. I did not ship a partial arm."
+   },
+   {
+    "id": "GAP-triggered CheckCast: Cannibalize (20577) dummy arm",
+    "reason": "Needs FindCorpseUsing<CannibalizeObjectCheck> (dead non-assistable players, player corpses and humanoid/undead creatures within the spell's max range) followed by a full Spell::CheckTarget on the result. The port has no corpse searcher and no standalone CheckTarget entry for it. Cannibalize is only ever an untriggered player racial, and begin_cast lacks this arm too."
+   }
+  ],
+  "new_gaps": [
+   "begin_cast (untriggered player path, which I was told to stay out of) is missing most of the same CheckCast effect/aura arms: Execute and Hammer of Wrath's 20% gate (only the client's TargetAuraState stops it), Holy Shock, Awaken Lazy Peon, Distract, CREATE_ITEM's TOO_MANY_OF_ITEM, power burn/drain power type, summon/possessed/phantasm/demon slot, leap/teleport (rooted, taxi, transport, BG not started), and the possess/charm/possess-pet/AoE charm/Hunter's Mark/water walk aura arms. It could call MapState::triggered_effect_refusal's arms (check_cast_effects.rs), which are written to be shared.",
+   "The GO-sourced dbscript CAST_SPELL branch does not pass the GO as the cast's originalCaster (upstream CastSpell(..., pSource->GetObjectGuid())).",
+   "creature_cast_check / start_creature_cast (untriggered creature path) also runs none of the effect/aura switch arms, e.g. a creature's untriggered Dominate Mind on a target above its level cap, or a summon while it holds a pet."
+  ],
+  "checks": "All green on c73af9f5: cargo fmt --check, taplo fmt --check, clippy --workspace --all-targets -D warnings, clippy -p world-core --no-default-features, clippy bot-debug set, nextest --workspace, nextest bot-debug set, cargo test --workspace --doc, typos, ast-grep scan, check_upstream_bug_refs.py, parity drift, docgen --check. Commits are SSH-signed. Scratch dir /scratch/omangos-agent-1 removed."
+ }
+]

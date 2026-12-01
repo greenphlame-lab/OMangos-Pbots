@@ -1,0 +1,57 @@
+# rules/health-fraction.yml
+#
+# `ScriptCtx::health_pct()` / `creature_health_pct()` / `set_health_pct()` are
+# `Unit::GetHealthPercent() / 100` — a 0.0-1.0 fraction. A script ported by
+# transcribing an upstream threshold literally (`GetHealthPercent() < 20.0f` ->
+# `health_pct() < 20.0`) gets a gate that is always true or always false, and
+# nothing else in the toolchain catches it: it compiles, it reads correctly, and
+# the script silently never fires. These three rules are that missing check;
+# between them they catch every site batch W1 fixed.
+id: health-pct-is-a-fraction
+language: rust
+severity: error
+message: "`health_pct()` is a 0.0-1.0 fraction, not upstream's 0-100 percent"
+note: |
+  Porting `GetHealthPercent() < 20.0f` as `health_pct() < 20.0` is a gate that
+  is always true. Write `0.20`.
+  (`EventCtx::health_pct(guid)` IS 0-100 — it takes an argument, so the
+  no-argument anchor below does not match it.)
+ignores:
+  - "vendor/**"
+rule:
+  kind: binary_expression
+  regex: '(?:(?:^|[^_[:alnum:]])health_pct\(\)|creature_health_pct\([^()]*\))\s*(?:<|<=|>|>=)\s*(?:(?:[2-9][0-9]*|1[0-9]+)(?:\.[0-9]*)?|1\.[0-9]*[1-9])(?:[^0-9.]|$)'
+
+---
+id: health-fraction-const-out-of-range
+language: rust
+severity: error
+message: "a health-threshold constant read by `health_pct()` must be a 0.0-1.0 fraction"
+note: |
+  Named thresholds are where this class hides: `const HENDEL_SURRENDER_PCT:
+  f32 = 20.0;` reads exactly like upstream's `GetHealthPercent() < 20.0f` and
+  is a gate that never fires. Everything a `ScriptCtx::health_pct()`
+  comparison reads is a fraction.
+files:
+  - "crates/content/**"
+ignores:
+  # Item-use scripts run on `EventCtx`, whose `health_pct(guid)` is
+  # `Unit::GetHealthPercent` unscaled — a genuine 0-100 percent.
+  - "crates/content/src/world_scripts/item_scripts.rs"
+rule:
+  kind: const_item
+  regex: '(?i)const\s+[A-Z0-9_]*(?:PCT|PERCENT|HEALTH|_HP)[A-Z0-9_]*\s*:\s*f32\s*=\s*(?:(?:[2-9][0-9]*|1[0-9]+)(?:\.[0-9]*)?|1\.[0-9]*[1-9])'
+
+---
+id: health-fraction-local-out-of-range
+language: rust
+severity: error
+message: "a `*_pct` binding read from `health_pct()` is a 0.0-1.0 fraction"
+note: |
+  The third hiding place: `let red_pct = ctx.creature_health_pct(red);` then
+  `if red_pct <= 30.0`. The binding is a fraction, so the threshold is too.
+files:
+  - "crates/content/**"
+rule:
+  kind: binary_expression
+  regex: '(?:^|[^_[:alnum:]])[a-z][a-z0-9_]*_pct\s*(?:<|<=|>|>=)\s*(?:(?:[2-9][0-9]*|1[0-9]+)(?:\.[0-9]*)?|1\.[0-9]*[1-9])(?:[^0-9.]|$)'

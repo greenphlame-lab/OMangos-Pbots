@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT phase, timer_ms, counters FROM vanilla.world_event_state WHERE event_key = 'emerald_dragons'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "phase",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_event_state",
+            "name": "phase"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "timer_ms",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_event_state",
+            "name": "timer_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "counters",
+        "type_info": "Int4Array",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_event_state",
+            "name": "counters"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "94da52d287d8d028e2a896a7cfebcae62123578a883d63e48cf871ac15f8f986"
+}

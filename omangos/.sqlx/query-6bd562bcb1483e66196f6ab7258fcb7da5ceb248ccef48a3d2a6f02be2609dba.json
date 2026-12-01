@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, item, maxcount, incrtime, condition_id FROM vanilla.npc_vendor_template\n             ORDER BY entry, slot",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_vendor_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "item",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_vendor_template",
+            "name": "item"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "maxcount",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_vendor_template",
+            "name": "maxcount"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "incrtime",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_vendor_template",
+            "name": "incrtime"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "condition_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_vendor_template",
+            "name": "condition_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6bd562bcb1483e66196f6ab7258fcb7da5ceb248ccef48a3d2a6f02be2609dba"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_reputation (character_guid, faction, standing, flags) VALUES ($1, $2, 0, $3) ON CONFLICT (character_guid, faction) DO UPDATE SET flags = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fbb0ebc737ad6cfcb5e1a2a86224d5f36a4e585e44991f66e8f0fbca5b30f4f5"
+}

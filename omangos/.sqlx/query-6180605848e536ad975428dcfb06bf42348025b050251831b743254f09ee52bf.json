@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, quest FROM vanilla.areatrigger_involvedrelation",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_involvedrelation",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "quest",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.areatrigger_involvedrelation",
+            "name": "quest"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "6180605848e536ad975428dcfb06bf42348025b050251831b743254f09ee52bf"
+}

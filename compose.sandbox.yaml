@@ -1,0 +1,112 @@
+# OMaNGOS side realm: locked-down sandbox for S (Nov 30, 2026).
+# Run from the OMangos-Pbots repo root:  docker compose -p omangos-sandbox -f compose.sandbox.yaml <cmd>
+#
+# How it differs from the upstream OMaNGOS/docker-compose.yml:
+# - It's its own compose project and network, with its own named volumes. It shares nothing with
+#   the live Silvermoon stack (cmangos-deploy-master).
+# - Every published port is bound to 127.0.0.1 and moved off Silvermoon's ports:
+#     auth 3725 (Silvermoon uses 3724), world 8086 (Silvermoon 8085), portal 8091 (Silvermoon's dashboard is 8090).
+#   Postgres and MariaDB aren't published at all; tools reach them over the sandbox network.
+# - The gRPC admin services stay on the containers' own loopback (upstream binds them to 0.0.0.0).
+#   They're unauthenticated, so they're never published.
+# - Restart policy is "no", so nothing comes back on its own after a reboot.
+# - Throwaway passwords only. Change them before anyone else can reach this machine.
+# - Client data is mounted read-only.
+#
+# The servers are NOT started yet (S: "don't boot the server yet"). Build only:
+#   docker compose -p omangos-sandbox -f compose.sandbox.yaml build vanilla realmd
+
+name: omangos-sandbox
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: mangos
+      POSTGRES_USER: mangos
+      POSTGRES_PASSWORD: sandbox-only-change-me
+    volumes:
+      - omangos_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mangos -d mangos"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: "no"
+    networks: [sandbox]
+
+  mariadb:   # staging copy of cmangos classic-db for `dbtool import` only
+    image: mariadb:11
+    environment:
+      MYSQL_ROOT_PASSWORD: sandbox-only-change-me-root
+      MYSQL_USER: mangos
+      MYSQL_PASSWORD: sandbox-only-change-me
+      MYSQL_DATABASE: mangos
+    volumes:
+      - omangos_mariadata:/var/lib/mysql
+    restart: "no"
+    networks: [sandbox]
+
+  realmd:
+    build:
+      context: ./omangos
+      dockerfile: bin/realmd/Dockerfile
+    image: omangos-sandbox-realmd:5f73e373
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RUST_LOG: info
+      LOG_FORMAT: ""
+      REALMD_DATABASE__URL: postgres://mangos:sandbox-only-change-me@postgres:5432/mangos
+      REALMD_GRPC_BIND: 127.0.0.1:50051
+    ports:
+      - "127.0.0.1:3725:3724"
+    restart: "no"
+    networks: [sandbox]
+
+  vanilla:
+    build:
+      context: ./omangos
+      dockerfile: bin/vanilla-world/Dockerfile
+      args:
+        GIT_SHA: 5f73e373406a
+    image: omangos-sandbox-vanilla:5f73e373
+    depends_on:
+      postgres:
+        condition: service_healthy
+      realmd:
+        condition: service_started
+    environment:
+      RUST_LOG: info
+      LOG_FORMAT: ""
+      WORLD_PLUGINS__DIR: /data/plugins
+      WORLD_PLAYERBOTS__ENABLED: "true"
+      # bot ramp (S, Nov 30): fixed target for load testing - raise in steps (200, 400, 800)
+      WORLD_PLAYERBOTS__RANDOM_BOTS__MIN_RANDOM_BOTS: "800"
+      WORLD_PLAYERBOTS__RANDOM_BOTS__MAX_RANDOM_BOTS: "800"
+      # OMaNGOS default is a human-centred population: 40 bots around each logged-in player (cap 500),
+      # none when nobody is on. For an apples-to-apples test against Silvermoon (800 bots living
+      # their own lives world-wide) it is switched off, so the min/max random-bot target above applies.
+      WORLD_PLAYERBOTS__POPULATION__ENABLED: "false"
+      WORLD_PLAYERBOTS__BEHAVIOR__ACCOUNT_COUNT: "100"
+      WORLD_PLAYERBOTS__RANDOM_BOTS__MAX_LOGINS_PER_INTERVAL: "40"
+      WORLD_DATABASE__URL: postgres://mangos:sandbox-only-change-me@postgres:5432/mangos
+      WORLD_DATA_DIR: /data
+      WORLD_REALM_ID: "1"
+      WORLD_GRPC_BIND: 127.0.0.1:50052
+      WORLD_ADDRESS_SPACE_CAP_GIB: "96"
+    volumes:
+      - ../data:/data:ro           # extracted client data (dbc/maps/nav), filled in a later step
+    ports:
+      - "127.0.0.1:8086:8085"     # the realm.list row must advertise 127.0.0.1:8086
+    restart: "no"
+    networks: [sandbox]
+
+networks:
+  sandbox:
+    name: omangos-sandbox-net
+
+volumes:
+  omangos_pgdata:
+  omangos_mariadata:

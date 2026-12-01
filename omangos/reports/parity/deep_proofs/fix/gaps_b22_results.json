@@ -1,0 +1,78 @@
+[
+ {
+  "branch": "fix/deep-gap22-engine",
+  "head": "64227fdc",
+  "fixed": [
+   {
+    "id": "REQUIRE_ALL_TARGETS empty list fails BAD_TARGETS",
+    "commit": "5280435f",
+    "test": "a_require_all_targets_spell_with_an_empty_unit_list_fails_bad_targets",
+    "red_seen": true
+   },
+   {
+    "id": "target diminished to immunity is IMMUNE2",
+    "commit": "915c8399",
+    "test": "a_cast_diminished_to_immunity_is_listed_immune2_in_the_spell_go",
+    "red_seen": true
+   },
+   {
+    "id": "channel whose unit target is IMMUNE2/RESIST/REFLECT never starts",
+    "commit": "2c45b9af",
+    "test": "a_channel_whose_unit_target_is_immune2_never_starts",
+    "red_seen": true
+   },
+   {
+    "id": "threat victim switch moves the attacker between attacker sets",
+    "commit": "f17d3e1e",
+    "test": "a_threat_victim_switch_moves_the_attacker_between_attacker_sets",
+    "red_seen": true
+   },
+   {
+    "id": "caster immune to its own effects is IMMUNE2",
+    "commit": "8717e34c + 64227fdc",
+    "test": "a_caster_immune_to_its_own_effects_is_listed_immune2, a_caster_immune_to_its_side_of_an_enemy_cast_is_listed_immune2_beside_the_hit",
+    "red_seen": true
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Spell-mod charges (Clearcasting, Inner Focus) and pet focus are spent at cast_state.rs ~:3815/:3824, before the target gathering that can still fail (BAD_TARGETS, SCRIPT_NEAR_CASTER ~:3840/:3959). Upstream keeps the charges until spellModController.SetSuccess() (Spell.cpp:3269) after FillTargetMap, and ~SpellModRAII (:8098-8111) restores them on failure; power is taken only after FillTargetMap (:3276).",
+   "Spell-go miss order: cast_state.rs ~:4154 appends a not-gathered caster's IMMUNE2 entry at the end of the miss list. Upstream adds targets in effect order, so a slot-0 caster-side effect lists the caster first.",
+   "diminished_to_immunity (aura_state.rs:1339-1370) applies combo-point scaling and SPELLMOD_DURATION even for SPELL_ATTR_EX3_IGNORE_CASTER_MODIFIERS, which upstream CalculateSpellDuration (SpellMgr.cpp:80) skips.",
+   "REQUIRE_ALL_TARGETS (Spell.cpp:767-776) is checked per effect slot upstream; the port builds one target list per cast, so a multi-effect spell with one empty unit slot and another populated slot does not fail BAD_TARGETS here."
+  ],
+  "checks": "all green (finishing agent after the usage-limit stop)"
+ },
+ {
+  "branch": "fix/deep-gap22-content",
+  "head": "4ff88fbf",
+  "fixed": [
+   {
+    "id": "C'Thun tentacles from the real periodic auras",
+    "commit": "fcea9ed9",
+    "test": "(reviewed, existing AQ40 tests)"
+   },
+   {
+    "id": "Ouro Sandworm Base",
+    "commit": "adfe1560",
+    "test": "(reviewed)"
+   },
+   {
+    "id": "Ouro Spawner 604800 s respawn delay",
+    "commit": "adfe1560",
+    "test": "(reviewed)"
+   },
+   {
+    "id": "CombatAI on-kill pool for all 23 AddOnKillText sites (U176 Onyxia, U177 Noth)",
+    "commit": "976730e0 + 4ff88fbf",
+    "test": "ragnaros_/onyxia_/aq40_/naxxramas_..._once_per_ten_seconds"
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "C'Thun's despawn spells are unported: DespawnTentacles 26399 (spell_despawn_tentacles) and DespawnTentPort 26404 (spell_despawn_tent_port), boss_cthun.cpp:771-790. The Eye's EnterEvadeMode and the body's JustDied cast 26399; the Rust Eye wipe (temple_of_ahnqiraj.rs ~:2465) and body just_died (~:2967, despawn_summons only) leave raider-summoned Claw/Mouth tentacles alive.",
+   "Ouro's JustRespawned (boss_ouro.cpp:138-145) calls SetInCombatWithZone and, if still out of combat, JustReachedHome (FAIL + despawn). The Rust just_respawned (temple_of_ahnqiraj.rs ~:2046) and emerge (~:2001) only cast Summon Base."
+  ],
+  "checks": "all green (finishing agent after the usage-limit stop)"
+ }
+]

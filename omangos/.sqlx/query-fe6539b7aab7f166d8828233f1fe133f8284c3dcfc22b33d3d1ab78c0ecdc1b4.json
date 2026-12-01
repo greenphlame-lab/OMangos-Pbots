@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character_aura SET remaining_ms = $3 WHERE character_guid = $1 AND spell = $2 AND caster_guid = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe6539b7aab7f166d8828233f1fe133f8284c3dcfc22b33d3d1ab78c0ecdc1b4"
+}

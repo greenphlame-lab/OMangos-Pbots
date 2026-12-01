@@ -1,0 +1,37 @@
+[
+ {
+  "branch": "fix/deep-gap13",
+  "head": "c0994fcf",
+  "fixed": [
+   {
+    "id": "GAP-spell_area_targets mode 56 (RAID_WITHIN_CASTER_RANGE)",
+    "test": "world::party_area_targets::tests::a_raid_mode_cast_reaches_every_subgroup_and_withcaster_follows_polarity (and the mode-scan test, renamed to only_the_party_and_raid_modes_claim_a_cast, now lists 56 as claimed)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/party_area_targets.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 8235304b. Confirmed real: mode 56 matched no gather arm, so Plague Effect 19594/26557 (pulsed by the Plague debuffs 22997/26556) fell through to one target. Upstream calls FillRaidOrPartyTargets(raid=true, withPets=true, withcaster=IsPositiveSpell(id)). The party gather now takes those two arguments: with raid it walks every subgroup, and with_caster is spells::is_positive_spell. Mode 56 gets TARGET_LOS_CASTER like mode 20. Mode 56 has filter TARGET_GROUP, and IsPositiveEffectTargetMode has no case for that filter, so it reaches the 'unhandled target -> true' line. Plague Effect therefore counts as positive and the carrier takes his own pulse. That matches upstream and is pinned. The test also pins that a negative spell leaves its caster out. push_party_target now takes a small RosterReach struct, so the argument count stays under clippy's limit."
+   },
+   {
+    "id": "GAP-spell_area_targets mode 36 (ENEMY_WITHIN_CASTER_RANGE) + 28/29 confirmation",
+    "test": "world::tests::the_enemy_within_caster_range_mode_sweeps_around_the_caster; spells::tests::effects_that_discard_unit_targets_follow_the_required_target_column; spells::tests::the_dynobject_modes_take_their_polarity_from_the_target_filter",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/spells.rs",
+    "summary": "Commit 9dd87576. Mode 36 now has an arm in area_gather_slot. It is a PUSH_SELF_CENTER hostile sphere on the caster that does not move to the cast's destination, uses LOS from the caster, and falls back to max range when the radius index is 0. Upstream only hands the gathered units to effects that reach FillUnitTargets. So the arm is gated on a new spells::effect_discards_unit_targets, a port of the requiredTarget column of SpellEffectInfoTable. Without the gate, 7969 (SUMMON_WILD) and 10132 (SUMMON_GUARDIAN) would summon once per nearby enemy. A mutation run proved the test catches a missing gate. Pinned spell: 6544 zzOLDHeroic Leap. AreaGather now carries dest_recentres and a LOS setting per arm. On 10251/11504/16141, mode 36 sits on a DUMMY slot that comes after a mode-15 sweep from the same spot. Since the first matching slot wins, nothing changes for them. Mode 28 (88 slots) and mode 29 (1 slot) are all PERSISTENT_AREA_AURA. The dynobject sweep (persistent_area_targets) already handles them, choosing enemies or allies from IsPositiveEffect. Pinned on Blizzard 10 (mode 28 picks enemies) and Tower Buff 23467 (mode 29 picks allies). No code change was needed for 28/29."
+   },
+   {
+    "id": "GAP-resolve_script_near_caster #[allow] -> #[expect]",
+    "test": "cargo clippy -p world-core --all-targets (default and --no-default-features), -D warnings: the expectation is fulfilled",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/script_near_caster.rs",
+    "summary": "Commit c0994fcf. Replaced #[allow(clippy::too_many_lines, reason=...)] with #[expect(...)]. Clippy confirms the lint fires under both feature sets, so the expectation is fulfilled. This is a lint-attribute change only, so there was no red test."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Likely, not verified: about 42 PERSISTENT_AREA_AURA slots use a gather mode such as 15/16 instead of 28. Examples: Consecration 20922/20923 (18/16), Starfall 20687, Blizzard 8364, Flame Spike 6725 (slot 1). spell_area_targets gathers enemies for these casts, and apply_world_effects runs once per target, so spawn_persistent_area may make one dynobject per gathered enemy, or none when no enemy is in the area. Upstream marks SPECIAL_DEST effects 'executionless' (Spell::AddUnitTarget :902-957) and spawns the dynobject once through AddDestExecution. Its first-slot guard (crates/world-core/src/world.rs ~40576) is per landing, not per cast.",
+   "Upstream lists executionless targets (the enemies at the dest at cast time for mode-28 persistent area auras such as Blizzard 10) in the SMSG_SPELL_GO hit/miss lists (Spell::WriteSpellGoTargets :4068-4091). The port has no concept of executionless targets, so those lists differ. This is cosmetic and on the wire.",
+   "apply_world_effects (crates/world-core/src/world.rs ~39623) and level_penalty (crates/world-core/src/spells.rs) still use #[allow(clippy::..., reason=...)] instead of #[expect]. There are likely more across the crate.",
+   "Upstream TARGET_TYPE_UNKNOWN effects never get unit targets in FillTargetMap; SKILL_STEP (44) is one. The port applies SKILL_STEP per target (world.rs SKILL_STEP arm). I have not checked whether upstream reaches it some other way."
+  ],
+  "checks": "All green at c0994fcf: cargo fmt --check; typos; ast-grep scan; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings; cargo nextest run --workspace (7680 passed); cargo nextest run with --features bot-debug on the five bot crates (5486 passed). All three commits are SSH-signed (verified Good signature). The worktree is clean."
+ }
+]

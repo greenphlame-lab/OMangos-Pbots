@@ -1,0 +1,158 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, npcflags, unitflags, faction, modelid, equipmentid,\n                  curhealth, curmana, spawnflags, relayid, stringid, name\n           FROM vanilla.creature_spawn_data_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "npcflags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "npcflags"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "unitflags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "unitflags"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "faction",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "faction"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "modelid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "modelid"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "equipmentid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "equipmentid"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "curhealth",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "curhealth"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "curmana",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "curmana"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "spawnflags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "spawnflags"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "relayid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "relayid"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "stringid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "stringid"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spawn_data_template",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "afe1fe58f29e7c185820b10373af317a2e1fbcf346d568cb6f375dae09656cca"
+}

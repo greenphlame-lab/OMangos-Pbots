@@ -1,0 +1,148 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..b11990b6 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -21801,6 +21801,7 @@ async fn run_map(
+             self_res_spells: HashMap::new(),
+             player_moving: HashMap::new(),
+             player_walking: HashMap::new(),
++            client_time_delay: HashMap::new(),
+             bug_report_cooldowns: HashMap::new(),
+             player_combat_until: HashMap::new(),
+             gossip: GossipMenus::default(),
+@@ -25094,6 +25095,12 @@ pub struct MapData {
+     /// A follow generator matches it so a bot WALKS when its master walks instead of always running.
+     /// upstream: `Unit::IsWalking` read by `FollowMovementGenerator::EnableWalking`.
+     player_walking: HashMap<ObjectGuid, bool>,
++    /// Each controlling session's latched client-to-server clock offset, set from its first
++    /// movement packet. Relays stamp `stime = ctime + delay`, so the client's own spacing between
++    /// packets survives.
++    /// upstream: classic/src/game/Server/WorldSession.cpp `WorldSession::SynchronizeMovement`
++    /// (`m_clientTimeDelay`).
++    client_time_delay: HashMap<ObjectGuid, u32>,
+     /// Anti-spam clock for the custom `BugReport` addon: the last unix second each account filed a
+     /// report on this map. A resubmit inside [`BUG_REPORT_ADDON_COOLDOWN_SECS`] is dropped. Map-owned
+     /// (a player is only ever on one map), so no shared/locked state. See [`crate::bug_report`].
+@@ -88854,7 +88861,22 @@ impl MapState {
+         // `data << mover->GetPackGUID()` — the relayed guid names the MOVER, so a possessed
+         // creature's movement reaches observers as the creature moving, not the possessor.
+         let relay = relay.map(|(opcode, movement_bytes)| {
+-            wire::server::movement_relay::relay(*opcode, mover.raw(), movement_bytes)
++            // upstream: `WorldSession::SynchronizeMovement` — `if (m_clientTimeDelay == 0)
++            // m_clientTimeDelay = getMSTime() - ctime; stime = ctime + m_clientTimeDelay;`
++            let ctime = movement_bytes
++                .get(4..8)
++                .and_then(|word| <[u8; 4]>::try_from(word).ok())
++                .map_or(0, u32::from_le_bytes);
++            let now = wire::server_ms_time();
++            let delay = self.sim.client_time_delay.entry(controller).or_insert(0);
++            if *delay == 0 {
++                *delay = now.wrapping_sub(ctime);
++            }
++            let stime = ctime.wrapping_add(*delay);
++            (
++                *opcode,
++                wire::movement_relay_body_at(mover.raw(), movement_bytes, stime),
++            )
+         });
+         if matches!(self.sim.map.get(mover), Some(Entity::Player(_))) {
+             // `Player* plMover` — the whole relocation pipeline runs on the moved PLAYER, which
+@@ -96105,6 +96127,86 @@ mod tests {
+         MovementInfo::default()
+     }
+ 
++    /// PROOF s1-01: the relayed `MovementInfo` time word keeps the CLIENT's spacing between
++    /// packets, offset by one per-session delay latched from the first packet.
++    ///
++    /// Derivation from the C++ oracle:
++    /// - MovementHandler.cpp:380 `ProcessMovementInfo` -> :831 `HandleMoverRelocation` -> :719
++    ///   `SynchronizeMovement`;
++    /// - WorldSession.cpp:1233-1238 `if (m_clientTimeDelay == 0) m_clientTimeDelay = getMSTime()
++    ///   - ctime; stime = ctime + m_clientTimeDelay + MOVEMENT_PACKET_TIME_DELAY;` (the delay
++    ///   constant is 0, WorldSession.h:790);
++    /// - Unit.cpp:266-269 `MovementInfo::Write` emits `stime` right after `moveFlags`, and the
++    ///   relay (MovementHandler.cpp:389-392) is `data << GetPackGUID(); movementInfo.Write(data)`.
++    ///
++    /// So with packet 1 at ctime C1 arriving at server time T1, delay D = T1 - C1, and packet 2
++    /// at ctime C2 is relayed with stime2 = C2 + D. Hence stime2 - stime1 = C2 - C1 EXACTLY,
++    /// whatever the arrival times were. With C1 = 0x0000_1000, C2 = 0x1000_1000 the C++ relays
++    /// differ by 0x1000_0000 in bytes [guid_len+4 .. guid_len+8]. A relay that re-stamps with
++    /// the arrival clock makes the two words (nearly) equal instead.
++    #[tokio::test]
++    async fn relayed_movement_time_keeps_the_clients_spacing() {
++        // Arrange
++        let mut fixture = TestMap::new();
++        let mover = fixture.spawn_player(|_| {});
++        let bystander = fixture.spawn_player(|_| {});
++        let here = fixture
++            .map()
++            .sim
++            .map
++            .get(mover)
++            .map(Entity::position)
++            .expect("the mover is on the map");
++        for who in [mover, bystander] {
++            let _ = fixture.drain_packets(who);
++        }
++        // moveFlags(4) | ctime(4) | x y z o (16) | fallTime(4) — the unconditional MovementInfo.
++        let movement_bytes = |ctime: u32| {
++            let mut bytes = Vec::with_capacity(28);
++            bytes.extend_from_slice(&0_u32.to_le_bytes());
++            bytes.extend_from_slice(&ctime.to_le_bytes());
++            for f in [here.x, here.y, here.z, here.orientation] {
++                bytes.extend_from_slice(&f.to_le_bytes());
++            }
++            bytes.extend_from_slice(&0_u32.to_le_bytes());
++            bytes
++        };
++
++        // Act — two packets, 0x1000_0000 ms apart on the CLIENT clock, delivered back to back.
++        for ctime in [0x0000_1000_u32, 0x1000_1000] {
++            fixture.map().move_by_client(
++                mover,
++                here,
++                false,
++                false,
++                false,
++                None,
++                idle_movement(),
++                Some(&(MSG_MOVE_START_FORWARD, movement_bytes(ctime))),
++            );
++        }
++
++        // Assert
++        let bodies = raw_bodies(&mut fixture, bystander, MSG_MOVE_START_FORWARD);
++        assert_eq!(bodies.len(), 2, "both packets are relayed");
++        let slot = packed_guid_prefix(mover).len() + 4;
++        let stime = |body: &Vec<u8>| {
++            body.get(slot..slot + 4)
++                .and_then(|word| <[u8; 4]>::try_from(word).ok())
++                .map(u32::from_le_bytes)
++                .expect("a time word")
++        };
++        let (first, second) = (
++            stime(bodies.first().expect("first relay")),
++            stime(bodies.get(1).expect("second relay")),
++        );
++        assert_eq!(
++            second.wrapping_sub(first),
++            0x1000_0000,
++            "stime = ctime + m_clientTimeDelay: the client's own spacing survives the relay"
++        );
++    }
++
+     /// A player mind-controlling another player drives the VICTIM's body, and the relay audience is
+     /// therefore centred on the victim and skips the possessor — who already predicted the move
+     /// locally — while the victim's own session, the one observer its see-me set can never contain,
+diff --git a/crates/world-core/src/world/harness.rs b/crates/world-core/src/world/harness.rs
+index f82ee1a5..01084fe6 100644
+--- a/crates/world-core/src/world/harness.rs
++++ b/crates/world-core/src/world/harness.rs
+@@ -343,6 +343,7 @@ impl TestMap {
+                 self_res_spells: HashMap::new(),
+                 player_moving: HashMap::new(),
+                 player_walking: HashMap::new(),
++                client_time_delay: HashMap::new(),
+                 bug_report_cooldowns: HashMap::new(),
+                 player_combat_until: HashMap::new(),
+                 gossip: GossipMenus::default(),

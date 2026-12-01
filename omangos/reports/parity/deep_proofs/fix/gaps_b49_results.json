@@ -1,0 +1,37 @@
+{
+ "status": "PARTIAL: weekly usage limit hit 2026-10-30 mid-run; committed fixes landed, the rest are owed",
+ "landed": {
+  "charm": [
+   "04fe0fb1 fix(charm): an uncharm turns away the creatures the freed creature may not attack",
+   "d3bbef28 fix(fear): a flee runs from the latest fear's caster, the first only when a fear prevention lifts"
+  ],
+  "castmisc": [
+   "ce8854db fix(cast): an only-on-target target trigger fires only on its holder",
+   "ff22ba4a fix(cast): a triggered cast spends no charge of its cast item",
+   "4f9e47de fix(cast): an all-avoided cast starts its cooldown before it pays",
+   "fd6276f5 fix(cast): a cast its target map refuses leaves the swing timers alone"
+  ],
+  "combat": [
+   "bff1c80f fix(combat): a creature's combat entry resets m_damageByOthers and arms its help-check window",
+   "f5cdc25d fix(combat): cancelling Bloodrage clears only the forced-combat bit"
+  ]
+ },
+ "owed": {
+  "charm": [
+   "item 1: TakeCharmOf enemies loop / ClearInCombat tail / JustGotCharmed",
+   "item 3: default-movement rebuild on uncharm",
+   "item 4: EventAI/spell-list suspension under a charm AI",
+   "item 5: on-sight aggro for a charmed creature that keeps its AI (uncommitted WIP may be in worktree wf_69ff794c-147-1)"
+  ],
+  "castmisc": [
+   "item 5: channel-only FillTargetMap",
+   "item 6: channel-only CheckCast"
+  ],
+  "combat": [
+   "item 2 remainder: NO_MELEE_FLEE critter flee (help-check delay and m_damageByOthers landed)"
+  ],
+  "user_bug": [
+   ".appear <name> into a dungeon lands an ungrouped GM in a NEW instance (instance id lost after summon_far in far-teleport resolution); check .summon too"
+  ]
+ }
+}

@@ -1,0 +1,85 @@
+[
+ {
+  "branch": "fix/deep-gap6-content",
+  "head": "e5ebb0ca",
+  "fixed": [
+   {
+    "id": "GAP-deferred-own-death (engine root, gap follow-up 5)",
+    "test": "crates/world-core/src/world/lifecycle_tests.rs: a_creature_that_kills_itself_inside_a_hook_hears_its_own_death, a_killing_blow_landed_inside_a_hook_reaches_the_killers_killed_unit",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/script_state.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 36a1cec6. dispatch_script silently dropped a creature's own just_died (and killed_unit) when the creature died or landed a killing blow from inside one of its own hooks. A new script_death_hook queues these in scripts.deferred_death_hooks (a DeathHook enum, JustDied/KilledUnit) while the script is in_flight. They are delivered in firing order when the hook returns, the same way deferred_spell_hits and deferred_spell_hit_targets work. kill_creature already ran the corpse timer; only the script hooks were lost. Red before the fix: left [] vs right [Died, Killed]."
+   },
+   {
+    "id": "GAP-npc_cultist_engineer::JustDied (gap follow-up 5)",
+    "test": "crates/content/src/world_scripts/scourge_invasion.rs necropolis_tests::a_slain_cultist_bolts_the_crystal_and_drops_its_shield",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/world-core/src/world.rs (ScriptCtx::delete_nearest_gameobject)",
+    "summary": "Commit e5ebb0ca. CultistEngineerAi::just_died makes the nearest Damaged Necrotic Shard within 15 yd cast SPELL_DAMAGE_CRYSTAL (28041) on itself, which passes the shard's own-faction gate. It deletes the GO_SUMMONER_SHIELD within CONTACT_DISTANCE through the new delete_nearest_gameobject verb (upstream GameObject::Delete; it despawns with an unbounded respawn delay, and a summoned object is destroyed). The doc that called this out of scope is rewritten, along with the stale shard_admits_damage, damage_taken and faction-test comments."
+   },
+   {
+    "id": "GAP-cultist ritual despawns instead of SPELL_QUIET_SUICIDE (gap follow-up 5)",
+    "test": "crates/content/src/world_scripts/scourge_invasion.rs necropolis_tests::the_ritual_kills_the_cultist_and_its_death_runs",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/world-core/src/world/testkit.rs, crates/world-core/src/world/harness.rs, crates/world-core/src/loot.rs, crates/world-core/src/entities/item.rs",
+    "summary": "Commit e5ebb0ca. on_gossip_select now casts SPELL_QUIET_SUICIDE (3617) on the cultist instead of ctx.despawn(). The cultist dies, its JustDied runs (crystal bolt and shield removal), and its corpse lingers for the 10 s its seating set. Red before: the creature was gone (None vs Some(0)). Mutation check: with the deferred push removed, this test fails, so it depends on the engine root. testkit gains with_known_items, give_item and temp_summon_expires_at; to support them, the cfg on the with_modeled_items and ItemTemplate::test_zeroed test seams was widened to also cover the testkit feature."
+   },
+   {
+    "id": "GAP-ScourgeMinionAi Shadow zap applied from the Shadow (gap follow-up 5)",
+    "test": "crates/content/src/world_scripts/scourge_invasion.rs necropolis_tests::a_slain_shadow_zaps_the_crystal_which_cracks_itself_a_quarter, the_last_quarter_the_crystal_deals_itself_sends_its_death_bolt",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs",
+    "summary": "Commit e5ebb0ca. In just_died, the Shadow of Doom now casts SPELL_ZAP_CRYSTAL_CORPSE (28056, aimed at 16172 by its script target). NecroticShardAi::spell_hit gained the ZAP arm, where the shard deals itself GetMaxHealth()/4, as upstream DealDamage(self, self) does. The non-upstream .max(1) floor is dropped. When the quarter is the killing blow, the shard's deferred just_died still sends the death bolt to the relay and the shard despawns. Red before: the ZAP never landed (left []). Mutation check: the lethal test fails without the engine root. The ScourgeMinionAi doc's 'dispatch forbids the shard re-entering its own hooks' divergence note is removed."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "NecropolisHealthAi (crates/content/src/world_scripts/scourge_invasion.rs, around line 497) still carries the same engine-root divergence: its doc says 'Our engine forbids a creature re-entering its own hooks (so the self-cast zap would be dropped)'. Instead of upstream's self-cast SPELL_ZAP_NECROPOLIS ticks that kill the NPC (with the m_zapped >= 3 Suicide backstop and the death work in JustDied), it counts communique arrivals and despawns. Self-cast spell hits and self-deaths are both deferred now, so the faithful form can be ported.",
+   "Hook order differs from upstream: upstream Unit::Kill calls the killer's KilledUnit BEFORE the victim's JustDied (Unit.cpp:1126 vs JustKilledCreature :1361). The port's handle_lethal_blow runs kill_creature (JustDied) first and killed_unit after. This is pre-existing and was not changed; the deferred queue keeps the port's current order.",
+   "Data note, not code: a live Damaged Necrotic Shard (16172) has 42 max health, so a single cultist death's 100-damage SPELL_DAMAGE_CRYSTAL (faithful to upstream) is lethal on its own. If players report shards collapsing after one ritual, that is the oracle's behaviour on this DB, not this port."
+  ],
+  "checks": "All run on the final tree (HEAD e5ebb0ca, identical to the working tree): cargo fmt --check OK; cargo clippy --workspace --all-targets -- -D warnings clean; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings clean; cargo nextest run --workspace: 7596 passed, 220 skipped, 0 failed; typos clean; ast-grep scan clean. Both commits are SSH-signed (Good signature, ED25519 me@carlg.tech). The red-before-fix runs and the mutation checks (removing the deferred push) were each confirmed, then restored from a backup in CARGO_TARGET_DIR."
+ },
+ {
+  "branch": "fix/deep-gap6-nav",
+  "head": "beed4125",
+  "fixed": [
+   {
+    "id": "GAP-farFromPoly shortcut (gap follow-up 5)",
+    "test": "crates/world-core/src/world/pathfinder_route_tests.rs: a_swimmer_shortcuts_to_a_goal_far_off_its_polygon_under_water, a_swimmers_leg_to_a_goal_far_off_its_polygon_ends_on_the_goal, a_bot_cannot_path_to_an_underwater_goal_far_off_its_polygon",
+    "red_seen": true,
+    "files": "crates/nav-query/src/poly_mesh.rs, crates/nav-query/src/lib.rs, crates/nav/src/lib.rs, crates/world-core/src/world.rs, crates/world-core/src/world/motion_state.rs, crates/world-core/src/world/collision_position.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit 3513b3bc. FilteredRoute now records which end was more than 7 yd off its polygon (far_end: start if far, else goal), as upstream picks p. When that end is under water (IsUnderWater: water or ocean, LIQUID_MAP_UNDER_WATER) and the mover CanSwim, or is not under water and it CanFly, the route is the straight line (PATHFIND_NORMAL|NOT_USING_PATH). The playerbots-build skip for a player whose goal is higher than its start is ported too. This is wired into MapState::pathfinder_route (also now used by point_move_path), the batched plan_leg (MoverRouting gains far_start_shortcut and far_goal_shortcut, built by the new mover_routing), the serial launch_leg, and the straight-line collision route (Mover gains guid). Two pieces were refactored out: unit_can_swim, plus the new unit_can_fly and is_under_water. For bot canPathTo (bot_path_step_end) the shortcut step is now empty, matching getPathStepFrom's exact type == PATHFIND_NORMAL test. Bots never fly because nothing writes their movement_info."
+   },
+   {
+    "id": "GAP-map-thread bot_can_pathfind_to fails open without nav (gap follow-up 5)",
+    "test": "crates/world-core/src/world/pathfinder_route_tests.rs: a_bot_on_a_map_with_no_nav_data_cannot_path_anywhere_else",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/bot_ops.rs (predicate site only), crates/world-core/src/bot_host.rs (trait doc), crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit 8ffe50ce. With nav None, the map thread now asks the same bot_can_path predicate over nav::LosView::empty(), as the decide pass does. Every step yields nothing, so only the bot's own spot is reachable, matching upstream's no-mmap shortcut, which getPathStepFrom rejects. The trait doc no longer claims fail-open."
+   },
+   {
+    "id": "GAP-sweep_unreachable_victim_evades stale doc / partial chase leg read as reachable (gap follow-up 5)",
+    "test": "crates/world-core/src/world/pathfinder_route_tests.rs: a_chaser_refuses_a_leg_that_ends_out_of_reach_of_its_victim (off-mesh victim reached; victim across an unbridged trench and victim with no polygon refused, with the evade timer armed)",
+    "red_seen": true,
+    "files": "crates/world-core/src/motion/motion_master.rs, crates/world-core/src/world/motion_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit beed4125. The gap was real: plan_leg launched a chase's partial leg, and has_spline made the chase read as reachable. MotionAction::LaunchTo and LegRequest gain reach_check (the victim). Only the chase relaunch toward a moved victim sets it, which is upstream's checkReachable=true. The apply pass now refuses a planned leg whose last point fails is_reachable_position_to_target: no spline, so the chase reads as unreachable. The stale doc claim ('route discards partial corridors') is rewritten. The old test a_chaser_reaches_a_victim_beside_the_mesh_but_not_one_on_a_ledge pinned route-to-victim semantics on victim_reachable, which is now removed; it is replaced by the chase-driven test, and the commit message says so."
+   },
+   {
+    "id": "GAP-EventAI TARGET_NOT_REACHABLE ignores current generator (gap follow-up 5)",
+    "test": "crates/world-core/src/world/eventai_tests.rs: target_not_reachable_asks_the_current_motion_generator (new Rig::on lets the rig use a terrain navmesh)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/eventai_tests.rs",
+    "summary": "Commit beed4125. EventAI and the SelectHostileTarget evade sweep now share current_generator_reachable, a port of GetMotionMaster()->GetCurrent()->IsReachable(). It returns true for no generator or a non-Chase top (the base MovementGenerator), true while a leg is in flight (!i_targetReached), and true on a map with no nav. Otherwise it tests the creature's own position against the victim. One side effect matches upstream's StopEvade: the sweep now cancels a running evade timer when the top generator is not a chase, where before it left the timer running."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Chase contact point on a ledge victim may be ground-snapped to the wrong layer. In the plain_and_hill terrain fixture, a victim on LEDGE (-23,-23,3) got a chase contact of (-25.5,-23,0) (from chase_contact_point / near_point) instead of the ledge top at z=3. Upstream GetNearPoint -> UpdateAllowedPositionZ would pick the surface nearest below the hint (3). Not verified against live data; the fixture may simply carry floor polygons under the block.",
+   "Pet::CanSwim is not ported. MapState::unit_can_swim, used by no_poly_shortcut and the new far_poly_shortcut, reads a creature's InhabitType only. Upstream Pet::CanSwim answers true for a UNIT_FLAG_PLAYER_CONTROLLED pet and otherwise defers to its owner's CanSwim.",
+   "current_generator_reachable answers true for a Follow top generator. Upstream TargetedMovementGeneratorMedium<Follow>::IsReachable returns i_path->getPathType() & PATHFIND_NORMAL, and the port does not track the follow path's type.",
+   "EventAI TARGET_NOT_REACHABLE's IsCombatMovement() is approximated by !is_movement_disabled && !is_movement_rooted. The rooted test is not part of upstream's condition."
+  ],
+  "checks": "All run across the whole workspace with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-1 and SQLX_OFFLINE=true. cargo fmt --check passed. cargo clippy --workspace --all-targets -- -D warnings passed. cargo clippy -p world-core --no-default-features --all-targets -- -D warnings passed. cargo nextest run --workspace: 7595 passed, 220 skipped. typos was clean, ast-grep scan was clean, and cargo run -p docgen -- --check passed. Red was shown on the assertion for every new test before its fix. For items 2 and 3, red was shown by temporarily restoring the HEAD sources from backups in /home/cg/.cache/omangos-fix-1/gap6/bak, then putting my versions back. All three commits are SSH-signed (Good signature, me@carlg.tech). No nav data was regenerated and no tiles need rebuilding."
+ }
+]

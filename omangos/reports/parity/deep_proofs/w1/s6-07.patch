@@ -1,0 +1,104 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..23a71825 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -25841,6 +25841,7 @@ fn quest_complete_credit(is_player: bool, misc: i32) -> Option<u32> {
+ fn offer_reward_message(
+     giver: ObjectGuid,
+     template: &quests::QuestTemplate,
++    rate_drop_money: f32,
+     display_of: impl Fn(u32) -> u32,
+ ) -> (wire::ServerOpcode, Vec<u8>) {
+     let rewards = |items: &[u32], counts: &[u32]| {
+@@ -25881,7 +25882,12 @@ fn offer_reward_message(
+         emotes: &emotes,
+         choice_rewards: &choices,
+         item_rewards: &fixed,
+-        money: template.rew_or_req_money.cast_unsigned(),
++        // upstream: `Quest::GetRewOrReqMoney` — a positive reward is scaled by Rate.Drop.Money.
++        money: if template.rew_or_req_money > 0 {
++            crate::loot::scale_money(template.rew_or_req_money.unsigned_abs(), rate_drop_money)
++        } else {
++            template.rew_or_req_money.cast_unsigned()
++        },
+         // `reward_spell` is the icon shown on the reward screen; `reward_spell_cast` is the
+         // spell actually cast at turn-in (when non-zero it wins over `reward_spell`).
+         reward_spell: template.rew_spell,
+@@ -74673,7 +74679,7 @@ impl MapState {
+         giver: ObjectGuid,
+         template: &quests::QuestTemplate,
+     ) {
+-        let (opcode, body) = offer_reward_message(giver, template, |item| {
++        let (opcode, body) = offer_reward_message(giver, template, self.sim.config.rate.drop.money, |item| {
+             self.sim
+                 .loot_state
+                 .store
+@@ -94040,7 +94046,7 @@ mod tests {
+         template.rew_choice_item = [3275, 0, 0, 0, 0, 0];
+         template.rew_choice_count = [1, 0, 0, 0, 0, 0];
+ 
+-        let (opcode, body) = offer_reward_message(ObjectGuid::from_raw(GIVER), &template, |item| {
++        let (opcode, body) = offer_reward_message(ObjectGuid::from_raw(GIVER), &template, 1.0, |item| {
+             if item == 3275 { 4242 } else { 0 }
+         });
+         assert_eq!(opcode, wire::opcodes::SMSG_QUESTGIVER_OFFER_REWARD);
+@@ -109415,7 +109421,7 @@ mod tests {
+         };
+ 
+         // Act
+-        let (_, body) = offer_reward_message(giver, &quest, |_| 0);
++        let (_, body) = offer_reward_message(giver, &quest, 1.0, |_| 0);
+ 
+         // Assert: read the emote block straight out of the serialized body — guid, quest id, two
+         // empty cstrings, the EnableNext word, then the `u32` emote count and its pairs.
+@@ -126453,3 +126459,50 @@ mod convert_item_cap_tests {
+         assert_eq!(carried(&mut map, who), vec![UNIQUE_PRODUCT]);
+     }
+ }
++
++#[cfg(test)]
++mod parity_s6_07_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// `SendQuestGiverOfferReward` writes `uint32(pQuest->GetRewOrReqMoney())` (mangos-classic
++    /// GossipDef.cpp:503), and `Quest::GetRewOrReqMoney` (QuestDef.cpp:211-217) returns
++    /// `int32(RewOrReqMoney * CONFIG_FLOAT_RATE_DROP_MONEY)` for a positive value. With
++    /// `RewOrReqMoney = 1000` and `Rate.Drop.Money = 2`: 2000 = `D0 07 00 00`.
++    ///
++    /// Offset: guid8 + quest u32 + two empty C-strings (2) + EnableNext u32 + EmoteCount u32 (0)
++    /// + choice count u32 (0) + reward count u32 (0) = 30, so the money word is body[30..34].
++    #[tokio::test]
++    async fn s6_07_offer_reward_money_is_scaled_by_the_drop_money_rate() {
++        const QUEST: u32 = 4_242;
++        let template = quests::QuestTemplate {
++            entry: QUEST,
++            method: 2,
++            rew_or_req_money: 1000,
++            ..quests::QuestTemplate::default()
++        };
++        let mut fixture = TestMap::new().with_config(|config| config.rate.drop.money = 2.0);
++        let player = fixture.spawn_player(|_| {});
++        let giver = fixture.spawn_creature(|creature| creature.entry = 7_777);
++
++        fixture.map().send_offer_reward(player, giver, &template);
++
++        let body = fixture
++            .drain_packets(player)
++            .into_iter()
++            .find_map(|packet| match packet {
++                Outgoing::Packet { opcode, body }
++                    if opcode == wire::opcodes::SMSG_QUESTGIVER_OFFER_REWARD =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .expect("the reward panel is sent");
++        assert_eq!(
++            body.get(30..34),
++            Some(&[0xD0, 0x07, 0x00, 0x00][..]),
++            "the reward panel money word is GetRewOrReqMoney(), scaled by Rate.Drop.Money"
++        );
++    }
++}

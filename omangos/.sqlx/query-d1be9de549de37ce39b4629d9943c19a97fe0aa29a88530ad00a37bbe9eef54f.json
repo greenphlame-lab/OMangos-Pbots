@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, item, chanceorquestchance, groupid, mincountorref, maxcount, condition_id FROM vanilla.item_loot_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_loot_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "item",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_loot_template",
+            "name": "item"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "chanceorquestchance",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_loot_template",
+            "name": "chanceorquestchance"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "groupid",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_loot_template",
+            "name": "groupid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mincountorref",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_loot_template",
+            "name": "mincountorref"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "maxcount",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_loot_template",
+            "name": "maxcount"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "condition_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_loot_template",
+            "name": "condition_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d1be9de549de37ce39b4629d9943c19a97fe0aa29a88530ad00a37bbe9eef54f"
+}

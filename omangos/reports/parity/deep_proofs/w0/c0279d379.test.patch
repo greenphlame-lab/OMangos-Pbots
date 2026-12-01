@@ -1,0 +1,848 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 77d90d59..bf1ff282 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1758,6 +1758,7 @@ dependencies = [
+  "jiff",
+  "rand 0.9.4",
+  "shared",
++ "tokio",
+  "tracing",
+  "world-core",
+ ]
+diff --git a/crates/content/Cargo.toml b/crates/content/Cargo.toml
+index bdcb4b24..23a6c356 100644
+--- a/crates/content/Cargo.toml
++++ b/crates/content/Cargo.toml
+@@ -15,3 +15,7 @@ rand       = { workspace = true }
+ shared     = { path = "../shared" }
+ tracing    = { workspace = true }
+ world-core = { path = "../world-core" }
++
++[dev-dependencies]
++tokio      = { workspace = true, features = ["macros", "rt-multi-thread"] }
++world-core = { path = "../world-core", features = ["test-harness"] }
+diff --git a/crates/content/src/world_scripts/spell_scripts.rs b/crates/content/src/world_scripts/spell_scripts.rs
+index 552c2137..8cf47b37 100644
+--- a/crates/content/src/world_scripts/spell_scripts.rs
++++ b/crates/content/src/world_scripts/spell_scripts.rs
+@@ -650,6 +650,41 @@ mod tests {
+         SPELL_VISUAL_KIT_FOOD, WONDERVOLT_TRANSFORMS,
+     };
+ 
++    /// Upstream c0279d379: 17162 Summon Water Elemental carries `spell_summon_water_elemental`,
++    /// whose `OnSummon` re-levels the elemental (template 10955 is min=max=1) to its summoner's
++    /// level — the level-57/58 Crimson Conjuror's elemental is level 58, not 1.
++    #[tokio::test]
++    async fn summon_water_elemental_raises_the_summon_to_the_casters_level() {
++        use world_core::world::ScriptCtx;
++        use world_core::world::harness::TestMap;
++
++        const SPELL_SUMMON_WATER_ELEMENTAL: u32 = 17_162;
++        const NPC_CRIMSON_CONJUROR: u32 = 10_419;
++        const NPC_SUMMONED_WATER_ELEMENTAL: u32 = 10_955;
++
++        let registry = crate::registry();
++        let mut fixture = TestMap::new();
++        let conjuror = fixture.spawn_creature(|creature| {
++            creature.entry = NPC_CRIMSON_CONJUROR;
++            creature.level = 58;
++        });
++        let elemental = fixture.spawn_creature(|creature| {
++            creature.entry = NPC_SUMMONED_WATER_ELEMENTAL;
++            creature.level = 1;
++        });
++
++        if let Some(script) = registry.spell_script(SPELL_SUMMON_WATER_ELEMENTAL) {
++            let mut ctx = ScriptCtx::new(fixture.map(), conjuror);
++            script.on_summon(&mut ctx, conjuror, elemental);
++        }
++
++        assert_eq!(
++            ScriptCtx::new(fixture.map(), elemental).unit_level(elemental),
++            58,
++            "the summoned Water Elemental must take its level-58 summoner's level"
++        );
++    }
++
+     #[test]
+     fn melodious_rapture_ids_match_upstream() {
+         // upstream: `spell_scripts.cpp` enum — guards against a typo'd id silently changing behaviour.
+diff --git a/crates/world-core/Cargo.toml b/crates/world-core/Cargo.toml
+index 61aa9f51..82364934 100644
+--- a/crates/world-core/Cargo.toml
++++ b/crates/world-core/Cargo.toml
+@@ -26,6 +26,8 @@ inspect = []
+ metrics    = ["dep:metrics"]
+ playerbots = []
+ plugins    = []
++# Exposes the `world::harness::TestMap` fixture to downstream crates' tests (content).
++test-harness = []
+ 
+ [dependencies]
+ db           = { path = "../db" }
+diff --git a/crates/world-core/src/entities.rs b/crates/world-core/src/entities.rs
+index 27b95c43..a12cb3e9 100644
+--- a/crates/world-core/src/entities.rs
++++ b/crates/world-core/src/entities.rs
+@@ -6,7 +6,7 @@
+ use std::collections::HashMap;
+ 
+ use db::PgPool;
+-#[cfg(test)]
++#[cfg(any(test, feature = "test-harness"))]
+ use shared::HighGuid;
+ use shared::ObjectGuid;
+ 
+@@ -1056,11 +1056,11 @@ impl Player {
+     }
+ }
+ 
+-#[cfg(test)]
++#[cfg(any(test, feature = "test-harness"))]
+ impl Player {
+     /// A minimal level-1 human warrior at the origin for unit tests; mutate fields as needed.
+     #[allow(clippy::too_many_lines, reason = "a flat Player fixture literal")]
+-    pub(crate) fn test_dummy() -> Self {
++    pub fn test_dummy() -> Self {
+         let position = Position {
+             map: 0,
+             zone: 12,
+@@ -1543,8 +1543,8 @@ impl Creature {
+ 
+     /// A minimal, fully-defaulted creature for unit tests (entry/faction/flags set to neutral
+     /// non-sentinel values so a spawn-template override is observable).
+-    #[cfg(test)]
+-    pub(crate) fn test_dummy() -> Self {
++    #[cfg(any(test, feature = "test-harness"))]
++    pub fn test_dummy() -> Self {
+         Self {
+             guid: ObjectGuid::from_high_entry_counter(HighGuid::Unit, 1, 1),
+             entry: 1,
+diff --git a/crates/world-core/src/entities/item.rs b/crates/world-core/src/entities/item.rs
+index 363f34e1..c7a3d716 100644
+--- a/crates/world-core/src/entities/item.rs
++++ b/crates/world-core/src/entities/item.rs
+@@ -304,7 +304,7 @@ pub struct ItemTemplate {
+ 
+ impl ItemTemplate {
+     /// Test seam: an all-zero template; mutate the fields under test.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+     pub(crate) fn test_zeroed() -> Self {
+         Self {
+diff --git a/crates/world-core/src/loot.rs b/crates/world-core/src/loot.rs
+index b8468829..f35ce138 100644
+--- a/crates/world-core/src/loot.rs
++++ b/crates/world-core/src/loot.rs
+@@ -633,7 +633,7 @@ impl LootStore {
+     /// path, so a test written without this seam exercises only the refusal and passes whether the
+     /// success branch is right or not. The [`ItemInfo`] it seeds is deliberately minimal — display
+     /// `0`, unstackable, free — so nothing about *pricing or stacking* should be asserted against it.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+     pub(crate) fn with_named_items<'a>(items: impl IntoIterator<Item = (u32, &'a str)>) -> Self {
+         let mut store = Self::default();
+@@ -676,7 +676,7 @@ impl LootStore {
+     /// The sibling seams both seed `display_id: 0` and no template at all, which is exactly the
+     /// value a *missing* projectile lookup produces — so a test written on them passes whether the
+     /// ammo arm resolves anything or not. That is the hole the arrow-projectile bug hid in.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+     pub(crate) fn with_modeled_items(items: impl IntoIterator<Item = (u32, u32, u8)>) -> Self {
+         let mut store = Self::default();
+@@ -719,7 +719,7 @@ impl LootStore {
+     /// template fallback indistinguishable from a hard-coded zero, so a test written on that seam
+     /// passes whether the fallback is wired or not. Everything else about the seeded [`ItemInfo`]
+     /// is the same deliberate minimum — display `0`, unstackable, free.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+     pub(crate) fn with_charged_items(items: impl IntoIterator<Item = (u32, i32)>) -> Self {
+         let mut store = Self::default();
+diff --git a/crates/world-core/src/mangos_strings.rs b/crates/world-core/src/mangos_strings.rs
+index 6bd546c0..e33fbb1d 100644
+--- a/crates/world-core/src/mangos_strings.rs
++++ b/crates/world-core/src/mangos_strings.rs
+@@ -323,7 +323,7 @@ impl MangosStrings {
+ /// every row here against `vanilla.mangos_string` byte for byte, which is a stronger check than the
+ /// hardcoded call-site literals it replaces ever had: those only ever compared one Rust literal to
+ /// another. Grow this table as each call-site family converts.
+-#[cfg(test)]
++#[cfg(any(test, feature = "test-harness"))]
+ pub(crate) const HARNESS_ROWS: &[(i32, &str)] = &[
+     (
+         crate::lang::ITEM_ADDED_TO_LIST,
+@@ -364,7 +364,7 @@ pub(crate) const HARNESS_ROWS: &[(i32, &str)] = &[
+ ];
+ 
+ /// [`HARNESS_ROWS`] as a store, at the default console locale.
+-#[cfg(test)]
++#[cfg(any(test, feature = "test-harness"))]
+ #[must_use]
+ pub(crate) fn harness_strings() -> MangosStrings {
+     MangosStrings::from_rows(
+diff --git a/crates/world-core/src/npc.rs b/crates/world-core/src/npc.rs
+index a20bfc2d..4904f04c 100644
+--- a/crates/world-core/src/npc.rs
++++ b/crates/world-core/src/npc.rs
+@@ -843,7 +843,7 @@ impl NpcStore {
+ 
+     /// Seeds the generated-name word lists directly, for tests that need a deterministic store
+     /// without a database. `words` is `(entry, half, word)`.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     pub(crate) fn with_pet_name_parts(
+         mut self,
+         words: impl IntoIterator<Item = (u32, u8, &'static str)>,
+@@ -953,43 +953,43 @@ impl NpcStore {
+     /// the unit-test seam for the gossip window, and the only way to exercise a *translated* option
+     /// row: the shipped `locales_gossip_menu_option` is empty, so a test leaning on the real table
+     /// could never tell a working translation from an ignored one.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+     pub(crate) fn with_menu_options(
+         menus: impl IntoIterator<Item = (u32, Vec<GossipOption>)>,
+     ) -> Self {
+         Self {
+             menu_options: menus.into_iter().collect(),
+             ..Self::default()
+         }
+     }
+ 
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+     pub(crate) fn with_creature_displays(displays: impl IntoIterator<Item = (u32, u32)>) -> Self {
+         Self {
+             creature_displays: displays.into_iter().collect(),
+             ..Self::default()
+         }
+     }
+ 
+     /// Seeds the display-id → `(bounding_radius, combat_reach)` table — the unit-test seam for
+     /// [`model_geometry`](Self::model_geometry). Without it every model is "not in
+     /// `creature_model_info`", which is the fallback path, so a test about a race's real hitbox
+     /// could never tell the lookup from the default. A setter rather than a constructor so it
+     /// composes with the other seams on one store.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     pub(crate) fn set_model_geometry(
+         &mut self,
+         models: impl IntoIterator<Item = (u32, (f32, f32))>,
+     ) {
+         self.model_geometry = models.into_iter().collect();
+     }
+ 
+     /// Seeds the creature-entry → template-scale table — the unit-test seam for
+     /// [`transform_scale`](Self::transform_scale). Without it every morph is "native size", so the
+     /// branch where a transform imposes its own scale is unreachable from a test.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     pub(crate) fn set_transform_scales(&mut self, scales: impl IntoIterator<Item = (u32, f32)>) {
+         self.creature_scales = scales.into_iter().collect();
+     }
+@@ -1167,24 +1167,24 @@ impl NpcStore {
+     /// Both halves are needed because the two lists are NOT interchangeable: `.npc delitem` can
+     /// only reach the per-creature one, and a test with an empty template map cannot tell a
+     /// handler that respects that from one that does not.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+     pub(crate) fn with_vendors(
+         rows: impl IntoIterator<Item = (u32, Vec<VendorItemRow>)>,
+         templates: impl IntoIterator<Item = (u32, Vec<VendorItemRow>)>,
+     ) -> Self {
+         Self {
+             vendors: RwLock::new(rows.into_iter().collect()),
+             vendor_templates: templates.into_iter().collect(),
+             ..Self::default()
+         }
+     }
+ 
+     /// An otherwise-empty store carrying `rows` as per-creature `npc_trainer` lists — the unit-test
+     /// seam for the trainer window. Without it `has_trainer_spells` answers "this creature teaches
+     /// nothing" for every entry, which makes `IsTrainerOf` fail and the trainer window unreachable:
+     /// a real production state, and therefore indistinguishable from a broken lookup.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+     pub(crate) fn with_trainer_spells(
+         rows: impl IntoIterator<Item = (u32, Vec<TrainerSpellRow>)>,
+diff --git a/crates/world-core/src/quests.rs b/crates/world-core/src/quests.rs
+index 813c42d9..95f658c0 100644
+--- a/crates/world-core/src/quests.rs
++++ b/crates/world-core/src/quests.rs
+@@ -927,7 +927,7 @@ impl QuestStore {
+ 
+     /// Test seam: a store holding exactly `templates`, keyed by [`QuestTemplate::entry`] — enough
+     /// for the paths that only need `get(quest)` to answer. The relation tables stay empty.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     pub(crate) fn from_templates(templates: impl IntoIterator<Item = QuestTemplate>) -> Self {
+         let mut store = Self {
+             templates: templates
+@@ -967,7 +967,7 @@ impl QuestStore {
+     /// so a harness creature actually OFFERS those quests. Without the relation a store full of
+     /// templates still answers "this creature gives nothing", which is a real production state and
+     /// therefore indistinguishable from a broken lookup.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     pub(crate) fn with_creature_starts(
+         templates: impl IntoIterator<Item = QuestTemplate>,
+         starts: impl IntoIterator<Item = (u32, Vec<u32>)>,
+diff --git a/crates/world-core/src/spells.rs b/crates/world-core/src/spells.rs
+index 51bd9f04..bfeb8832 100644
+--- a/crates/world-core/src/spells.rs
++++ b/crates/world-core/src/spells.rs
+@@ -830,9 +830,9 @@ impl SpellTemplate {
+ 
+     /// An all-zero template with `casting_time_index`/`range_index` set to the `1` the offline
+     /// tests expect; mutate the fields under test. Shared across the crate's unit tests.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+-    pub(crate) fn test_zeroed() -> Self {
++    pub fn test_zeroed() -> Self {
+         SpellTemplate {
+             id: 0,
+             school: 0,
+@@ -3784,7 +3784,7 @@ impl SpellStore {
+ 
+     /// An otherwise-empty store seeded with `templates` (keyed by `id`) — the unit-test fixture for
+     /// the pure helpers that read templates back out of a store.
+-    #[cfg(test)]
++    #[cfg(any(test, feature = "test-harness"))]
+     #[must_use]
+     pub(crate) fn from_templates(templates: impl IntoIterator<Item = SpellTemplate>) -> Self {
+         let mut store = Self::empty();
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..8d6a4607 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -125,8 +125,9 @@ mod gossip_state;
+ mod group_spawn_state;
+ mod group_state;
+ mod guild_state;
+-#[cfg(test)]
+-pub(crate) mod harness;
++#[cfg(any(test, feature = "test-harness"))]
++#[allow(missing_docs, clippy::missing_panics_doc)]
++pub mod harness;
+ mod homebind;
+ #[cfg(feature = "inspect")]
+ mod inspect_ops;
+diff --git a/crates/world-core/src/world/harness.rs b/crates/world-core/src/world/harness.rs
+index f82ee1a5..c9871dcd 100644
+--- a/crates/world-core/src/world/harness.rs
++++ b/crates/world-core/src/world/harness.rs
+@@ -104,7 +104,7 @@ const HARNESS_ACQUIRE_TIMEOUT: Duration = Duration::from_millis(1);
+ /// [`map`](Self::map), and assert on what came out of [`drain_packets`](Self::drain_packets),
+ /// [`drain_self_commands`](Self::drain_self_commands), or
+ /// [`drain_world_commands`](Self::drain_world_commands).
+-pub(crate) struct TestMap {
++pub struct TestMap {
+     /// The map under test, owned by value on the test thread just as the map task owns it.
+     map: MapState,
+     /// Each spawned player's outbound packet channel — the receiving half of the `SessionSender`
+@@ -145,7 +145,7 @@ impl TestMap {
+     // One field per `MapData` field, deliberately: the mirror is the whole point, and splitting it
+     // would break the compile-time coupling. `run_map` carries the same allow for the same literal.
+     #[allow(clippy::too_many_lines)]
+-    pub(crate) fn new() -> Self {
++    pub fn new() -> Self {
+         let pool = sqlx::postgres::PgPoolOptions::new()
+             .acquire_timeout(HARNESS_ACQUIRE_TIMEOUT)
+             .connect_lazy(HARNESS_DATABASE_URL)
+@@ -392,20 +392,20 @@ impl TestMap {
+ 
+     /// Replaces the spell store with one seeded from `templates`. Call before spawning.
+     #[must_use]
+-    pub(crate) fn with_spells(
++    pub fn with_spells(
+         mut self,
+         templates: impl IntoIterator<Item = SpellTemplate>,
+     ) -> Self {
+         self.map.sim.spell_store = Arc::new(SpellStore::from_templates(templates));
+         self
+     }
+ 
+     /// Replaces the spell store with one seeded from `templates` plus `spell_pet_auras` rows,
+     /// each a `(carrier spell, pet entry, aura spell)` triple. Both halves have to go in together:
+     /// a pet-aura row is only accepted for a carrier whose template the store already holds (the
+     /// loader derives `removeOnChangePet` and the dummy value from it). Call before spawning.
+     #[must_use]
+-    pub(crate) fn with_spells_and_pet_auras(
++    pub fn with_spells_and_pet_auras(
+         mut self,
+         templates: impl IntoIterator<Item = SpellTemplate>,
+         pet_auras: impl IntoIterator<Item = (u32, u32, u32)>,
+@@ -428,7 +428,7 @@ impl TestMap {
+     /// the PPM rung — the one that reads the weapon's base delay rather than its hasted attack
+     /// time — is unreachable without this seam.
+     #[must_use]
+-    pub(crate) fn with_spells_and_item_enchant_ppm(
++    pub fn with_spells_and_item_enchant_ppm(
+         mut self,
+         templates: impl IntoIterator<Item = SpellTemplate>,
+         rates: impl IntoIterator<Item = (u32, f32)>,
+@@ -447,7 +447,7 @@ impl TestMap {
+     /// A store with neither has every cone at the 60° default and every spell allowed everywhere,
+     /// so the tabled arc and the location gate are both unreachable without this seam.
+     #[must_use]
+-    pub(crate) fn with_spells_cones_and_areas(
++    pub fn with_spells_cones_and_areas(
+         mut self,
+         templates: impl IntoIterator<Item = SpellTemplate>,
+         cones: impl IntoIterator<Item = (u32, i32)>,
+@@ -472,7 +472,7 @@ impl TestMap {
+     /// [`AuraRemoveMode`](crate::scripts::AuraRemoveMode)) a script hears its aura leave needs this
+     /// seam.
+     #[must_use]
+-    pub(crate) fn with_aura_scripts(
++    pub fn with_aura_scripts(
+         mut self,
+         scripts: impl IntoIterator<Item = (u32, Box<dyn crate::scripts::AuraScript>)>,
+     ) -> Self {
+@@ -493,73 +493,73 @@ impl TestMap {
+     /// `gossip_texts` carries no locale overrides at all, so a test that leaned on the real table
+     /// could never tell a working translation from an ignored one.
+     #[must_use]
+-    pub(crate) fn with_gossip_texts(
++    pub fn with_gossip_texts(
+         mut self,
+         rows: impl IntoIterator<Item = (i32, crate::locales::LocaleText)>,
+     ) -> Self {
+         self.map.sim.script_services.gossip_texts =
+             Arc::new(crate::scripts::GossipTexts::from_rows(rows));
+         self
+     }
+ 
+     /// Seeds the NPC store's `gossip_menu_option` lists, keyed by menu id. Call before spawning.
+     ///
+     /// The default [`NpcStore`] holds no menu rows, so every gossip window comes out empty — a real
+     /// production state, and therefore indistinguishable from a menu builder that drops every row.
+     /// It is also the only way to put a *translated* option row in front of the builder: the
+     /// shipped `locales_gossip_menu_option` has no rows at all, so a test that leaned on the live
+     /// table could not tell a resolved locale from an ignored one.
+     #[must_use]
+-    pub(crate) fn with_gossip_menu_options(
++    pub fn with_gossip_menu_options(
+         mut self,
+         menus: impl IntoIterator<Item = (u32, Vec<crate::npc::GossipOption>)>,
+     ) -> Self {
+         self.map.sim.npc_store = Arc::new(NpcStore::with_menu_options(menus));
+         self
+     }
+ 
+     /// Seeds the NPC store's creature-entry → display-id table. Call before spawning.
+     ///
+     /// The default [`NpcStore`] answers `0` for every entry, which is indistinguishable from the
+     /// "`creature_template` row not found" path — so any branch that first has to *resolve a model*
+     /// (a mount aura, above all) is unreachable without this, and a test written against it passes
+     /// green whether the code is fixed or not.
+     #[must_use]
+-    pub(crate) fn with_creature_displays(
++    pub fn with_creature_displays(
+         mut self,
+         displays: impl IntoIterator<Item = (u32, u32)>,
+     ) -> Self {
+         self.map.sim.npc_store = Arc::new(NpcStore::with_creature_displays(displays));
+         self
+     }
+ 
+     /// Seeds the NPC store's display-id → `(bounding_radius, combat_reach)` table
+     /// (`creature_model_info`). Call before spawning, and after
+     /// [`with_creature_displays`](Self::with_creature_displays) if both are used — that one
+     /// replaces the store, while this edits it in place.
+     ///
+     /// The default [`NpcStore`] knows no models, and an unknown model falls back to the
+     /// world-object defaults — the very constants the hitbox port replaced — so without this seam a
+     /// test cannot tell a Tauren's real 0.9747 radius from the old blanket 0.389.
+     #[must_use]
+-    pub(crate) fn with_model_geometry(
++    pub fn with_model_geometry(
+         mut self,
+         models: impl IntoIterator<Item = (u32, (f32, f32))>,
+     ) -> Self {
+         Arc::get_mut(&mut self.map.sim.npc_store)
+             .expect("the harness NPC store is unshared during setup")
+             .set_model_geometry(models);
+         self
+     }
+ 
+     /// Seeds the NPC store's creature-entry → `creature_template.scale` table, the size a transform
+     /// aura naming that entry imposes. Same ordering rule as
+     /// [`with_model_geometry`](Self::with_model_geometry).
+     ///
+     /// The default [`NpcStore`] reports every morph as native size, so the branch where a morph
+     /// resizes its wearer cannot be reached from a test without this.
+     #[must_use]
+-    pub(crate) fn with_transform_scales(
++    pub fn with_transform_scales(
+         mut self,
+         scales: impl IntoIterator<Item = (u32, f32)>,
+     ) -> Self {
+@@ -578,104 +578,104 @@ impl TestMap {
+     /// test about the vendor window, buying, or the `.npc additem`/`.npc delitem` editors needs
+     /// this seam.
+     #[must_use]
+-    pub(crate) fn with_vendor_items(
++    pub fn with_vendor_items(
+         mut self,
+         rows: impl IntoIterator<Item = (u32, Vec<crate::npc::VendorItemRow>)>,
+         templates: impl IntoIterator<Item = (u32, Vec<crate::npc::VendorItemRow>)>,
+     ) -> Self {
+         self.map.sim.npc_store = Arc::new(NpcStore::with_vendors(rows, templates));
+         self
+     }
+ 
+     /// Seeds the quest store with `templates` and the `creature_questrelation` rows that make
+     /// `starts` creature entries offer them. Call before spawning.
+     ///
+     /// Both halves are needed: a template nobody gives is never listed, so a test with templates
+     /// alone cannot tell a menu that carries quests from one that drops them.
+     #[must_use]
+-    pub(crate) fn with_creature_quests(
++    pub fn with_creature_quests(
+         mut self,
+         templates: impl IntoIterator<Item = crate::quests::QuestTemplate>,
+         starts: impl IntoIterator<Item = (u32, Vec<u32>)>,
+     ) -> Self {
+         self.map.sim.quest_store = Arc::new(QuestStore::with_creature_starts(templates, starts));
+         self
+     }
+ 
+     /// Installs a whole [`QuestStore`], for a test whose subject is the quest templates themselves
+     /// rather than who hands them out. Call before spawning.
+     #[must_use]
+-    pub(crate) fn with_quest_store(mut self, store: QuestStore) -> Self {
++    pub fn with_quest_store(mut self, store: QuestStore) -> Self {
+         self.map.sim.quest_store = Arc::new(store);
+         self
+     }
+ 
+     /// Seeds the npc store's `npc_trainer` half with `(entry, rows)` lists, so those creatures have
+     /// training to offer. Call before spawning.
+     ///
+     /// The default empty store makes `Creature::IsTrainerOf` fail for every creature, so the trainer
+     /// window is unreachable without this seam — and a test that cannot reach the success path
+     /// cannot tell a working trainer from a broken one.
+     #[must_use]
+-    pub(crate) fn with_trainer_spells(
++    pub fn with_trainer_spells(
+         mut self,
+         rows: impl IntoIterator<Item = (u32, Vec<crate::npc::TrainerSpellRow>)>,
+     ) -> Self {
+         self.map.sim.npc_store = Arc::new(NpcStore::with_trainer_spells(rows));
+         self
+     }
+ 
+     /// Seeds the loot store's `item_template` half with `(entry, name)` pairs, so those entries are
+     /// KNOWN items with a printable name. Call before spawning.
+     ///
+     /// See [`LootStore::with_named_items`] for why the default empty store makes a success-path
+     /// assertion unreachable.
+     #[must_use]
+-    pub(crate) fn with_named_items<'a>(
++    pub fn with_named_items<'a>(
+         mut self,
+         items: impl IntoIterator<Item = (u32, &'a str)>,
+     ) -> Self {
+         self.map.sim.loot_state = LootState::new(Arc::new(LootStore::with_named_items(items)));
+         self
+     }
+ 
+     /// Seeds the loot store with `(entry, display_id, inventory_type)` items — entries that are
+     /// KNOWN and carry a MODEL. Call before spawning.
+     ///
+     /// See [`LootStore::with_modeled_items`] for why the zero display id the sibling seams seed
+     /// cannot stand in for a projectile-block assertion.
+     #[must_use]
+-    pub(crate) fn with_modeled_items(
++    pub fn with_modeled_items(
+         mut self,
+         items: impl IntoIterator<Item = (u32, u32, u8)>,
+     ) -> Self {
+         self.map.sim.loot_state = LootState::new(Arc::new(LootStore::with_modeled_items(items)));
+         self
+     }
+ 
+     /// Seeds the loot store with `(entry, spell_charges_base)` items — entries that are KNOWN and
+     /// carry charges. Call before spawning.
+     ///
+     /// See [`LootStore::with_charged_items`] for why
+     /// [`with_named_items`](Self::with_named_items)' zero base cannot stand in.
+     #[must_use]
+-    pub(crate) fn with_charged_items(
++    pub fn with_charged_items(
+         mut self,
+         items: impl IntoIterator<Item = (u32, i32)>,
+     ) -> Self {
+         self.map.sim.loot_state = LootState::new(Arc::new(LootStore::with_charged_items(items)));
+         self
+     }
+ 
+     /// Seeds `pet_levelstats` rows and the player XP-per-level curve. Call before spawning.
+     ///
+     /// The default [`PetLevelStatsStore`] is empty, so every `get` answers `None` and every XP
+     /// lookup answers `0` — indistinguishable from "no row for this pet/level", which is the branch
+     /// production takes only when the content DB is broken. Any test about pet *stat scaling*, pet
+     /// levelling, or the loyalty XP gate needs this seam or it asserts against the degraded path.
+     /// `xp_for_level` is indexed by level, the shape `PetLevelStatsStore::load` builds.
+     #[must_use]
+-    pub(crate) fn with_pet_levelstats(
++    pub fn with_pet_levelstats(
+         mut self,
+         stats: impl IntoIterator<Item = ((u32, u8), crate::entities::PetLevelStats)>,
+         xp_for_level: Vec<u32>,
+@@ -694,31 +694,31 @@ impl TestMap {
+     /// `pet_name_generation` import failed — the generator then falls back to the creature template
+     /// name and a test about generated names passes green whether the code works or not.
+     #[must_use]
+-    pub(crate) fn with_pet_name_parts(
++    pub fn with_pet_name_parts(
+         mut self,
+         words: impl IntoIterator<Item = (u32, u8, &'static str)>,
+     ) -> Self {
+         self.map.sim.npc_store = Arc::new(NpcStore::default().with_pet_name_parts(words));
+         self
+     }
+ 
+     /// Seeds the DBC tables through `build`, starting from [`Dbc::empty`]. Call before spawning.
+     #[must_use]
+-    pub(crate) fn with_dbc(mut self, build: impl FnOnce(&mut Dbc)) -> Self {
++    pub fn with_dbc(mut self, build: impl FnOnce(&mut Dbc)) -> Self {
+         let mut dbc = Dbc::empty();
+         build(&mut dbc);
+         self.map.sim.dbc = Arc::new(dbc);
+         self
+     }
+ 
+     /// Seeds the cinematic camera paths through `build`, starting from an empty store. Call before
+     /// spawning.
+     ///
+     /// The default store is empty — the shape of a data root with no `cameras/` directory — and a
+     /// cinematic whose camera has no path never summons a remote-sight object at all, so anything
+     /// asserting on the follow needs this seam.
+     #[must_use]
+-    pub(crate) fn with_fly_by_cameras(
++    pub fn with_fly_by_cameras(
+         mut self,
+         build: impl FnOnce(&mut cinematics::FlyByCameraStore),
+     ) -> Self {
+@@ -737,57 +737,57 @@ impl TestMap {
+     /// this seam. Note the unit queries lift both endpoints by 2 yards (eye height), so a wall must
+     /// span that.
+     #[must_use]
+-    pub(crate) fn with_los_occluders(mut self, triangles: &[[(f32, f32, f32); 3]]) -> Self {
++    pub fn with_los_occluders(mut self, triangles: &[[(f32, f32, f32); 3]]) -> Self {
+         self.map.nav = Some(nav::NavMap::from_occluders("harness", triangles));
+         self
+     }
+ 
+     /// [`with_los_occluders`](Self::with_los_occluders) with the geometry tagged as **M2 doodads**:
+     /// it occludes only for the queries that leave the reference's `ignoreM2Model` at its `false`
+     /// default, and is transparent to the ones that set it. The seam for asserting that a call site
+     /// passes the same value its upstream counterpart does.
+     #[must_use]
+-    pub(crate) fn with_doodad_occluders(mut self, triangles: &[[(f32, f32, f32); 3]]) -> Self {
++    pub fn with_doodad_occluders(mut self, triangles: &[[(f32, f32, f32); 3]]) -> Self {
+         self.map.nav = Some(nav::NavMap::from_doodads("harness", triangles));
+         self
+     }
+ 
+     /// [`with_los_occluders`](Self::with_los_occluders) with the geometry tagged as an **indoor**
+     /// WMO group, so anyone standing above it is under a roof. The seam for the `ONLY_OUTDOORS`
+     /// cast refusal and the indoor aura strip: with `nav: None`, or with ordinary outdoor
+     /// geometry, `is_indoors` answers "no" and neither rule can be observed.
+     #[must_use]
+-    pub(crate) fn with_indoor_occluders(mut self, triangles: &[[(f32, f32, f32); 3]]) -> Self {
++    pub fn with_indoor_occluders(mut self, triangles: &[[(f32, f32, f32); 3]]) -> Self {
+         self.map.nav = Some(nav::NavMap::from_indoor_occluders("harness", triangles));
+         self
+     }
+ 
+     /// Gives the map a **dynamic** collision model for `display_id`, built from the model-space
+     /// `triangles`, so a spawned gameobject of that display occludes line of sight.
+     ///
+     /// The counterpart of [`with_los_occluders`](Self::with_los_occluders) for the reference's
+     /// `Map::m_dyn_tree`: the static geometry is what the map files ship, this is what the server
+     /// spawns (a door, a summoned ice block). Placement itself still runs through the normal path —
+     /// spawn the object, then let `sync_gameobject_collision_models` place it — so a test exercises
+     /// the real registration, not a bypass. Call before spawning.
+     #[must_use]
+-    pub(crate) fn with_gameobject_model(
++    pub fn with_gameobject_model(
+         mut self,
+         display_id: u32,
+         triangles: &[[(f32, f32, f32); 3]],
+     ) -> Self {
+         let nav = self
+             .map
+             .nav
+             .get_or_insert_with(|| nav::NavMap::from_occluders("harness", &[]));
+         nav.install_gameobject_model(display_id, triangles);
+         self
+     }
+ 
+     /// Adjusts the server config through `build`, starting from [`ServerConfig::default`]. Call
+     /// before spawning: the visibility radius derived from it is baked into the entity grid.
+     #[must_use]
+-    pub(crate) fn with_config(mut self, build: impl FnOnce(&mut ServerConfig)) -> Self {
++    pub fn with_config(mut self, build: impl FnOnce(&mut ServerConfig)) -> Self {
+         let mut config = harness_config();
+         build(&mut config);
+         let radius = crate::maps::cell_radius_for_distance(config.visibility.distance_continents);
+@@ -805,46 +805,46 @@ impl TestMap {
+     /// [`resolve_ghost_entrance_heights`](crate::entities::resolve_ghost_entrance_heights) leaves it
+     /// at startup.
+     #[must_use]
+-    pub(crate) fn with_instance_templates(
++    pub fn with_instance_templates(
+         mut self,
+         templates: HashMap<u32, crate::entities::InstanceTemplate>,
+     ) -> Self {
+         self.map.sim.instance_templates = Arc::new(templates);
+         self
+     }
+ 
+     /// Binds a map script, the way `run_map` binds the one registered for this map id.
+     ///
+     /// Only the *host* side of the contract is meant to be driven through here — which callbacks
+     /// reach the script, and what the host does afterwards with state the script changed. A content
+     /// script's own behaviour belongs in a fixture next to that script, where it needs no map at all.
+     #[must_use]
+-    pub(crate) fn with_map_script(mut self, script: Box<dyn crate::scripts::MapScript>) -> Self {
++    pub fn with_map_script(mut self, script: Box<dyn crate::scripts::MapScript>) -> Self {
+         self.map.map_script = Some(script);
+         self.map.persisted_instance_data = self.map.instance_data_snapshot();
+         self
+     }
+ 
+     /// Installs the `areatrigger_teleport` table this map's entrance gate resolves against.
+     ///
+     /// A seam, not a stub: the harness starts with an empty table, so `CMSG_AREATRIGGER` always
+     /// takes the "unknown trigger" arm and the whole lock-status gate (level / item / quest / raid
+     /// group / per-hour instance throttle) is unreachable from a test — indistinguishable from the
+     /// gate not existing.
+     #[must_use]
+-    pub(crate) fn with_areatrigger_teleports(
++    pub fn with_areatrigger_teleports(
+         mut self,
+         triggers: HashMap<u32, crate::entities::AreaTriggerTeleport>,
+     ) -> Self {
+         self.map.sim.areatrigger_teleports = Arc::new(triggers);
+         self
+     }
+ 
+     /// Re-homes the map onto `map_id`/`instance_id`, re-deriving [`MapKind`] exactly as
+     /// [`run_map`](super::run_map) does (a battleground map id, then any instance, then continent).
+     /// Call before spawning — it rebuilds the (empty) entity grid and terrain handle.
+     #[must_use]
+-    pub(crate) fn with_map_id(mut self, map_id: u32, instance_id: u32) -> Self {
++    pub fn with_map_id(mut self, map_id: u32, instance_id: u32) -> Self {
+         let config = Arc::clone(&self.map.sim.config);
+         let visibility_distance = if instance_id == 0 {
+             config.visibility.distance_continents
+@@ -872,22 +872,22 @@ impl TestMap {
+     ///
+     /// The player starts from [`Player::test_dummy`] with a fresh guid and this map's id already
+     /// applied; `build` then shapes it (including overriding the guid, if a test needs a fixed one).
+-    pub(crate) fn spawn_player(&mut self, build: impl FnOnce(&mut Player)) -> ObjectGuid {
++    pub fn spawn_player(&mut self, build: impl FnOnce(&mut Player)) -> ObjectGuid {
+         let mut player = Player::test_dummy();
+         player.guid = ObjectGuid::from_high_counter(HighGuid::Player, self.take_counter());
+         player.position.map = self.map.sim.map_id;
+         build(&mut player);
+         let guid = player.guid;
+         let (tx, rx) = crate::session_channel::session_channel(0, "client");
+         self.map.sim.sessions.insert(guid, tx);
+         self.packets.insert(guid, rx);
+         self.map.sim.map.add(Entity::Player(player));
+         guid
+     }
+ 
+     /// Places a creature on the map, returning its guid. Creatures have no session, so nothing they
+     /// are sent is observable directly — assert on the packets of a player who can see them.
+-    pub(crate) fn spawn_creature(&mut self, build: impl FnOnce(&mut Creature)) -> ObjectGuid {
++    pub fn spawn_creature(&mut self, build: impl FnOnce(&mut Creature)) -> ObjectGuid {
+         let mut creature = Creature::test_dummy();
+         let counter = self.take_counter();
+         let placeholder =
+@@ -916,7 +916,7 @@ impl TestMap {
+ 
+     /// Places a gameobject on the map, returning its guid. `build` shapes the default (entry 1,
+     /// `GAMEOBJECT_TYPE_CHEST`, at the map origin) before it is added.
+-    pub(crate) fn spawn_gameobject(
++    pub fn spawn_gameobject(
+         &mut self,
+         build: impl FnOnce(&mut crate::entities::GameObject),
+     ) -> ObjectGuid {
+@@ -980,34 +980,34 @@ impl TestMap {
+     /// `GameObject::HasStaticDBSpawnData` false for it.
+     ///
+     /// upstream: classic/src/game/Entities/GameObject.cpp `GameObject::HasStaticDBSpawnData`
+-    pub(crate) fn summon_gameobject(
++    pub fn summon_gameobject(
+         &mut self,
+         build: impl FnOnce(&mut crate::entities::GameObject),
+     ) -> ObjectGuid {
+         let guid = self.spawn_gameobject(build);
+         self.map.sim.spawns.gameobject_guids.remove(&guid.counter());
+         guid
+     }
+ 
+     /// Everything sent to `who` since the last drain, oldest first. Empty for an unknown guid.
+-    pub(crate) fn drain_packets(&mut self, who: ObjectGuid) -> Vec<Outgoing> {
++    pub fn drain_packets(&mut self, who: ObjectGuid) -> Vec<Outgoing> {
+         let mut out = Vec::new();
+         if let Some(rx) = self.packets.get_mut(&who) {
+             while let Ok(packet) = rx.try_recv() {
+                 out.push(packet);
+             }
+         }
+         out
+     }
+ 
+     /// The SMSG opcodes sent to `who` since the last drain, oldest first.
+     ///
+     /// Read off the wire rather than off the enum: a typed message is serialized with its real
+     /// header and the opcode taken from bytes 2..4 (little-endian, as the 1.12 server header lays it
+     /// out), and a `Raw` packet reports the opcode it carries. Non-packet [`Outgoing`] variants
+     /// (`TransferToMap`, `Disconnect`, `SetMute`) have no opcode and are skipped — match on
+     /// [`drain_packets`](Self::drain_packets) for those.
+-    pub(crate) fn sent_opcodes(&mut self, who: ObjectGuid) -> Vec<wire::ServerOpcode> {
++    pub fn sent_opcodes(&mut self, who: ObjectGuid) -> Vec<wire::ServerOpcode> {
+         self.drain_packets(who)
+             .iter()
+             .filter_map(|packet| match packet {
+@@ -1043,17 +1043,22 @@ impl TestMap {
+ 
+     /// The map under test. Deliberately an escape hatch rather than a facade: `MapState` is tens of
+     /// thousands of lines of surface, and wrapping it would only add a second thing to keep in sync.
+-    pub(crate) fn map(&mut self) -> &mut MapState {
++    pub fn map(&mut self) -> &mut MapState {
+         &mut self.map
+     }
+ 
+     /// Moves the map's bot clock (`MapData::now_ms`, what the bot-facing cooldowns are measured
+     /// against) forward by `elapsed`, so a test can watch a window expire without sleeping. The
+     /// clock is `bot_clock_epoch.elapsed()`, so the epoch moves *back*.
+-    pub(crate) fn advance_bot_clock(&mut self, elapsed: Duration) {
++    pub fn advance_bot_clock(&mut self, elapsed: Duration) {
+         self.map.sim.bot_clock_epoch -= elapsed;
+     }
+ 
++    /// `who`'s top movement generator, if it has a motion master.
++    pub fn motion_kind(&mut self, who: ObjectGuid) -> Option<crate::motion::motion_master::GeneratorKind> {
++        self.map.sim.motion_state.masters.get(&who).map(|master| master.top_kind())
++    }
++
+     /// The next entity counter, so no two spawned entities share a guid.
+     fn take_counter(&mut self) -> u32 {
+         let counter = self.next_counter;

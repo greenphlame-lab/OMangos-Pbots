@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, max_limit FROM vanilla.pool_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.pool_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "max_limit",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.pool_template",
+            "name": "max_limit"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "fd92731b0671483c8ea7aa694b55795cf6631aa65b772b050107f4bd8ca168cf"
+}

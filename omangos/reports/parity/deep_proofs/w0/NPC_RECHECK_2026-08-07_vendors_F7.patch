@@ -1,0 +1,219 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..5d36b876 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -19994,43 +19994,122 @@ impl MapState {
+             self.inventory_fail(player_guid, result);
+             return;
+         }
+-        // Re-buy into the first free slot — backpack first, then an equipped bag.
+-        let Some((free_bag, free_slot)) = self.first_free_slot(player_guid) else {
+-            self.inventory_fail(player_guid, inventory::fail::INVENTORY_FULL);
+-            return;
++        // Re-buy through the full store walk: partial stacks of the same entry are topped up first,
++        // and only the remainder (if any) takes a free slot. upstream: HandleBuybackItem's
++        // `CanStoreItem(NULL_BAG, NULL_SLOT, dest, pItem, false)` → `StoreItem(dest, pItem, true)`.
++        // An entry with no cached template (never true for a live item) cannot be walked; it falls
++        // back to the first free slot, which is all a merge-less placement needs.
++        let plan = match self.store_new_item_plan(
++            player_guid,
++            bought_back.entry,
++            bought_back.count,
++            None,
++            &[],
++        ) {
++            Ok(plan) => plan,
++            Err(code) if code == inventory::fail::NOT_FOUND => {
++                let Some((bag, slot)) = self.first_free_slot(player_guid) else {
++                    self.inventory_fail(player_guid, inventory::fail::INVENTORY_FULL);
++                    return;
++                };
++                let mut plan = StorePlan::new(bought_back.count);
++                plan.destinations.push((bag, slot, bought_back.count));
++                plan
++            }
++            Err(code) => {
++                self.inventory_fail(player_guid, code);
++                return;
++            }
+         };
++        let mut free_place = None;
++        let mut merges = Vec::new();
++        if let Some(Entity::Player(player)) = self.sim.map.get(player_guid) {
++            for &(bag, slot, moved) in &plan.destinations {
++                match player
++                    .items
++                    .iter()
++                    .find(|item| item.bag == bag && item.slot == slot)
++                {
++                    Some(stack) => merges.push((stack.guid, stack.count + moved, moved)),
++                    None => free_place = Some((bag, slot, moved)),
++                }
++            }
++        }
+         let Some(mut item) = self
+             .sim
+             .buyback
+             .rings
+             .get_mut(&player_guid)
+             .and_then(|ring| ring.get_mut(index))
+             .and_then(Option::take)
+             .map(|entry| entry.item)
+         else {
+             return;
+         };
+         self.pull_buyback_cursor_to(player_guid, index);
++        self.take_player_money(player_guid, price);
++        let entry_id = item.entry;
++        for (stack_guid, new_count, moved) in merges {
++            if let Some(Entity::Player(player)) = self.sim.map.get_mut(player_guid)
++                && let Some(stack) = player.items.iter_mut().find(|i| i.guid == stack_guid)
++            {
++                stack.count = new_count;
++            }
++            let (opcode, body) = update::stack_count_update(stack_guid, new_count);
++            self.send_raw(player_guid, opcode, body);
++            let pool = self.sim.pool.clone();
++            crate::persist::submit(u64::from(stack_guid.counter()), async move {
++                if let Err(err) =
++                    entities::save_stack_count(&pool, stack_guid.counter(), new_count).await
++                {
++                    tracing::error!(?stack_guid, ?err, "could not persist stack count");
++                }
++            });
++            self.quest_item_gained(player_guid, entry_id, moved);
++        }
++        self.send_buyback_fields(player_guid, index, None);
++        let Some((free_bag, free_slot, count)) = free_place else {
++            // Wholly merged: the bought-back instance itself is gone. upstream: `_StoreItem`'s
++            // merge arm deletes the source item.
++            let (pool, item_guid) = (self.sim.pool.clone(), item.guid);
++            crate::persist::submit(u64::from(player_guid.counter()), async move {
++                if let Err(err) = entities::delete_item_instance(&pool, item_guid.counter()).await
++                {
++                    tracing::error!(?item_guid, ?err, "could not delete merged buyback item");
++                }
++            });
++            return;
++        };
+         item.bag = free_bag;
+         item.slot = free_slot;
++        let shrunk = item.count != count;
++        item.count = count;
+         let item_guid = item.guid;
+-        let entry_id = item.entry;
+-        let count = item.count;
+         if let Some(Entity::Player(player)) = self.sim.map.get_mut(player_guid) {
+             player.items.push(item);
+         }
+-        self.take_player_money(player_guid, price);
++        if shrunk {
++            // Part of the stack merged elsewhere; the placed remainder carries the rest.
++            let (opcode, body) = update::stack_count_update(item_guid, count);
++            self.send_raw(player_guid, opcode, body);
++            let pool = self.sim.pool.clone();
++            crate::persist::submit(u64::from(item_guid.counter()), async move {
++                if let Err(err) = entities::save_stack_count(&pool, item_guid.counter(), count).await
++                {
++                    tracing::error!(?item_guid, ?err, "could not persist stack count");
++                }
++            });
++        }
+         // A backpack slot just relinks the inventory field; an equipped-bag slot re-creates the
+         // item inside the bag and refreshes its contents.
+         if free_bag == BUILTIN_BAG {
+             match update::inv_slots_update(player_guid, &[(free_slot, item_guid.raw())]) {
+                 Ok((opcode, body)) => self.send_raw(player_guid, opcode, body),
+                 Err(err) => tracing::error!(?err, "could not build slot update"),
+             }
+         } else {
+             self.send_new_item(player_guid, &item);
+         }
+-        self.send_buyback_fields(player_guid, index, None);
+         let (pool, counter) = (self.sim.pool.clone(), player_guid.counter());
+         // Keyed by the owner so this re-place orders within the player's inventory write-stream —
+         // after the sell-time unplace of the same slot and before any later grant reusing it.
+@@ -126316,6 +126395,83 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// Buying back a stackable item tops up a partial stack of the same entry before it looks for an
++    /// empty slot, so it succeeds with every slot full as long as a stack has room.
++    ///
++    /// upstream: classic/src/game/Entities/ItemHandler.cpp `WorldSession::HandleBuybackItem`
++    /// (:626-635) `CanStoreItem(NULL_BAG, NULL_SLOT, dest, pItem, false)` → `StoreItem(dest, …)`,
++    /// whose `_CanStoreItem` walk merges into partial stacks first
++    #[tokio::test]
++    async fn a_buyback_merges_into_a_partial_stack_when_the_bags_are_full() {
++        /// Linen Cloth.
++        const CLOTH: u32 = 2_589;
++        /// `BUYBACK_SLOT_START`.
++        const BUYBACK_SLOT_START: u32 = 69;
++
++        // Arrange: every backpack slot taken, one of them by a 10/20 cloth stack, and five cloth
++        // parked in the buyback tab.
++        let mut store = crate::loot::LootStore::default();
++        store.push_item(
++            CLOTH,
++            crate::loot::ItemInfo {
++                display_id: 0,
++                stack_size: 20,
++                buy_price: 0,
++                sell_price: 10,
++                buy_count: 1,
++                max_durability: 0,
++                allowable_class: u32::MAX,
++                allowable_race: u32::MAX,
++                bonding: 0,
++                food_type: 0,
++                item_level: 1,
++                quality: 1,
++                required_reputation_faction: 0,
++                required_reputation_rank: 0,
++                required_honor_rank: 0,
++                required_level: 0,
++                spell_id_1: 0,
++                spell_charges_base: 0,
++                min_money_loot: 0,
++                max_money_loot: 0,
++            },
++            entities::ItemTemplate::test_zeroed(),
++        );
++        let mut fixture = TestMap::new();
++        fixture.map().sim.loot_state =
++            crate::world::loot_state::LootState::new(std::sync::Arc::new(store));
++        let mut stack = OwnedItem::test_dummy(700);
++        stack.entry = CLOTH;
++        stack.count = 10;
++        stack.max_stack = 20;
++        stack.slot = inventory::BACKPACK_START;
++        let player = fixture.spawn_player(|player| {
++            player.money = 10_000;
++            player.items.push(stack);
++            for slot in (inventory::BACKPACK_START + 1)..inventory::BACKPACK_END {
++                let mut filler = OwnedItem::test_dummy(701 + u32::from(slot));
++                filler.slot = slot;
++                player.items.push(filler);
++            }
++        });
++        let vendor = fixture.spawn_creature(|creature| creature.npc_flags = npcflag::VENDOR);
++        let mut sold = OwnedItem::test_dummy(799);
++        sold.entry = CLOTH;
++        sold.count = 5;
++        sold.max_stack = 20;
++        fixture.map().add_to_buyback(player, sold, 50);
++
++        // Act
++        fixture.map().buyback_item(player, vendor, BUYBACK_SLOT_START);
++
++        // Assert
++        let (cloth, money) = match fixture.map().sim.map.get(player) {
++            Some(Entity::Player(p)) => (p.count_item(CLOTH), p.money),
++            _ => (0, 0),
++        };
++        assert_eq!(cloth, 15, "the five merge onto the 10/20 stack");
++        assert_eq!(money, 10_000 - 50, "and the buyback is charged");
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

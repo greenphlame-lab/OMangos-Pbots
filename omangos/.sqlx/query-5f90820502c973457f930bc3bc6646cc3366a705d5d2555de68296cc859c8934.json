@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO realm.list (name, address, port) VALUES ($1, $2, $3) ON CONFLICT (name) DO UPDATE SET address = EXCLUDED.address, port = EXCLUDED.port",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f90820502c973457f930bc3bc6646cc3366a705d5d2555de68296cc859c8934"
+}

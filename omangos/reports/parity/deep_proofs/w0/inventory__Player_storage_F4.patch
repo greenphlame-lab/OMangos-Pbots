@@ -1,0 +1,101 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..d4de8d82 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -63965,6 +63965,12 @@ impl MapState {
+         dst_slot: u8,
+     ) -> Result<(), u8> {
+         use crate::inventory::{BANK_BAG_END, BANK_BAG_START, fail};
++        /// `ITEM_CLASS_QUIVER` / `ITEM_SUBCLASS_AMMO_POUCH`.
++        const ITEM_CLASS_QUIVER: u8 = 11;
++        const ITEM_SUBCLASS_AMMO_POUCH: u8 = 3;
++        /// `EQUIP_ERR_CAN_EQUIP_ONLY1_QUIVER` / `EQUIP_ERR_CAN_EQUIP_ONLY1_AMMOPOUCH`.
++        const CAN_EQUIP_ONLY1_QUIVER: u8 = 33;
++        const CAN_EQUIP_ONLY1_AMMOPOUCH: u8 = 42;
+         if dst_bag != BUILTIN_BAG {
+             // Into an equipped bag: it must exist, the slot must be in range, and a bag cannot nest.
+             let Some(container) = player.items.iter().find(|bag| {
+@@ -63996,6 +64002,24 @@ impl MapState {
+         {
+             return Err(fail::MUST_PURCHASE);
+         }
++        // One quiver / ammo pouch at a time. upstream: `Player::CanEquipItem`'s
++        // `ITEM_CLASS_QUIVER` loop over the bag slots (a swap ignores the bag it displaces).
++        if (inventory::FIRST_BAG_SLOT..=inventory::LAST_BAG_SLOT).contains(&dst_slot)
++            && item.item_class == ITEM_CLASS_QUIVER
++            && let Some(other) = player.items.iter().find(|bag| {
++                bag.bag == BUILTIN_BAG
++                    && (inventory::FIRST_BAG_SLOT..=inventory::LAST_BAG_SLOT).contains(&bag.slot)
++                    && bag.slot != dst_slot
++                    && bag.guid != item.guid
++                    && bag.item_class == ITEM_CLASS_QUIVER
++            })
++        {
++            return Err(if other.item_subclass == ITEM_SUBCLASS_AMMO_POUCH {
++                CAN_EQUIP_ONLY1_AMMOPOUCH
++            } else {
++                CAN_EQUIP_ONLY1_QUIVER
++            });
++        }
+         let equipping = dst_slot <= inventory::LAST_EQUIPMENT_SLOT;
+         // MaxCount applies everywhere; the unique-equipped gate only when equipping. upstream:
+         // `_CanTakeMoreSimilarItems` / `CanEquipUniqueItem`.
+@@ -99355,6 +99379,58 @@ mod tests {
+         assert!(!item_use_needs_equipping(0, 19, 3));
+     }
+ 
++    /// A second quiver cannot go into a bag slot while one is already equipped there.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::CanEquipItem` (:9495-9512, the
++    /// `ITEM_CLASS_QUIVER` unique-equipped loop → `EQUIP_ERR_CAN_EQUIP_ONLY1_QUIVER`)
++    #[tokio::test]
++    async fn a_second_quiver_cannot_be_equipped_in_a_bag_slot() {
++        /// `ITEM_CLASS_QUIVER`, `ITEM_SUBCLASS_QUIVER`, `INVTYPE_QUIVER`.
++        const QUIVER_CLASS: u8 = 11;
++        const QUIVER_SUBCLASS: u8 = 2;
++        const INVTYPE_QUIVER: u8 = 27;
++        let quiver = |counter: u32, slot: u8| {
++            let mut item = entities::OwnedItem::test_dummy(counter);
++            item.entry = 2101; // Light Quiver
++            item.slot = slot;
++            item.item_class = QUIVER_CLASS;
++            item.item_subclass = QUIVER_SUBCLASS;
++            item.inventory_type = INVTYPE_QUIVER;
++            item.container_slots = 6;
++            item
++        };
++        let mut fixture = TestMap::new();
++        let hunter = fixture.spawn_player(|player| {
++            player.items.push(quiver(800, inventory::FIRST_BAG_SLOT));
++            player.items.push(quiver(801, BACKPACK_START));
++        });
++        let _ = fixture.drain_packets(hunter);
++
++        fixture.map().move_item(
++            hunter,
++            (BUILTIN_BAG, BACKPACK_START),
++            (BUILTIN_BAG, inventory::FIRST_BAG_SLOT + 1),
++        );
++
++        let refusals: Vec<u8> = fixture
++            .drain_packets(hunter)
++            .iter()
++            .filter_map(|packet| match packet {
++                Outgoing::Packet { opcode, body }
++                    if *opcode == inventory::SMSG_INVENTORY_CHANGE_FAILURE =>
++                {
++                    body.first().copied()
++                }
++                _ => None,
++            })
++            .collect();
++        assert_eq!(
++            refusals,
++            vec![33],
++            "EQUIP_ERR_CAN_EQUIP_ONLY1_QUIVER for a second quiver"
++        );
++    }
++
+     /// `HandleUseItemOpcode` runs the WHOLE of `Player::CanUseItem(Item*)` before the on-use spell,
+     /// and its last arm is the reputation gate — so a player below an item's
+     /// `RequiredReputationRank` cannot eat it either. The port ran the class/race/level/skill half

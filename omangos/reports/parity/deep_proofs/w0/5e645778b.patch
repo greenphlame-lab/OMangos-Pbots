@@ -1,0 +1,45 @@
+diff --git a/crates/content/src/lib.rs b/crates/content/src/lib.rs
+index 3fdf916a..0346b18f 100644
+--- a/crates/content/src/lib.rs
++++ b/crates/content/src/lib.rs
+@@ -1909,7 +1909,7 @@ mod spell_script_bindings {
+         11_802, 11_920, 11_993, 12_472, 12_639, 12_938, 13_258, 13_278, 14_185, 14_250, 14_269,
+         14_270, 14_271, 15_125, 15_237, 15_430, 15_431, 15_712, 16_314, 16_315, 16_316, 16_510,
+         16_589, 17_536, 17_950, 17_962, 18_153, 18_562, 18_662, 18_788, 18_930, 18_931, 18_932,
+-        18_969, 19_306, 19_505, 19_646, 19_649, 19_651, 19_657, 19_707, 19_731, 19_734, 19_736,
++        18_969, 19_134, 19_306, 19_505, 19_646, 19_649, 19_651, 19_657, 19_707, 19_731, 19_734, 19_736,
+         19_752, 19_873, 20_037, 20_038, 20_467, 20_473, 20_538, 20_577, 20_647, 20_658, 20_660,
+         20_661, 20_662, 20_709, 20_786, 20_909, 20_910, 20_929, 20_930, 20_963, 20_964, 20_965,
+         20_966, 21_050, 21_688, 21_977, 22_372, 22_810, 22_858, 22_913, 22_999, 23_008, 23_134,
+diff --git a/crates/content/src/spells/warrior.rs b/crates/content/src/spells/warrior.rs
+index 5c4f8b9b..a86bc17e 100644
+--- a/crates/content/src/spells/warrior.rs
++++ b/crates/content/src/spells/warrior.rs
+@@ -196,6 +196,8 @@ pub fn register(registry: &mut ScriptRegistry) {
+     // Intimidating Shout — the primary target keeps only the single-target disorient. upstream:
+     // `Spell::OnCheckTarget` `case 5246`.
+     registry.bind_spell(5246, Box::new(IntimidatingShout));
++    // The creature Intimidating Shout. upstream: spell.sql `(19134, 'spell_intimidating_shout')`.
++    registry.bind_spell(19_134, Box::new(IntimidatingShout));
+     // Warrior's Wrath — the 21887 spell-mod child cast. upstream: `case 21977`.
+     registry.bind_spell(21_977, Box::new(WarriorsWrath));
+ 
+@@ -257,6 +259,18 @@ mod tests {
+         );
+     }
+ 
++    /// Upstream 5e645778b binds the creature Intimidating Shout 19134 (effects 64/6/6, the shape
++    /// of 5246) to `spell_intimidating_shout` too, so a creature's primary target is spared the
++    /// area cower.
++    #[test]
++    fn creature_intimidating_shout_19134_carries_the_primary_target_veto() {
++        let registry = crate::registry();
++        assert!(
++            registry.spell_script(19_134).is_some(),
++            "19134 must be bound to the IntimidatingShout script, as 5246 is"
++        );
++    }
++
+     #[test]
+     fn intimidating_shout_keeps_only_the_disorient_on_the_primary() {
+         // The veto: the primary keeps effect 0, drops effects 1+; non-primaries keep everything.

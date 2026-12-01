@@ -1,0 +1,296 @@
+# OMaNGOS task runner — `just <recipe>`. Run `just` (or `just --list`) to see everything.
+#
+# Defaults match the code + docker-compose defaults (Postgres mangos/mangos @ 127.0.0.1:5432).
+# Override any variable inline, e.g. `just CLIENT=/games/wow extract`.
+
+set shell := ["bash", "-uc"]
+
+# --- configurable variables (override on the command line) ---------------------------------------
+
+# Path to a 1.12.1 client install (the directory containing `Data/`), for `extract`.
+CLIENT := env_var_or_default("WOW_CLIENT", "")
+# Path to a checkout of cmangos/classic-db, for `import`.
+CLASSIC_DB := env_var_or_default("CLASSIC_DB", "../classic-db")
+# Extracted-data root the server reads (dbc/cameras/maps/nav land under here).
+DATA := "data"
+# Postgres connection used by sqlx-prepare and the live checks.
+DATABASE_URL := "postgres://mangos:mangos@127.0.0.1:5432/mangos"
+
+_default:
+    @just --list
+
+# --- one-shot setup ------------------------------------------------------------------------------
+
+# Install the toolchain targets + dev CLIs the checks and plugin builds need.
+setup-tools:
+    rustup target add wasm32-wasip2 wasm32-unknown-unknown
+    cargo install sqlx-cli --no-default-features --features rustls,postgres
+    cargo install just taplo-cli cargo-nextest ast-grep typos-cli cargo-deny
+
+# Bring up the dev databases (Postgres 18 + dev-only MariaDB) in the background.
+db-up:
+    docker compose up -d postgres mariadb
+
+# Stop the dev databases (keeps the volumes).
+db-down:
+    docker compose down
+
+# Wipe the dev databases AND their volumes (destructive).
+db-reset:
+    docker compose down -v
+
+# --- data + content ------------------------------------------------------------------------------
+
+# Extract DBC + cameras + maps + nav from a 1.12.1 client into `{{DATA}}/`. Needs CLIENT set.
+extract:
+    @test -n "{{CLIENT}}" || (echo "set CLIENT=/path/to/client (dir containing Data/)" && exit 1)
+    cargo run --release -p extractor -- all --client "{{CLIENT}}" --out "{{DATA}}"
+
+# Load cmangos classic-db world content into the Postgres `vanilla` schema (uses the dev MariaDB).
+import:
+    cargo run -p dbtool -- import --classic-db "{{CLASSIC_DB}}" --schema vanilla
+
+# Seed a GM account (security 3 = administrator) and a realm so a client can log in.
+# Usage: just bootstrap myacct mypassword
+bootstrap USERNAME PASSWORD:
+    cargo run -p dbtool -- bootstrap --username "{{USERNAME}}" --password "{{PASSWORD}}"
+
+# --- build + run ---------------------------------------------------------------------------------
+
+build:
+    cargo build --workspace
+
+build-release:
+    cargo build --release --workspace
+
+# Run the auth server (realmd). The realm + character DB migrations apply on startup.
+realmd *ARGS:
+    cargo run --release -p realmd -- {{ARGS}}
+
+# Run the game server. Reads client data from `{{DATA}}/`; applies character + plugin migrations.
+# A dev server: built with `bot-debug`, so the bot brains are inspectable (bot-inspector, omangos-mcp,
+# `nav-viewer --live`, the in-game `why` whisper). A plain `cargo build -p vanilla-world` — and the
+# production image — leaves it off, and the bots pay nothing for the debug capture.
+world *ARGS:
+    WORLD_PLUGINS__DIR=./data/plugins/ WORLD_PLAYERBOTS__AHBOT__ENABLED=true WORLD_PLAYERBOTS__ENABLED=true cargo run --release -p vanilla-world --features bot-debug -- {{ARGS}}
+
+# The admin CLI / TUI (gRPC to the running servers). e.g. `just admin realm list`, or no args for the
+# interactive console. World commands (online-list/gm/plugins/…) need `--realm <id>` or
+# `--world-endpoint`.
+admin *ARGS:
+    cargo run -p mangos-admin -- {{ARGS}}
+
+# Unlike the game servers, mangos-admin pulls in no jemalloc and no compression `-sys` crates
+# (`ring` is its only native dep), so it needs no container: the musl target links libc statically
+# and the result is a static-pie ELF with no interpreter.
+#
+# Needs `rustup target add x86_64-unknown-linux-musl`, a musl gcc (`musl-gcc`, for `ring`), and
+# protoc (for admin-proto). On a host missing those, `scripts/build-static.sh` builds it in the
+# musl-cross container instead.
+
+# Build a static mangos-admin to scp to a server -> target/x86_64-unknown-linux-musl/release/.
+admin-static:
+    cargo build --release --target x86_64-unknown-linux-musl -p mangos-admin
+    @file target/x86_64-unknown-linux-musl/release/mangos-admin
+
+# --- profiling -----------------------------------------------------------------------------------
+
+# The bot-load scenario the profiling recipes drive (120 bots, single map). Override inline.
+PROFILE_CONFIG := env_var_or_default("PROFILE_CONFIG", "config/profiling.toml")
+
+# Force frame pointers so perf `--call-graph fp` unwinds nav-build's deep recursion (dwarf drops it to
+# [unknown] and bloats captures ~100x). Applied to EVERY profiling-profile build recipe below so they
+# share one build fingerprint — mixing flagged/unflagged builds would silently rebuild the world.
+PROFILE_RUSTFLAGS := "-Cforce-frame-pointers=yes"
+
+# Release codegen + line-table debug info, unstripped, so perf/flamegraph/samply resolve frames.
+# Build the symbol-preserving profiling binary (see docs/profiling.md).
+profile-build:
+    RUSTFLAGS="{{PROFILE_RUSTFLAGS}}" cargo build --profile profiling -p vanilla-world
+
+# Build + launch the profiling world under config/profiling.toml and leave it running (no profiler
+# attached). Let it finish nav-build/boot, then attach steady-state with `just flamegraph-pid` from
+# another shell. Same env/args as `flamegraph`, so the pid attach matches the same scenario.
+profile-run *ARGS:
+    RUSTFLAGS="{{PROFILE_RUSTFLAGS}}" OMANGOS_NAV_MAX_RESIDENT_TILES=512 WORLD_REALM_ID=1 cargo run --profile profiling --bin vanilla-world -- --config "{{PROFILE_CONFIG}}" {{ARGS}}
+
+# Builds + launches the profiling binary under config/profiling.toml, samples until you Ctrl-C.
+# Prereqs: `cargo install flamegraph` + the perf sysctls in docs/profiling.md.
+# Record a CPU flamegraph of the world server under bot load -> flame.svg.
+flamegraph *ARGS:
+    RUSTFLAGS="{{PROFILE_RUSTFLAGS}}" WORLD_REALM_ID=1 cargo flamegraph --profile profiling --bin vanilla-world -c "record -g --call-graph fp -F 997" -o flame.svg -- --config "{{PROFILE_CONFIG}}" {{ARGS}}
+
+# Samples until you Ctrl-C; same prereqs as `flamegraph`.
+# Attach a CPU flamegraph to an ALREADY-running profiling world -> flame.svg.
+flamegraph-pid:
+    flamegraph -c "record -g --call-graph fp -F 997" -o flame.svg --pid $(pgrep -f 'vanilla-world.*profiling')
+
+# --- plugins (the separate wasm workspace under plugins/) -----------------------------------------
+
+# Build one plugin to a wasm component. e.g. `just plugin-build vendor-plugin`.
+plugin-build NAME:
+    cd plugins && cargo build --release --target wasm32-wasip2 -p {{NAME}}
+
+# Build + deploy a plugin into the server's plugins dir as <name>.wasm.
+# Pass the cargo package name; the wasm file uses underscores. e.g. `just plugin-deploy vendor-plugin vendor_plugin`.
+plugin-deploy PKG FILE:
+    cd plugins && cargo build --release --target wasm32-wasip2 -p {{PKG}}
+    cp plugins/target/wasm32-wasip2/release/{{FILE}}.wasm data/plugins/{{FILE}}.wasm
+
+# Install (or re-install) a deployed plugin into the running world server and hot-reload it.
+# e.g. `just plugin-install vendor_plugin`.
+plugin-install FILE:
+    cargo run -p mangos-admin -- --world-endpoint http://127.0.0.1:50052 plugins install {{FILE}}
+
+# Build + deploy a plugin, then hot-reload the running world server so code changes take effect with
+# no restart (the plugin must already be installed). e.g. `just plugin-reload vendor-plugin`.
+plugin-reload PKG: (plugin-deploy PKG replace(PKG, "-", "_"))
+    cargo run -p mangos-admin -- --world-endpoint http://127.0.0.1:50052 plugins reload
+
+# Regenerate the WIT contract + plugin API docs from crates/plugin-idl.
+plugin-gen:
+    cargo run -p plugingen
+
+# --- checks (run all of these green before calling a change done) ---------------------------------
+
+# The full canonical check suite (offline — no database needed).
+check:
+    SQLX_OFFLINE=true cargo fmt --check
+    SQLX_OFFLINE=true taplo fmt --check
+    SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings
+    SQLX_OFFLINE=true cargo check --workspace
+    # The feature-gated build. `playerbots` and `inspect` are default-ON, so the default check above
+    # never compiles the code paths that exist WITHOUT them — and this drifted red for months as a
+    # result: ~30 errors, every one a bot-only item whose definition was gated and whose consumer
+    # was not. A gate nobody runs catches nothing.
+    SQLX_OFFLINE=true cargo clippy -p world-core --no-default-features --all-targets -- -D warnings
+    # The bot debug capture is behind the default-OFF `bot-debug` feature, so neither the workspace
+    # clippy nor the workspace tests above compile it. These two do — the decision trace, arbiter
+    # log, why line, spatial lease and the inspect service's bot-brain RPCs, and their tests.
+    SQLX_OFFLINE=true cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --all-targets --features bot-debug -- -D warnings
+    SQLX_OFFLINE=true cargo nextest run --workspace
+    SQLX_OFFLINE=true cargo nextest run -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug
+    SQLX_OFFLINE=true cargo test --workspace --doc
+    ast-grep scan
+    typos
+    # `docs/gm-commands.md` and the example configs are generated from the code they document, so a
+    # doc comment edited without regenerating leaves them silently wrong. Regenerate with
+    # `just docgen`.
+    SQLX_OFFLINE=true cargo run -p docgen -- --check
+    # `wit/plugin.wit` and `docs/plugin-api.md` are generated from `crates/plugin-idl`. The host's
+    # `bindgen!` reads the committed WIT, so a *missing* function fails the build — but a changed doc
+    # string, a new enum case or a changed parameter list rots the reference silently. Regenerate
+    # with `just plugingen`.
+    SQLX_OFFLINE=true cargo run -p plugingen -- --check
+    # Supply-chain gate (`deny.toml`). AGENTS.md has always named it; nothing ran it, and three
+    # advisories were sitting unread. See docs/security/advisories.md for the one still open.
+    cargo deny check
+
+# The checks that need a live database (`just db-up` first). NOT part of `just check`, which is
+# offline by design — but a runtime `sqlx::query` is not type-checked, so a column whose Rust decode
+# disagrees with its SQL type is invisible to every offline gate. That is not hypothetical: three
+# loaders decoded `waittime` as `i32` against a `bigint` column, `cargo check`, clippy and the whole
+# unit suite stayed green, and no creature in the world walked a waypoint path for a day.
+check-db:
+    SQLX_OFFLINE=true DATABASE_URL="{{DATABASE_URL}}" cargo nextest run --workspace --run-ignored all -E 'test(/decodes_against_the_live_schema/)'
+
+# Build and open the API docs. `world-core`'s crate doc is the navigation map: a symptom -> module
+# table, the four kinds of module, and a worked bug hunt. Start there.
+doc:
+    SQLX_OFFLINE=true cargo doc --workspace --no-deps --open
+
+# Regenerate the docs derived from the code (`docs/gm-commands.md`, the example configs).
+docgen:
+    cargo run -p docgen
+
+# Regenerate the plugin contract artifacts from `crates/plugin-idl` (`wit/plugin.wit`,
+# `docs/plugin-api.md`). Run after every contract change, then rebuild the guest workspace — the SDK
+# generates its bindings from the committed WIT.
+plugingen:
+    cargo run -p plugingen
+
+fmt:
+    cargo fmt
+    taplo fmt
+
+# Run the workspace tests (offline).
+test:
+    SQLX_OFFLINE=true cargo nextest run --workspace
+
+# Regenerate the committed sqlx offline cache against the live dev DB.
+#
+# DANGEROUS, AND REFUSES BY DEFAULT. `cargo sqlx prepare` ignores `SQLX_OFFLINE_DIR` in this
+# workspace and has silently PRUNED 97 tracked `.sqlx` entries — the crate then fails to build with
+# "no cached data for this query" in files nobody touched. Hand-author instead: the filename and the
+# `"hash"` field inside are both `sha256(query_text)`, hashed exactly as the literal appears in the
+# source. Prefer a runtime `sqlx::query(...)` with by-name `try_get` over widening a macro at all —
+# but then cover it in `just check-db`, because a runtime query is not type-checked.
+#
+# If you are certain, `SQLX_PREPARE_I_ACCEPT_THE_PRUNE=1 just sqlx-prepare`, and check
+# `git status --short .sqlx` immediately afterwards.
+sqlx-prepare:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "${SQLX_PREPARE_I_ACCEPT_THE_PRUNE:-0}" != "1" ]; then
+      echo "refusing: 'cargo sqlx prepare' has pruned 97 tracked .sqlx entries in this workspace." >&2
+      echo "See the comment above this recipe. Set SQLX_PREPARE_I_ACCEPT_THE_PRUNE=1 to override." >&2
+      exit 1
+    fi
+    before=$(ls .sqlx | wc -l)
+    DATABASE_URL="{{DATABASE_URL}}" cargo sqlx prepare --workspace -- --all-targets
+    after=$(ls .sqlx | wc -l)
+    echo ".sqlx entries: $before -> $after"
+    git status --short .sqlx
+
+# Verify the committed sqlx cache is current (needs the dev DB up).
+sqlx-check:
+    DATABASE_URL="{{DATABASE_URL}}" cargo sqlx prepare --workspace --check -- --all-targets
+
+# --- parity campaign -----------------------------------------------------------------------------
+
+# Raw access to the ledger tool, e.g. `just parity show 'combat__Unit_DealDamage#F7'`.
+parity *ARGS:
+    SQLX_OFFLINE=true cargo run -q -p parity -- {{ARGS}}
+
+# The number to watch. `just parity-burndown --tier P0` narrows it.
+parity-burndown *ARGS:
+    SQLX_OFFLINE=true cargo run -q -p parity -- burndown {{ARGS}}
+
+# Fold new report findings into the ledger. Idempotent: existing triage is preserved.
+parity-seed:
+    SQLX_OFFLINE=true cargo run -q -p parity -- seed
+
+# Reports vs ledger vs frontmatter. Exits non-zero on disagreement.
+# Deliberately NOT part of `just check`: during an active campaign it would fail constantly and
+# people would start working around it. Run it at the end of a sweep or fix batch instead.
+parity-check:
+    SQLX_OFFLINE=true cargo run -q -p parity -- drift
+    SQLX_OFFLINE=true cargo run -q -p parity -- burndown --check
+
+# Regenerate the committed BURNDOWN.md.
+parity-write:
+    SQLX_OFFLINE=true cargo run -q -p parity -- burndown --write
+
+# Audit the port against the oracle's three closed dispatch tables (spell effects, auras, opcodes).
+# Narrow with `just parity-coverage --table auras`; point elsewhere with `--cpp-root <path>` or
+# `PARITY_CPP_ROOT`. Add `--check` to fail on a constant whose value contradicts the C++ enum —
+# that one check has caught three real bugs where a constant's name said one row and its value
+# read another, which no name search can see.
+parity-coverage *ARGS:
+    SQLX_OFFLINE=true cargo run -q -p parity -- coverage {{ARGS}}
+
+# The burndown trend, straight out of the ledger's own git history — no time-series store.
+parity-history:
+    #!/usr/bin/env bash
+    git log --format='%ad %h' --date=short -- reports/parity/BURNDOWN.tsv | while read -r date sha; do
+        open=$(git show "$sha:reports/parity/BURNDOWN.tsv" 2>/dev/null | awk -F'\t' 'NR>1 && $8=="OPEN"' | wc -l)
+        printf '%s  %s  %s open\n' "$date" "$sha" "$open"
+    done
+
+# --- fakehuman (headless players for live bot scenarios) -----------------------------------------
+
+# The harness is its own workspace, built only on demand, and needs benilla checked out next to
+# omangos (tools/fakehuman/README.md). e.g. `just fakehuman run group-follow --account A --password P`
+# Run a fakehuman scenario (headless players) against a local world; `just fakehuman list` lists them.
+fakehuman *ARGS:
+    cargo run --manifest-path tools/fakehuman/Cargo.toml -- {{ARGS}}

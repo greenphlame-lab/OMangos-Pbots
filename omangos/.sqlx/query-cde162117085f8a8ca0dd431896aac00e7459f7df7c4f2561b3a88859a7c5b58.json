@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, pathid, point, waittime,\n                  positionx::real AS \"x!\", positiony::real AS \"y!\", positionz::real AS \"z!\"\n           FROM vanilla.script_waypoint\n           ORDER BY entry, pathid, point",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.script_waypoint",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pathid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.script_waypoint",
+            "name": "pathid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "point",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.script_waypoint",
+            "name": "point"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "waittime",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.script_waypoint",
+            "name": "waittime"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "x!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.script_waypoint",
+            "name": "positionx"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "y!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.script_waypoint",
+            "name": "positiony"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "z!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.script_waypoint",
+            "name": "positionz"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "cde162117085f8a8ca0dd431896aac00e7459f7df7c4f2561b3a88859a7c5b58"
+}

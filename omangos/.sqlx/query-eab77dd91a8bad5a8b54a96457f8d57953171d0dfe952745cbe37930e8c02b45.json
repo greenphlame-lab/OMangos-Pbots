@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_spell (character_guid, spell) SELECT $1, spell FROM vanilla.playercreateinfo_spell WHERE race = $2 AND class = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eab77dd91a8bad5a8b54a96457f8d57953171d0dfe952745cbe37930e8c02b45"
+}

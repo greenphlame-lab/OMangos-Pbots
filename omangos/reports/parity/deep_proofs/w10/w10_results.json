@@ -1,0 +1,223 @@
+{
+ "find:dnp": {
+  "findings": [
+   {
+    "id": "dnp-01",
+    "area": "Anticheat / guild names (MAPPING 'Do NOT port': Anticheat)",
+    "title": "The stock antispam blacklist on guild and charter names is always on upstream and missing here",
+    "severity": "minor",
+    "kind": "DECISION_STALE",
+    "claim": "The Anticheat dir has one rule that does not depend on the Anticheat `Enable` switch. Upstream rejects any guild or charter name that contains an entry from the seeded `antispam_blacklist` table. The port has no blacklist at all. The MAPPING row ('Rewritten in Rust in a later phase; absent until then') treats Anticheat as a single opt-in subsystem, so this always-on rule went missing without anyone noticing.",
+    "cpp": "mangos-classic/src/game/Entities/PetitionsHandler.cpp:100-105 (HandlePetitionBuyOpcode: `if (sAnticheatLib->ValidateGuildName(name))` sends GUILD_CREATE_S / ERR_GUILD_NAME_INVALID and returns before any charge). Guilds/Guild.cpp:114-118 (Guild::Create returns false, which covers petition turn-in and `.guild create`). Anticheat/module/libanticheat.cpp:249-253 (ValidateGuildName = sAntispamMgr.CheckBlacklist). libanticheat.cpp:216-223 (AnticheatLib::Reload, called from World.cpp:1424, always runs sAntispamMgr.LoadFromDB; there is no Enable gate). Antispam/antispammgr.cpp:199-235 (loads `SELECT string FROM antispam_blacklist` and uppercases each entry) and :308-345 (substring match against both the original and the normalized name; with the default NormalizeMask = 0 the match is case-sensitive). sql/base/realmd.sql:272-290+ seeds 211 entries, 93 of them letters only (GOLDPOWER, PVPBANK, MMOLORD, GOLDCOM, NAXXGAMES, OKOGAME, ...). Build check: src/game/CMakeLists.txt:27-30 removes the null Anticheat.cpp when USE_ANTICHEAT is undefined, so the stock build links NamreebAnticheat::AnticheatLib (libanticheat.cpp:1266).",
+    "rust": "crates/world-core/src/world/petition_ops.rs:56-67: petition_buy checks only `petition::name_in_bounds(name, min_charter_name)`. No blacklist exists anywhere: `rg -i 'antispam|blacklist'` over crates/ and bin/ finds only playerbot gear and nav hits. No antispam_* table exists in any Postgres schema (information_schema lists only vanilla.warden_scans).",
+    "example": "A player buys a guild charter named 'GOLDPOWER' (or 'PVPBANK', or any name containing 'MMOLORD'). Upstream answers ERR_GUILD_NAME_INVALID and sells nothing. OMaNGOS sells the charter, and the guild is founded at turn-in.",
+    "reachability": "Any player can buy a charter (CMSG_PETITION_BUY) or turn one in. It only triggers for an all-caps name that contains one of the 93 letter-only seeded strings. That is a narrow set, and gold-seller-shaped by design.",
+    "refutation_attempt": "(1) Is it gated by Anticheat `Enable`? No. ValidateGuildName runs on the lib singleton, not on the per-session object, and Reload loads the blacklist unconditionally. (2) Is the stock build the null lib? No. The CMake `if(NOT USE_ANTICHEAT)` removes Anticheat.cpp, the null provider, so the module's GetAnticheatLib is the one linked, and the build tree has Anticheat/module object dirs. (3) Is the table empty in stock? No, realmd.sql seeds it. (4) Already filed? NPC_RECHECK_2026-08-07_services#F7 covers the silent too-short/invalid/exists refusals at buy time, not this blacklist. No BURNDOWN, DIVERGENCE_REGISTER, M4I or UPSTREAM_BUGS row mentions antispam or a blacklist."
+   },
+   {
+    "id": "dnp-02",
+    "area": "Bag.cpp coverage gap (Bag::IsEmpty consumers) / CMSG_DESTROYITEM",
+    "title": "Destroying an equipped bag skips CanUnequipItem: a non-empty bag can be destroyed, which strands its contents",
+    "severity": "major",
+    "kind": "DIVERGENCE",
+    "claim": "Upstream runs CanUnequipItem before destroying anything in an equipment or bag position. That check refuses a non-empty bag (Bag::IsEmpty), unequipping armour in combat, a temporarily-looted item, and logout-in-progress. The port's destroy path has none of these checks. Destroying a full equipped bag deletes the bag and leaves its items pointing at an empty bag slot.",
+    "cpp": "mangos-classic/src/game/Entities/ItemHandler.cpp:247-257 (HandleDestroyItemOpcode: `if (Player::IsEquipmentPos(pos) || Player::IsBagPos(pos)) { InventoryResult msg = _player->CanUnequipItem(pos, false); if (msg != EQUIP_ERR_OK) { SendEquipError(...); return; } }`). Entities/Player.cpp:9576-9593 (CanUnequipItem: HasTemporaryLoot gives ALREADY_LOOTED; !CanChangeEquipStateInCombat && IsInCombat gives NOT_IN_COMBAT; isLogingOut gives YOU_ARE_STUNNED; `!swap && IsBag() && !((Bag*)pItem)->IsEmpty()` gives EQUIP_ERR_CAN_ONLY_DO_WITH_EMPTY_BAGS). Bag::IsEmpty is Entities/Bag.cpp:174.",
+    "rust": "bin/vanilla-world/src/server.rs:2463-2471 forwards ClientPacket::DestroyItem straight to map.destroy_item. crates/world-core/src/world.rs:64588-64651 (MapState::destroy_item) finds the item by (bag, slot) and removes it, then sends the destroy and deletes the item_instance row. It has no equipment/bag-position gate, no emptiness check on a container, and no combat or loot check. The equip_err constant CAN_ONLY_DO_WITH_EMPTY_BAGS (crates/world-core/src/inventory/equip_err.rs:97) has no reader. The port stores a bag's contents by container SLOT (MAPPING.md:198, character_inventory.bag = 19..22), so the contents keep bag=19..22 after the bag is gone.",
+    "example": "A player has a 16-slot bag with items in equipped bag slot 19 and sends CMSG_DESTROYITEM(bag=255, slot=19, count=0). Upstream answers SMSG_INVENTORY_CHANGE_FAILURE CAN_ONLY_DO_WITH_EMPTY_BAGS and keeps everything. The port destroys the bag, and the 16 items stay in player.items and character_inventory with bag=19. A later bag equipped in slot 19 then 'contains' them, possibly more than its slot count. Likewise, an in-combat CMSG_DESTROYITEM on equipped chest armour succeeds instead of NOT_IN_COMBAT.",
+    "reachability": "Every character with an equipped bag. Not measured: whether the stock 1.12 client checks emptiness itself before sending CMSG_DESTROYITEM. An addon or modified client using PickupBagFromSlot + DeleteCursorItem can always send it, so this is at least an integrity hole.",
+    "refutation_attempt": "I looked for an earlier guard. The server.rs dispatch arm calls destroy_item directly. The public MapHandle::destroy_item (world.rs:10649) only enqueues MapCommand::DestroyItem. The in-map destroy_item has no container or combat check. `rg CAN_ONLY_DO_WITH_EMPTY_BAGS` finds only its definition. Sell does have the IsEmpty guard (world.rs sell_item, `container_slots > 0 && items.iter().any(|o| o.bag == item.slot)`), which shows the rule was ported there but not here. Not in BURNDOWN: the destroy-related rows are about other things, and DEEP_W9#F9 is mail/auction of an equipped bag, a different path."
+   },
+   {
+    "id": "dnp-03",
+    "area": "Transports.cpp coverage gap (ElevatorTransport / GenericTransport passengers)",
+    "title": "Elevators (GAMEOBJECT_TYPE_TRANSPORT) never move server-side and never carry passengers, so a rider's server position stays stale",
+    "severity": "minor",
+    "kind": "DIVERGENCE",
+    "claim": "Upstream's ElevatorTransport::Update relocates the elevator object along its TransportAnimation path every tick and moves each passenger with it (UpdatePassengerPositions \u2192 PlayerRelocation). The port only ports the MO_TRANSPORT half of Transports.cpp. For an elevator, track_aboard refuses the guid, so a player standing still on a Thunder Bluff or Undercity lift keeps the server position from where they boarded.",
+    "cpp": "mangos-classic/src/game/Entities/Transports.cpp:442-488 (ElevatorTransport::Create/Update: m_pathProgress from the TransportAnimation info, lerp between nodes, GameObjectRelocation, UpdatePassengerPositions). :504-560 (UpdatePassengerPosition: PlayerRelocation of each in-world passenger to the transport offset). MotionGenerators/MovementHandler.cpp:700-735 (an ONTRANSPORT movement packet looks up the GenericTransport, which includes elevators, and calls AddPassenger).",
+    "rust": "crates/world-core/src/world.rs:29180-29197 (track_aboard): `if guid.high() != Some(HighGuid::MoTransport) { // Elevators (TRANSPORT type) wait on their own slice ... tracing::warn!(...); return; }`. Nothing records an elevator passenger. crates/world-core/src/transports.rs:1-10 covers only big MO_TRANSPORT boats and zeppelins (its header names Transports.cpp's Transport::Update/CalculateSegmentPos, which is the Wave-0 'tagged under TransportMgr' note). `rg -i elevator|TransportAnimation` finds only the create-block data0 comment (update/object_create.rs:148) and the GO type constant (entities.rs:1763). No tick moves a type-11 GO.",
+    "example": "A player boards the Thunder Bluff Mesa Elevator (GO 11898/11899) at the bottom and stands still for the ride. Upstream moves the player's server position to the top along with the lift, so visibility grid, spell and aggro range checks and a logout save all use the top. In the port the server keeps the bottom position until the player sends their next movement packet, and every ONTRANSPORT packet that names the elevator logs a 'boarding not tracked' warning.",
+    "reachability": "Measured in vanilla.gameobject: type-11 spawns include Mesa Elevator 11898 x4, 11899 x4, 47296, 47297 (Thunder Bluff), Undervator 20652/20655 (Undercity), Elevator 152614 x3, Scaffold Cars 149045/149046 x2 and Vator 80023. Thunder Bluff and Undercity are capital-city routes used constantly. The stale position is only player-observable for a rider who stays still, and it corrects itself on the next movement packet.",
+    "refutation_attempt": "The 1.12 client sends an absolute position in every movement packet as well as the transport offset, so any moving rider is correct. That limits the effect to riders standing still, hence minor. DEEP_W1_wire#F12 (OPEN) covers only the missing UPDATEFLAG_TRANSPORT and timestamp in the type-11 create block, not the server-side elevator movement or passenger relocation. DEEP_W5#F46 is about boats. No other BURNDOWN row mentions elevators."
+   }
+  ],
+  "checked_faithful": [
+   "DECISION_HOLDS - Anticheat movement detectors, Warden and chat antispam/silence (MAPPING 'Anticheat: rewritten later'). The stock build does link the real NamreebAnticheat lib (src/game/CMakeLists.txt:27-30 drops the null Anticheat.cpp when USE_ANTICHEAT is undefined). But AnticheatLib::NewSession (libanticheat.cpp:241-247) hands out NullSessionAnticheat unless config `Enable` is true, and that defaults to false (module/config.cpp:68). The reference's own run conf has Enable = 0 and Warden.Enable = 0. Even with the dist conf (Enable = 1), every Movement.*.TickAction is 1 (INFO_LOG) and TotalAction is 0, so the detectors log rather than enforce. Movement.SpeedHack.Enable is loaded (config.cpp:70) but read nowhere. Movement::CheckTeleport is only reached when HandleAnticheatTests returns false, which is after the core has already dropped not-finalized-spline packets (MovementHandler.cpp:813). The port mirrors NullSessionAnticheat: CMSG_WARDEN_DATA is read and acknowledged (server.rs:5335-5350), SpeedChangeAck is effectively true, and IsSilenced is false. Core VerifyMovementInfo is ported at bin/vanilla-world/src/server.rs:3818-3946. Side note: the server.rs:5336 comment says the stock build has 'no USE_ANTICHEAT' and therefore NullSessionAnticheat. The conclusion is right, but the mechanism is the runtime Enable default, not the build flag.",
+   "DECISION_HOLDS - Anticheat `.anticheat` GM command table (Chat.cpp:907), the `.pinfo` SendPlayerInfo line (Level2.cpp:2784) and `.reload anticheat` (Level1.cpp:2270). These are SEC_GAMEMASTER+ reporting on a subsystem that is disabled by default. No player-facing behaviour.",
+   "DECISION_HOLDS - Eluna (game/LuaEngine). The directory does not exist in the current oracle (`ls src/game/LuaEngine` fails), and the WASM mod layer replaces it (ADR 0007).",
+   "DECISION_HOLDS - game/PlayerBot. It is compiled only with BUILD_DEPRECATED_PLAYERBOT, which is forced OFF in several configurations (CMakeLists.txt:328-335), and the game CMake drops PlayerBot/ otherwise. The port carries its own crates/playerbot*.",
+   "DECISION_HOLDS - mangosd SOAP/RA/CliRunnable. Ra.Enable = 0 and SOAP.Enabled = 0 by default (mangosd.conf.dist.in:1717,1724). The console runs the same chat-command handlers. ADR 0010 gRPC admin plane: bin/vanilla-world/src/admin.rs warns when it is bound to a non-loopback address with no auth (:731-735).",
+   "DECISION_HOLDS - CharacterDatabaseCleaner. CleanCharacterDB defaults to 1 (World.cpp:481), but the cleaner acts only on saved_variables.cleaning_flags, and nothing in the oracle sets that (`rg CLEANING_FLAG|cleaning_flags` finds only the reader in CharacterDatabaseCleaner.cpp:36-46). It only deletes character_skills/character_spell rows whose ids are missing from the DBC or spell store. That is DB hygiene with no player-observable effect.",
+   "DECISION_HOLDS - PlayerDump (.pdump load/write). SEC_ADMINISTRATOR only (Chat.cpp:574-575,940), operator tooling. ADR 0010 and dbtool cover the admin side.",
+   "DECISION_HOLDS - PacketLog. PacketLogFile = \"\" by default (mangosd.conf.dist.in:422). It is a developer capture writer with no gameplay reach.",
+   "DECISION_HOLDS - debugcmds `.debug` family. SEC_MODERATOR+ (Chat.cpp:924). The read-outs are covered by WorldInspectService. The rest is GM-only with no effect on normal play. ToggleTesting/`.debug bg` really is ported (WorldCommand::GmDebugBg, world.rs:11909/17604).",
+   "DECISION_HOLDS - Core src/game/AuctionHouseBot. Opt-in: AuctionHouseBot::Initialize (AuctionHouseBot.cpp:45-52) disables both buy and sell when ahbot.conf is absent. The port substitutes the playerbots AHbot, also off by default. Note: MAPPING's AHBot row names playerbots/ahbot as its source, and the core src/game/AuctionHouseBot dir is not named in MAPPING. That is a tracking gap only.",
+   "DECISION_HOLDS - extractors (contrib/extractor, vmap_extractor, mmap). tools/extractor exists, and nav is all-Rust per ADR 0013/0014.",
+   "DECISION_HOLDS - SoloCraft. `rg -i solocraft|CalculateDifficulty src/game` finds nothing in the current oracle.",
+   "Bag.cpp: the port tags its Bag symbols individually (Bag::SetSlot at update/field_updates.rs:250, Bag::RemoveItem at world.rs:19458, Bag::BuildCreateUpdateBlockForPlayer at world.rs:64817). The IsEmpty guard on the sell path is ported (world.rs sell_item, HandleSellItemOpcode:509). The destroy path is not (see dnp-02)."
+  ],
+  "not_covered": [
+   "Anticheat/module/AddonHandler.cpp, the real-lib ReadAddonInfo: compared only through the existing addons rows. Not re-diffed, because it is only reached when Enable = 1.",
+   "Anticheat/module/Warden/* and the warden_modules (~30k lines): runtime-off by default, so not read in detail.",
+   "Whether the stock 1.12 client checks bag emptiness itself before sending CMSG_DESTROYITEM (dnp-02 reachability). Not measured; it needs a live client.",
+   "The other CanUnequipItem consumers in the port's swap/move paths (Player.cpp:10729/10759/10920 IsEmpty and the combat checks in SwapItem). Only destroy and sell were checked.",
+   "TransportMgr.cpp \u2194 transports.rs keyframe parity was not re-audited (W5 territory). Only the ElevatorTransport half of Transports.cpp was checked.",
+   "Antispam chat filtering paths (Say/Whisper/Channel/Mail/PartyInvite and the IsSilenced gates): these are per-session and only active with Enable = 1. Their thresholds were not diffed.",
+   "M4I_AUDIT.md 'Intentional divergences' and DIVERGENCE_REGISTER.md were grepped only for anticheat/antispam/blacklist terms, not read in full."
+  ]
+ },
+ "find:rt": {
+  "findings": [
+   {
+    "id": "rt-01",
+    "area": "World / shutdown (ShutdownServ idle mode)",
+    "title": "Idle shutdown or restart never fires on a realm with playerbots, and ignores players at character select",
+    "severity": "major",
+    "kind": "DIVERGENCE",
+    "claim": "The idle wait counts in-world characters, bots included, instead of upstream's socket sessions (active plus queued). On a bot realm the count never reaches zero, so the server never stops. A human at character select or in the login queue does not hold the stop either.",
+    "cpp": "World.cpp:2063-2067 and :2094-2097: `if (!(m_ShutdownMask & SHUTDOWN_MASK_IDLE) || GetActiveAndQueuedSessionCount() == 0) m_stopEvent = true; else m_ShutdownTimer = 1;`. Only WorldSocket.cpp:571 calls `sWorld.AddSession`. Bot sessions live in sRandomPlayerbotMgr.UpdateSessions (World.cpp Update), outside m_sessions, so bots are never counted. A connected account at character select or in the queue is counted.",
+    "rust": "crates/world-core/src/shutdown.rs `wait_for_empty` loops until `world.online_list().await.is_empty()`. world.rs:17010 `WorldCommand::OnlineList` returns every entry of `online` with `is_bot` set, and nothing filters bots out. `online` only holds characters in the world, not LoginQueue sessions.",
+    "example": "Prod config infra/srv02/omangos/world.toml has `[playerbots] enabled = true` and `min_random_bots = 100`. Run `mangos-admin` shutdown with idle=true (and restart=true) after every human logs off. The countdown runs out, then `wait_for_empty` sees 100 or more bot entries every second forever, and the world never restarts. Reverse case on a bot-free realm: the only human sits at character select and the server stops under them, while upstream waits.",
+    "reachability": "Operator-reachable on prod today. The gRPC ShutdownRequest.idle flag is exposed by bin/mangos-admin/src/main.rs:246/1701, and prod runs bots permanently.",
+    "refutation_attempt": "Checked whether bots log out when no humans are online (player-gated pools). Prod sets min_random_bots = 100, so bots stay. Checked whether upstream counts bots: World::AddSession is only called from WorldSocket, so it does not. Checked BURNDOWN: no row covers it. ADR 0010 moves shutdown to gRPC but keeps the idle semantics (ShutdownOptions.idle cites SHUTDOWN_MASK_IDLE)."
+   },
+   {
+    "id": "rt-02",
+    "area": "Config defaults (SkillFail.Possible.FishingPool)",
+    "title": "Fishing pools can never fail: possible_fishing_pool defaults to false, upstream defaults to true",
+    "severity": "major",
+    "kind": "DIVERGENCE",
+    "claim": "`SkillFail` derives `Default`, so `possible_fishing_pool` is false, and the generated example config and prod both ship false. Both of upstream's sources default it to true. With false, every failed catch roll next to a fishing hole is turned into a success, so fishing pools never fail at any skill.",
+    "cpp": "World.cpp:641 `setConfig(CONFIG_BOOL_SKILL_FAIL_POSSIBLE_FISHINGPOOL, \"SkillFail.Possible.FishingPool\", true);` and mangosd.conf.dist.in:1541 `SkillFail.Possible.FishingPool = 1`. GameObject.cpp:1775-1783 only searches for a fishing hole to rescue a failed roll when the option is false.",
+    "rust": "crates/world-core/src/config.rs:928-941 `#[derive(Debug, Clone, Default, ...)] pub struct SkillFail { ... pub possible_fishing_pool: bool }` gives false. world.rs:51960-51966 `hole_rescued = !success && ready && !config.skill_fail.possible_fishing_pool && lookup_fishing_hole_around(..)`. docs/config/world.example.toml:538 and infra/srv02/omangos/world.toml:538 both have `possible_fishing_pool = false`.",
+    "example": "A character with fishing skill 1 casts into a fishing school in Stranglethorn (zone skill far above 1). Upstream: skill < zone level, so the cast fails and the fish escapes. Port: `success` is false, a hole is within 20 yd so `hole_rescued` is true, and the cast succeeds with pool loot every time.",
+    "reachability": "Every player fishing a pool on the default or prod config.",
+    "refutation_attempt": "Ran a script comparing every world.example.toml default with both World.cpp setConfig defaults and mangosd.conf.dist. Other differences either match conf.dist (MiningSteps 0, GM.LogTrade, Corpse.AllowAllItemsShowInMasterLoot), are documented on purpose (MapUpdateInterval 500), or are the same value spelled differently (FogOfWar enums). This is the only gameplay key that disagrees with both upstream sources. No decision, register or BURNDOWN row mentions it."
+   },
+   {
+    "id": "rt-03",
+    "area": "realmd realm list / Master.cpp realm state",
+    "title": "The world server never marks its realm offline or online, and never resets population at boot",
+    "severity": "major",
+    "kind": "DIVERGENCE",
+    "claim": "Upstream mangosd clears REALM_FLAG_OFFLINE and zeroes population when it starts, and sets OFFLINE when it stops. The port's world server never writes realm.list.flags, and realmd sends the stored flags as they are. While the world server is down or crashed, the realm list keeps showing the realm online with its last population gauge.",
+    "cpp": "Master.cpp:149 at boot: `UPDATE realmlist SET realmflags = realmflags & ~(REALM_FLAG_OFFLINE), population = 0, realmbuilds = ... WHERE id = realmID`. Master.cpp:277 at stop: `UPDATE realmlist SET realmflags = realmflags | REALM_FLAG_OFFLINE`. AuthSocket::LoadRealmlist sends `realmflags`.",
+    "rust": "Searching for `UPDATE realm.list` finds only bin/realmd/src/admin/db.rs:520 (manual admin edit), world.rs:14193 (allowed_security_level) and world.rs:14278 (population, written only from AddSession/RemoveSession). bin/vanilla-world/src/main.rs neither sets nor clears an offline bit. bin/realmd/src/server.rs `load_realms` and `send_realm_list` pass `l.flags` through with only SPECIFYBUILD masked off, and realmd never checks realm.uptime or the world's gRPC liveness.",
+    "example": "Prod world OOMs or is stopped for deploy, with realm 1 at flags = 96 and population 2.0 from a full evening. A player opens the realm list: upstream shows the realm red 'Offline'; the port shows it online and 'High', and the player gets 'unable to connect'. After restart the gauge stays at its pre-crash value until the first session changes it.",
+    "reachability": "Every world restart, deploy or crash. Memory notes several prod OOM crashes.",
+    "refutation_attempt": "Looked for an alternative liveness signal: realm.uptime is written by track_uptime but realmd never reads it, and realm.list.grpc_port is only used by the admin client. ADR 0010, MAPPING 'Do NOT port' and DIVERGENCE_REGISTER say nothing on realm online state. No BURNDOWN row."
+   },
+   {
+    "id": "rt-04",
+    "area": "realmd realm list / World::SetInitialWorldSettings",
+    "title": "Realm-list icon and timezone ignore the world's GameType and RealmZone, and category is always sent as 0",
+    "severity": "minor",
+    "kind": "DIVERGENCE",
+    "claim": "Upstream's world server writes its GameType and RealmZone into the realmlist row at startup, and realmd derives the per-build realm category from the timezone. In the port the realm type comes only from the admin-edited realm.list.realm_type, which is never synced with `[server] game_type`. realmd hardcodes category 0, so the timezone column is dead.",
+    "cpp": "World.cpp SetInitialWorldSettings (line 887 of the file): `UPDATE realmlist SET icon = %u, timezone = %u WHERE id = '%u'` with server_type/realm_zone. AuthSocket.cpp:938/1000 `GetRealmCategoryIdByBuildAndZone(_build, RealmZone(timezone))`, RealmList.cpp:85-104 (classic row: zone 2 'United States' gives 1, zone 3 gives 5, and so on).",
+    "rust": "No writer of realm.list.realm_type or timezone outside the admin plane (bin/realmd/src/admin/db.rs:494-524). bin/realmd/src/server.rs send_realm_list `category: 0`. config.rs:244-247 `game_type`/`realm_zone` only drive in-world rules (continent.rs:508, world.rs:72340).",
+    "example": "An operator sets `[server] game_type = 1` (PvP) in world.toml and leaves the realm row at its default realm_type 0. In-world PvP rules apply, but the realm list shows 'Normal'. Upstream advertises PvP automatically. Setting realm.list.timezone = 2 changes nothing on the wire (category stays 0, upstream sends 1).",
+    "reachability": "Operator configuration of any non-Normal realm or non-default zone. Prod currently runs game_type 0 with realm_type 0, so it does not show today.",
+    "refutation_attempt": "Checked whether the admin plane is the documented sole owner of realm_type: ADR 0010 says nothing about it, and nothing reconciles the two values."
+   },
+   {
+    "id": "rt-05",
+    "area": "realmd RealmList::UpdateRealms",
+    "title": "INVALID realms are listed and disallowed flag bits are not masked",
+    "severity": "minor",
+    "kind": "DIVERGENCE",
+    "claim": "Upstream drops realms flagged INVALID (0x01) from the list and masks the flags down to OFFLINE|NEW_PLAYERS|RECOMMENDED|SPECIFYBUILD. The port lists INVALID realms and passes every other bit (INVALID, FULL 0x80, 0x08, 0x10) to the client.",
+    "cpp": "RealmList.cpp:182 `... FROM realmlist WHERE (realmflags & 1) = 0 ORDER BY name`. RealmList.cpp:202-206 `realmflags &= (REALM_FLAG_OFFLINE | REALM_FLAG_NEW_PLAYERS | REALM_FLAG_RECOMMENDED | REALM_FLAG_SPECIFYBUILD)`.",
+    "rust": "bin/realmd/src/server.rs load_realms: `WHERE $1 = ANY(l.client_builds) AND l.allowed_security_level <= $3 ORDER BY l.id`, with no INVALID filter. send_realm_list: `flags: realm_flag_byte(row.flags) & !REALM_FLAG_SPECIFY_BUILD`.",
+    "example": "An admin sets realm.list.flags = 1 to retire a realm. Upstream hides it. The port still lists it, with the INVALID bit on the wire. Setting flags = 0x80 shows 'Full' in the port, while upstream strips it.",
+    "reachability": "Operator-only, through admin realm edits.",
+    "refutation_attempt": "Checked whether the admin plane rejects these bits: admin/db.rs update_realm binds `flags` unvalidated."
+   },
+   {
+    "id": "rt-06",
+    "area": "WorldSession::SendMotd",
+    "title": "MOTD sends a blank system line for each empty '@' segment",
+    "severity": "minor",
+    "kind": "DIVERGENCE",
+    "claim": "Upstream skips empty '@' segments (consecutive or trailing '@'). The port's `motd.split('@')` sends each empty segment as a blank CHAT_MSG_SYSTEM line.",
+    "cpp": "WorldSession.cpp:877-891: `if (nextpos != pos) { PSendSysMessage(substr) }` and tail `if (pos < str_motd.length())`, so empty segments produce nothing.",
+    "rust": "crates/world-core/src/world/chat_state.rs:132-135 `motd.split('@').filter(move |_| !empty)` only filters a wholly empty MOTD.",
+    "example": "MOTD `Welcome!@@Raid tonight@`: upstream sends 2 lines; the port sends 4 ('Welcome!', '', 'Raid tonight', '').",
+    "reachability": "Any operator MOTD (config `motd` or gRPC SetMotd) with doubled or trailing '@'.",
+    "refutation_attempt": "The test a_motd_splits_into_one_line_per_at_segment only covers non-empty segments."
+   },
+   {
+    "id": "rt-07",
+    "area": "realmd AuthSocket (security flags / token)",
+    "title": "Per-account PIN and TOTP authenticator logon (account.token) is not supported",
+    "severity": "minor",
+    "kind": "DIVERGENCE",
+    "claim": "Upstream reads account.token. If it is set, the challenge advertises SECURITY_FLAG_PIN (build <= 6141, which covers 1.12.1) or SECURITY_FLAG_AUTHENTICATOR (>= 8606), and the proof checks a TOTP code. The port has no token column and always sends security flags 0, so an operator cannot add a second factor to an account.",
+    "cpp": "AuthSocket.cpp:500-530 (token reads `securityFlags = SECURITY_FLAG_PIN` / AUTHENTICATOR, grid seed and salt). :596-646 PIN/TOTP check via generateToken/VerifyPinData before verifyVersionAndFinalizeAuthentication.",
+    "rust": "realm.account has no token column (`\\d realm.account`). crates/wire/src/login.rs:250-270 `out.push(0); // security flags: no PIN, no matrix, no authenticator`, documented only in that doc comment.",
+    "example": "An admin wants account X to need a PIN. Upstream: set account.token to a base32 secret; the 1.12.1 client shows the PIN grid and logon fails without the right code. Port: impossible, and the password alone logs in.",
+    "reachability": "Operator security feature; upstream only exposes it through direct DB edits.",
+    "refutation_attempt": "Not in ADR 0010, M4I 'Intentional divergences', MAPPING 'Do NOT port' or DIVERGENCE_REGISTER. The only mention is a code comment, which is not a decision source."
+   },
+   {
+    "id": "rt-08",
+    "area": "Operator docs (generated config / gm-commands)",
+    "title": "Generated docs for player_limit, strict_version_check and .save are wrong",
+    "severity": "minor",
+    "kind": "DIVERGENCE",
+    "claim": "Three operator-facing doc errors. (1) The real PlayerLimit doc paragraph was merged into pet_unsummon_at_mount's doc, and player_limit's own line says 'negative reserves slots for GMs', which contradicts the code (negative means minimum security level). (2) strict_version_check says it rejects builds not in the realmlist, but it is the EXE-hash integrity proof. (3) .save says there is 'no timer' for periodic saves, but PlayerSave.Interval is implemented.",
+    "cpp": "World::SetPlayerLimit / GetPlayerSecurityLimit (negative = security level). AuthSocket::VerifyVersion (StrictVersionCheck = SHA1(A || exe hash) check). Player::Update m_nextSave (PlayerSave.Interval).",
+    "rust": "crates/world-core/src/config.rs:368-387: the PlayerLimit paragraph sits above `pet_unsummon_at_mount`, and `player_limit` reads 'negative reserves slots for GMs'. The same appears in docs/config/world.example.toml:239-259 and prod world.toml. bin/realmd/src/config.rs:37 'Reject clients whose build is not in `realmd.realmlist`'. docs/gm-commands.md `.save` 'which this port has no timer for', while world.rs:24659 and config.rs:1049 implement PlayerSave.Interval.",
+    "example": "An operator sets player_limit = -1 expecting 'reserve one GM slot', per the doc. Instead the realm is hidden from every player account (allowed_security_level = 1).",
+    "reachability": "Every operator reading the shipped example or prod config.",
+    "refutation_attempt": "The docs are generated from these doc comments, so docgen --check passes. The defect is in the source comments."
+   },
+   {
+    "id": "rt-09",
+    "area": "Server admin commands (.server shutdown/restart/idle*/plimit/motd set/exit)",
+    "title": "In-game .server administration leaves are not ported",
+    "severity": "minor",
+    "kind": "DECISION_HOLDS",
+    "claim": "The in-game `.server shutdown/restart/idleshutdown/idlerestart/plimit/set motd/exit` commands are not ported. Shutdown, idle, restart, plimit and MOTD go through the gRPC admin plane instead.",
+    "cpp": "Chat.cpp serverCommandTable (:780-804), SEC_ADMINISTRATOR/SEC_CONSOLE leaves.",
+    "rust": "crates/world-core/src/commands.rs:78-81 and :1629-1631 leave them out of scope. bin/vanilla-world/src/admin.rs arm_shutdown/cancel_shutdown/set_motd cover them.",
+    "example": "A GM typing `.server shutdown 60` in game gets no such command; the operator uses mangos-admin.",
+    "reachability": "GM accounts.",
+    "refutation_attempt": "ADR 0010 (gRPC admin plane replaces console/RA/SOAP admin) and MAPPING 'Do NOT port' (CliRunnable/RA/SOAP) still hold. The gRPC path implements the same countdown cadence and cancel messages."
+   }
+  ],
+  "checked_faithful": [
+   "realmd logon challenge order: IP ban gives NOACCESS, then unknown account gives UNKNOWN_ACCOUNT, then IP lock gives SUSPENDED, then permanent or temporary account ban gives BANNED/SUSPENDED (AuthSocket.cpp:405-473 vs server.rs login)",
+   "Build check after proof read: FindBuildInfo lower bound 13930 plus exact list gives VERSION_INVALID on the challenge opcode (AuthSocket.cpp:567-578)",
+   "StrictVersionCheck VerifyVersion: SHA1(A||exe hash), empty hash passes, reconnect uses zero hash; per-build hash table matches RealmList.cpp:39-71",
+   "WrongPass.MaxCount/BanTime/BanType autoban: counter disabled at 0, account vs IP ban insert, failed_logins reset at success",
+   "Wrong-password reply uses UNKNOWN_ACCOUNT with the vanilla 2-byte form for builds <= 6005",
+   "Session finalize persists session key, locale (reversed country tag) and failed_logins = 0",
+   "Reconnect challenge/proof (session key lookup, R2 proof, strict check). Upstream also stops serving after reconnect (handler returns false, no ProcessIncomingData), so the port closing the socket is not a meaningful difference",
+   "Realm list character count (realmcharacters), allowed_security_level hiding for players. The port also hides higher-security realms from lower-level GMs, which keeps the count byte equal to the row count, where upstream's getEligibleRealmCount disagrees with the rows it emits for GMs",
+   "PlayerLimit login queue: World::AddSession_ decrease_session quirk, RemoveQueuedSession admit and renumber, GM never queued, SetPlayerLimit clamp and allowedSecurityLevel publish (login_queue.rs, world.rs:14189)",
+   "Realm population gauge formula active/limit*2, skipped when uncapped (world.rs:14269)",
+   "Realm character-count upsert (World::UpdateRealmCharCount)",
+   "Uptime row insert and periodic refresh (WUPDATE_UPTIME)",
+   "Shutdown countdown cadence (<=15s every second, <5m every 15s, <15m every minute, <30m every 5m, <12h every hour, >=12h every 12h), secsToTimeString long form, restart vs shutdown message types, cancel broadcast, idle suppresses notices",
+   "Mass-mail flush on shutdown (Master.cpp sMassMailMgr.Update(true))",
+   "Stale corpse sweep: 3-day expiry, also runs at boot like the startup DELETE",
+   "Deleted-character sweep runs at boot and then daily",
+   "Weekly quest reset: vacuous, zero quest_template rows have QUEST_FLAGS_WEEKLY",
+   "Config defaults: script comparison of all world.example.toml keys with World.cpp setConfig and mangosd.conf.dist. Only possible_fishing_pool disagrees with both; others match conf.dist, are documented (MapUpdateInterval 500) or are the same value spelled differently (FogOfWar enums, ms expressions)",
+   "realmd.conf keys: MaxPingTime/RealmsStateUpdateDelay documented as superseded; StrictVersionCheck and WrongPass.* honoured; logging, process and DB-string keys replaced by tracing and env config"
+  ],
+  "not_covered": [
+   "Instance reset scheduling (raid_reset ladder, DungeonResetScheduler): only skimmed the wiring in run_world; the per-rung timing and occupied-copy deferral were not compared",
+   "Honor/daily/weekly maintenance trigger: deliberately left to W8 (F1/F11/F14/F26 OPEN). Not checked: the maintenance weekday is computed from UTC (now_unix()/86400) while upstream GetDateToday uses local time",
+   "AccountMgr as used by world sessions (W1 owns the world-session ban re-check); account_logons history and account.os/platform are not written at logon, which I saw but did not assess for downstream readers",
+   "realmd per-connection timeout (auth F6 OPEN), realmd startup housekeeping (expired ban deactivation and IP-ban purge), which does not change behaviour because the queries filter by expiry anyway",
+   "GameEventMgr::WeeklyEventTimerRecalculation on the weekly reset (yearly, DMF and holiday window recomputation)",
+   "Per-key read-site verification for about 250 world config keys: only defaults were compared, not whether each key's value reaches the upstream read site",
+   "Upstream keys without a port key (PetAttackFromBehind, TaxiFlightChatFix, Visibility.RelocationLowerLimit, MonsterSight, Quests.Weekly.*): all default off or inert, so default behaviour matches; the port's handling of the non-default branch was not checked",
+   "Startup order of SetInitialWorldSettings (store load order, LoadStandingList/InitServerMaintenanceCheck at boot)",
+   "Login of a player during a timed shutdown (W7 F30 OPEN) and guild MOTD (W7 F29 OPEN)",
+   "Restart exit code (RESTART_EXIT_CODE 2): prod compose uses restart: unless-stopped, so I did not assess it"
+  ]
+ }
+}

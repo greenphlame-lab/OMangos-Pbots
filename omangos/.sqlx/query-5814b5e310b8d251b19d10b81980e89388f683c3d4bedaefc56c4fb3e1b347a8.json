@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET action_bar = $1 WHERE guid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5814b5e310b8d251b19d10b81980e89388f683c3d4bedaefc56c4fb3e1b347a8"
+}

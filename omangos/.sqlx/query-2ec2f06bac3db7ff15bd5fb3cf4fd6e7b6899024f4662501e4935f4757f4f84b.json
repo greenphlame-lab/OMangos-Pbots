@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) AS \"count!\" FROM vanilla.gm_ticket\n           WHERE status NOT IN ('resolved', 'closed')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2ec2f06bac3db7ff15bd5fb3cf4fd6e7b6899024f4662501e4935f4757f4f84b"
+}

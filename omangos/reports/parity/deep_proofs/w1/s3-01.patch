@@ -1,0 +1,136 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..3de96c9b 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -59478,7 +59478,9 @@ impl MapState {
+             return;
+         };
+         player.level_played = 0;
+-        let old = (player.max_health, player.max_power, player.stats);
++        // The health/mana words are the CLASS-BASE deltas (`GetCreateHealth`/`GetCreateMana`),
++        // never the live pools, which carry gear, auras and the stamina/intellect bonus.
++        let old = (player.base_health, player.base_mana, player.stats);
+         player.level = level;
+         player.stats = stats;
+         player.xp = player.xp.saturating_sub(player.next_level_xp);
+@@ -59508,15 +59510,12 @@ impl MapState {
+             player.class,
+         );
+         // The power run is mana + four zeros: the reference's `for` over `MAX_POWERS` is
+-        // commented out and only the mana delta is computed. upstream: `Player::GiveLevel`.
+-        let mana = if power_kind(class) == PowerKind::Mana {
+-            player_diff(max_power, old.1)
+-        } else {
+-            0
+-        };
++        // commented out and only the mana delta is computed. Both words are
++        // `uint32(int32(new base) - int32(old base))`. upstream: `Player::GiveLevel`.
++        let mana = base_mana.wrapping_sub(old.1);
+         let (opcode, body) = wire::server::notices::levelup_info(
+             u32::from(level),
+-            player_diff(health, old.0),
++            base_health.wrapping_sub(old.0),
+             [mana, 0, 0, 0, 0],
+             [
+                 player_diff(stats.strength, old.2.strength),
+@@ -110040,6 +110039,100 @@ mod tests {
+         );
+     }
+ 
++    /// `SMSG_LEVELUP_INFO`'s health and mana words are the CLASS-BASE deltas, independent of gear
++    /// or the stamina/intellect bonus.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::GiveLevel` (:2721-2733):
++    ///   `uint32(level)`, `uint32(int32(classInfo.basehealth) - int32(GetCreateHealth()))`,
++    ///   `uint32(int32(classInfo.basemana) - int32(GetCreateMana()))`, four `uint32(0)`, then
++    ///   five `uint32(int32(info.stats[i]) - GetCreateStat(i))`.
++    ///
++    /// Case 1, warrior L9 -> L10 wearing +20 stamina of gear. Class bases 148 -> 163, base mana
++    /// 0 -> 0, base stamina 25 -> 26. The live pool before the ding is what the max-vitals recalc
++    /// gives: 148 + stat_bonus(25 + 20 gear) = 148 + 20 + 25*10 = 418. C++ body:
++    ///   [0..4]  0A 00 00 00 (level 10)
++    ///   [4..8]  0F 00 00 00 (163 - 148 = 15)
++    ///   [8..12] 00 00 00 00 (0 - 0)
++    ///   [12..28] 16 zero bytes
++    ///   [28..48] stat deltas 1,1,1,0,1.
++    /// Case 2, ungeared mage L9 -> L10. Bases hp 100 -> 110, mana 200 -> 225, stamina 20 -> 21,
++    /// intellect 30 -> 31. C++ [4..8] = 0A 00 00 00 (10), [8..12] = 19 00 00 00 (25) - no
++    /// stamina/intellect-bonus term.
++    #[tokio::test]
++    async fn levelup_info_carries_the_class_base_health_and_mana_deltas() {
++        let stats = |strength, agility, stamina, intellect, spirit| crate::entities::Stats {
++            strength,
++            agility,
++            stamina,
++            intellect,
++            spirit,
++        };
++        let le = |value: u32| value.to_le_bytes();
++        let mut fixture = TestMap::new();
++
++        // Case 1: geared warrior.
++        let warrior = fixture.spawn_player(|player| {
++            player.class = 1;
++            player.level = 9;
++            player.stats = stats(27, 20, 25, 20, 21);
++            player.base_health = 148;
++            player.base_mana = 0;
++            // The max-vitals recalc's result with +20 gear stamina.
++            player.max_health = 148 + stat_bonus_local(25 + 20, 10);
++            player.health = player.max_health;
++        });
++        let _ = fixture.drain_packets(warrior);
++        fixture
++            .map()
++            .apply_level_up(warrior, 10, stats(28, 21, 26, 20, 22), 163, 0, 1_000);
++        let body = levelup_body(&mut fixture, warrior);
++        let mut expected = Vec::new();
++        expected.extend_from_slice(&le(10));
++        expected.extend_from_slice(&le(15));
++        expected.extend_from_slice(&le(0));
++        expected.extend_from_slice(&[0; 16]);
++        for delta in [1, 1, 1, 0, 1] {
++            expected.extend_from_slice(&le(delta));
++        }
++        assert_eq!(body, expected, "geared warrior: C++ sends the class-base delta");
++
++        // Case 2: ungeared mage.
++        let mage = fixture.spawn_player(|player| {
++            player.class = 8;
++            player.level = 9;
++            player.stats = stats(20, 20, 20, 30, 25);
++            player.base_health = 100;
++            player.base_mana = 200;
++            player.max_health = 100 + stat_bonus_local(20, 10);
++            player.health = player.max_health;
++            player.max_power = 200 + stat_bonus_local(30, 15);
++            player.power = player.max_power;
++        });
++        let _ = fixture.drain_packets(mage);
++        fixture
++            .map()
++            .apply_level_up(mage, 10, stats(20, 20, 21, 31, 26), 110, 225, 1_000);
++        let body = levelup_body(&mut fixture, mage);
++        assert_eq!(&body[4..8], &le(10), "mage health word = 110 - 100");
++        assert_eq!(&body[8..12], &le(25), "mage mana word = 225 - 200");
++    }
++
++    /// The single `SMSG_LEVELUP_INFO` body sent to `who` since the last drain.
++    fn levelup_body(fixture: &mut TestMap, who: ObjectGuid) -> Vec<u8> {
++        let bodies: Vec<Vec<u8>> = fixture
++            .drain_packets(who)
++            .into_iter()
++            .filter_map(|packet| match packet {
++                Outgoing::Packet { opcode, body } if opcode == wire::opcodes::SMSG_LEVELUP_INFO => {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .collect();
++        assert_eq!(bodies.len(), 1, "exactly one SMSG_LEVELUP_INFO");
++        bodies.into_iter().next().expect("one body")
++    }
++
+     /// A pet restored from `character_pet` comes back at its saved level and is then re-synced to
+     /// its owner — the `SynchronizeLevelWithOwner()` at the tail of `Pet::LoadPetFromDB`. A warlock
+     /// who dinged while the minion was stored gets it back at the new level, not the stored one.

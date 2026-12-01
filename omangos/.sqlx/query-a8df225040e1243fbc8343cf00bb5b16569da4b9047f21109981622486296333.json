@@ -1,0 +1,258 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id AS \"id!\", a.house AS \"house!\", a.item_guid AS \"item_guid!\",\n                  a.item_entry AS \"item_entry!\", a.item_count AS \"item_count!\",\n                  a.owner_guid AS \"owner_guid!\", a.start_bid AS \"start_bid!\",\n                  a.current_bid AS \"current_bid!\", a.buyout AS \"buyout!\",\n                  a.bidder_guid AS \"bidder_guid!\", a.deposit AS \"deposit!\",\n                  a.expire_time AS \"expire_time!\",\n                  COALESCE(ii.perm_enchant_id, 0) AS \"perm_enchant!\",\n                  COALESCE(ii.randomprop_id, 0) AS \"random_prop!\",\n                  COALESCE(it.name, '') AS \"name!\",\n                  COALESCE(it.quality, 0) AS \"quality!\",\n                  COALESCE(it.requiredlevel, 0) AS \"required_level!\",\n                  COALESCE(it.class, 0) AS \"item_class!\",\n                  COALESCE(it.subclass, 0) AS \"item_subclass!\",\n                  COALESCE(it.inventorytype, 0) AS \"inventory_type!\",\n                  COALESCE(it.allowableclass, -1) AS \"allowable_class!\",\n                  COALESCE(it.allowablerace, -1) AS \"allowable_race!\",\n                  COALESCE(it.requiredskill, 0) AS \"req_skill!\",\n                  COALESCE(it.requiredskillrank, 0) AS \"req_skill_rank!\",\n                  COALESCE(it.requiredspell, 0) AS \"req_spell!\",\n                  COALESCE(it.spellid_1, 0) AS \"recipe_spell!\"\n           FROM vanilla.auction a\n           LEFT JOIN vanilla.item_instance ii ON ii.item_guid = a.item_guid\n           LEFT JOIN vanilla.item_template it ON it.entry = a.item_entry\n           WHERE a.house = $1 ORDER BY a.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "house!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "house"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "item_guid!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "item_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "item_entry!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "item_entry"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "item_count!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "item_count"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "owner_guid!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "owner_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "start_bid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "start_bid"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "current_bid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "current_bid"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "buyout!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "buyout"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "bidder_guid!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "bidder_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "deposit!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "deposit"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "expire_time!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.auction",
+            "name": "expire_time"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "perm_enchant!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "random_prop!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "name!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "quality!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "required_level!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "item_class!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "item_subclass!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "inventory_type!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "allowable_class!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 21,
+        "name": "allowable_race!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 22,
+        "name": "req_skill!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 23,
+        "name": "req_skill_rank!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 24,
+        "name": "req_spell!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 25,
+        "name": "recipe_spell!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a8df225040e1243fbc8343cf00bb5b16569da4b9047f21109981622486296333"
+}

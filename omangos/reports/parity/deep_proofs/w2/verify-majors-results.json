@@ -1,0 +1,410 @@
+[
+ {
+  "id": "a07-02",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "SpellAuras.cpp:4136-4149: physical 79 goes to TOTAL_PCT only if EquippedItemClass==-1, otherwise Player::_ApplyWeaponDependentAuraDamageMod (Player.cpp:7212). Rust world.rs:87083 roll_damage_hand, aura_state.rs:150-158 physical_damage_percent: masked_amounts (spell_math.rs:343) filters on kind and school only. item_fits_spell_requirements is used only for hit% and ammo haste (combat_math.rs:131,299). DB: 44 aura-79 rows with EquippedItemClass=2; 12714 mask 136546, 20200 mask 43153, 19511 misc 127."
+ },
+ {
+  "id": "a07-06",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "SpellAuras.cpp:4556-4562 calls SpellDamageBonusTaken/MeleeDamageBonusTaken on every PERIODIC_DAMAGE tick, and :4720 does the heal side. Rust folds spell_damage_taken_mult, MOD_DAMAGE_TAKEN, healing_taken_mult and the 115 benefit into *value once, at apply (aura_state.rs:519-581). tick_periodic_damage (world.rs:38863-38931) applies only resist and absorb to the stored value."
+ },
+ {
+  "id": "a07-10",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Spell.cpp:1483-1487 SetHeartbeatResist for non-positive holders. Unit.cpp:2852/2884 set the chance to resist+miss when the spell has SPELL_ATTR_HEARTBEAT_RESIST. SpellAuras.cpp:6000-6038 rolls each interval and removes the holder BY_CANCEL. Rust: no heartbeat-resist state anywhere in crates/world-core (rg heartbeat finds only the 5 s OnHeartbeat script beat, auras.rs:304/1106). No ADR/register entry. DB: 146 spell_template rows carry attributes&0x40000000."
+ },
+ {
+  "id": "a08-02",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "SpellMgr.cpp:1082-1086 RecordRank+FillHigherRanks copies the first-rank spell_threat row to higher ranks (doForHighRanks :545-557). The chains include SkillLineAbility forwards (SpellMgr.cpp:1322+). Rust spells.rs:3133-3149 keys rows by exact entry, and spells.rs:3662 threat_mod has no chain fallback. All 3 consumers call it raw (threat_state.rs:330,377,463). DB: rows exist only on first ranks (2649 Growl 415, 6673 60, 1160 43, 3716 395, 770 108, 72 180, 6807 59). The BURNDOWN row spells__Spell_cast_cost#F3 covers a different defect (division by target count)."
+ },
+ {
+  "id": "a09-02",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "UnitAuraProcHandler.cpp:368-374 calls CastItemCombatSpell after a hit or crit when the spell has EquippedItemClass==WEAPON and no CANCELS_AUTO_ATTACK. Rust: cast_item_combat_spells and cast_weapon_enchant_procs have only one call site, world.rs:53249-53250 inside swing() under damage>0. Rogue poisons are temp enchant procs in that same helper (world.rs:53475), so Sinister Strike, Backstab and Mortal Strike never roll poison, Crusader or chance-on-hit procs."
+ },
+ {
+  "id": "a09-06",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "UnitAuraProcHandler.cpp:110 maps aura 77 to HandleMechanicImmuneResistanceAuraProc (:1679-1685, which matches on Mechanic==misc), and the charge is then spent. Rust: trigger_procs iterates only proc_trigger_auras (world.rs:53609, PROC_TRIGGER_SPELL/DAMAGE). charge_only_aura_procs handles only kinds 138/22 (world.rs:54140-54175). No consume_charge site handles kind 77, and no content script names 6346. DB: 6346 procex 256, proccharges 1, aura 77 misc 5, duration index 6. Fear 5782 has mechanic 5."
+ },
+ {
+  "id": "a09-10",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "UnitAuraProcHandler.cpp:597-600: WeaponSpeed = GetAttackTime(data.attType). Rust world.rs:53703-53706 uses self.swing_interval(holder, false), with the off-hand flag hard-coded false. trigger_procs takes no attack type, so off-hand and ranged PPM rolls use the main-hand speed."
+ },
+ {
+  "id": "a10-02",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:1919-1944 CalculateMeleeDamage: when every damage school is immune it sets VICTIMSTATE_IS_IMMUNE, PROC_EX_IMMUNE and 0 damage. Rust swing (world.rs:52931-53200) has no immunity check before roll_melee. The melee_swing log (:53140), reward_rage (:53169-53171), proc_ex mapping and damage>0 procs/shields all use the pre-immunity damage. Only apply_damage (world.rs:55565 damage_immune_mask) zeroes the health change, and resolve_combat has no immune gate either. The BURNDOWN row spells__Spell_cast_pipeline#F1 covers spells only."
+ },
+ {
+  "id": "a10-06",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:2997-3012 CanCrush/CanGlance and :3119-3137 CanCrushInCombat/CanGlanceInCombat are keyed on UNIT_FLAG_PLAYER_CONTROLLED and the charmer. A pet can glance and cannot crush; a pet victim is crushable and never glanced. Rust world.rs:85478-85479 sets attacker_is_player/victim_is_player from matches!(Entity::Player). combat.rs:672 (glance) and :695 (crush) gate on those flags. The magic arm at world.rs:42961 is also keyed on Entity::Player."
+ },
+ {
+  "id": "a10-10",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:2244-2253 DealMeleeDamage: a player attacker calls RefreshHolder on each victim holder with ALWAYS_HIT, SPELLFAMILY_PALADIN and caster==attacker. Rust swing's damage>0 block (world.rs:53190-53250) rolls only daze, shields and procs. No holder-refresh exists in world-core or in content/src/spells/paladin.rs (rg refresh/RefreshHolder). DB: 26 paladin-family spells carry ALWAYS_HIT."
+ },
+ {
+  "id": "a11-03",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:3578-3589 GetCritMultiplier: ApplySpellMod(SPELLMOD_CRIT_DAMAGE_BONUS) on (multiplier-1). Rust aura_state.rs:181-200 crit_amount sums only aura 163 and the 169 versus term. spell_math.rs:68-90 spell_crit_amount applies no spellmod. spells.rs:2077-2128 has no op-15 constant, and no modded_value or apply_spell_mods caller passes 15 (world.rs:37474 loops only ALL_EFFECTS/DAMAGE). DB: 25 aura 107/108 rows with misc 15."
+ },
+ {
+  "id": "a11-07",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:3911-3949: holy only strips the resistance value (schools & ~HOLY). The loop is skipped, so resistance=0, then percent += 0.4*max(victim skillmax - attacker skill, 0) for a non-binary spell vs an NPC that is not player-controlled. Rust world.rs:42751-42754 magic_resist_percent returns 0.0 for school<=1 before the level term. The partial-resist roll and the full-resist magic die (world.rs:42993-43001) both read it. A level-63 boss vs a level-60 caster gives 6% in C++ and 0% in Rust."
+ },
+ {
+  "id": "a12-02",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:8638-8649 ApplyTotalThreatModifier multiplies by m_threatModifier[first school]. SpellAuras.cpp:2841-2843 applies ApplyPercentModFloatVar per school bit, which is multiplicative. Rust threat_state.rs:164-176 sums modifier_total_masked(attacker, MOD_THREAT, ALL_SCHOOLS) into one additive (100+pct)% with no school parameter. DB: 25780 Righteous Fury aura 10 misc 2 (holy) bp 59, 12592 Arcane Subtlety misc 64, 1038 Salvation misc 127 bp -31."
+ },
+ {
+  "id": "a13-01",
+  "verdict": "CONFIRMED",
+  "severity": "minor",
+  "evidence": "Formulas.h:385-387 passes float xp_gain into Unit::GetModifierXpBasedOnDamageReceived(uint32 xp) (Unit.cpp:12072-12084), which truncates before nearbyint. Rust combat.rs:1188-1196 keeps the float and calls round_ties_even. The test at combat.rs:2305 asserts 68 where C++ gives 67. The off-by-one comes from the earlier FIXED row combat__Formulas_xp#F4 (e6fa383a), and no decision doc covers it. Graded minor: at most 1 XP per kill."
+ },
+ {
+  "id": "a13-06",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:11679-11695 Uncharm: if the charmed unit is alive and CanAttack, it calls EngageInCombatWithAggressor, charmed->AddThreat(charmer, MaxHealth), reciprocal AddThreat and SetCombatStartPosition. Rust uncharm (world.rs:57722-57789) ends only with end_attack + clear_threat_for and seeds no threat. Its callers (world.rs:57433, 57473, 57715) add nothing either."
+ },
+ {
+  "id": "a14-01",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "SpellHandler.cpp:343-356: a creature mover must HasSpell and the spell must not be passive. Otherwise the player casts it as themselves if they have it, and the packet is dropped if neither has it. Then normal SpellStart runs. Rust world.rs:22308-22313 routes every CastSpell from a possessor to cast_state.rs:308-335 possessed_cast. That calls execute_cast(..., triggered=true) with no HasSpell, passive, cooldown, cost or cast-time check. possessed_creature_of (world.rs:33122) matches any possess charm, so Mind Control is included."
+ },
+ {
+  "id": "a14-05",
+  "verdict": "CONFIRMED",
+  "severity": "minor",
+  "evidence": "SpellTargets.cpp:508-523 forces SCHEME_CLOSEST for 26052 and 26180. Rust world.rs:36862-36869 always shuffles and truncates (random) and has no per-spell scheme. DB: 26180 maxaffected 10 and 26052 maxaffected 15 (targets 22/15). 26051/26068 effect 3 trigger 26052. Huhuran casts 26180 via ctx.cast (temple_of_ahnqiraj.rs:168). Graded minor because only one AQ40 boss is affected."
+ },
+ {
+  "id": "a06-13",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "SpellAuras.cpp:1492-1519 HandleAuraDummy 24658->CastSpell 24659 / 24661->24662, remove strips them. Rust: rg 24658|24_658|24661|24662 in world-core/content finds only bonus-coeff SQL; no dummy-aura apply arm (world.rs HandleAuraDummy ports at :80765/:105162/:120526 are other ids); DB: 0 spell_scripts/dbscripts_on_spell rows for 24658/24661; 24658/24661 are aura 4 (dummy), 24659/24662 carry aura 13 with stackamount 12/20"
+ },
+ {
+  "id": "a07-04",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "SpellMgr.cpp:156-158 castTime*=UNIT_MOD_CAST_SPEED; Unit.cpp:10493-10499 ApplyCastTimePercentMod (v>0 -> /(1+v/100), v<0 -> *(1-v/100), per aura). Rust cast_state.rs:1543-1544 only SPELLMOD_CASTING_TIME, world.rs:63426 creature cast raw dbc; world.rs:80580-80590 cast_speed_mult=(100-sum)/100 read only by global_cooldown_ms :80571. DB: 50 spells carry aura 65 (1714 Curse of Tongues -51, 5760 -41, 23723 +32)"
+ },
+ {
+  "id": "a07-08",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "SpellAuras.cpp:5686-5712 SpellAuraHolder::Update drains manaPerSecond (+perLevel) each 1 s, POWER_HEALTH -> ModifyHealth(-x) or remove+FinishSpell; EX2 0x800 exempts only non-caster holders. Rust: no manapersecond field/reader (rg manapersecond|per_second in crates finds nothing); funnel tick aura_state.rs:1823 is aura 62 only, but 11695 is aura 8 (pet) + aura 88 on caster (implicit target 1). DB: 14 rows manapersecond<>0 incl. Health Funnel 755/3698-3700/11693-11695 powertype -2"
+ },
+ {
+  "id": "a07-12",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "SpellEffects.cpp:440-445 case 12975 CastCustomSpell 12976 bp=maxHP*0.3; SpellAuras.cpp:3675-3700 4148/12976/16609 arm ModifyHealth(+amt) on apply, -amt or SetHealth(1) on non-death remove. Rust: no 12975/12976 anywhere (rg), DB 0 dbscripts_on_spell/spell_scripts rows for 12975 (effect1=3 DUMMY); spell_math.rs:997-1017 max_health_flat only folds max (doc admits); world.rs:38790 recompute_max_vitals clamps health=min(health,max) only"
+ },
+ {
+  "id": "a08-05",
+  "verdict": "CONFIRMED",
+  "severity": "minor",
+  "evidence": "UnitAuraProcHandler.cpp:1377-1383 28845 PROC_FAILED unless hit crosses 20% max HP. Rust: rg 28845|28_845|28846 finds nothing in world-core/content; trigger_procs special arms (world.rs:53837 23572, :53855 Persistent Shield, Illumination, shaman) have no 28845 gate. DB: 28845 aura 42 -> 28846, procflags 664232, procchance 100, no spell_proc_event row, casteraurastate 0. Rare: Naxx T3 warrior 8-piece only"
+ },
+ {
+  "id": "a09-04",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "UnitAuraProcHandler.cpp:429-436 ROLL_FAILED + SPELL_ATTR_EX2_PROC_COOLDOWN_ON_FAILURE sets proc cooldown; :707 IsProcReady gate. Rust world.rs:53687-53719 cooldown inserted only after the roll passes; no 0x0080_0000 EX2 test anywhere (rg); content mage.rs:28-33 relies on the cooldown. Per-target trigger_procs world.rs:37998. DB: 11213/12574-12577 attributesex2=8388608, aura 42->12536, spell_proc_event cooldown 1000"
+ },
+ {
+  "id": "a09-08",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "UnitAuraProcHandler.cpp:740-747 case 13877 echoes damage via 22482 for any proc of procflags 20 (DEAL_MELEE_SWING|DEAL_MELEE_ABILITY). Rust blade_flurry_cleave world.rs:59921 has its only production caller in swing() world.rs:53230; charge_only_aura_procs world.rs:54140-54170 filters aura.charges>0 and 13877 has proccharges 0, so ability landings (land_spell->trigger_procs) never echo. DB: 13877 aura 138, procflags 20"
+ },
+ {
+  "id": "a09-12",
+  "verdict": "CONFIRMED",
+  "severity": "minor",
+  "evidence": "UnitAuraProcHandler.cpp:1153-1182 case 28789 picks 28795/28793/28791/28790 by victim class. Rust handle_dummy_aura_proc has Totemic Power 28823 (world.rs:54580,:55019) but no 28789 arm, :55089 'No further dummy-proc arms are ported'; rg 28789/28_789 nothing. DB: 28789 aura 4, procchance 10, spell_proc_event family 10 mask 24576. Rare: Naxx T3 paladin 6-piece"
+ },
+ {
+  "id": "a10-04",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:2337-2346 CalcArmorReducedDamage armor -= attacker GetResistancePenetration(NORMAL) (Unit.cpp:3904-3908 = -aura123 mask 1), clamp 0. Rust victim_armor(victim) world.rs:86399 takes no attacker; callers world.rs:53000 (swing), :37610-37619 (spells), aura_state.rs:1387; aura 123 read only in victim_resistance world.rs:42658-42689 for magic. DB: 21153 (-701), 26481 (-201), 14171-14173 Serrated Blades eff2 aura 123 misc 1"
+ },
+ {
+  "id": "a10-08",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:653 UpdateMeleeAttackingState returns on IsNonMeleeSpellCasted(false); Unit.cpp:4362-4379 counts non-triggered channels (unless EX4_ALLOW_CAST_WHILE_CASTING) and any autorepeat. Rust try_melee_swing world.rs:33043 gates only cast.pending/is_pacified; channels live in cast.channels (start_spell_channel world.rs:41691) and are never checked on either caller (world.rs:32428, :32948); auto_repeat not checked"
+ },
+ {
+  "id": "a11-01",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:3465-3474 GetCritChance(attType)=(creature?5:0)+m_modCritChance, fed by aura 52 (SpellAuras.cpp:3820-3853) and StatSystem.cpp:415-439. Rust melee_side world.rs:85513 crit=crit_from_agility only, creature hard 5.0 (:85521-85524); swing world.rs:52961 passes side unchanged to roll_melee; combat.rs:602-615 effective_crit_chance uses side.crit_chance only. Aura 52 read only by the ability path spell_crit_chance_weapon"
+ },
+ {
+  "id": "a11-05",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:3483-3486 TYPEID_UNIT gets +5 base then max(m_modSpellCritChance[school]); CanCrit :3448 admits PLAYER_CONTROLLED; bail <0.005 at :3841-3844. Rust spell_crit_chance_magic world.rs:85077-85100 = aura 57+71 sum (aura_state.rs:262-277) + intellect for Entity::Player only, no creature 5% floor, then <0.005 -> 0; roll_spell_crit world.rs:85181 lets pets/totems roll, so they never crit"
+ },
+ {
+  "id": "a11-09",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:4155-4170 wind-up only replaces the auto-repeat cooldown when now+500ms > expiration, else keeps it. Rust update_auto_repeat world.rs:87574-87581 sets next_shot_at=now+500ms unconditionally on first_cast; first_cast set by interrupt_auto_repeat_on_move world.rs:87841-87848 and pending cast :87564-87569. Distinct trigger from OPEN BURNDOWN DEEP_W0_upstream_delta#F2 (re-press)"
+ },
+ {
+  "id": "a12-04",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Object.cpp:2973 ALL_EFFECTS on base value; Unit.cpp:7098-7103 / :7235-7239 SPELLMOD_DAMAGE/DOT on (base+DoneTotal)*DoneTotalMod before Taken. Rust world.rs:37474-37490 applies ALL_EFFECTS and DAMAGE after the full done+taken chain; aura_state.rs:462 ALL_EFFECTS and :474 SPELLMOD_DOT on the raw roll before the benefit fold at :568-579. DB: 15356 Spiritual Healing aura 108 misc 8; spellmod ops 0/22 on 89/16 talent rows"
+ },
+ {
+  "id": "a13-04",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "UnitAI.cpp:68-100 MoveInLineOfSight for any unit -> CanAttackOnSight (Relations.cpp:1143-1161 exempts only pets with actions disabled); Unit.cpp:11802-11803 0.65x for player-controlled creatures. Rust acquire_targets_for_player world.rs:1824-1846 scans creatures around players only and targets that player; doc :1734-1740 says target is always a player; the only other LOS path (world.rs:60339) is opt-in scripts; guard pet arm (:40979) is guards only"
+ },
+ {
+  "id": "a13-08",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "Unit.cpp:10361-10398 + GridNotifiers.h:981-988 skip totems, require CanAttackSpell, IsWithinDistInMap adds both combat reaches (Object.cpp:1361-1368). Rust select_random_unfriendly_target world.rs:55140-55175: distance_3d<=radius (MELEE_RANGE 5.0) with no reach, !is_friend instead of CanAttackSpell, no totem skip; callers Sweeping Strikes and blade_flurry_cleave world.rs:59954"
+ },
+ {
+  "id": "a14-03",
+  "verdict": "DUPLICATE",
+  "severity": "major",
+  "evidence": "Same defect as a11-09 in this batch: Unit.cpp:4155-4170 conditional wind-up vs Rust world.rs:87575-87580 unconditional now+500ms, triggered by :87841-87843 (move) and :87566-87570 (cast). The cancel+recast arm it adds (world.rs:87815 cancel_auto_repeat, cast_state.rs:1649-1661) overlaps OPEN BURNDOWN DEEP_W0_upstream_delta#F2"
+ },
+ {
+  "id": "a06-12",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellAuras.cpp:3103-3112 HandlePeriodicTriggerSpell(!apply), case 18173/23620, casts 23478 and 23644 (DB: 23644 effect1=1 INSTAKILL, 23478 effect1=2 SCHOOL_DAMAGE). Rust: blackwing_lair.rs:656-657/922-940 only casts the auras. on_aura_removed (aura_state.rs:2391+) has no arm for them, rg finds 23478/23644 nowhere in crates, and spell_scripts/dbscripts_on_spell have 0 rows. The data's periodic trigger 23619 (aura 133) does not kill, so the Vael victim survives"
+ },
+ {
+  "id": "a07-03",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellAuras.cpp:4052-4058: physical aura 13 with EquippedItemClass==-1 or a non-player target goes to UNIT_MOD_DAMAGE_* TOTAL_VALUE. StatSystem.cpp:763-766 then gives min=((base+wpn)*bpct+total_value)*tpct, and MeleeDamageBonusDone skips 13 for white swings. Rust world.rs:86981: the creature arm uses raw min/max_damage with no 13 or 79. The player arm applies 79 only (:87079). melee_bonus_damage (:86326) reads 59 only, and the test at world.rs:97284 pins the omission. DB: CoW 702..11708 aura13 misc1 eq=-1 bp -4..-32; Enrage 8269 bp 49"
+ },
+ {
+  "id": "a07-07",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellAuras.cpp:3252-3270 HandlePeriodicLeech, and the same for HealthFunnel :3290-3309: m_amount=SpellDamageBonusDone(...DOT). PeriodicTick :4638 SpellDamageBonusTaken. Rust aura_state.rs:473 `matches!(*kind, PERIODIC_DAMAGE|PERIODIC_HEAL)` gates every coefficient/benefit fold. The leech dispatch (aura_state.rs:1823) goes to tick_periodic_leech, which uses `value` raw (only the resist and heal multiplier apply). DB: Drain Life 689 and Siphon Life 18265 are aura 53"
+ },
+ {
+  "id": "a07-11",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellAuras.cpp:4986-4987: `if (powerType==POWER_RAGE && target->IsInCombat()) ModifyPower(amount*3/5)`. Rust aura_state.rs:1998-2010, MOD_POWER_REGEN arm: `player.power=(power+value).min(max)` with no combat test and no *3/5. auras.rs:687-694 schedules it every 3000 ms for misc!=0. DB 12296: aura85 misc1 bp14 dice1, so value 15 (1.5 rage/3 s, also out of combat) against upstream 0.9 in combat only"
+ },
+ {
+  "id": "a08-03",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellMgr.cpp:533-535 RecordRank: a non-first rank whose row fails IsValidCustomRank (:611-619, `!ppmRate` -> false) is never added. FillHigherRanks (:545-557) then copies rank 1's row. Rust spells.rs:3229-3261 loads every row, and proc_event (:3679-3685) prefers the rank's own row. DB: 19 chain-ranked stub rows (ppm 0): Seal of Command 20915/18/19/20 lose rank-1 ppm 7, so the chance falls to template procchance 100 (world.rs:53701-53707). Flurry, Lightning Shield and Shadowguard ranks lose procEx 65536. UPSTREAM_BUGS U37 and the world.rs:54855 comment misread FillHigherRanks: the rows are never loaded upstream"
+ },
+ {
+  "id": "a09-03",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ UnitAuraProcHandler.cpp:547-579: for an attacker-side player proc, an EquippedItemClass WEAPON aura needs CanUseEquippedWeapon plus an unbroken weapon in the attType slot whose subclass is in the mask, and an ARMOR aura needs the shield. Rust trigger_procs and dummy_aura_procs (world.rs:53572-55100) never read equipped_item_class or subclass_mask (grep shows readers only at auras.rs:713, combat_math.rs:132/300 crit/skill, item_helpers.rs:47, spells.rs:4485 cast check). DB: Sword Spec 12281 eq2 mask 384 procflags 20; Unbridled Wrath 12322 and Deep Wounds 12834 are eq2"
+ },
+ {
+  "id": "a09-07",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellMgr IsSpellProcEventCanTriggeredBy (PROC_EX_NONE arm): with no row, only CAST_END/NORMAL_HIT/CRITICAL_HIT pass. It is called unconditionally from UnitAuraProcHandler.cpp:532 before the SS arm at :811-842. Rust world.rs:54474-54501: the family and outcome gates sit inside `if let Some(event)`. Without a row only CAST_END and chance (:54512) apply, then the SS arm (:54694-54750) casts 12723 with `damage` (0 on an avoid) and consume_charge. DB: 12292 has no spell_proc_event row, procflags 20, charges 5"
+ },
+ {
+  "id": "a09-11",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellAuras.cpp:1492-1519 (24658/24661 dummy apply casts 24659/24662, removal strips them). :5197-5202 sets the max stack (12/20). UnitAuraProcHandler.cpp:854-867 RemoveAuraHolderFromStack per proc. Rust: rg finds 24658/24659/24661/24662 nowhere in crates, and there is no generic max-stack-at-create list. DB: 24658 eff1 aura4 dummy, eff2 triggers 29275 (not 24659), 24661 eff1 dummy only. spell_scripts and dbscripts have 0 rows. Items 19950/19949 use these spells"
+ },
+ {
+  "id": "a10-03",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:2111-2125 CalculateDamageAbsorbAndResist per sub-damage (totalDamage and cleanDamage reduced, HITINFO_ABSORB). :2066-2070 blocked amount added to cleanDamage. :914-916 dealt rage uses post-absorb damage. Rust world.rs:53138-53171: melee_swing(damage) is sent before apply_damage, and combat_wire.rs:350-355 hard-codes `absorb: 0`. reward_rage(attacker/target, damage) uses the pre-absorb, post-block swing damage, and apply_damage's absorb result is discarded"
+ },
+ {
+  "id": "a10-07",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:2966 skips Melee/MagicSpellHitResult for EX3_NO_AVOIDANCE 0x40, and :3857 CalculateSpellMissChance returns 0 for EX3_ALWAYS_HIT 0x40000 (before the 1% floor and the melee branch). Rust world.rs:42824-43005 spell_hit_result has no attributes_ex3 test. The only ALWAYS_HIT reader is world.rs:57932 (feign death). The caller is cast_state.rs:2141. DB: 34 ALWAYS_HIT rows with dmgclass 1/2 (all Judgement debuffs, SoR procs 25713.., JoC, SS 26654) and 12 NO_AVOIDANCE rows (Fire Nova, Magma Totem, Explosive Trap)"
+ },
+ {
+  "id": "a10-11",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:2638/:2644 RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_ATTACKING 0x1000) on every swing. Rust: the swing calls only break_stealth (world.rs:83058, MOD_STEALTH only). No interrupt_auras caller passes 0x1000 (callers: PVP_ACTIVE, mount, ANIM, STANDING, damage 0x2|0x1000000 at :55598, INVULN, SHAPESHIFT, MOVING/TURNING). DB: Lesser/Greater Invisibility 3680/10228/11392 aurainterruptflags 80899 (=0x13C03, has 0x1000), aura 18, so they are not stealth"
+ },
+ {
+  "id": "a11-04",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ keys these on UNIT_FLAG_PLAYER_CONTROLLED: Unit.cpp:3242 isPlayerOrPet (defense factors), :3757 vsPlayerOrPet crit factor, CanCrush/CanGlance :2997-3011, Can*InCombat :3128-3136 on the victim's flag. Rust world.rs:85478-85479 melee_side sets attacker/victim_is_player = matches!(Entity::Player). That feeds combat.rs:436/468 (miss/avoid), :611/:640 (crit), :672 (glance), :695 (crush). world.rs:42961 decides the spell-miss slope and :42758 the NPC resist bonus on the Entity type. Pets are Entity::Creature"
+ },
+ {
+  "id": "a11-08",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Spell.cpp:3045-3046 RemoveAurasOnCast(ACTION 0x4) for a non-triggered cast without NOT_AN_ACTION, and :3287-3288 ACTION_LATE 0x10000 (Unit.cpp:5253-5277). Rust cast_state.rs:2068-2074 only break_stealth (MOD_STEALTH), with no triggered or NOT_AN_ACTION gate. No interrupt_auras call passes 0x4 or 0x10000. DB: Feign Death 5384 flags 15420 (0x3C3C, has 0x4). The invisibility potions are 80899 (has 0x10000)"
+ },
+ {
+  "id": "a12-03",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:8542 SetDeathState(JUST_DIED) calls UnsummonAllTotems, and Totem.cpp:80-84 Update calls UnSummon when the owner is missing or dead. Rust kill_player (world.rs:56169+) calls only dismiss_guardians (:56317, walks summons.guardians). The totem summon (world.rs:51632) writes only totem_owner/totem_slots, never guardians. The temp-summon tick (world.rs:52395-52425) gates on the totem's own health. The only totem_owner removal is the unsummon at world.rs:52250"
+ },
+ {
+  "id": "a13-02",
+  "verdict": "CONFIRMED",
+  "severity": "minor",
+  "evidence": "C++ Unit.cpp:12022-12028 AddComboPoints strips RETAIN_COMBO_POINTS before adding (the enemy-targeted eff0 runs before the caster aura eff1, so nothing is stripped). SpellAuras.cpp:4440-4456 takes the points back on expiry. Rust world.rs:38275-38292 lands the caster_mask aura first, then :38336-38345 adds the combo and strip_retain_combo_auras (:59980) removes the 148 aura just applied, so the repay at aura_state.rs:1655 never runs. DB 14183: eff1 80 tgt6, eff2 aura148 tgt1. Impact is limited to unspent points outliving 10 s"
+ },
+ {
+  "id": "a13-07",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:11194/11282/11422/11640 switch the bar to CreatureInfo::CharmedSpellList on possess/charm, and Creature.cpp:1549-1554 GetCharmSpells builds it by Position. Rust: possess_bar_spells (world.rs:47579-47597) reads creature.spell_list_id, and charm-as-pet (world.rs:57580-57590) uses npc_store.totem_spell(entry). rg for charmed_spell_list finds no loader. blackwing_lair.rs:1720-1721 admits there is none. DB: 452 templates with charmedspelllist, 408 of them with spelllist=0 (for example Legashi Satyr 6200, Wildspawn Imp 13276)"
+ },
+ {
+  "id": "a14-02",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ UnitAI.cpp:1337-1342 passes Param1/Param2/spellId/Param3 to SelectAttackingTarget. Unit.h:1030-1047 flags are enforced by MeetsSelectAttackingRequirement. Rust world.rs:61479-61534 resolve_attack_target: `if target.param1 != RANDOM { return None; }`. It filters only health/PLAYER/POWER_MANA/POWER_NOT_MANA/USE_EFFECT_RADIUS and never reads param2, CASTING 0x8000, NOT_AURA 0x200, 0x40000, LoS or range. DB (creature_spell_list uses): param1=1 15+1 uses never cast, param2=1 15 uses, 0x8002 8 uses, NOT_AURA 3+15, 0x40000 1. ADR 0009 is a staged build plan, not a recorded divergence"
+ },
+ {
+  "id": "a07-01",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:7055-7066 multiplies aura 79 only when EquippedItemClass==-1 && InventoryTypeMask==0. Rust world.rs:43714-43730 spell_damage_done_mult uses masked_amounts (spell_math.rs:343) with no item filter, and its own doc comment says the filter is omitted. ActiveAura.damage_done_unrestricted (auras.rs:346) exists but is read only for kind 13 (auras.rs:1455). Passives are applied unconditionally (world.rs:43873-43906). DB: 6085/14528 are aura 79, misc 126, bp 24, class 2, subclass wand; 19511 is misc 127, class 2."
+ },
+ {
+  "id": "a07-05",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellAuras.cpp:4739-4740 (HoT), :4852 (energize), :4894 (OBS_MOD_MANA) and :4688 (funnel) each call threatAssist(gain*0.5*mult). Rust world/aura_state.rs:1913-1995 heal arm only sets health, logs and procs; its comment says threat-assist is 'N/A solo'. The tick_periodic_energize/leech span (world.rs:39130-39330) has no threat call. threat_assist is called only at world.rs:37807 and :37913 (direct paths)."
+ },
+ {
+  "id": "a07-09",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellAuras.cpp:5310-5311 calls CleanupTriggeredSpells (:5395-5421: RemoveAurasDueToSpell(trigger) when the trigger's duration is -1) unless the remove mode is BY_STACK. Rust on_aura_removed (world/aura_state.rs:2391+) has no trigger-spell cleanup, and rg for cleanup_triggered/28204/26481 in world-core/content finds nothing. ActiveAura.triggered_by is read only by the no-stack pass (aura_state.rs:1093). DB: 28200 (dur 18) is aura 42 -> 28204 (durationindex 21, 5 stacks); 26480 -> 26481 (dur 21, 6 stacks)."
+ },
+ {
+  "id": "a07-13",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ SpellAuras.cpp:3703-3712 keeps the health % for 1178/9635, and :3566-3571 rescales current HP for stamina%+IS_ABILITY. In Rust, recompute_max_vitals (world.rs:38847-38848) does max_health=new and health=min(health,new) only. handle_shapeshift_boosts (world.rs:81938+) has no health handling. The spell_math.rs:1005-1007 doc even names the upstream %-restore arm without implementing it."
+ },
+ {
+  "id": "a09-01",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ UnitAuraProcHandler.cpp:40/59/93 map auras 7/26/60 to HandleRemoveByDamageChanceProc (:1709-1722, max_dmg=25*lvl-150, chance=dmg/max_dmg). In Rust, proc_trigger_auras (auras.rs:1172-1187) collects only 42/43, charge_only_aura_procs covers only 138/22, and scripted/dummy walks bind no CC spell. rg finds no 25*level-150 formula. DB: 5782/8122/5246/122/339/12494 have aurainterruptflags 0, procflags 664232 and procchance 100, so the interrupt-flag path cannot break them either."
+ },
+ {
+  "id": "a09-05",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ UnitAuraProcHandler.cpp:601-603 applies SPELLMOD_CHANCE_OF_SUCCESS to every aura proc chance. Rust world.rs:53701-53711 computes custom/PPM/template chance with no spellmod. modded_chance_of_success (:43613) has a single caller, the weapon-enchant path (:53504). DB: 25296/13165 have procchance 0 and no spell_proc_event row. 19556 is 107/misc 18/bp 4 with itemtype 0x100000, which matches Hawk's family flags, so in Rust Hawk never procs Quick Shots."
+ },
+ {
+  "id": "a09-09",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ UnitAuraProcHandler.cpp:1585-1590 runs the amount through CalculateSpellDamage (crit, done/taken bonus) and then CalculateAbsorbResistBlock. Rust world.rs:54242-54290 proc_trigger_damage calls apply_damage(victim, amount) and logs crit=false, with no bonus or crit roll. The amount comes straight from the aura modifier, and the spell-power fold at aura apply covers only PERIODIC_DAMAGE/HEAL (aura_state.rs:473). DB: 20925 has a coeff2 of 0.05, dmgclass 1 and school holy."
+ },
+ {
+  "id": "a09-13",
+  "verdict": "CONFIRMED",
+  "severity": "minor",
+  "evidence": "C++ UnitAuraProcHandler.cpp:1614-1621 (case 3656: a direct heal triggers 23402). DB: 23401 is aura 112, misc 3656, and spell_proc_event has procflags 32768, schoolmask 2, family 6. Rust binds 23401 only to the NefarianClassCall target filter (content/lib.rs:837, blackwing_lair.rs:1166-1170). No aura-112 proc arm exists, and 23402 and 3656 are absent from world-core/content. There are no dbscripts_on_spell rows. Graded minor because only one boss fight is affected."
+ },
+ {
+  "id": "a10-05",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:3049-3113: CanDodge/Parry/BlockInCombat require CanReactInCombat (Unit.h:1502, not CONFUSED/FLEEING/STUNNED or evading) and !IsNonMeleeSpellCasted(false). Parry also requires !DISARMED, and block refuses a MAGIC weapon school. Rust combat.rs:483-512 zeroes the bands only for victim_stunned (world.rs:85599, AURA_MOD_STUN) or behind. can_parry (world.rs:~85676) returns true for any creature, and the melee_side builder (world.rs:85568-85620) has no casting, fear, confuse, evade or school input."
+ },
+ {
+  "id": "a10-09",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:2172-2209 (VICTIMSTATE_PARRY cuts the victim's attack timer to 20%, or by 40% of the weapon speed, unless NO_PARRY_HASTEN). The only non-test Rust writers of next_swing_at/next_offhand_at are world.rs:4797 (a script reset), :33113 (the 200 ms stagger) and :53254/:53256 (rearm after a swing). rg parry_hast/NO_PARRY_HASTEN finds nothing, and the parry outcome only feeds procs (:53182)."
+ },
+ {
+  "id": "a11-02",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:3525-3527 GetCritChance ends with ApplySpellMod(SPELLMOD_CRITICAL_CHANCE). Rust spells.rs:2077-2128 defines no op 7, and no SPELLMOD_ constant other than the listed ops is used crate-wide. spell_crit_chance_magic/weapon (world.rs:85077-85170) and spell_crit_chance_done (aura_state.rs:262-277) sum only auras 71/57/52/attacker-crit. DB: 14177/16166/20216 are 107, misc 7, bp 99, 1 charge, and 97 rows carry a 107/108 aura with misc 7."
+ },
+ {
+  "id": "a11-06",
+  "verdict": "DUPLICATE",
+  "severity": "major",
+  "evidence": "Same defect as batch-0 lead a10-07, which covers the ALWAYS_HIT magic arm (same JotC 17% example, plus NO_AVOIDANCE). Rechecked: world.rs spell_hit_result has no attributes_ex3 0x40000 test, and rg ALWAYS_HIT in world.rs/spells.rs/combat.rs finds no gate (only feign_death_resisted). C++ Unit.cpp:3857-3858."
+ },
+ {
+  "id": "a12-01",
+  "verdict": "DUPLICATE",
+  "severity": "major",
+  "evidence": "Same defect, citations and examples as a07-01 in this batch: world.rs:43714-43730 spell_damage_done_mult has no EquippedItemClass filter, against C++ Unit.cpp:7056-7066. Keep a07-01 as the row."
+ },
+ {
+  "id": "a12-05",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:7955-7960 SetInCombatState interrupts IsNonCombatSpell casts, and Spell.cpp:4706-4707 refuses them when IsInCombat. Rust cast_state.rs:1097-1101 gates on melee.state.contains_key(caster), which means auto-attacking and not combat. The real player combat state is player_combat_until (map_data_reads.rs:270-284, world.rs:40170), and the gate never reads it. arm_player_combat_timer interrupts nothing, and AFFECTING_COMBAT is raised only at cast_state.rs:1100 and :589 (pet)."
+ },
+ {
+  "id": "a13-05",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ Unit.cpp:11362-11363 (TakeCharmOf, advertised), :11238-11239/:11148 (both TakePossessOf) and :11718-11724 (Uncharm resummon). Rust world.rs:57567-57568 makes the charm act as a pet only when the master has no active pet. summon_possessed (world.rs:47927+, Eye of Kilrogg) calls take_charm_of with no unsummon, and uncharm (:57722+) never resummons. unsummon_pet_temporary_if_any is called only from taxi_state.rs:358 and world.rs:46962. Correction: Enslave Demon 1098 has attributesEx bit 0x1 DISMISS_PET_FIRST, so C++ dismisses the pet permanently at cast start (Spell.cpp:3060-3064) rather than temporarily, and the Voidwalker does not return. Rust ports that dismiss nowhere either (cast_state.rs:846 gates only). The most common case is Eye of Kilrogg with a demon out."
+ },
+ {
+  "id": "a13-09",
+  "verdict": "CONFIRMED",
+  "severity": "major",
+  "evidence": "C++ UnitAuraProcHandler.cpp:596-600 uses GetAttackTime(attType) (Unit.h:1353: BASEATTACKTIME/m_modAttackSpeedPct, i.e. unhasted, since ApplyAttackTimePercentMod at Unit.cpp:10474-10486 scales both). Rust world.rs:53701-53705 uses swing_interval(holder,false), and swing_interval applies MOD_ATTACKSPEED/MOD_MELEE_HASTE via attack_haste_mult. Overlaps batch-3 lead a09-10 on the main-hand-only half; the haste half is distinct."
+ },
+ {
+  "id": "a14-04",
+  "verdict": "CONFIRMED",
+  "severity": "minor",
+  "evidence": "C++ SpellHandler.cpp:262-305 refuses IsSelfMover, IsBeingTeleported, GetSpellForLock, !IsSpawned, GENERIC and NO_INTERACT, and GameObject.cpp:1548-1565 CHEST Use sends no loot. Rust world.rs:75338-75350 checks distance and can_use_now only, and its doc admits NO_INTERACT is unported. The CHEST arm (:75737-75740) calls loot_state::open_chest_loot, which has no lock or skill check. DB: 725 type-3 templates have a lockId and no LOCKED flag (1618 lock 29, 1731 lock 38). Graded minor because only a crafted CMSG_GAMEOBJ_USE reaches it; the stock client casts the open spell."
+ }
+]

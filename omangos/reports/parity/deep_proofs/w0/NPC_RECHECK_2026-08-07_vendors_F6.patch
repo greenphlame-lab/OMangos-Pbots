@@ -1,0 +1,98 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..dc27a00f 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -19402,6 +19402,10 @@ impl MapState {
+             )
+             .unwrap_or(money);
+         }
++        // Both arms open by interrupting the seller's generic cast and channel (not auto-repeat).
++        // upstream: HandleSellItemOpcode (ItemHandler.cpp:577, :590)
++        // `_player->InterruptNonMeleeSpells(false)`.
++        self.interrupt_cast(player_guid);
+         if count < item.count {
+             // Partial stack: shrink the original; the buyback clone arrives once its instance
+             // row exists (the map task continues at finish_buyback_clone).
+@@ -126316,6 +126320,82 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// Selling an item interrupts the seller's non-melee cast: a hearthstone on the bar does not
++    /// survive a sale.
++    ///
++    /// upstream: classic/src/game/Entities/ItemHandler.cpp `WorldSession::HandleSellItemOpcode`
++    /// (:577 split arm, :590 full arm) `_player->InterruptNonMeleeSpells(false);`
++    #[tokio::test]
++    async fn selling_an_item_interrupts_the_cast_in_progress() {
++        /// A grey item a vendor buys.
++        const JUNK: u32 = 6_002;
++        /// Hearthstone.
++        const HEARTH: u32 = 8_690;
++
++        // Arrange: a player mid-hearth at a vendor, holding a sellable item.
++        let mut store = crate::loot::LootStore::default();
++        store.push_item(
++            JUNK,
++            crate::loot::ItemInfo {
++                display_id: 0,
++                stack_size: 1,
++                buy_price: 0,
++                sell_price: 5,
++                buy_count: 1,
++                max_durability: 0,
++                allowable_class: u32::MAX,
++                allowable_race: u32::MAX,
++                bonding: 0,
++                food_type: 0,
++                item_level: 1,
++                quality: 0,
++                required_reputation_faction: 0,
++                required_reputation_rank: 0,
++                required_honor_rank: 0,
++                required_level: 0,
++                spell_id_1: 0,
++                spell_charges_base: 0,
++                min_money_loot: 0,
++                max_money_loot: 0,
++            },
++            entities::ItemTemplate::test_zeroed(),
++        );
++        let mut fixture = TestMap::new();
++        fixture.map().sim.loot_state =
++            crate::world::loot_state::LootState::new(std::sync::Arc::new(store));
++        let mut junk = OwnedItem::test_dummy(810);
++        junk.entry = JUNK;
++        let player = fixture.spawn_player(|player| player.items.push(junk));
++        let vendor = fixture.spawn_creature(|creature| creature.npc_flags = npcflag::VENDOR);
++        let now = Instant::now();
++        fixture.map().sim.cast.pending.insert(
++            player,
++            cast_state::PendingCast {
++                spell: HEARTH,
++                target: player,
++                cost: 0,
++                complete_at: now + Duration::from_secs(10),
++                item: None,
++                item_target: None,
++                pushbacks: 0,
++                cast_ms: 10_000,
++                dest: None,
++            },
++        );
++
++        // Act
++        fixture.map().sell_item(player, vendor, junk.guid, 0);
++
++        // Assert
++        assert!(
++            !matches!(fixture.map().sim.map.get(player), Some(Entity::Player(p)) if p.items.iter().any(|i| i.guid == junk.guid)),
++            "the sale went through"
++        );
++        assert!(
++            !fixture.map().sim.cast.pending.contains_key(&player),
++            "the hearthstone cast was interrupted by the sale"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

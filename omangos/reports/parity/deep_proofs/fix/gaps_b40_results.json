@@ -1,0 +1,103 @@
+[
+ {
+  "branch": "fix/deep-gap40-combatstate",
+  "head": "09bee5b55877ba75cd01c01c83396e7188ea1be3",
+  "fixed": [
+   {
+    "id": "GAP-mapunitview-target-anchor",
+    "test": "world::tests::anchor_target_variables_read_the_live_get_target (crates/world-core/src/world.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 6629e5bc. MapUnitView::target() and is_anchor_target() now go through aura_state::current_target (the port's Unit::GetTarget) instead of the raw melee.state guid. A player's selection now counts before any swing, and a victim that has left the map is no target. This covers IS_TARGET and IS_ATTACKING_ME, and also IS_MELEE_ATTACKING and IS_RANGED_ATTACKING, which share target(). The test was red on 'the anchor player's selection is the candidate mob: IS_TARGET'."
+   },
+   {
+    "id": "GAP-eventai-attack-start-switch",
+    "test": "world::eventai_tests::an_attack_start_row_switches_the_victim_of_a_fighting_creature (crates/world-core/src/world/eventai_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/eventai_tests.rs",
+    "summary": "Commit 806073d5. ACTION_T_ATTACK_START now calls attack_start, not begin_attack. A creature that is already fighting switches its victim to the action's target, as CreatureAI::AttackStart -> Unit::Attack does. The test was red: the victim stayed on the tank instead of moving to the second player on the threat list (TARGET_T_HOSTILE_SECOND_AGGRO)."
+   },
+   {
+    "id": "GAP-passive-creature-swingless-combat",
+    "test": "world::eventai_tests::a_passive_creature_hit_by_a_spell_enters_combat_without_a_victim; world::tests::a_creature_in_swingless_combat_does_not_regenerate_health",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/eventai_tests.rs",
+    "summary": "Commit 09bee5b5. New set_in_combat_with_aggressor: a non-player-controlled creature that takes no victim from a hostile spell or a landed player swing (REACT_PASSIVE, or a script refusing to attack) enters a swingless combat. It is recorded in the existing pet_combat set, which unit_in_combat (map_data_reads.rs) already reads, so the bot-facing readers work unchanged. The set's doc is widened. On the first entry the creature raises the Aggro trigger (EnterCombat: addon pose, script and EventAI aggro, OnCreatureEnterCombat), sets the combat start position and raises the aggro-linking event. The spell route also seeds the caster's zero threat. New select_hostile_targets runs at the start of resolve_combat and ports SelectHostileTarget for these creatures: one that can act attack_starts the top of its threat list (a passive one refuses and stays in combat); one that cannot act and is crowd-controlled with an empty list evades; one with no target and no engaged attacker in reach evades. Death and evade drop the record. IsInCombat readers that ignored this state now count it: EventAI in-combat events, creature health regen and creature mana regen. set_in_combat_with_zone's top-threat pick is now the shared top_hostile_target. Both tests were seen red (the regen one by a mutation run against the old melee-only gate)."
+   },
+   {
+    "id": "GAP-attackedby-in-combat-guard",
+    "test": "world::eventai_tests::a_creature_in_combat_without_a_victim_is_not_handed_its_next_attacker (spell and swing routes)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/eventai_tests.rs",
+    "summary": "Commit 09bee5b5 (one tight cluster with the swingless-combat item: the guard reads that state). New attacked_by ports UnitAI::AttackedBy's `!IsInCombat() && !GetVictim()` guard and is used by engage_on_hostile_spell and by the player swing engage in swing(). IsInCombat here means the creature's own combat: it has a victim, or it is in the swingless combat. Being a player's melee target does not count, because a player's Unit::Attack sets no combat upstream, so first-hit retaliation is unchanged. A creature in combat without a victim is no longer handed its next attacker; the next select_hostile_targets beat gives it the top of its threat list. The test was red: the second hitter became the victim at once."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "begin_attack raises the Aggro trigger on a creature TARGET when a player only presses attack: begin_player_attack -> begin_attack, where target_enters_combat is computed via unit_in_combat. So EnterCombat fires on swing intent, even from out of range. Upstream, HandleAttackSwingOpcode -> Unit::Attack sets no combat and raises nothing until a hit lands (DealMeleeDamage -> AttackedBy/EngageInCombatWithAggressor). MapData::unit_in_combat (map_data_reads.rs, a BOT-BEHAVE file) also counts 'being some unit's melee target' as combat for a creature, which upstream does not.",
+   "An AI attacker's begin_attack puts its creature target in combat upstream (EngageInCombatWith -> enemy->SetInCombatWith), and that target's AttackedBy then does not AttackStart; SelectHostileTarget picks the victim on the next update. The port records no own-combat state for that target, so it still retaliates at once on AttackedBy. The difference is one update of timing.",
+   "engage_on_hostile_spell's caster side still calls begin_attack(caster, target) for a creature or pet caster. Upstream only does realCaster->SetInCombatWithVictim(target) there, with no Unit::Attack, so a creature caster's victim is not switched by its own spell landing.",
+   "creature_victim_lost's has_engaged_attacker_in_reach arm still calls end_attack, so the creature reads out of combat in its own right. Upstream leaves it in combat with no victim. It could now be recorded in pet_combat (swingless combat), so that select_hostile_targets re-picks from threat instead of waiting for the attacker's next swing."
+  ],
+  "checks": "All green at HEAD 09bee5b5: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, cargo clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world) --features bot-debug -D warnings, cargo nextest run --workspace (8445 passed), cargo nextest run with bot-debug (6085 passed), cargo test --workspace --doc, typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors, 0 warnings), docgen --check. Commits are SSH-signed. No existing tests needed changes. No BOT-BEHAVE files were touched (map_data_reads.rs and the others are unchanged). The pet_ops/bot_pet_attack signature is unchanged and no cast-pipeline code was edited. /scratch/omangos-agent-0 was deleted."
+ },
+ {
+  "branch": "fix/deep-gap40-castmisc",
+  "head": "ceda266a",
+  "fixed": [
+   {
+    "id": "GAP-weapon-chance-on-hit-cast-item",
+    "test": "world::tests::a_weapon_proc_is_cast_from_the_weapon, world::tests::a_weapon_proc_whose_slot_names_no_category_keeps_the_spells",
+    "red_seen": true,
+    "files": "crates/world-core/src/items.rs, crates/world-core/src/world.rs",
+    "summary": "Commit d83eaf37. Weapon chance-on-hit procs are now cast from the weapon, as upstream CastSpell(..., item) does. ItemCombatSpell now carries the first matching slot's spellcooldown and spellcategorycooldown. The readiness check goes through spell_ready, so the U204 rule applies: a slot naming no category keeps the spell's own. The cooldown record now carries the item id and the slot's category and recovery times. Two existing tests were changed to seed the cooldown as one the weapon itself recorded, because upstream IsSpellReady only blocks an item cast on a record made by that same item."
+   },
+   {
+    "id": "GAP-delayed-triggered-strict-and-casttime-charge",
+    "test": "world::cast_pipeline_tests::a_triggered_timed_cast_lands_through_the_non_strict_check, world::cast_state::charged_spellmod_tests::a_triggered_timed_cast_spends_its_cast_time_charge_when_it_lands",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, check_cast_triggered.rs, check_cast_effects.rs, world.rs, cast_pipeline_tests.rs",
+    "summary": "Commits 4049c737 and 52f33916. The landing of a delayed triggered cast now runs the non-strict check (CheckCast(false)), using a new next_cast_landing flag. triggered_check_cast_refusal takes a strict flag: the only-on-player arm runs only when strict, and EffectTargets.strict turns on the open-lock in-use refusal and the skinning/gathering failure rolls. triggered_cast_ms now spends a charged SPELLMOD_CASTING_TIME the way Prepare does. A parked cast keeps its charges until it lands (cashed in) or is cancelled (handed back). The spellmod ledger now treats delayed triggered casts as live, and the resuming cast's saved ledger is moved to the top of the stack."
+   },
+   {
+    "id": "GAP-spell-cancel-removegameobject-removecreature",
+    "test": "world::persistent_area_cast_tests::an_interrupted_cast_takes_the_objects_and_creature_its_spell_gave_its_caster",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, persistent_area_cast_tests.rs",
+    "summary": "Commit 7f8a48e0. New remove_cancelled_spell_objects runs the full Spell::cancel cleanup: RemoveDynObject, RemoveGameObject(spellId, true) and RemoveCreature(spellId, true). RemoveGameObject covers the objects the unit actually holds upstream: its object-slot objects, its duel flag, its fishing bobber, a player's ritual portal and spellcaster objects. RemoveCreature force-despawns the tracked summon (Instill Lord Valthalak's Spirit). It is used by the cast-bar interrupt, the channel cancel and the delayed-triggered cancel."
+   },
+   {
+    "id": "GAP-partial-trigger-flag-triggeredBy",
+    "test": "world::cast_pipeline_tests::a_partial_trigger_flag_cast_carries_the_spell_it_was_cast_from",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/content/src/eastern_kingdoms/naxxramas.rs, plus a triggered_by: None field in each PendingCast literal",
+    "summary": "Commit d600ba7b. ScriptCtx::cast_with_partial_trigger_flags_and_script_value and the engine's cast_with_partial_trigger_flags now take a triggered_by spell. begin_cast and start_creature_cast read it when the cast starts and hand it to an instant cast's execute_cast. A timed cast keeps it on the new PendingCast.triggered_by until its bar completes. Gothik's Shadow Bolt recast now passes its own spell, as upstream does."
+   },
+   {
+    "id": "GAP-script-value-on-projectile-landings",
+    "test": "world::cast_pipeline_tests::a_projectiles_landing_reads_the_script_value_its_cast_set",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, cast_pipeline_tests.rs",
+    "summary": "Commit 9b3cc334. TravelingLanding and LandingTrigger now carry the cast's script value, captured at launch and put back in scope around unit, destination and gameobject landings. Root cause found on the way: dispatch_spell_on_hit and dispatch_spell_on_miss never set current_script, so OnHit could never read the script value at all, even for instant casts. Both now run on their cast."
+   },
+   {
+    "id": "GAP-gm-mount-random-unusual-mount",
+    "test": "world::tests::modify_mount_casts_a_random_unusual_mount, commands::tests::gm_parses_fly_mountup_and_setview",
+    "red_seen": true,
+    "files": "crates/world-core/src/commands.rs, world.rs, world/gm_state.rs, mangos_strings.rs, docs/gm-commands.md",
+    "summary": "Commits 6774c629 and ceda266a. Confirmed unported, then ported ModifyMountCommandHelper. It refuses a target that outranks the GM (HasLowerSecurity) or is in flight. It picks the speed from fast/slow or from the target's level, builds the mount pool from the invoker's security tier (higher tiers include the lower ones) and the target's team, and tries mounts in random order (triggered, instant, no procs), skipping any the target already has. It sends LANG_YOU_GIVE_MOUNT, LANG_MOUNT_GIVED (only when the GM is visible to the target) or LANG_NO_MOUNT. `.modify mount` is now `[fast|slow]` as upstream; it previously took a display id, the vmangos form. A bare, fast or slow `.gm mountup` now casts the random mount. Display-id mounting stays on `.mount <display>` and `.gm mountup <displayid>`. The test that expected bare `.gm mountup` to be a usage error was updated. Five mangos_string rows were added to the harness fixture, and the DB-backed check of that fixture passes against the live table. docs/gm-commands.md was regenerated."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "start_cast_cooldowns (world.rs) stores the cast item's entry in spell_item for any item cast. Upstream Player::AddCooldown only sets itemId when the item's prototype lists that spell, so a nested trigger_with_cast_item or the Gigaflux discharge records an item id upstream would leave at 0.",
+   "triggered_check_cast_refusal builds EffectTargets with cast_item: None, so a triggered open-lock cast made from an item cannot use the item's key unlock path (upstream m_CastItem is set).",
+   "SpellScript::check_cast has no strict parameter. Upstream Life Tap's OnCheckCast sets the power cost only when !strict, and core Spell::OnCheckCast case 12699 (Summon Screecher Spirit: RegisterHitBySpell when !strict, refuse a creature already hit) has no port counterpart (no match for 12699 in world-core or content).",
+   "Spell::cancel's RemoveGameObject only reaches objects already on the map. A spell-summoned object still loading off-task (summon_object_at is async) when its cast is cancelled survives.",
+   "The .gm mountup <displayid> form does not check the id against CreatureDisplayInfo.dbc (upstream answers LANG_BAD_VALUE), and the failed `target` form answers with a custom string instead of LANG_COMMAND_NOCREATUREFOUND.",
+   "A projectile's script value is copied into each landing at launch. An OnHit or OnEffectExecute write on one landing is not seen by the same cast's later landings, whereas upstream shares one m_scriptValue on the Spell.",
+   "begin_cast's hold-for-summon-verdict re-run (hold_cast_for_summon_verdict) does not pass the new triggered_by parent back to the re-run cast."
+  ],
+  "checks": "All passed at ceda266a, using CARGO_TARGET_DIR=/scratch/omangos-fix-1 and SQLX_OFFLINE=true: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world) --features bot-debug -D warnings; cargo nextest run --workspace (8448 passed); the same five crates' nextest with --features bot-debug (6088 passed); cargo test --workspace --doc; typos; ast-grep scan; python3 docs/porting/check_upstream_bug_refs.py (0 mismatches); cargo run -p parity -- drift (0 errors, 0 warnings); cargo run -p docgen -- --check; and the ignored DB test mangos_string_fixture_matches_the_database run against local Postgres. All 8 commits are SSH-signed (%G? = G). No files were touched in the BOT-BEHAVE areas or the creature combat-state code, and /scratch/omangos-agent-1 was deleted."
+ }
+]

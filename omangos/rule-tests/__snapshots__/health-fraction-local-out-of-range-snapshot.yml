@@ -1,0 +1,14 @@
+id: health-fraction-local-out-of-range
+snapshots:
+  if boss_pct < 20.0 { enrage(); }:
+    labels:
+    - source: boss_pct < 20.0
+      style: primary
+      start: 3
+      end: 18
+  if red_pct <= 30.0 { finish(); }:
+    labels:
+    - source: red_pct <= 30.0
+      style: primary
+      start: 3
+      end: 18

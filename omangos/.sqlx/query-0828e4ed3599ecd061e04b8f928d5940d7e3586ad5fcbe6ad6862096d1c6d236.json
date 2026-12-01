@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT condition_entry, type, value1, value2, value3, value4, flags FROM vanilla.conditions",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "condition_entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.conditions",
+            "name": "condition_entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.conditions",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "value1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.conditions",
+            "name": "value1"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "value2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.conditions",
+            "name": "value2"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "value3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.conditions",
+            "name": "value3"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "value4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.conditions",
+            "name": "value4"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "flags",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.conditions",
+            "name": "flags"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0828e4ed3599ecd061e04b8f928d5940d7e3586ad5fcbe6ad6862096d1c6d236"
+}

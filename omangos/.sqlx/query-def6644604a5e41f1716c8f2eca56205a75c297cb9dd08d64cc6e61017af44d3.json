@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.account_instances_entered (account_id, instance_id, expire_unix) VALUES ($1, $2, $3) ON CONFLICT (account_id, instance_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "def6644604a5e41f1716c8f2eca56205a75c297cb9dd08d64cc6e61017af44d3"
+}

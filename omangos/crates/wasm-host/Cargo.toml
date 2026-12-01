@@ -1,0 +1,26 @@
+[package]
+name        = "wasm-host"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "The wasmtime host for the WASM plugin layer: loads plugin components and dispatches events into the world."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow        = { workspace = true }
+parking_lot   = { workspace = true }
+shared        = { path = "../shared" }
+sqlparser     = { workspace = true }
+sqlx          = { workspace = true }
+thiserror     = { workspace = true }
+tokio         = { workspace = true }
+tracing       = { workspace = true }
+wasmtime      = { workspace = true }
+wasmtime-wasi = { workspace = true }
+world-core    = { path = "../world-core", features = ["plugins"] }
+
+[dev-dependencies]
+db = { path = "../db" }

@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT phase, timer_ms, killed_bosses, counters FROM vanilla.world_event_state WHERE event_key = 'scourge_invasion'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "phase",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_event_state",
+            "name": "phase"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "timer_ms",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_event_state",
+            "name": "timer_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "killed_bosses",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_event_state",
+            "name": "killed_bosses"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "counters",
+        "type_info": "Int4Array",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_event_state",
+            "name": "counters"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e96d98acd3109b61ad685a729507ff84bc98fdf5e94e6ca63380865a3b283ea7"
+}

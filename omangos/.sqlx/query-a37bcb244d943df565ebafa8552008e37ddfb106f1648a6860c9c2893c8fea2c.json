@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT encounters_mask FROM vanilla.instance WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "encounters_mask",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance",
+            "name": "encounters_mask"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a37bcb244d943df565ebafa8552008e37ddfb106f1648a6860c9c2893c8fea2c"
+}

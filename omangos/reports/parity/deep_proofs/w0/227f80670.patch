@@ -1,0 +1,125 @@
+diff --git a/crates/world-core/src/ai.rs b/crates/world-core/src/ai.rs
+index b31a7181..bef81c37 100644
+--- a/crates/world-core/src/ai.rs
++++ b/crates/world-core/src/ai.rs
+@@ -658,6 +658,16 @@ impl AiStore {
+         store
+     }
+ 
++    /// A store holding only spell list `id` — the seam the `.npc spelllist` test drives.
++    #[cfg(test)]
++    #[must_use]
++    pub(crate) fn for_spell_list_test(id: u32, list: crate::spell_list::SpellList) -> Self {
++        Self {
++            spell_lists: crate::spell_list::SpellListStore::for_test(id, list),
++            ..Self::default()
++        }
++    }
++
+     /// A broadcast text line.
+     #[must_use]
+     pub fn text(&self, id: u32) -> Option<&AiText> {
+diff --git a/crates/world-core/src/spell_list.rs b/crates/world-core/src/spell_list.rs
+index 114127b3..a1b792a8 100644
+--- a/crates/world-core/src/spell_list.rs
++++ b/crates/world-core/src/spell_list.rs
+@@ -156,6 +156,15 @@ impl SpellListStore {
+         Self::default()
+     }
+ 
++    /// A store holding only list `id` — a test seam.
++    #[cfg(test)]
++    #[must_use]
++    pub(crate) fn for_test(id: u32, list: SpellList) -> Self {
++        let mut store = Self::default();
++        store.lists.insert(id, list);
++        store
++    }
++
+     /// The list for `id`, if any.
+     #[must_use]
+     pub fn get(&self, id: u32) -> Option<&SpellList> {
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..a25b1785 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -70295,14 +70295,15 @@ impl MapState {
+                         .iter()
+                         .map(|spell| {
+                             format!(
+-                                "spell {} (pos {}): initial {}-{}ms, repeat {}-{}ms, prob {}",
++                                "spell {} (pos {}): initial {}-{}ms, repeat {}-{}ms, prob {} CombatCondition {}",
+                                 spell.spell_id,
+                                 spell.position,
+                                 spell.initial_min,
+                                 spell.initial_max,
+                                 spell.repeat_min,
+                                 spell.repeat_max,
+                                 spell.probability,
++                                spell.combat_condition,
+                             )
+                         })
+                         .collect(),
+@@ -121299,6 +121300,62 @@ mod tests {
+         );
+     }
+ 
++    /// `.npc spelllist` prints each spell's `CombatCondition` (upstream 227f80670 appended
++    /// `CombatCondition %d` to the per-spell readout).
++    ///
++    /// upstream: classic/src/game/Chat/NpcCommands.cpp `ChatHandler::HandleNpcListSpells`
++    #[tokio::test]
++    async fn npc_spelllist_prints_the_combat_condition() {
++        // Arrange — a creature on list 77 whose one spell is gated by combat condition 12.
++        let mut fixture = TestMap::new();
++        let spell = crate::spell_list::SpellListSpell {
++            position: 0,
++            spell_id: 133,
++            flags: 0,
++            combat_condition: 12,
++            target: crate::spell_list::SpellListTargeting {
++                id: crate::spell_list::hardcoded::CURRENT,
++                kind: crate::spell_list::targeting_type::HARDCODED,
++                param1: 0,
++                param2: 0,
++                param3: 0,
++                unit_condition: -1,
++            },
++            script_id: 0,
++            probability: 100,
++            initial_min: 0,
++            initial_max: 0,
++            repeat_min: 0,
++            repeat_max: 0,
++            disabled_for_ai: false,
++        };
++        fixture.map().sim.ai_store = Arc::new(crate::ai::AiStore::for_spell_list_test(
++            77,
++            crate::spell_list::SpellList {
++                support_chance: 0,
++                ranged_chance: 0,
++                spells: vec![spell],
++            },
++        ));
++        let creature = fixture.spawn_creature(|creature| creature.spell_list_id = 77);
++        let gm = fixture.spawn_player(|player| player.gm_level = commands::security::ADMINISTRATOR);
++        fixture.map().sim.selections.insert(gm, creature);
++        let _ = gm_replies(&mut fixture, gm);
++
++        // Act
++        fixture.map().run_gm_command(
++            gm,
++            commands::GmCommand::Npc(commands::NpcCommand::SpellList),
++        );
++
++        // Assert
++        let replies = gm_replies(&mut fixture, gm);
++        assert!(
++            replies.iter().any(|line| line.contains("CombatCondition 12")),
++            "the readout must carry the spell's combat condition, got {replies:?}"
++        );
++    }
++
+     /// `.npc allowmove` is a world-wide toggle, so the map task must hand it to the world registry
+     /// rather than answer it locally: a per-map flag would report a different state to two GMs
+     /// standing on different continents.

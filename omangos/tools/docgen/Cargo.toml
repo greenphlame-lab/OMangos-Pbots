@@ -1,0 +1,19 @@
+[package]
+name        = "docgen"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Generates the GM-command reference and example server configs from the code."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow        = { workspace = true }
+clap          = { workspace = true }
+db            = { path = "../../crates/db" }
+realmd        = { path = "../../bin/realmd" }
+syn           = { workspace = true }
+toml          = { workspace = true }
+vanilla-world = { path = "../../bin/vanilla-world" }

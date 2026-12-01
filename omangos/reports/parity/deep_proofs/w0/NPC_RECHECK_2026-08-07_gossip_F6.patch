@@ -1,0 +1,109 @@
+diff --git a/crates/world-core/src/world/gossip_state.rs b/crates/world-core/src/world/gossip_state.rs
+index 79954ba3..c84bab7d 100644
+--- a/crates/world-core/src/world/gossip_state.rs
++++ b/crates/world-core/src/world/gossip_state.rs
+@@ -868,7 +868,9 @@ pub(crate) fn build_gossip(
+             action_poi_id: row.action_poi_id,
+         });
+     }
+-    let quests = if top_level {
++    // upstream: PrepareGossipMenu drops `canSeeQuests` for a creature whose live
++    // UNIT_NPC_FLAG_QUESTGIVER is off (scripts toggle it at runtime).
++    let quests = if top_level && creature.npc_flags & npcflag::QUESTGIVER != 0 {
+         world.quest_menu_items(player, giver)
+     } else {
+         Vec::new()
+@@ -1719,4 +1721,93 @@ mod tests {
+             "the conversation-ending row credits the speak-to objective"
+         );
+     }
++
++    /// A friendly-faction fixture: the player's race template and the NPC template coincide, so
++    /// `can_interact`'s reaction test passes.
++    fn friendly_fixture(fixture: TestMap) -> TestMap {
++        fixture.with_dbc(|dbc| {
++            dbc.push_race(1, 49, 50, 1);
++            dbc.push_faction_template(1, 10, 0b01, 0b01, 0);
++        })
++    }
++
++    /// `(options, quests)` of the last `SMSG_GOSSIP_MESSAGE` sent to `who`, if any.
++    fn last_gossip(
++        fixture: &mut TestMap,
++        who: ObjectGuid,
++    ) -> Option<(
++        Vec<wire::messages::GossipOption>,
++        Vec<wire::messages::QuestOption>,
++    )> {
++        fixture
++            .drain_packets(who)
++            .into_iter()
++            .filter_map(|out| match out {
++                Outgoing::Packet { opcode, body } if opcode == wire::SMSG_GOSSIP_MESSAGE => {
++                    match wire::messages::parse_server(opcode.get(), &body) {
++                        Ok(wire::messages::ServerPacket::GossipMessage {
++                            options, quests, ..
++                        }) => Some((options, quests)),
++                        _ => None,
++                    }
++                }
++                _ => None,
++            })
++            .next_back()
++    }
++
++    /// PROVER (NPC_RECHECK gossip#F6): a creature whose `UNIT_NPC_FLAG_QUESTGIVER` is off (a script
++    /// cleared it) lists no quests in its gossip menu.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::PrepareGossipMenu` (:11719-11720)
++    /// `if (pSource->GetTypeId() == TYPEID_UNIT && canSeeQuests && !((Creature*)pSource)->isQuestGiver())
++    /// canSeeQuests = false;`
++    #[tokio::test]
++    async fn prover_gossip_f6_a_creature_without_the_questgiver_flag_lists_no_quests() {
++        const MENU_ID: u32 = 4003;
++        const GIVER: u32 = 902;
++        const QUEST: u32 = 21;
++        let mut fixture = TestMap::new()
++            .with_gossip_menu_options([(
++                MENU_ID,
++                vec![crate::npc::GossipOption {
++                    id: 0,
++                    text: crate::locales::LocaleText::new("Hello.".to_owned()),
++                    option_id: crate::npc::option::GOSSIP,
++                    npc_flag: crate::world::npcflag::GOSSIP,
++                    ..crate::npc::GossipOption::default()
++                }],
++            )])
++            .with_creature_quests(
++                [crate::quests::QuestTemplate {
++                    entry: QUEST,
++                    title: "Q".to_owned(),
++                    max_level: 255,
++                    method: 2,
++                    ..crate::quests::QuestTemplate::default()
++                }],
++                [(GIVER, vec![QUEST])],
++            );
++        let player = fixture.spawn_player(|_| {});
++        let with_flag = fixture.spawn_creature(|creature| {
++            creature.entry = GIVER;
++            creature.npc_flags = crate::world::npcflag::GOSSIP | crate::world::npcflag::QUESTGIVER;
++            creature.gossip_menu_id = MENU_ID;
++        });
++        let flag_cleared = fixture.spawn_creature(|creature| {
++            creature.entry = GIVER;
++            creature.npc_flags = crate::world::npcflag::GOSSIP;
++            creature.gossip_menu_id = MENU_ID;
++        });
++
++        super::prepare_gossip(fixture.map(), player, with_flag, MENU_ID, true);
++        let (_, quests) = last_gossip(&mut fixture, player).expect("menu sent");
++        assert_eq!(quests.len(), 1, "precondition: a questgiver lists its quest");
++        super::prepare_gossip(fixture.map(), player, flag_cleared, MENU_ID, true);
++        let (_, quests) = last_gossip(&mut fixture, player).expect("menu sent");
++        assert!(
++            quests.is_empty(),
++            "with UNIT_NPC_FLAG_QUESTGIVER cleared the menu carries no quests"
++        );
++    }
+ }

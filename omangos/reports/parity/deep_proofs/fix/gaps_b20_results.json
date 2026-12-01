@@ -1,0 +1,472 @@
+[
+ {
+  "branch": "fix/deep-gap20-reports-b",
+  "head": "cb14a310",
+  "fixed": [
+   {
+    "id": "REPORT: reports/parity/handlers__LootHandler.md (F7 'Suspected upstream bug' dead-looter silent return; F1 mention)",
+    "test": "world::loot_state::corpse_loot_tests::a_dead_looter_is_refused_with_player_not_found_not_silence",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/loot_state.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/handlers__LootHandler.md",
+    "summary": "db0d6565: HandleLootOpcode's bare `if (!IsAlive()) return;` leaves the client stuck in the loot kneel; vMaNGOS answers LOOT_ERROR_PLAYER_NOT_FOUND. loot_corpse now sends it. Filed as U?? 'A dead looter is refused in silence'."
+   },
+   {
+    "id": "REPORT: reports/parity/maps__Map_object_management.md (F2 Remove<T> leak 'replicated bug-for-bug'; Add(Player*) UB section; preamble 'three upstream bugs replicated')",
+    "test": "maps::tests::an_object_that_drifts_off_map_is_still_removed (rewritten from an_object_that_drifts_off_map_is_not_removed, which pinned the leak)",
+    "red_seen": true,
+    "files": "crates/world-core/src/maps.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/maps__Map_object_management.md",
+    "summary": "4b97f929: Map::Remove<T> returns before unlinking an off-grid object, so it is never removed or deleted (its own Remove(Player*) overload cleans up first). Map::remove now logs and removes from the clamped border cell. Filed U?? 'An object off the grid is never removed from the map' (also covers Add(Player*)'s out-of-range Cell, which the port does not reproduce). Preamble resolved: swimming=U131, slope=U123, max_z not a bug."
+   },
+   {
+    "id": "REPORT: reports/parity/quests__QuestHandler.md ('Suspected upstream bug' QUEST_FLAGS_RAID) + reports/parity/TRIAGE_quests.md (raid gate 'bug-for-bug ... match it')",
+    "test": "quests::tests::raid_gate_admits_the_raid_type_or_the_questflags_bit (rewritten from raid_gate_reads_the_type_column_not_the_questflags_bit, which pinned the bug)",
+    "red_seen": true,
+    "files": "crates/world-core/src/quests.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/quests__QuestHandler.md, reports/parity/TRIAGE_quests.md",
+    "summary": "ef86e47d + cb14a310: upstream IsAllowedInRaid reads only Type==62, so 26 quests carrying QUEST_FLAGS_RAID (mostly AV/AB battleground quests) give no kill credit inside their battleground raid. vMaNGOS reads the flag too; is_allowed_in_raid_cfg now admits type OR flag. Filed U?? 'Battleground quests carrying `QUEST_FLAGS_RAID` get no credit in a raid'."
+   },
+   {
+    "id": "REPORT: reports/parity/quests__Player_quest.md (F7 second 'Suspected upstream bug, NOT replicated' post-XP level toast)",
+    "test": "none new: the port reads the pre-grant level and the ding lands asynchronously via MapCommand::ApplyLevelUp, so no in-turn-in test can be red",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/questgiver_ops.rs (comment), docs/porting/UPSTREAM_BUGS.md, reports/parity/quests__Player_quest.md",
+    "summary": "315c0934: already not mirrored. Filed the undocumented upstream bug as U?? 'A turn-in that reaches the level cap shows no XP and money it never paid' (RewardQuest GiveXP before SendQuestReward re-reads the level; vMaNGOS same). Code comment cites it."
+   },
+   {
+    "id": "REPORT: reports/parity/entities__Player_save_load.md ('Suspected upstream bug' PlayerbotFactory::InitAmmo thrown cache key)",
+    "test": "existing factory::ammo::tests::rogue_with_thrown_weapon_is_stocked_but_never_loads_it_as_ammo (no code change, playerbot is BOT-BEHAVE's area)",
+    "red_seen": false,
+    "files": "docs/porting/UPSTREAM_BUGS.md, reports/parity/entities__Player_save_load.md",
+    "summary": "315c0934: already not mirrored (thrown bots are stocked). Filed U?? 'A bot with a thrown weapon is never given anything to throw' (GetAmmo(level, 4) vs cache written at index 16)."
+   },
+   {
+    "id": "REPORT: reports/parity/spells__Spell_cast_pipeline.md (POWER_HEALTH refund 'not replicated'; duplicate SMSG_CANCEL_COMBAT 'not replicated'; per-target refund already U113)",
+    "test": "none new: the port already returns early for POWER_HEALTH; 0 carriers",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs (doc comment), docs/porting/UPSTREAM_BUGS.md, reports/parity/spells__Spell_cast_pipeline.md",
+    "summary": "ef86e47d/ff00e8a3: filed latent U?? 'A health-cost spell's miss refund writes the wrong field' (uint16 cast of POWER_HEALTH addresses UNIT_FIELD_POWER1-2); duplicate cancel-combat cites U117."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "REPORT: reports/parity/entities__Player_teleport.md (F4 'remaining cases are bug-for-bug')",
+    "reason": "Not a bug: refusing to teleport a charmed player is TeleportTo's intended HasCharmer guard (Player.cpp:1918). Resolution bullet added (315c0934)."
+   },
+   {
+    "id": "REPORT: reports/parity/entities__WorldObject_spatial.md ('Upstream bug replicated' GetHeightInRange)",
+    "reason": "Already fixed as U107 (nav height_in_range uses true distance). Resolution added (315c0934)."
+   },
+   {
+    "id": "REPORT: reports/parity/gameobject__types.md + handlers__QueryHandler.md F8 (GO_FLAG_LOCKED dead arm)",
+    "reason": "Already filed/fixed as U137 (497e445a); QueryHandler F8 got a Resolution citing it (315c0934). Other gameobject mentions are 'mirrors the C++' wording."
+   },
+   {
+    "id": "REPORT: reports/parity/handlers__MiscHandler.md ('Suspected upstream bug' refused-logout stun)",
+    "reason": "Already fixed as U128 (d4c85dfc); Resolution line appended to the section (315c0934). Other mentions are the selection-mirror feature name."
+   },
+   {
+    "id": "REPORT: reports/parity/handlers__SpellHandler.md (two 'Suspected upstream bug' sections)",
+    "reason": "Not bugs: setUnitTarget null no-op is load-bearing; the channeled cancel-aura return is identical in vMaNGOS HandleCancelAuraOpcode. Resolution lines added (315c0934)."
+   },
+   {
+    "id": "REPORT: reports/parity/HANDOFF.md (bot battleground logout guard 'knowingly NOT bug-for-bug')",
+    "reason": "Already filed/fixed as U127 (5eb335aa); Resolution added (315c0934). Lines 142/177 are 'mirrors' wording."
+   },
+   {
+    "id": "REPORT: reports/parity/instancing__Map_instance.md (F5 zero ghost entrance 'bug-for-bug')",
+    "reason": "Not a code bug: 8 rows have no ghost entrance in the data; both keep the stored z. Resolution added (315c0934)."
+   },
+   {
+    "id": "REPORT: reports/parity/inventory__Bank.md ('Suspected upstream behaviour' all-or-nothing deposit)",
+    "reason": "Not a bug: vMaNGOS HandleAutoBankItemOpcode is the same all-or-nothing CanBankItem; one item move never splits. Resolution added (315c0934)."
+   },
+   {
+    "id": "REPORT: reports/parity/quests__Player_quest.md (F7 uint32 money wrap + closing 'Suspected upstream bug' section)",
+    "reason": "Not a bug: the word is the signed int32's bytes, sent the same way by vMaNGOS; the port already sends it unclamped. Resolutions added (315c0934)."
+   },
+   {
+    "id": "REPORT: reports/parity/quests__Quest_reward_math.md (_CanStoreItem underflow 'replicated by its observable')",
+    "reason": "Already fixed as U138; Resolution added (315c0934)."
+   },
+   {
+    "id": "REPORT: reports/parity/spells__Spell_go_visual.md (255 clamp 'bug-for-bug'; 'Suspected upstream bug: None')",
+    "reason": "Not a bug: SMSG_SPELL_GO counts are one byte on the 1.12 wire. Resolutions added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: reports/parity/spells__SpellEffects_dispel_threat.md (mechanic dispel strips buffs 'Bug-for-bug')",
+    "reason": "Not a bug: vMaNGOS EffectDispelMechanic has no positivity filter either. Resolution added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: reports/parity/spells__SpellEffects_item_enchant.md (no .map tiles 'bug-for-bug')",
+    "reason": "Deployment requirement, not code. Resolution added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: reports/parity/spells__SpellEffects_learn_skill_pet.md (dead-pet feed 'Replicated')",
+    "reason": "Correct behaviour (food kept). Resolution added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: reports/parity/spells__SpellEffects_trigger_script.md (persistent-AA (0,0,0) 'not replicated')",
+    "reason": "Unreachable with real data (every persistent-AA row carries a destination); defensive fallback kept. Resolution added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: reports/parity/taxi__Taxi.md (cubed reach bound)",
+    "reason": "Already resolved in report as not a bug (8f0be012); no change."
+   },
+   {
+    "id": "REPORT: reports/parity/TRIAGE_auras_p0_remainder.md (F31 safe-fall raw entry gate)",
+    "reason": "Not a bug: with any safe fall >= 1.09 yd the curve is already negative below the gate; already ported with test safe_fall_shortens_the_curve_without_lowering_the_entry_gate. Resolution added (ff00e8a3). Ledger TSV rows left untouched."
+   },
+   {
+    "id": "REPORT: reports/parity/TRIAGE_combat_aura_batch.md (aura 169 multiplier 'bug-for-bug')",
+    "reason": "Not a bug: carriers' tooltips say critical strike damage. Resolution added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: reports/parity/TRIAGE_p0_recheck.md (DELTA_split_damage#F2 two mentions)",
+    "reason": "Already fixed as U111. Resolutions added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: reports/parity/TRIAGE_p1.md (channels__Channel#F5 three mentions)",
+    "reason": "Already fixed as U120 (f94ad5b5). Resolutions added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: reports/parity/upstream-triage/Maps-Chat-BG.md + upstream-triage/README.md (AV map-complete honor replicated)",
+    "reason": "Already ported from upstream aa09222a2 in d5a4eec1 (av_reward_honor). Resolutions added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: reports/parity/world_state__WorldState.md (phase-2 modulo 'Suspected upstream bug'; missing caravan row no-op)",
+    "reason": "Modulo already fixed as U121 (cec1c2f9); missing-row no-op is a data gap, not a bug. Resolutions added (ff00e8a3)."
+   },
+   {
+    "id": "REPORT: entities__Player_skills.md, guilds__Guild.md, handlers__CombatHandler.md, handlers__ItemHandler.md, instancing__InstanceData_encounters.md, loot__gather_skin_pickpocket.md, object__values_update_visibility.md, PLAYERBOT_COVERAGE_noncombat.md (all matches)",
+    "reason": "Every match is 'mirror/replicate the C++' wording for a faithful port or a port omission, not a replicated upstream bug (loot__gather's says 'Suspected upstream bug: none'). No code or report change."
+   }
+  ],
+  "new_gaps": [
+   "crates/nav/src/backend_rust.rs `underwater_random_point_needs_a_water_column` is flaky: failed twice in a row (\"a wader walks the puddle's floor\", :3270), then passed 5 runs in a row. The wading ground-branch random draw sometimes finds no point. crates/nav was untouched on this branch.",
+   "instancing__InstanceData_encounters F1 residual: the Rust encounter loader does not port LoadInstanceEncounters' spell-existence skip, so 32 cast-credit rows land in EncounterStore::credits. Harmless only while nothing emits credit type 1.",
+   "combat_math.rs fall_damage doc comment says 14.57 is where the unreduced curve crosses zero. It crosses at 0.2426/0.018 = 13.48; 14.57 is upstream's separate gate constant.",
+   "HasQuestForItem's raid gate: upstream (and vMaNGOS) exempt InBattleGround() when hiding quest drops for a raid group. Check whether map_data_reads.rs:4818/4887 carry that exemption."
+  ],
+  "checks": "All run with CARGO_TARGET_DIR=~/.cache/omangos-fix-1 and SQLX_OFFLINE=true at cb14a310. Passing: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, clippy -p world-core --no-default-features, clippy bot-debug (playerbot/-host/-world/world-core/vanilla-world), typos, ast-grep scan, docgen --check, parity drift (0 errors / 0 warnings across 263 reports), cargo test --workspace --doc, and nextest bot-debug (5528/5528). cargo nextest run --workspace: 7721/7722 passed; the one failure is the flaky nav test underwater_random_point_needs_a_water_column, which passed 5 reruns and whose crate this branch does not touch. All commits are SSH-signed (%G? = G). Five new UPSTREAM_BUGS entries use the U?? placeholder."
+ },
+ {
+  "branch": "fix/deep-gap20-engine",
+  "head": "3f1d3fa0",
+  "fixed": [
+   {
+    "id": "GAP-passive-aura-onapply",
+    "test": "world::aura_state::tests::a_passive_holder_runs_its_aura_script_on_apply",
+    "red_seen": true,
+    "files": "crates/world-core/src/auras.rs, crates/world-core/src/world/aura_state.rs",
+    "summary": "d440b8c9: apply_passive_masked now returns whether it built a holder. The aura-script dispatch (scripted locations, apply-position storage, per-Aura OnApply) moved into dispatch_new_holder_scripts, which both the visible branch and the passive branch call. A no-op re-landing raises no second OnApply. Ashbringer 28282's OnApply now runs."
+   },
+   {
+    "id": "GAP-dot-arms-combat",
+    "test": "world::tests::a_dot_tick_enters_no_combat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "b6f27183: deal_damage arms the combat timer only for DamageKind::Direct. DOT and SPELL_DAMAGE_SHIELD both stay out of SetInCombatWith/TriggerCombatTimer, as in Unit.cpp:1215. Threat is still banked."
+   },
+   {
+    "id": "GAP-cleandamage-null-interrupt",
+    "test": "world::tests::hurt_without_clean_damage_strips_no_damage_breakable_aura",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "e1149154: CleanDamage gains a Swing variant for the white swing, which builds its own CleanDamage and pays its own rage. CleanDamage::None now means exactly the nullptr sources: environmental, GM, script and damage-shield damage. The aura-interrupt/channel-break block is now gated on clean != None (Unit.cpp:919), so a fall no longer strips Drink. Updated a_fully_absorbed_hit_still_breaks_a_damage_flagged_channel: it modelled its hit with apply_damage (no CleanDamage) and now uses a CleanDamage-carrying hit."
+   },
+   {
+    "id": "GAP-dealspelldamage-resetleash",
+    "test": "world::tests::a_procced_spells_damage_pushes_back_no_cast",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs",
+    "summary": "3b993283: new infrastructure for Spell::m_resetLeash. CastState.next_no_leash_reset is a one-shot flag taken by execute_cast_inner, plus a scoped no_leash_reset that TravelingLanding carries to impact. MapState::procced_cast wraps every port site that is equivalent to TriggerProccedSpell: the PROC_TRIGGER_SPELL tail, the dummy-proc tail, the haste tail (Blade Flurry) and the class-script-override tail. Direct CastSpell arms and the deferred combo triggers keep resetting the leash. land_spell and effect_power_burn read landing_damage_kind (Shield when the flag is set). proc_trigger_damage and the POWER_BURN_MANA tick (previously Dot) now deal Shield damage with CleanDamage, as DealSpellDamage(resetLeash=false) does (Unit.cpp:1866). That damage enters no combat and pushes back no cast."
+   },
+   {
+    "id": "GAP-cthun-mouth-tentacle",
+    "test": "kalimdor::temple_of_ahnqiraj::raid_parity_tests::{cthun_swallows_a_raider_through_the_mouth_tentacle, the_mouth_tentacles_ride_ending_ports_its_rider_into_the_stomach, landing_in_the_stomach_starts_the_digestive_acid}",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs, crates/content/src/lib.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "79ffcdf9 + cb10f650: ported the CThunMouthTentacle aura script, bound by its spell_scripts name spell_cthun_mouth_tentacle. When the EFFECT_INDEX_0 aura of 26332 is removed, the rider casts 26220. swallow_random now makes the picked raider cast 26332 on themselves, every 10 s to match 26236's amplitude (was a direct teleport plus acid every 15 s). The swallow red was seen on the assertion; the two script tests were red only as missing types. Upstream bug fixed and documented as U?? 'A swallowed raider never gets Digestive Acid': 26220 triggers 26479 (SCRIPT_EFFECT), which has no upstream handler, so the raider never gets the acid and the eject at the foot area trigger never finishes. The new DigestiveAcidEnter is bound to 26479 by id, and CODE_BOUND_SPELL_SCRIPT_IDS now includes 26479."
+   },
+   {
+    "id": "GAP-mutatebug-aura-not-present",
+    "test": "kalimdor::temple_of_ahnqiraj::raid_parity_tests::a_mutated_bug_keeps_its_poison_and_charges_the_closest_raider",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs, crates/world-core/src/world.rs",
+    "summary": "ee90143a: MutateBug casts Virulent Poison only if the aura is absent (CAST_AURA_NOT_PRESENT). The faction change and zone pull apply only to a creature. It then calls the new ScriptCtx::attack_closest_enemy (UnitAI::AttackClosestEnemy: the closest unit on the threat list; a unit already swinging switches victim and SMSG_ATTACKSTART is re-sent). Stress-tested 20x because set_in_combat_with_zone's first pick varies with HashMap order."
+   },
+   {
+    "id": "GAP-immune2-verdict",
+    "test": "world::spell_math::tests::{a_school_immune_target_is_classified_immune_not_a_hit, a_positive_spell_is_immuned_only_by_a_negative_school_immunity, a_negative_spell_pierces_a_school_immunity_it_can_pierce, dispel_and_mechanic_immunity_reject_before_any_roll}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/spell_math.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs, crates/world-core/src/spells/spell_miss.rs",
+    "summary": "04bd9ec5: re-checked and confirmed. Unit::SpellHitResult returns SPELL_MISS_IMMUNE for every IsImmuneToSpell arm (dispel, school, spell mechanic). IMMUNE2 comes only from WriteSpellGoTargets when effectHitMask==0, and AddUnitTarget builds that mask from IsImmuneToSpellEffect alone. spell_immunity_verdict now answers IMMUNE. The CheckCast positive refusal and the dynobject per-target filter used '== IMMUNE2' as their IsImmuneToSpell test; they now call the new aura_immune_to_spell. The damage-shield IMMUNE2->IMMUNE remap was removed as dead. Updated the existing spell_math tests that pinned IMMUNE2."
+   },
+   {
+    "id": "GAP-channel-list-static-prefix",
+    "test": "commands::tests::the_channel_list_static_flag_accepts_any_prefix_of_the_literal",
+    "red_seen": true,
+    "files": "crates/world-core/src/commands.rs",
+    "summary": "a88dbf79 + 3f1d3fa0: '.channel list [max] [static]' now accepts any non-empty, case-sensitive prefix of 'static', as ExtractLiteralArg does, so '.channel list 10 st' works. The rule lives in is_literal_arg, which the .cast triggered flag now shares."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "WriteSpellGoTargets' IMMUNE2 rewrite is not ported (Spell.cpp:4070-4079): a target whose per-effect immunities (IsImmuneToSpellEffect) leave effectHitMask == 0 belongs in SMSG_SPELL_GO's miss list as SPELL_MISS_IMMUNE2. The port's land_spell (world.rs, the `effect_mask == 0` early return after spell_effect_immunity_mask) treats it as a silent hit. The SPELL_ATTR_EX_REQUIRE_ALL_TARGETS rewrite at :706-718 is also unported.",
+   "begin_attack (world.rs) is a no-op when the attacker already has a melee entry, so ScriptCtx::attack / AttackStart on a creature already fighting never switches its victim. Upstream Unit::Attack switches the victim and re-sends SMSG_ATTACKSTART. Every content script that re-targets through ctx.attack() is affected; only the new attack_closest_enemy handles the switch.",
+   "MapState::set_in_combat_with_zone (world.rs) begin_attacks `players.first()`, an arbitrary HashMap-order pick. Upstream Creature::SetInCombatWithZone only adds threat/combat and leaves the victim choice to the AI.",
+   "C'Thun phase 2 still hand-drives the other tentacle spells: Giant Claw/Giant Eye are direct summon_at calls on a timer. Upstream uses 26216/26217 and 26768/26767 through SummonCThunTentacles, and StopSpawningTentacles removes those auras.",
+   "DealDamage's aura-interrupt loop skips the hitting spell's own auras (`if (spellInfo && spellInfo->Id == aura.second->GetId()) continue;`) and auras applied after the spell started travelling (Unit.cpp:927-938). aura_state::interrupt_auras as called from deal_damage receives neither the spell id nor the travel time."
+  ],
+  "checks": "All green at 3f1d3fa0, run across the whole workspace: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --all-targets --features bot-debug -D warnings; cargo nextest run --workspace (7730 passed); nextest with --features bot-debug on the same five crates (5532 passed); typos; ast-grep scan; cargo run -p docgen -- --check. Every commit is SSH-signed (key me@carlg.tech). One slip: 79ffcdf9 was committed before clippy had finished and carried doc_markdown errors. The follow-up commit cb10f650 fixes them, so the history has one intermediate commit that fails clippy."
+ },
+ {
+  "branch": "fix/deep-gap20-reports-a",
+  "head": "44fecb1f",
+  "fixed": [
+   {
+    "id": "ai__ScriptMgr_dbscripts#F2",
+    "test": "world::go_use_state::tests::a_scripted_close_of_a_resting_open_door_reopens_after_the_reset_delay, a_scripted_open_of_an_activated_closed_door_resets_it",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/go_use_state.rs, reports/parity/ai__ScriptMgr_dbscripts.md",
+    "summary": "e7e81723. The 'auto-reset not replicated' note was a port gap, not an upstream bug. change_door now follows UseOpenableObject: an activated door is reset (its pending reset dropped), a door at rest is used in either direction and swings back after the script delay. Only a BUTTON target follows the door."
+   },
+   {
+    "id": "AURA_STACKING_SWEEP#F8 (zero amount)",
+    "test": "world::spell_math::tests::a_zero_existing_effect_does_not_outrank_a_negative_incoming_one",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/spell_math.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/AURA_STACKING_SWEEP.md",
+    "summary": "85152137. IsSimilarExistingAuraStronger took magnitudes only when both amounts were < 0, so a 0 existing effect refused a -30 reduction. It now compares magnitudes when neither amount is positive. Filed as U?? (A zero-strength aura outranks a real reduction)."
+   },
+   {
+    "id": "AURA_STACKING_SWEEP F1 'Suspected upstream bug' item 1",
+    "test": "world::aura_state::tests::a_refused_holder_removes_none_of_the_holders_it_would_displace",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/aura_state.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/AURA_STACKING_SWEEP.md",
+    "summary": "85152137. RemoveNoStackAurasDueToAuraHolder removed conflicting holders and only then refused the newcomer. no_stack_removals now returns NoStackOutcome::refused() with no removals. Filed as U?? (A refused aura still strips the auras it would have replaced)."
+   },
+   {
+    "id": "combat__Unit_RollMeleeOutcome#F12",
+    "test": "combat::tests::an_elemental_white_swing_converts_full_resists_into_extra_misses (updated: it had pinned the truncation)",
+    "red_seen": true,
+    "files": "crates/world-core/src/combat.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/combat__Unit_RollMeleeOutcome.md",
+    "summary": "529deffa. The elemental resist-to-miss conversion integer-divided the uint32 column by 100 (550 gave 5.0, not 5.5). It is now a float division, matching upstream's other reader of the column (CalculateSpellResistChance). Filed as U??."
+   },
+   {
+    "id": "DELTA_new_content_aqu_hint_scourge#F8 (Barrens family-mask overlap)",
+    "test": "kalimdor::the_barrens::tests::the_venture_co_counters_answer_only_their_own_rogue_ability",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/the_barrens.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/DELTA_new_content_aqu_hint_scourge.md",
+    "summary": "3d627ff1. Gallywix's and the Lookouts' masks (0x800200 and 0x820000) share bit 0x800000, which every 1.12 rogue melee ability carries. The masks are now the bit only the intended spell has: 0x200 for Ambush, 0x20000 for Eviscerate (both checked in the DB). Filed as U??."
+   },
+   {
+    "id": "DELTA_SWEEP_SUMMARY row 11 (IS_CHANNELING quirk)",
+    "test": "world::tests::is_channeling_reads_the_channel_not_the_cast_bar",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/conditions.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/DELTA_SWEEP_SUMMARY.md",
+    "summary": "b627e894. UnitCondition IS_CHANNELING and IS_CHANNELING_SPELL were copied from IS_CASTING and read the generic cast slot. MapUnitView::is_channeling now reads the live channel. No live row references these conditions. Filed as U??."
+   },
+   {
+    "id": "DISPATCH_COVERAGE_AURAS#F63 (Unmount bug-for-bug)",
+    "test": "world::tests::an_ending_mount_aura_leaves_a_command_mount_up",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/DISPATCH_COVERAGE_AURAS.md",
+    "summary": "a8f177b2. Unit::Unmount(aura) never reads the aura it is given, so an ending mount aura zeroed a taxi or command model. The AURA_MOUNTED removal arm now leaves a custom model that is not the aura's own. Filed as U??."
+   },
+   {
+    "id": "DUNGEON_AUDIT_midhigh (HakkarSummoned dead code, 'replicated by omission')",
+    "test": "eastern_kingdoms::sunken_temple::hakkar_summoned_tests::the_avatar_summoned_spell_sweeps_the_nearby_evil_circles",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/sunken_temple.rs, crates/content/src/lib.rs, reports/parity/DUNGEON_AUDIT_midhigh.md",
+    "summary": "ee10f6d6 and fa7c7f88. Ported spell_hakkar_summoned (12948), bound by id and by name: it force-despawns the evil circles within 40 yd of the caster. No 1.12 data casts 12948, and no caster is invented. The code-bound id list is extended."
+   },
+   {
+    "id": "DUNGEON_AUDIT_midhigh F-2 (ZF End Door leniency vs mirror upstream)",
+    "test": "kalimdor::zulfarrak::tests::both_pyramid_bosses_dying_completes_the_pyramid_but_leaves_the_end_door_to_weegli (rewritten from the test that pinned the leniency)",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/zulfarrak.rs, reports/parity/DUNGEON_AUDIT_midhigh.md",
+    "summary": "ee10f6d6. CMaNGOS and vMaNGOS both leave the End Door to Weegli's barrel (141612 -> 11195; the spell_script_target row and GameObjectActions DESTROY both exist). The pyramid DONE arm no longer opens the door; the reload arm is kept."
+   },
+   {
+    "id": "DUNGEON_AUDIT_raids_b (Ossirian crystal cleanup mirrors an upstream bug)",
+    "test": "kalimdor::ruins_of_ahnqiraj::aq20_instance_tests::an_ossirian_wipe_sweeps_his_crystals",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/ruins_of_ahnqiraj.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/DUNGEON_AUDIT_raids_b.md",
+    "summary": "54d2ef03. Upstream gates the sweep on `type == FAIL`, so it never runs. An Ossirian FAIL now despawns the crystals, all of them because the port has no pre-pull crystal to keep. Filed as U??."
+   },
+   {
+    "id": "DUNGEON_AUDIT_raids_c RC-14 (Sapphiron lost after a reload that saved a wipe, kept bug-for-bug)",
+    "test": "eastern_kingdoms::naxxramas::tests::a_restored_failed_slot_resummons_sapphiron_on_player_enter",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/naxxramas.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/DUNGEON_AUDIT_raids_c.md",
+    "summary": "b319a51b. on_player_enter re-summons Sapphiron for a restored FAIL slot as well as SPECIAL. Only his evade writes FAIL, after he has hatched. Filed as U??."
+   },
+   {
+    "id": "DUNGEON_AUDIT_raids_c RC-19 (KT exit door re-opened by the phase-2 IN_PROGRESS re-assert)",
+    "test": "eastern_kingdoms::naxxramas::tests::kelthuzads_phase_two_aggro_keeps_the_exit_door_sealed",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/naxxramas.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/DUNGEON_AUDIT_raids_c.md",
+    "summary": "b319a51b. The TYPE_KELTHUZAD arm now toggles the exit door only when the slot actually changes. The existing pull/wipe/win toggle test is unchanged and green. Filed as U??."
+   },
+   {
+    "id": "entities__Pet#F4 (GivePetLevel TP on level-down, replicated)",
+    "test": "world::tests::capping_a_hunter_pet_down_takes_back_its_levels_training_points",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md, reports/parity/entities__Pet.md",
+    "summary": "be6491fe. give_pet_level now moves training points by (new - old level) * (loyalty - 1), matching the level*(loyalty-1) balance upstream keeps on loyalty changes. A cap-down no longer grants points. Filed as U??."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "auras__SpellAuras_handlers#F3 (Enrage cancels a pending auto-attack)",
+    "reason": "Not replicated. The port binds nothing to 5229 (enrage_carries_no_forced_combat_script), so the swing is never cancelled. Upstream's m_dummyCombatState is written but never read. Filed as U?? with a Resolution bullet; no code change (55588d20, 529deffa)."
+   },
+   {
+    "id": "auras__SpellAuras_periodic F7 + F6 'Suspected upstream bug'",
+    "reason": "Not a bug. Burning Adrenaline's periodic trigger is 23619, a self-applied aura with no damage. The explosion and death are explicit self-casts in HandlePeriodicTriggerSpell's removal case (SpellAuras.cpp:3106-3111). F6 claims no bug. Resolution lines added."
+   },
+   {
+    "id": "AURA_STACKING_SWEEP F1 'Suspected upstream bug' items 2-4",
+    "reason": "None changes behaviour on 1.12 data: a dead local, a TBC whitelist that no 1.12 spell reaches, and an asymmetry that only arises when both spells are the same. Recorded in the section's Resolution."
+   },
+   {
+    "id": "bg__BattleGroundAV#F2 (HandleQuestComplete dead code)",
+    "reason": "Already ported and wired: U15 (e157dd89), with U16-U18 for the body. Added a Resolution and corrected the code comments that cited U14-U17 to U15-U18 (73b8951a)."
+   },
+   {
+    "id": "bg__BattleGround_base (offline-queue stale head)",
+    "reason": "The stall is not replicated: drain_expired_offline_holds drains every due hold at once. Leaving a player who is no longer on the roster unflagged is correct. Filed as U??; no code change."
+   },
+   {
+    "id": "bg__BattleGround_base (RewardQuestComplete inert)",
+    "reason": "Not a bug on classic. The spells 43475/43483/43484 and their quests do not exist in 1.12, so there is no reward to restore."
+   },
+   {
+    "id": "bg__BattleGround_base F11 correction / #F15 half (2) 'not bug-for-bug'",
+    "reason": "Already fixed and filed as U127 (bot logged out or evicted mid-match). Resolution bullets added."
+   },
+   {
+    "id": "channels__Channel F5 + 'Suspected upstream bug' section",
+    "reason": "Already fixed as U120 (f94ad5b5). Resolution lines added."
+   },
+   {
+    "id": "CLASS_hunter (Wyvern Sting stunned-skip 'mirrored')",
+    "reason": "Already fixed as U105 (18ae1644). The code comments cited it as U32 and now say U105 (73b8951a)."
+   },
+   {
+    "id": "CLASS_warrior F5/F6 Retaliation",
+    "reason": "Already not mirrored: U31, pinned by retaliation_answers_a_frontal_swing_once_and_ignores_a_rear_swing."
+   },
+   {
+    "id": "combat__ThreatManager#F4 (random threat-list pick may hit an NPC)",
+    "reason": "Not a bug. An NPC on the threat list is an enemy the creature is fighting. Abilities that must hit players already use player_attackers_of."
+   },
+   {
+    "id": "combat__Unit_RollMeleeOutcome#F8 (in-place difference -= 10) + F7 'none'",
+    "reason": "Not a bug. The decrement is what makes the classic 9% hit cap against a +3 boss reach 0% miss (5+1+1+2). F7 claims no bug."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F39 / DUNGEON_AUDIT_low_kalimdor 'Suspected upstream bug (replicated)'",
+    "reason": "Already fixed as U81 (df59b672). Resolution bullets added."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F27 / DUNGEON_AUDIT_brd BRD-11 (Exploding Heart sqrt5 leash)",
+    "reason": "Already fixed as U80 (fa0f9cf1). Resolution added to BRD-11."
+   },
+   {
+    "id": "DEEP_W9_social_economy F10 + summary note",
+    "reason": "Already fixed as U69 (74653581). Summary Resolution added."
+   },
+   {
+    "id": "DELTA_conditions_engine (WSE DAY tm_mday + 1)",
+    "reason": "Kept: not shown to be a bug. The function table transcribes the client's (CLOCK_HOUR has the same +1), and vMaNGOS has no worldstate expressions. It is unobservable: the only DAY rows, 2990 and 2991, evaluate true under either base because worldstate 1973 is never written."
+   },
+   {
+    "id": "DELTA_effect_aura_tail#F2 (negative EffectDurabilityDamagePCT on the all-items arm)",
+    "reason": "Not replicated: effect_count floors the value at 0 and 0 is rejected. Filed as U??; no code change."
+   },
+   {
+    "id": "DELTA_eventai_fill#F7 / #F11 / #F12",
+    "reason": "F7: the extra row params are stray data and [0,0] windows are authored, so not bugs. F11 mode 2 already follows upstream's own fix 94e6e4d23 (17ae6703). Upstream's mode-1 call shifts spawnGroupId into the `self` slot; the port does not copy that, and it is now filed as U??. F12 is already U115."
+   },
+   {
+    "id": "DELTA_new_content_aqu_hint_scourge F5 (shard heal veto) / F6 (intact shard dead end) / Slim asymmetry",
+    "reason": "F5 has no healer: no faction-1630 creature has a heal in its spell list. F6's premise is refuted: six minions' EventAI death rows cast 28032 Zap Crystal, and spell_script_target names 16136. The Slim asymmetry is that NPC's own threshold; its lethal arm is U124. No code change."
+   },
+   {
+    "id": "DELTA_server_loop (startup mail purge 'not replicated')",
+    "reason": "Not a gap. The purge deletes only rows the periodic pass also deletes, and mail_reap_interval's first tick runs at boot."
+   },
+   {
+    "id": "DELTA_split_damage#F2",
+    "reason": "Already reverted and filed as U111 (2a4b147f). Resolution and status line updated."
+   },
+   {
+    "id": "DELTA_SWEEP_SUMMARY (Darrowshire militia)",
+    "reason": "The oracle for that script is vMaNGOS (CMaNGOS has none). Its latent bug is not carried, so this is not a CMaNGOS defect and has no UPSTREAM_BUGS entry."
+   },
+   {
+    "id": "DISPATCH_COVERAGE_AURAS #F28 HandleSuppressed / F17+F45 water breathing / F52+F64 mechanic shifts / Mana Shield / U139 / U140",
+    "reason": "F28: not a bug, because the removal pass re-tests IsSuppressedTarget. Water breathing and the mechanic shifts are not replicated and are now filed as U?? (no code change). Mana Shield, water walk and the 39-purge already carried Resolutions."
+   },
+   {
+    "id": "DISPATCH_COVERAGE_EFFECTS#F9 (unchecked TP spend)",
+    "reason": "Not a bug. CheckCast's HasTPForSpell gate (SPELL_FAILED_TRAINING_POINTS) is ported as has_tp_for_spell."
+   },
+   {
+    "id": "DISPATCH_COVERAGE_OPCODES#F24 (quest push byte relayed) + #F25",
+    "reason": "F24 is kept: both oracles relay the byte verbatim and the client's reaction to an out-of-range value is not established. F25 is already U136. Preamble Resolution added."
+   },
+   {
+    "id": "DUNGEON_AUDIT_brd BRD-10 (Hurley mid-march reset) / BRD-14 (zero-amplitude ticks)",
+    "reason": "Not bugs. Hurley keeps walking to the keg room, which is the goal Reset states. Zero amplitude means every update, and the only live carrier, 6727, relies on it."
+   },
+   {
+    "id": "DUNGEON_AUDIT_engine_sweep F-1 (graveyard 2D ranking)",
+    "reason": "Not an upstream bug; already ported as closest_entrance_graveyard (5c0740eb)."
+   },
+   {
+    "id": "DUNGEON_AUDIT_low_kalimdor (WC case-12 non-increment 'mirrored')",
+    "reason": "Already fixed in the port, which advances to step 13, so no behaviour change. This batch filed it as U?? and added the pin the_flight_out_advances_to_the_despawn_step, mutation-checked red (de3b8052)."
+   },
+   {
+    "id": "DUNGEON_AUDIT_midhigh MH-6 (rearm notification, Noxxion DONE->SPECIAL)",
+    "reason": "The rearm's plain reset is intended. The DONE-to-SPECIAL re-entrancy is not replicated (a queued MapEffect, no re-entrancy) and is filed as U??, pinned by slaying_noxxion_stops_the_spew_and_destroys_both_spewers."
+   },
+   {
+    "id": "DUNGEON_AUDIT_mid MID-2 (shared Uldaman altar starter)",
+    "reason": "Not replicated: each keeper holds its own starter. Filed as U??; no code change."
+   },
+   {
+    "id": "DUNGEON_AUDIT_raids_a (Majordomo partial-wipe stall)",
+    "reason": "Already resolved: a reset sweeps the guards and resummons eight (reset_sweeps_summons). Upstream's stall is filed as U??. The on-kill text and sound are listed under new_gaps."
+   },
+   {
+    "id": "DUNGEON_AUDIT_raids_c RC-14 double summon during the hatch / Ouro evade 'mirror'",
+    "reason": "The double summon is already guarded and is now filed as U??. Ouro's evade despawn and spawner respawn is a port gap, not a mirrored bug; listed under new_gaps."
+   },
+   {
+    "id": "DUNGEON_AUDIT_scholo_strat SS-14 (strict-< gambit fuse, re-use detonation)",
+    "reason": "The port already fires on <=, so no behaviour change. Filed as U?? and pinned by a_dawn_gambit_fuse_that_runs_out_exactly_on_a_tick_fires, mutation-checked (251880db). The re-use detonation was already ported."
+   },
+   {
+    "id": "entities__Item (3 of 5 random-property enchants)",
+    "reason": "Not a bug. Enchant fields 5 and 6 are 0 in all 2012 records of ItemRandomProperties.dbc, and upstream's loader reads only three."
+   },
+   {
+    "id": "entities__Player_repop_graveyard#F1 (Northshire/Razor Hill fallback)",
+    "reason": "Not a bug. It is upstream's explicit default for incomplete game_graveyard_zone data (it logs the missing row)."
+   }
+  ],
+  "new_gaps": [
+   "CanPierceImmuneAura's IMMUNITY_PURGES_EFFECT arm tests `miscValue & (1 << Mechanic)` with a 0-based shift (SpellMgr.h:1318), while every other mechanic mask is 1-based. The port mirrors it at crates/world-core/src/world/spell_math.rs:1817 (1_u32.checked_shl(aura_spell.mechanic)). This looks like an unflagged mirrored off-by-one.",
+   "Majordomo Executus's on-kill reaction is unported: CombatAI AddOnKillText(9425) / AddOnKillSound(8036), with a 10 s cooldown and player victims only (boss_majordomo_executus.cpp:97-98, CombatAI.cpp:96-108).",
+   "Ouro's wipe model diverges from upstream: upstream despawns Ouro on evade and respawns the Ouro Spawner from the TYPE_OURO FAIL arm, while the port keeps the summoned Ouro alive (DUNGEON_AUDIT_raids_c, flagged).",
+   "Code comments cite stale UPSTREAM_BUGS numbers: this batch found U14-U17 used for U15-U18, U32 for U105, and U14 for U19. A mechanical audit of every `U<n>` reference in crates/ against the entry titles is owed.",
+   "The ZF End Door now depends on Weegli's barrel chain (gossip 940 -> waypoint script 760713 -> trap 141612 -> 11195 GameObjectActions DESTROY on 146084). Each link is in data and code, but the chain needs a live check.",
+   "The Necrotic Shard crack path (minion EventAI death row -> 28032 Zap Crystal at TARGET_UNIT_SCRIPT_NEAR_CASTER -> 16136) has not been verified end to end in the port, in particular a dead caster casting from its death event.",
+   "HandleSetSelectionOpcode's mirror of the selection onto a non-player mover is not ported (noted in DISPATCH_COVERAGE_OPCODES near line 1207).",
+   "CMaNGOS UseOpenableObject(false) closes only GO_STATE_ACTIVE, so a CLOSE_DOOR on an ACTIVE_ALTERNATIVE door is silently ignored. The port closes it, as vMaNGOS does. This is documented at change_door but has no UPSTREAM_BUGS entry."
+  ],
+  "checks": "All green at 44fecb1f, run in the worktree with CARGO_TARGET_DIR=~/.cache/omangos-fix-0 and SQLX_OFFLINE=true: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; bot-debug clippy (-p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug) -D warnings; cargo nextest run --workspace (7735 passed, 219 skipped); bot-debug nextest (5534 passed, 145 skipped); cargo test --workspace --doc; typos (clean); ast-grep scan (clean); cargo run -p docgen -- --check (clean); cargo run -q -p parity -- drift (0 errors, 0 warnings across 263 reports). All 16 commits are SSH-signed (%G? = G). New UPSTREAM_BUGS entries use '## U?? — <title>' placeholders, to be numbered at merge."
+ }
+]

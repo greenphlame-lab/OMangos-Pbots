@@ -1,0 +1,182 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id, l.position, l.spellid, l.flags, l.combatcondition, l.targetid, l.scriptid, l.availability, l.probability, l.initialmin, l.initialmax, l.repeatmin, l.repeatmax, s.attributesex AS \"attributesex?\" FROM vanilla.creature_spell_list l LEFT JOIN vanilla.spell_template s ON s.id = l.spellid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "spellid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "spellid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "flags"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "combatcondition",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "combatcondition"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "targetid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "targetid"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "scriptid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "scriptid"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "availability",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "availability"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "probability",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "probability"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "initialmin",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "initialmin"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "initialmax",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "initialmax"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "repeatmin",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "repeatmin"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "repeatmax",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_spell_list",
+            "name": "repeatmax"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "attributesex?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "attributesex"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "1db20f50f764ad19d05a695b91425d570f6b6b7404f4a8406ea41bc0c967c208"
+}

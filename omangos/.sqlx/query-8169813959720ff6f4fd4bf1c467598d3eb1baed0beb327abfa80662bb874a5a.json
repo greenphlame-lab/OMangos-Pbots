@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE realm.account SET mute_until = CASE WHEN $2::bigint IS NULL THEN NULL ELSE to_timestamp($2::bigint) END WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8169813959720ff6f4fd4bf1c467598d3eb1baed0beb327abfa80662bb874a5a"
+}

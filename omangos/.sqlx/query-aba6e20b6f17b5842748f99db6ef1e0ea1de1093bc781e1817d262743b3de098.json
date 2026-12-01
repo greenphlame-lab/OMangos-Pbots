@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT displayid1 AS \"displayid1!\", displayid2 AS \"displayid2!\",\n                  displayid3 AS \"displayid3!\", displayid4 AS \"displayid4!\",\n                  displayidprobability1 AS \"displayidprobability1!\",\n                  displayidprobability2 AS \"displayidprobability2!\",\n                  displayidprobability3 AS \"displayidprobability3!\",\n                  displayidprobability4 AS \"displayidprobability4!\"\n           FROM plugins.creature_template_all WHERE entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "displayid1!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid1"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "displayid2!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid2"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "displayid3!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid3"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "displayid4!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid4"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "displayidprobability1!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayidprobability1"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "displayidprobability2!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayidprobability2"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "displayidprobability3!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayidprobability3"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "displayidprobability4!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayidprobability4"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "aba6e20b6f17b5842748f99db6ef1e0ea1de1093bc781e1817d262743b3de098"
+}

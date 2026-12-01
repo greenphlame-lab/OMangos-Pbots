@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, text, text1, chattypeid, languageid FROM vanilla.broadcast_text",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.broadcast_text",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.broadcast_text",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "text1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.broadcast_text",
+            "name": "text1"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "chattypeid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.broadcast_text",
+            "name": "chattypeid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "languageid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.broadcast_text",
+            "name": "languageid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "42766b046000cb450500bfd59f7cec476a92a7f444f23375d7142781419ec8c7"
+}

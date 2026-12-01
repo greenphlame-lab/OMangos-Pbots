@@ -1,0 +1,150 @@
+547c55eb9	scripts	Spell: Fix Melodious Rapture doing nothing for players
+a4b8e3008	scripts	ScriptDevAI: fix Triage quest patient counter (#655)
+e42ef12ef	engine	Remove random chance for empty corpse loot window
+991b5c2e2	other	SOAP: Free the copied context after each request
+8ec338a17	engine	Creature: Preserve base melee attack power
+9b682be61	engine	Loot: Do not roll master loot items the master cannot use himself
+b69d90ad8	engine	Loot: Check item eligibility when looting directly
+4fb9b180a	engine	Loot: Let master looter see conditional items above threshold
+ca0775fe3	scripts	Spell: Remove superfluous LOS check from random target selection Closes https://github.com
+c7066dbd2	scripts	Spell: Add SpellScript to Fire Blossom spell to target random enemies
+3a78d7181	engine	Add clarifying comment
+cbb8fb6f3	engine	Send SMSG_LOOT_MONEY_NOTIFY for solo loot too
+1408d4163	ai	PetAI: Add safeguard against special lithe stalker script
+1c599aac4	entities	GO: Add safety for non owned summoning ritual
+7f98ba0f0	engine	[z2837] Chat: Fix gobject near crash and finish dyngo link backport
+10942d91a	engine	Scripts: Change SCRIPT_COMMAND_MOVE_TO flag usage
+ead2f062b	entities	Movement: Fix player case of sending smsg monster move from charm movement commit
+7ad1d8656	sql	Fix db build due to mistake in process
+9c4fb5556	entities	Creature: Properly use AP with damage multiplier to fix ingame dmg diff
+101a87e2a	entities	[z2836] Rework CLS formulae
+14fe6a306	ai	PetAI: Adjust selfcast case with target nullptr for area aura check
+3b0d4e84b	ai	Spell: fix castspell server crash (#819)
+080084ef0	ai	PetAI: Prevent autocast area aura spam from blood pact type spells
+f8ce5c311	spells	[z2835] Refactor PetAI
+3b08b4d55	entities	Movement: Fix charms and possess sending packets to themselves
+cec5d348b	spells	Spell: Remove drain spell log from power burn based on evidence
+e39543ecd	spells	Implement passing of bag slot for EQUIP_ERR_ITEM_DOESNT_GO_INTO_BAG2
+fae655c8a	entities	[z2834] Add column rename from wotlk work
+137de11cb	spells	Fix port compilation
+49f8ff39b	entities	Creature: Also for DoScriptText
+bf5522146	spells	fix(spells): use std::equal for SpellVisual array comparison
+60b5534d0	other	build: fix Boost bind deprecation warning
+c74f057c4	scripts	Dialogue: Separate broadcast_text entries out in Dialogue Helper steps
+b65a02eda	engine	Fix crash due to unported MoveSplineInitArgs::Validate logging code
+48275eca6	entities	Add missing ! to logic for combat check in GameObject::CanUseNow
+48c0bb892	engine	Fix erasing items in loop
+e76616c32	entities	GameObject: Add a couple more checks to CanUseNow
+b1906186b	spells	GameObject: Add rest of CanUseNow for GO checks
+aa7ddd2d9	spells	GameObject: Add CanUseNow logic to gameobject use packet
+38ad365c8	ai	PlayerAI: Add check against mandatory target
+2fe23564c	entities	Fix cooldowns (#647)
+5b64366c0	entities	Remove redundant double call to mod value
+4fd5a9e28	entities	Fix for talents that modify AP based on another stat
+60be4d261	entities	Unit: Use pos/neg enum for 0 and 1 for easier impact search
+c2d43df41	spells	Reimplement Mend Pet using spell script
+14717bbce	engine	Fix client crashes after a session is reused
+2c1eee653	spells	Fix compiler warnings about enums and arithmetics (#634)
+2872ec958	spells	Code quality : overrides. (#632)
+0166c81d6	spells	Various (very minor) fixes suggested by CppCheck
+447297886	sql	Add spell s.14108 change to fix selfapply for proc
+978993034	engine	Tweak conditional compilation and linking for MinGW compatibility
+cbd26aee8	spells	Spell: Fix uninit values in spellcastargs
+733b909f6	entities	Player: Add slot safety check for CMSG_BUY_BANK_SLOT
+cf92f1748	entities	Player/Item: Implement use of SMSG_OPEN_CONTAINER
+7937b5450	spells	Spell: Again change SMSG_SPELL_UPDATE_CHAIN_TARGETS with more evidence
+7d7ed27ad	spells	Spell: Adjust SMSG_SPELL_UPDATE_CHAIN_TARGETS with new evidence
+915b940d4	spells	Fix SMSG_SUMMON_REQUEST to send area not zone
+aa09222a2	engine	AV: Fix honor reward post refactor
+21fb99db3	spells	Spell/Targeting: Fix case of event effect consuming target for subsequent
+28434e27e	entities	Add notes and new item flag
+de631b6ec	entities	Creature: Increase say range proportionally to large/gigantic aoi
+7cd99ec83	scripts	Strat: Add threat wipe to ice tomb on maleki the pallid
+920879bb2	spells	Spell/Targeting: Mark TARGET_FLAG_UNIT filled effects as neutral for CheckTarget
+12bc8ce1a	spells	Spell: Add missing break to fishing req
+bc4dc0926	ai	Unit: Fix crash due to rewrite of trigger aggro linking event
+bbc93ce84	entities	Creature: Fix call for help not caching receivers on pull as previously intended
+a7ba01274	spells	Fixes "Auto-Shot" spamming clipping itself.
+d13f5d4f7	entities	Player: Add random skillup component to deterministic fishing
+8b8406979	spells	Spell: Add all per-zone area fishing requirements
+f1d8112d0	engine	Scripts: Add Initial SCRIPT_COMMAND_SPAWN_SPAWN_GROUP (#835)
+32bc1f855	scripts	SpawnGroup: Split ignoring respawn time from forced on ::Spawn
+f5bc5acd0	entities	Unit: Unify assistance between family and linkage on aggro to avoid duplicate event doing 
+2e24a228b	spells	Spell: Fix rule mirror for applying and removal of SPELL_EFFECT_APPLY_AREA_AURA_PARTY with
+e12c8be61	ai	AI: Fix combat only root not working as intended in connection with UNIT_STAT_NO_COMBAT_MO
+54327c8fa	scripts	Script more on death avenger spells
+68e7c9269	ai	EAI: Implement retreat
+01f539619	spells	Disable SetFacingTo to prevent animation interruption during channel (#827)
+ecddb763a	ai	Fix compilation of playerai commit
+643590bd3	ai	Include pets for SelectAttackingTarget ATTACKING_TARGET_RANDOM
+cf4164164	entities	Fix wrong use of looting UNIT_FIELD_FLAGS field
+9ba2ca458	engine	Movement: Send movement packets to all who see me rather than grid search
+90f155e1c	spells	Spell: Fix buggy display of aura max duration clientside on aura refresh
+09beee82f	entities	Player/Quest: Move QUEST_FLAGS_STAY_ALIVE to release
+60c29a077	spells	Spell: Move AURA_INTERRUPT_FLAG_ITEM_USE to spell code, to properly account for SPELL_ATTR
+8b02461a1	engine	Remove email field from lookup player email command result (change previouse PR)
+13aa63bb4	scripts	Fix compilation warnings. Change Location to Position. SpawnLocation, WaveLocation single 
+b4d553c82	scripts	Fix compilation warnings. ++ on volatile variable, arithmetic on dif enums, start change L
+c43bb24b8	other	Fix compilation warning (writing 36 bytes into a region of size 12)
+ebdb5ec0f	engine	Follow comments to PR. ORDER BY come back, variable limit renamed to (players/accounts)Lim
+4fec0191b	engine	Revert some changes of previous commit. Remove spaces between parenthesis.
+77c7d7db2	engine	Remove compilation warnings. Type mismatch and global namespace bind placeholders
+6494f8927	engine	Fix commands lookup.account and lookup.player
+62a4459ac	engine	SpawnGroup: Mark spawn group linking aggro ass no call assistance
+914c78594	engine	Network: fix nullptr in WorldSession::HandleMoveWorldportAckOpcode (#820)
+6a6bd14e0	engine	Fix Spelllist Loading garbage values
+7de7f0fe8	entities	Player: Update comment to be more useful
+63ba563e1	spells	Hunter: Reimplement script for tame beast and add level check
+75b8b368e	engine	Scripts: Add persistence support to movepoint and dynamic in scripts
+58691a9c2	engine	SpawnGroup: Fix no reaction on hellfire channelers
+b37631fd4	spells	Spell: Swap hook use to fix functionality
+4fa5e7726	spells	[z2833] Implement effect inverse mask for spell_threat
+fff315c00	spells	Fix epic typo
+5e645778b	spells	Warrior: Move intimidating shout to spell script and add it to three creature spells
+86811e7ba	engine	SpawnGroup: Only mark as eligible guids in dungeon for non-squad on first pick case
+63ca53387	entities	Player: Fix load skill mono type not taking maximized into account causing wrong calc and 
+20cbeb408	spells	Mage: Remove now redundant arcane concentration impl
+f881698aa	spells	Spell: Fill amount for aura shapeshift in order to have data for displayid restore
+a5af42744	engine	Loot: Add distance check for corpse
+a6c293c95	entities	fix calling .back() on empty vector
+a0b1d499e	ai	EAI: Remove now redundant error due to spell lists use
+df5440ac6	spells	Fix Ruthlessness bug with Slice and Dice (#805)
+e8be4eb4f	engine	Tryfix linux compilation
+91de3f826	scripts	[Spell] Rename GreaterInvisibilityMob to DetectThroughInvisibilityMob
+09b26c989	spells	Fix aura removal of tracking from tracker button
+f1fe076b4	engine	Fix pch linux compile
+2d55ee392	engine	BG/WSG: Fix flag carrier HUD worldstate using wrong team index
+3fb1d35c9	engine	Fix linux compilation
+ce341ae2d	spells	Add flag convertible enum for enum class case Closes https://github.com/cmangos/mangos-tbc
+cfadfaf3a	spells	Refactor: Make function for generating Bitmasks
+5c177a392	engine	Correct Spawn Node for Seradane Nightmare Dragon
+0952fb28d	spells	[Hunter] Fix 'Taming the Beast' issues Closes https://github.com/cmangos/mangos-tbc/pull/7
+d13b6a3ba	ai	AI: Tryfix linux compilation
+053b065e1	engine	WorldSocket: honor Network.TcpNodelay config to disable Nagle algorithm
+e17890201	engine	Add spell list safeties on load against min and max being mismatched
+7878d2e19	other	Database::AsyncQuery: simplify
+8aacc0170	other	MassMailerQueryHandle: fix memory leak.
+2329fc3bc	ai	Remove a few unneeded includes.
+89b87fc8b	entities	Pet: Make hp scale with cls for npc controlled guardians
+075438014	scripts	Implement silithus areatrigger with fetchable spawn group by string id
+94e6e4d23	scripts	EAI: Implement EVENT_T_FRIENDLY_MISSING_BUFF 0x4 field in renamed InCombat to Flags
+227f80670	engine	Add combat condition to spell list readout
+719e7fe9b	sql	[Spell] Add Greater Blessing of Light to BlessingOfLight SpellScript
+38705808a	spells	Add threat wipe to gahzrilla slam
+33ce1227f	engine	Add error for item being in vendor and template for same npc
+12723531c	engine	Move ChatHandler functions from CliRunnable to Chat.
+75121e2dd	entities	Object: remove unused function.
+ae494998a	other	SRP6: fix potential out-of-bounds access.
+40195df51	entities	Add minor adjustments to SMSG_TRADE_STATUS
+356e9beed	spells	Spell: Implement SpellCategoryFlags::CooldownIsGlobal
+cf284a158	sql	Also remove 27978 from shroud of death
+95f416324	sql	Make s.15971 not stack
+3fd1087c5	engine	[z2832] Scripts: Move travel speed to joint speed field
+c0279d379	scripts	Port spell_summon_water_elemental from wotlk
+fd48bcae0	engine	Chat: Fix crash in changed LANG_GO_MIXED_LIST_CHAT + ChatHandler::HandleGameObjectNearSpaw
+6b2f8e13e	scripts	Implement script for linkens boomerang return
+ebe93d6b9	engine	Chat: Fix gobject near for dyngo link
+b080fb69b	engine	[z2831] Implement wmogroupid generation alongside zone/area
+de8f72993	entities	Unit: Fix wrong check for non weapon based spells not having their % aura applied
+478a5e388	entities	Adjust intellect skillup logic according to how rest of the game systems work
+89f227e8d	spells	Topic/update skill remove second roll

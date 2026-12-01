@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pet_number, entry, level, name, loyalty_level, slot FROM vanilla.character_pet WHERE owner_guid = $1 AND slot IN ($2, $3, $4) ORDER BY slot",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pet_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "pet_number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "loyalty_level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "loyalty_level"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "slot",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_pet",
+            "name": "slot"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int2",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9eab1c3d1decb0666584053be3ba3f660a6d98333852b961260e45fb5be0c646"
+}

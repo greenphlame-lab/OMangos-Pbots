@@ -1,0 +1,42 @@
+diff --git a/crates/db/migrations/vanilla/0013_cmangos_fixes_demoralizing_roar_unique.sql b/crates/db/migrations/vanilla/0013_cmangos_fixes_demoralizing_roar_unique.sql
+new file mode 100644
+index 00000000..1e656d23
+--- /dev/null
++++ b/crates/db/migrations/vanilla/0013_cmangos_fixes_demoralizing_roar_unique.sql
+@@ -0,0 +1,7 @@
++-- upstream: classic/sql/base/dbc/cmangos_fixes/Spell.sql (95f416324)
++-- `UPDATE spell_template SET AttributesEx=AttributesEx|0x00000800 WHERE Id IN(15971)`.
++--
++-- 15971 is the NPC Demoralizing Roar (SpellFamilyName 0). SPELL_ATTR_EX_AURA_UNIQUE (0x800) makes
++-- a second creature's cast replace the first holder instead of stacking beside it.
++
++UPDATE "vanilla"."spell_template" SET "attributesex" = "attributesex" | 2048 WHERE "id" = 15971;
+diff --git a/crates/world-core/src/spells.rs b/crates/world-core/src/spells.rs
+index 51bd9f04..65c330a2 100644
+--- a/crates/world-core/src/spells.rs
++++ b/crates/world-core/src/spells.rs
+@@ -7071,6 +7071,24 @@ mod tests {
+         );
+     }
+ 
++    /// Upstream 95f416324 (`cmangos_fixes/Spell.sql`: `AttributesEx |= 0x800` on 15971): the NPC
++    /// Demoralizing Roar (family 0, `SPELL_AURA_MOD_ATTACK_POWER`) is AURA_UNIQUE, so two creatures'
++    /// casts on one target share one holder. The template here carries the `attributesex` the
++    /// port's `vanilla.spell_template` row loads (0, no override shipped).
++    #[test]
++    fn two_creatures_demoralizing_roar_15971_do_not_stack() {
++        /// `vanilla.spell_template.attributesex` for 15971 as the port loads it.
++        const LOADED_ATTRIBUTES_EX: u32 = 0;
++        let mut roar = aura_spell(15_971, 99); // SPELL_AURA_MOD_ATTACK_POWER
++        roar.attributes_ex = LOADED_ATTRIBUTES_EX;
++        roar.base_points = [-139, 0, 0];
++
++        assert!(
++            !stacks_across_casters(&roar, true),
++            "two creatures' 15971 Demoralizing Roar must share one holder on a player"
++        );
++    }
++
+     /// The stack-rule aura kinds and spell attributes are read by NUMBER; a constant declared with
+     /// the wrong value silently routes a different aura through the wrong arm while a name search
+     /// reports the rule handled.

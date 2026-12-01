@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry AS \"id!\", description AS \"description!\"\n                           FROM vanilla.pool_template\n                           WHERE description ILIKE $1 ORDER BY entry LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.pool_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "description!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "vanilla.pool_template",
+            "name": "description"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ca0e42dd72386d28373321c916d83df1b31143cb2e7cc19a883694029798d8a5"
+}

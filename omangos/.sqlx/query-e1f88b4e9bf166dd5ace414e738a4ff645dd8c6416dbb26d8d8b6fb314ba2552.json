@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE plugins.owned_resource SET released_at = now()\n                 WHERE plugin_id = $1 AND id_kind = $2 AND logical_name = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e1f88b4e9bf166dd5ace414e738a4ff645dd8c6416dbb26d8d8b6fb314ba2552"
+}

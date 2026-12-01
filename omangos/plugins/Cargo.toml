@@ -1,0 +1,20 @@
+# The WASM guest workspace: the plugin SDK and example plugins, built for wasm32-wasip2.
+# Separate from the host server workspace (../Cargo.toml) — different build universe (untrusted
+# guest components), different target. The repo toolchain (../rust-toolchain.toml) is inherited.
+[workspace]
+resolver = "3"
+members  = ["enchanter", "examples/hello", "examples/smoke", "ruleset", "sdk", "sdk-macro", "vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+mangos-plugin-macro = { path = "sdk-macro" }
+proc-macro2         = "1"
+quote               = "1"
+serde               = "1"
+serde_json          = "1"
+syn                 = { version = "2", features = ["full"] }
+wit-bindgen         = "0.58"

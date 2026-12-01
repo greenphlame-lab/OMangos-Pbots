@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.ghost_loc AS \"ghost_loc!\", g.link_kind AS \"link_kind!\",\n                  l.x AS \"x!\", l.y AS \"y!\", l.z AS \"z!\", l.map AS \"map!\"\n           FROM vanilla.world_safe_locs l\n           JOIN vanilla.game_graveyard_zone g ON g.id = l.id\n           WHERE ((g.link_kind = 0 AND g.ghost_loc IN ($1, $2))\n                  OR (g.link_kind = 1 AND g.ghost_loc = $3))\n             AND (g.faction = 0 OR g.faction = $4)\n           ORDER BY g.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ghost_loc!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_graveyard_zone",
+            "name": "ghost_loc"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "link_kind!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_graveyard_zone",
+            "name": "link_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "x!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "y!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "z!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "z"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "map!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "map"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "72cf0f32c0d8e111a513286f80d177f2986c4469714db51259f4b08d59a7b7da"
+}

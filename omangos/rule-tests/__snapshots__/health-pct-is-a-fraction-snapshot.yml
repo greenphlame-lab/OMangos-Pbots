@@ -1,0 +1,20 @@
+id: health-pct-is-a-fraction
+snapshots:
+  if ctx.creature_health_pct(red) <= 30.0 { end_bout(); }:
+    labels:
+    - source: ctx.creature_health_pct(red) <= 30.0
+      style: primary
+      start: 3
+      end: 39
+  if ctx.health_pct() < 20.0 { yield_now(); }:
+    labels:
+    - source: ctx.health_pct() < 20.0
+      style: primary
+      start: 3
+      end: 26
+  if ctx.health_pct() > 3.0 { shadow_portal(); }:
+    labels:
+    - source: ctx.health_pct() > 3.0
+      style: primary
+      start: 3
+      end: 25

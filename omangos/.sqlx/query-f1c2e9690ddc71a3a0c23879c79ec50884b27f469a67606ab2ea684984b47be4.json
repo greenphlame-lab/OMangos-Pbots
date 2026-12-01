@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry AS \"id!\", title AS \"title!\", questlevel\n                           FROM vanilla.quest_template\n                           WHERE title ILIKE $1 ORDER BY entry LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "questlevel",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "questlevel"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "f1c2e9690ddc71a3a0c23879c79ec50884b27f469a67606ab2ea684984b47be4"
+}

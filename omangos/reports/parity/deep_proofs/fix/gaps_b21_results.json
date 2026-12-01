@@ -1,0 +1,150 @@
+[
+ {
+  "branch": "fix/deep-gap21-misc",
+  "head": "d4567060d9c0183990bb88d7f5acb34c45e6b440",
+  "fixed": [
+   {
+    "id": "GAP-fall_damage-doc-comment-14.57",
+    "test": "world-core world::combat_math::tests::fall_damage_floors_then_scales_with_height (adds a raw 14.5 drop, where the curve is still positive at 0.0184, and expects 0 from the gate) + safe_fall_shortens_the_curve_without_lowering_the_entry_gate (adds the curve's real root: reduced 13.5 -> 1, 13.4 -> 0)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/combat_math.rs",
+    "summary": "Commit f34e87d8. This was a doc-only fix with no behaviour change, so the new assertions pass both before and after it. The gap is real: the FALL_DAMAGE_FLOOR comment said 14.57 is where the unreduced curve crosses zero. It actually crosses at 0.2426/0.018 = 13.48, and 14.57 is upstream's separate gate constant. Upstream's own comment at Player.cpp:19608 makes the same mistake. Fixed the fall_damage doc comment, the constant's comment and the stale test comment. The behaviour was already correct (raw-drop gate, reduced-height curve), so no code changed."
+   },
+   {
+    "id": "GAP-stale-U-number-audit",
+    "test": "docs/porting/check_upstream_bug_refs.py (also added to check.sh). Before the fix it reported 87 references, 11 mismatches; after: '87 references checked against 171 entries: 0 mismatches'",
+    "red_seen": true,
+    "files": "docs/porting/check_upstream_bug_refs.py, check.sh, crates/world-core/src/world.rs, crates/world-core/src/world/{aura_state,eventai_tests,map_data_reads,questgiver_ops,select_attacking}.rs, docs/design/nav-wmo-liquid.md, docs/porting/UPSTREAM_SYNC.md",
+    "summary": "Commit d4567060. The new script finds every U<n> reference cited from a comment or an assertion message in crates/ (Rust and SQL migrations) and in docs/ outside UPSTREAM_BUGS.md. It scores each reference's comment block against every entry's title and body vocabulary (IDF-weighted). A reference is a mismatch when its entry scores weakly, or when an entry not cited in the same block scores clearly higher. It skips integer type lists and the bot coordinator's raid-marker strings. Fixed 10 stale numbers: U21->U22 for the WMO liquid reported as magma (world.rs x3, nav-wmo-liquid.md); U54->U56 for the spell-list attack row's unit condition (select_attacking.rs, eventai_tests.rs); U14->U15 for HandleQuestComplete having no call site (questgiver_ops.rs); U53->U55 for the summon spawn-data faction (world.rs); U32->U105 for the Wyvern Sting stun hand-over (an aura_state.rs assertion message); U12->U14 for InitCatmullRom (UPSTREAM_SYNC.md). The 11th flag was a false positive: map_data_reads.rs:5918 correctly cites U46 but its short comment gave the script too little to match, so the comment now names both U46 and U47. Every one was checked by hand against the entry title. Final script output: 87 references checked against 171 entries: 0 mismatches."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "The upstream comment at mangos-classic Player.cpp:19608 ('14.57 can be calculated by resolving damageperc formula below to 0') is wrong: the root is 13.48. A raw drop between 13.48 and 14.57 yd would have a small positive curve value but the gate rejects it. That band is gate behaviour, not a defect, so it was left as is. Mention it to upstream if desired.",
+   "check_upstream_bug_refs.py is a heuristic. The cut-off sits at mine < 6.0 or best_other > 1.6*mine + 4. A future comment that cites a U-number with very little descriptive text can be flagged even when it is correct. The fix then is to name the defect in the comment, which is the intended habit, not to loosen the threshold."
+  ],
+  "checks": "All green at d4567060: cargo fmt --check; taplo fmt --check; typos; ast-grep scan; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --all-targets --features bot-debug -D warnings; cargo nextest run --workspace (7760 passed); cargo nextest run with the bot-debug feature (5555 passed); python3 docs/porting/check_upstream_bug_refs.py (87 references, 0 mismatches). Both commits have good SSH signatures."
+ },
+ {
+  "branch": "fix/deep-gap21-engine",
+  "head": "758b9dc1",
+  "fixed": [
+   {
+    "id": "GAP-encounter-loader-spell-skip",
+    "test": "encounters::tests::a_credit_naming_a_missing_spell_or_creature_or_an_unknown_type_is_not_registered",
+    "red_seen": true,
+    "files": "crates/world-core/src/encounters.rs, crates/world-core/src/conditions.rs, crates/world-core/src/world.rs",
+    "summary": "Commits 247d878c and c1737ddb. EncounterStore::load now drops credits the way ObjectMgr::LoadInstanceEncounters does: a cast credit whose spell is not in the spell store, a kill credit whose creature template is missing (it reads the plugins.creature_template_all union), and any unknown credit type. Script credits (CREDIT_SCRIPT=2) are kept. by_id still registers the definition, because upstream's condition reads sDungeonEncounterStore."
+   },
+   {
+    "id": "GAP-WriteSpellGoTargets-IMMUNE2",
+    "test": "world::tests::a_target_immune_to_every_carried_effect_is_listed_immune2, world::tests::a_require_all_targets_spell_lands_on_nobody_once_its_primary_avoids, world::tests::the_template_mechanic_mask_refuses_a_spell_by_its_spell_wide_mechanic",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/spells.rs, crates/world-core/src/ai.rs",
+    "summary": "Commit ee70d8c7. execute_cast_inner computes each gathered unit's carried effectMask: target-side effects that reach its chain link, minus the partial-application mask; none for executionless units; magnets exempt. When the per-effect immunities leave no effect, the unit is listed SPELL_MISS_IMMUNE2 whatever its roll was, including the ignore-hit and reflect arms. Also ports the SPELL_ATTR_EX_REQUIRE_ALL_TARGETS arm (Spell.cpp:705-718): if the explicit target's raw hit result is not NONE, every gathered unit becomes an IMMUNE2 miss. creature_immune_to_spell_cast loses a non-upstream 'every effect immune means the spell is immune' arm (that case is IMMUNE2), and gains the template MechanicImmuneMask vs spell-wide Mechanic arm of Creature::IsImmuneToSpell, which was missing."
+   },
+   {
+    "id": "GAP-begin_attack-no-victim-switch",
+    "test": "world::tests::a_script_attack_start_on_a_fighting_creature_switches_its_victim",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 5b1ab4e1. New MapState::attack_start ports Unit::Attack's 'in fighting already' arm plus UnitAI::AttackStart's EngageInCombatWith. It applies Unit::Attack's refusals, removes the attacker from the old victim's attacked_by, re-points the melee target, adds the attacker to the new victim's set, re-sends SMSG_ATTACKSTART, then adds the threat and arms combat. ScriptCtx::attack, both start_attack seams and attack_closest_enemy route through it. The 153 internal begin_attack callers are unchanged."
+   },
+   {
+    "id": "GAP-set_in_combat_with_zone-first-player",
+    "test": "world::tests::set_in_combat_with_zone_engages_everyone_and_takes_the_top_threat_as_victim",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit a86dcc00. set_in_combat_with_zone now runs EngageInCombatWith (threat + combat on both sides) for each living non-GM player. Upstream skips IsGameMaster; the port did not. It no longer begin_attacks players.first(). A creature already fighting keeps its victim; one not yet fighting takes the top of its threat list via attack_start, the SelectHostileTarget pick."
+   },
+   {
+    "id": "GAP-DealDamage-aura-interrupt-own-and-travel",
+    "test": "world::tests::damage_spares_the_hitting_spells_own_auras_and_those_applied_after_it_launched",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/auras.rs",
+    "summary": "Commit 80820789. New aura_state::interrupt_auras_on_damage spares the hitting spell's own auras, and for a projectile every aura applied at or after its launch. It collects the ids and removes each spell whole, as RemoveAurasDueToSpell does. TravelingLanding carries launched_at, and land_traveling_spells scopes sim.cast.travelling = (spell id, launch) so deal_damage reads it only for that spell's damage. Existing test hurt_without_clean_damage_strips_no_damage_breakable_aura hit the Drink with the Drink's own id; it now uses another spell's id."
+   },
+   {
+    "id": "GAP-CanPierceImmuneAura-0-based-mask",
+    "test": "world::spell_math::tests::immunity_purges_effect_reads_the_mechanic_mask_one_based",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/spell_math.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commits 05b33ce0, 566f1993 and 758b9dc1. can_pierce_immune_aura reads the MECHANIC_IMMUNITY_MASK misc value 1-based (1 << (mechanic-1)), with mechanic 0 meaning no bit. That is how Unit::IsImmuneToSpell, IsImmuneToSpellEffect and RemoveAurasAtMechanicImmunity read the mask. Documented as '## U?? — CanPierceImmuneAura reads the mechanic mask 0-based'. It is latent in 1.12 data: the local DB has no spell carrying both the attribute and aura 147."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-HasQuestForItem-raid-gate-bg-exemption",
+    "reason": "Already ported at HEAD. map_data_reads.rs player_quest_needs (HasQuestForItem) computes in_raid as is_raid && map_instance_type != INSTANCE_TYPE_BATTLEGROUND, and cites the upstream '&& !InBattleGround()'. The second site, has_quest_for_go (:4870ff), ports Player::HasQuestForGO, and upstream Player.cpp:18510 has no InBattleGround exemption there ('if (GetGroup() && GetGroup()->IsRaidGroup() && !qinfo->IsAllowedInRaid())'), so it is faithful."
+   },
+   {
+    "id": "GAP-HandleSetSelectionOpcode-mover-mirror",
+    "reason": "Already ported at HEAD, since commit 6a548acb. The MapCommand::SetSelection arm (world.rs ~25898) calls broadcast_target_field(mover, target) via selection_mirror_target(player, task.client_mover(player)), which is HandleSetSelectionOpcode's 'if (mover != _player) mover->SetSelectionGuid(guid)'. A unit test pins it (world.rs ~115585). The DISPATCH_COVERAGE_OPCODES.md:1209 note is stale."
+   }
+  ],
+  "new_gaps": [
+   "Spell.cpp:767-776, the second SPELL_ATTR_EX_REQUIRE_ALL_TARGETS arm, is unported. A unit/player-target effect whose target list comes out empty should fail the cast with SPELL_FAILED_BAD_TARGETS. grep finds no REQUIRE_ALL_TARGETS reader besides the new IMMUNE2 rewrite.",
+   "Spell::AddUnitTarget :1036 is unverified in the port. A target whose diminished duration reaches 0 at DIMINISHING_LEVEL_IMMUNE loses its aura effects from effectHitMask, which can produce the IMMUNE2 rewrite. execute_cast_inner's new IMMUNE2 check covers only IsImmuneToSpellEffect, not DR.",
+   "WriteSpellGoTargets' channel arms (Spell.cpp:4073-4077, :4091-4095) appear unported. When an IMMUNE2, RESIST or REFLECT miss is the channel's unit target, they set m_duration = 0 and effectDuration = 0.",
+   "threat_state.rs:1009 (select_threat_targets' victim switch) re-points melee.state.target without moving the attacker between threat_state.attacked_by sets. MapState::switch_melee_victim (world.rs) now does that bookkeeping and could be reused there.",
+   "land_spell's `effect_mask == 0` early return (world.rs, after spell_effect_immunity_mask) still treats an all-immune landing as a silent hit plus ai_spell_hit. Hit-list units can no longer reach it (they are IMMUNE2 at cast time), but the caster-side landing (caster_mask) can, and upstream has no caster-side equivalent to compare."
+  ],
+  "checks": "All run on the final HEAD 758b9dc1 with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-0 and SQLX_OFFLINE=true, and all green. cargo fmt --check passed. taplo fmt --check passed. cargo clippy --workspace --all-targets -D warnings was clean (the first run flagged two doc_markdown errors; fixed in 758b9dc1). cargo clippy -p world-core --no-default-features --all-targets -D warnings was clean. cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --all-targets --features bot-debug -D warnings was clean. cargo nextest run --workspace: 7768 passed, 219 skipped. nextest on those five crates with --features bot-debug: 5563 passed, 145 skipped. typos exited 0. ast-grep scan reported nothing. Not run: cargo test --doc and docgen --check. Every new test was confirmed red by temporarily reverting its fix (encounter validation, IMMUNE2 and REQUIRE_ALL, template mechanic mask, attack switch, zone combat, damage interrupt, pierce shift), and each revert was restored before committing. All commits are SSH-signed via /home/cg/.ssh/agent/s.DJazck0stC.local.1819.rlWmofsWwN."
+ },
+ {
+  "branch": "fix/deep-gap21-content",
+  "head": "45609062",
+  "fixed": [
+   {
+    "id": "GAP-cthun-giant-tentacle-spells",
+    "test": "cthuns_first_giant_tentacles_are_raider_casts_then_his_periodic_auras, weakening_cthun_takes_off_both_giant_tentacle_auras, a_giant_claw_tentacle_scan_sends_one_raider_to_summon_it (crates/content/src/kalimdor/temple_of_ahnqiraj.rs raid_parity_tests)",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs, crates/content/src/lib.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "62e6beff. The first Giant Claw and Giant Eye Tentacles are now a chamber raider casting 26216 / 26768 on himself, after which C'Thun takes the 60 s periodic aura 26213 / 26766 (CAST_AURA_NOT_PRESENT, with a 30 s retry). Ported SummonCThunTentacles, registered by name as spell_cthun_tentacles_summon for 26217/26237/26398/26767: the struck raider casts the matching summon. StopSpawningTentacles takes both auras off on Weaken and on wipe. Upstream bug fixed: upstream leaves 26217/26767 uncapped, so one Giant Tentacle would rise under every raider; the script caps each scan at 1 target. New UPSTREAM_BUGS entry 'C'Thun's Giant Tentacle scans strike the whole raid'. The Giant Claw Tentacle test now spawns entry 15728 as a literal because the NPC_GIANT_* constants became dead code. Red was seen by mutation: removing the raider cast, the aura removal or the cap each fails its test."
+   },
+   {
+    "id": "GAP-majordomo-on-kill-reaction",
+    "test": "majordomo_reacts_to_a_player_kill_once_per_ten_seconds (crates/content/src/eastern_kingdoms/molten_core.rs)",
+    "red_seen": true,
+    "files": "crates/content/src/base.rs, crates/content/src/base/combat_ai.rs (new), crates/content/src/eastern_kingdoms/molten_core.rs, crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "bd04ba4f. Ported the CombatAI on-kill reactions as content::base::combat_ai (OnKillReactions + KillReaction). The rules: only a player victim counts, the killer must be alive, one reaction is picked at random, and a 10 s TIMER_ALWAYS cooldown follows. Majordomo now reacts with slay text 9425 or sound 8036. His Reset does not chain to CombatAI::Reset, so the cooldown survives a reset, as upstream. Engine additions: ScriptCtx::play_direct_sound (PlayDirectSound: SMSG_PLAY_SOUND to the set) and ScriptHarness::with_broadcast_texts."
+   },
+   {
+    "id": "GAP-ouro-wipe-model",
+    "test": "ouro_despawns_when_a_wipe_sends_him_home, a_failed_ouro_respawns_his_spawner, a_reset_spawner_summons_ouro_again (temple_of_ahnqiraj.rs ouro_spawner_tests)",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs",
+    "summary": "b2244cf4. Ouro now sets TYPE_OURO FAIL and despawns himself in just_reached_home (upstream JustReachedHome); before, the slot failed on evade and he stayed alive. The instance tracks NPC_OURO_SPAWNER, and its TYPE_OURO FAIL arm pushes RespawnCreature(spawner). OuroSpawnerAi gained the Reset upstream has: it re-arms the one-shot summon and recasts the Dirt Mound passive 26092. Without that Reset, even a respawned spawner could never raise Ouro again. All three tests were seen red before the fix."
+   },
+   {
+    "id": "GAP-zf-end-door-weegli-chain",
+    "test": "weeglis_barrel_blows_the_zul_farrak_end_door (crates/world-core/src/world/content_chain_tests.rs, new)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/content_chain_tests.rs (new), crates/world-core/src/world.rs (mod decl), crates/world-core/src/dbscripts.rs (ScriptStore::with_steps test seam)",
+    "summary": "bb7b8539. In-process chain test seeded with the live DB rows: gossip 940/0 (condition 410, last waypoint == 10), dbscripts_on_gossip 94001, Weegli's 16-node path with movement scripts 760710/760713, spells 10772 and 11195, and spell_script_target 11195 -> 146084 at the door's spawn. It shows the option hidden away from waypoint 10 and offered at it, the gossip resuming his walk, the barrel summoned, the trap blowing the door to ACTIVE_ALTERNATIVE, and the barrel despawned. Only the barrel's off-task template load is stood in for. Every link already worked, so no code change. The test passed as written; a mutation (wrong script-target entry) makes it fail."
+   },
+   {
+    "id": "GAP-necrotic-shard-zap-chain",
+    "test": "a_dying_minion_zaps_its_necrotic_shard (crates/world-core/src/world/content_chain_tests.rs)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/content_chain_tests.rs",
+    "summary": "9cc049c0. In-process chain test seeded with the live rows: creature_ai_scripts 1629901 (EVENT_T_DEATH, ACTION_T_CAST 28032, TARGET_T_NONE, CAST_TRIGGERED), spell 28032 (SCHOOL_DAMAGE 14+1d1 at TARGET_UNIT_SCRIPT_NEAR_CASTER), script target 28032 -> creature 16136, and the shared faction 1630. Killing the minion takes exactly 15 off the shard, so a dead creature does cast from its death event. Upstream's SPELL_FAILED_CASTER_DEAD check applies to players only, and the port matches; CASTABLE_WHILE_DEAD is never read for a creature. The chain already worked, so no code change."
+   },
+   {
+    "id": "GAP-close-door-active-alternative-upstream-bug",
+    "test": "a_scripted_close_shuts_a_blown_open_door (crates/world-core/src/world/go_use_state.rs)",
+    "red_seen": true,
+    "files": "docs/porting/UPSTREAM_BUGS.md, crates/world-core/src/world.rs (change_door doc), crates/world-core/src/world/go_use_state.rs",
+    "summary": "45609062. Confirmed: CMaNGOS UseOpenableObject(false) only closes a door in GO_STATE_ACTIVE (GameObject.cpp:1361), while ScriptMgr's precheck lets any non-READY door through. Added the UPSTREAM_BUGS entry 'CLOSE_DOOR leaves a blown-open door open' (vMaNGOS ScriptCommand_CloseDoor is the evidence) and pointed change_door's doc at it. The port's existing behaviour, closing the ACTIVE_ALTERNATIVE door, is now pinned by a test. Red seen by mutation: mirroring upstream's ACTIVE-only close fails it."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "C'Thun phase 1 Claw Tentacles and phase 2 Mouth Tentacles still run on hand timers instead of the real periodic auras. The Eye summons Claw Tentacles with summon_at on a random attacker every 10-15 s; upstream applies 26397 (8 s period) -> 26398 -> the struck raider casts 26140. The body's swallow casts 26332 directly on a 10 s timer instead of 26236 -> 26237. The Eye-tentacle ring is also a timer, not the 26152/26769 auras. SummonCThunTentacles is now registered for 26237/26398 too, so switching to the auras is only a script change.",
+   "Ouro's Sandworm Base gameobject (SPELL_SUMMON_BASE on JustRespawned; despawned on burrow, on reaching home, and by the TYPE_OURO DONE/FAIL arm via GO_SANDWORM_BASE) is not ported at all.",
+   "Ouro Spawner: upstream's JustSummoned also calls SetRespawnDelay(604800) when it despawns. The port relies on the DB respawn time, which is also 604800 today.",
+   "CombatAI on-kill reactions in other scripts (for example Sartura, Skeram, Vek'nilash in temple_of_ahnqiraj.rs and the Naxxramas slay lines) call broadcast_text/script_text straight from killed_unit, with no 10 s cooldown and no player-only filter. content::base::combat_ai::OnKillReactions now exists for them."
+  ],
+  "checks": "All green at 45609062:\n- cargo fmt --check\n- cargo clippy --workspace --all-targets -D warnings\n- cargo clippy -p world-core --no-default-features --all-targets -D warnings\n- cargo clippy for playerbot, playerbot-host, playerbot-world, world-core and vanilla-world with --features bot-debug, -D warnings\n- cargo nextest run --workspace: 7770 passed\n- the same five packages under nextest with --features bot-debug: 5558 passed\n- typos\n- ast-grep scan (exit 0)\n- taplo fmt --check\n- cargo run -p docgen -- --check\n\nAll six commits are SSH-signed, and each signature verified good."
+ }
+]

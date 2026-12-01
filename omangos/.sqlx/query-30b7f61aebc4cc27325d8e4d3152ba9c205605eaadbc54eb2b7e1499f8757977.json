@@ -1,0 +1,1478 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, school, attributes, castingtimeindex, powertype, manacost,\n                      manacostpercentage, rangeindex, equippeditemclass,\n                      equippediteminventorytypemask, equippeditemsubclassmask,\n                      totem1, totem2,\n                      effect1, effect2, effect3,\n                      effectdiesides1, effectdiesides2, effectdiesides3,\n                      effectbasedice1, effectbasedice2, effectbasedice3,\n                      effectbasepoints1, effectbasepoints2, effectbasepoints3,\n                      effectpointspercombopoint1, effectpointspercombopoint2,\n                      effectpointspercombopoint3,\n                      effectapplyauraname1, effectapplyauraname2, effectapplyauraname3,\n                      effectmiscvalue1, effectmiscvalue2, effectmiscvalue3,\n                      effectmechanic1, effectmechanic2, effectmechanic3,\n                      effectamplitude1, effectamplitude2, effectamplitude3,\n                      dmgclass, startrecoverytime, startrecoverycategory, recoverytime, durationindex,\n                      stackamount,\n                      category, categoryrecoverytime, aurainterruptflags, requiresspellfocus,\n                      effectimplicittargetb1, effectimplicittargetb2, effectimplicittargetb3,\n                      spelllevel, baselevel, maxlevel,\n                      effecttriggerspell1, effecttriggerspell2, effecttriggerspell3,\n                      effectimplicittargeta1, effectimplicittargeta2, effectimplicittargeta3,\n                      effectchaintarget1, effectchaintarget2, effectchaintarget3,\n                      attributesex, attributesex2, attributesex3, attributesex4,\n                      effectrealpointsperlevel1, effectrealpointsperlevel2,\n                      effectrealpointsperlevel3,\n                      effectitemtype1, effectitemtype2, effectitemtype3,\n                      procflags, procchance, proccharges,\n                      reagent1, reagent2, reagent3, reagent4,\n                      reagent5, reagent6, reagent7, reagent8,\n                      reagentcount1, reagentcount2, reagentcount3, reagentcount4,\n                      reagentcount5, reagentcount6, reagentcount7, reagentcount8,\n                      interruptflags, channelinterruptflags,\n                      casteraurastate, dispel, mechanic,\n                      effectradiusindex1, effectradiusindex2, effectradiusindex3,\n                      maxaffectedtargets,\n                      spellfamilyname, spellfamilyflags, spelliconid, preventiontype,\n                      speed, spellvisual,\n                      effectbonuscoefficient1, effectbonuscoefficient2, effectbonuscoefficient3,\n                      effectbonuscoefficientfromap1, effectbonuscoefficientfromap2,\n                      effectbonuscoefficientfromap3,\n                      effectmultiplevalue1, effectmultiplevalue2, effectmultiplevalue3,\n                      dmgmultiplier1, dmgmultiplier2, dmgmultiplier3,\n                      targets\n               FROM vanilla.spell_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "school",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "school"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "attributes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "attributes"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "castingtimeindex",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "castingtimeindex"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "powertype",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "powertype"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "manacost",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "manacost"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "manacostpercentage",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "manacostpercentage"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "rangeindex",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "rangeindex"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "equippeditemclass",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "equippeditemclass"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "equippediteminventorytypemask",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "equippediteminventorytypemask"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "equippeditemsubclassmask",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "equippeditemsubclassmask"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "totem1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "totem1"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "totem2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "totem2"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "effect1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effect1"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "effect2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effect2"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "effect3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effect3"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "effectdiesides1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectdiesides1"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "effectdiesides2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectdiesides2"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "effectdiesides3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectdiesides3"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "effectbasedice1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbasedice1"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "effectbasedice2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbasedice2"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "effectbasedice3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbasedice3"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "effectbasepoints1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbasepoints1"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "effectbasepoints2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbasepoints2"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "effectbasepoints3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbasepoints3"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "effectpointspercombopoint1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectpointspercombopoint1"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "effectpointspercombopoint2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectpointspercombopoint2"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "effectpointspercombopoint3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectpointspercombopoint3"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "effectapplyauraname1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectapplyauraname1"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "effectapplyauraname2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectapplyauraname2"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "effectapplyauraname3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectapplyauraname3"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "effectmiscvalue1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectmiscvalue1"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "effectmiscvalue2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectmiscvalue2"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "effectmiscvalue3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectmiscvalue3"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "effectmechanic1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectmechanic1"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "effectmechanic2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectmechanic2"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "effectmechanic3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectmechanic3"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "effectamplitude1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectamplitude1"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "effectamplitude2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectamplitude2"
+          }
+        }
+      },
+      {
+        "ordinal": 39,
+        "name": "effectamplitude3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectamplitude3"
+          }
+        }
+      },
+      {
+        "ordinal": 40,
+        "name": "dmgclass",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "dmgclass"
+          }
+        }
+      },
+      {
+        "ordinal": 41,
+        "name": "startrecoverytime",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "startrecoverytime"
+          }
+        }
+      },
+      {
+        "ordinal": 42,
+        "name": "startrecoverycategory",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "startrecoverycategory"
+          }
+        }
+      },
+      {
+        "ordinal": 43,
+        "name": "recoverytime",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "recoverytime"
+          }
+        }
+      },
+      {
+        "ordinal": 44,
+        "name": "durationindex",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "durationindex"
+          }
+        }
+      },
+      {
+        "ordinal": 45,
+        "name": "stackamount",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "stackamount"
+          }
+        }
+      },
+      {
+        "ordinal": 46,
+        "name": "category",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "category"
+          }
+        }
+      },
+      {
+        "ordinal": 47,
+        "name": "categoryrecoverytime",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "categoryrecoverytime"
+          }
+        }
+      },
+      {
+        "ordinal": 48,
+        "name": "aurainterruptflags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "aurainterruptflags"
+          }
+        }
+      },
+      {
+        "ordinal": 49,
+        "name": "requiresspellfocus",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "requiresspellfocus"
+          }
+        }
+      },
+      {
+        "ordinal": 50,
+        "name": "effectimplicittargetb1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectimplicittargetb1"
+          }
+        }
+      },
+      {
+        "ordinal": 51,
+        "name": "effectimplicittargetb2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectimplicittargetb2"
+          }
+        }
+      },
+      {
+        "ordinal": 52,
+        "name": "effectimplicittargetb3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectimplicittargetb3"
+          }
+        }
+      },
+      {
+        "ordinal": 53,
+        "name": "spelllevel",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "spelllevel"
+          }
+        }
+      },
+      {
+        "ordinal": 54,
+        "name": "baselevel",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "baselevel"
+          }
+        }
+      },
+      {
+        "ordinal": 55,
+        "name": "maxlevel",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "maxlevel"
+          }
+        }
+      },
+      {
+        "ordinal": 56,
+        "name": "effecttriggerspell1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effecttriggerspell1"
+          }
+        }
+      },
+      {
+        "ordinal": 57,
+        "name": "effecttriggerspell2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effecttriggerspell2"
+          }
+        }
+      },
+      {
+        "ordinal": 58,
+        "name": "effecttriggerspell3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effecttriggerspell3"
+          }
+        }
+      },
+      {
+        "ordinal": 59,
+        "name": "effectimplicittargeta1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectimplicittargeta1"
+          }
+        }
+      },
+      {
+        "ordinal": 60,
+        "name": "effectimplicittargeta2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectimplicittargeta2"
+          }
+        }
+      },
+      {
+        "ordinal": 61,
+        "name": "effectimplicittargeta3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectimplicittargeta3"
+          }
+        }
+      },
+      {
+        "ordinal": 62,
+        "name": "effectchaintarget1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectchaintarget1"
+          }
+        }
+      },
+      {
+        "ordinal": 63,
+        "name": "effectchaintarget2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectchaintarget2"
+          }
+        }
+      },
+      {
+        "ordinal": 64,
+        "name": "effectchaintarget3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectchaintarget3"
+          }
+        }
+      },
+      {
+        "ordinal": 65,
+        "name": "attributesex",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "attributesex"
+          }
+        }
+      },
+      {
+        "ordinal": 66,
+        "name": "attributesex2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "attributesex2"
+          }
+        }
+      },
+      {
+        "ordinal": 67,
+        "name": "attributesex3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "attributesex3"
+          }
+        }
+      },
+      {
+        "ordinal": 68,
+        "name": "attributesex4",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "attributesex4"
+          }
+        }
+      },
+      {
+        "ordinal": 69,
+        "name": "effectrealpointsperlevel1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectrealpointsperlevel1"
+          }
+        }
+      },
+      {
+        "ordinal": 70,
+        "name": "effectrealpointsperlevel2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectrealpointsperlevel2"
+          }
+        }
+      },
+      {
+        "ordinal": 71,
+        "name": "effectrealpointsperlevel3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectrealpointsperlevel3"
+          }
+        }
+      },
+      {
+        "ordinal": 72,
+        "name": "effectitemtype1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectitemtype1"
+          }
+        }
+      },
+      {
+        "ordinal": 73,
+        "name": "effectitemtype2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectitemtype2"
+          }
+        }
+      },
+      {
+        "ordinal": 74,
+        "name": "effectitemtype3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectitemtype3"
+          }
+        }
+      },
+      {
+        "ordinal": 75,
+        "name": "procflags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "procflags"
+          }
+        }
+      },
+      {
+        "ordinal": 76,
+        "name": "procchance",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "procchance"
+          }
+        }
+      },
+      {
+        "ordinal": 77,
+        "name": "proccharges",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "proccharges"
+          }
+        }
+      },
+      {
+        "ordinal": 78,
+        "name": "reagent1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagent1"
+          }
+        }
+      },
+      {
+        "ordinal": 79,
+        "name": "reagent2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagent2"
+          }
+        }
+      },
+      {
+        "ordinal": 80,
+        "name": "reagent3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagent3"
+          }
+        }
+      },
+      {
+        "ordinal": 81,
+        "name": "reagent4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagent4"
+          }
+        }
+      },
+      {
+        "ordinal": 82,
+        "name": "reagent5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagent5"
+          }
+        }
+      },
+      {
+        "ordinal": 83,
+        "name": "reagent6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagent6"
+          }
+        }
+      },
+      {
+        "ordinal": 84,
+        "name": "reagent7",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagent7"
+          }
+        }
+      },
+      {
+        "ordinal": 85,
+        "name": "reagent8",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagent8"
+          }
+        }
+      },
+      {
+        "ordinal": 86,
+        "name": "reagentcount1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagentcount1"
+          }
+        }
+      },
+      {
+        "ordinal": 87,
+        "name": "reagentcount2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagentcount2"
+          }
+        }
+      },
+      {
+        "ordinal": 88,
+        "name": "reagentcount3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagentcount3"
+          }
+        }
+      },
+      {
+        "ordinal": 89,
+        "name": "reagentcount4",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagentcount4"
+          }
+        }
+      },
+      {
+        "ordinal": 90,
+        "name": "reagentcount5",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagentcount5"
+          }
+        }
+      },
+      {
+        "ordinal": 91,
+        "name": "reagentcount6",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagentcount6"
+          }
+        }
+      },
+      {
+        "ordinal": 92,
+        "name": "reagentcount7",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagentcount7"
+          }
+        }
+      },
+      {
+        "ordinal": 93,
+        "name": "reagentcount8",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "reagentcount8"
+          }
+        }
+      },
+      {
+        "ordinal": 94,
+        "name": "interruptflags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "interruptflags"
+          }
+        }
+      },
+      {
+        "ordinal": 95,
+        "name": "channelinterruptflags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "channelinterruptflags"
+          }
+        }
+      },
+      {
+        "ordinal": 96,
+        "name": "casteraurastate",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "casteraurastate"
+          }
+        }
+      },
+      {
+        "ordinal": 97,
+        "name": "dispel",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "dispel"
+          }
+        }
+      },
+      {
+        "ordinal": 98,
+        "name": "mechanic",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "mechanic"
+          }
+        }
+      },
+      {
+        "ordinal": 99,
+        "name": "effectradiusindex1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectradiusindex1"
+          }
+        }
+      },
+      {
+        "ordinal": 100,
+        "name": "effectradiusindex2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectradiusindex2"
+          }
+        }
+      },
+      {
+        "ordinal": 101,
+        "name": "effectradiusindex3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectradiusindex3"
+          }
+        }
+      },
+      {
+        "ordinal": 102,
+        "name": "maxaffectedtargets",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "maxaffectedtargets"
+          }
+        }
+      },
+      {
+        "ordinal": 103,
+        "name": "spellfamilyname",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "spellfamilyname"
+          }
+        }
+      },
+      {
+        "ordinal": 104,
+        "name": "spellfamilyflags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "spellfamilyflags"
+          }
+        }
+      },
+      {
+        "ordinal": 105,
+        "name": "spelliconid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "spelliconid"
+          }
+        }
+      },
+      {
+        "ordinal": 106,
+        "name": "preventiontype",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "preventiontype"
+          }
+        }
+      },
+      {
+        "ordinal": 107,
+        "name": "speed",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "speed"
+          }
+        }
+      },
+      {
+        "ordinal": 108,
+        "name": "spellvisual",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "spellvisual"
+          }
+        }
+      },
+      {
+        "ordinal": 109,
+        "name": "effectbonuscoefficient1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbonuscoefficient1"
+          }
+        }
+      },
+      {
+        "ordinal": 110,
+        "name": "effectbonuscoefficient2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbonuscoefficient2"
+          }
+        }
+      },
+      {
+        "ordinal": 111,
+        "name": "effectbonuscoefficient3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbonuscoefficient3"
+          }
+        }
+      },
+      {
+        "ordinal": 112,
+        "name": "effectbonuscoefficientfromap1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbonuscoefficientfromap1"
+          }
+        }
+      },
+      {
+        "ordinal": 113,
+        "name": "effectbonuscoefficientfromap2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbonuscoefficientfromap2"
+          }
+        }
+      },
+      {
+        "ordinal": 114,
+        "name": "effectbonuscoefficientfromap3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectbonuscoefficientfromap3"
+          }
+        }
+      },
+      {
+        "ordinal": 115,
+        "name": "effectmultiplevalue1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectmultiplevalue1"
+          }
+        }
+      },
+      {
+        "ordinal": 116,
+        "name": "effectmultiplevalue2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectmultiplevalue2"
+          }
+        }
+      },
+      {
+        "ordinal": 117,
+        "name": "effectmultiplevalue3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "effectmultiplevalue3"
+          }
+        }
+      },
+      {
+        "ordinal": 118,
+        "name": "dmgmultiplier1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "dmgmultiplier1"
+          }
+        }
+      },
+      {
+        "ordinal": 119,
+        "name": "dmgmultiplier2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "dmgmultiplier2"
+          }
+        }
+      },
+      {
+        "ordinal": 120,
+        "name": "dmgmultiplier3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "dmgmultiplier3"
+          }
+        }
+      },
+      {
+        "ordinal": 121,
+        "name": "targets",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_template",
+            "name": "targets"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "30b7f61aebc4cc27325d8e4d3152ba9c205605eaadbc54eb2b7e1499f8757977"
+}

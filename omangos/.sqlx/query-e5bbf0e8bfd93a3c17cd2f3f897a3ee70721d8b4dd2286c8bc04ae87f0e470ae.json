@@ -1,0 +1,364 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.type AS go_type, t.displayid, t.faction, t.flags, t.size,\n                  t.data0, t.data1, t.data2, t.data3, t.data4, t.data5, t.data6, t.data7,\n                  t.data8, t.data9, t.data10, t.data11, t.data12, t.data13, t.data14, t.data15,\n                  t.data16, t.data17, t.data18, t.data19, t.data20, t.data21, t.data22, t.data23\n           FROM vanilla.gameobject_template t WHERE t.entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "go_type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "displayid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "displayid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "faction",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "faction"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "flags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "flags"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "size",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "data0",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data0"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "data1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data1"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "data2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data2"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "data3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data3"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "data4",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data4"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "data5",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data5"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "data6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data6"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "data7",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data7"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "data8",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data8"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "data9",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data9"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "data10",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data10"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "data11",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data11"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "data12",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data12"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "data13",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data13"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "data14",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data14"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "data15",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data15"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "data16",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data16"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "data17",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data17"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "data18",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data18"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "data19",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data19"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "data20",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data20"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "data21",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data21"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "data22",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data22"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "data23",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "data23"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e5bbf0e8bfd93a3c17cd2f3f897a3ee70721d8b4dd2286c8bc04ae87f0e470ae"
+}

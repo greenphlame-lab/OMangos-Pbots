@@ -1,0 +1,15 @@
+[package]
+name        = "plugin-idl"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Declarative IDL for the OMaNGOS WASM plugin contract; emits the WIT, SDK, and docs."
+publish     = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# Real WIT validation for the generator's output: the same parser wasmtime/wit-bindgen use
+# internally, but far lighter than pulling wasmtime just to parse. Dev-only — no shipping cost.
+wit-parser = "0.252"

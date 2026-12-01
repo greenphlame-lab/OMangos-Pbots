@@ -1,0 +1,87 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..1cf85195 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -121128,6 +121317,82 @@ mod tests {
+         );
+     }
+ 
++    /// A mind-controlled player throws its offensive class spells at a random ATTACKER in line of
++    /// sight, chosen per spell, and a non-player attacker (a pet, a creature) now qualifies:
++    /// `SelectAttackingTarget(ATTACKING_TARGET_RANDOM, 0, spellId, SELECT_FLAG_IN_LOS)`. Here the
++    /// charmed mage's melee victim is NOT attacking it, and the only unit attacking it is a
++    /// creature — so the Frostbolt goes at that creature, not at the melee victim.
++    ///
++    /// upstream: classic/src/game/AI/PlayerAI/PlayerAI.cpp `PlayerAI::AddPlayerSpellAction` (:46)
++    #[tokio::test]
++    async fn a_charmed_players_offensive_spell_picks_a_non_player_attacker() {
++        /// Frostbolt rank 1.
++        const FROSTBOLT: u32 = 116;
++        const RANGE_INDEX: u32 = 4;
++        const CAST_TIME_INDEX: u32 = 5;
++        let mut frostbolt = spells::SpellTemplate::test_zeroed();
++        frostbolt.id = FROSTBOLT;
++        frostbolt.effect = [2, 0, 0];
++        frostbolt.implicit_target_a = [spells::TARGET_UNIT_ENEMY, 0, 0];
++        frostbolt.range_index = RANGE_INDEX;
++        frostbolt.casting_time_index = CAST_TIME_INDEX;
++        let mut fixture = TestMap::new().with_spells([frostbolt]).with_dbc(|dbc| {
++            dbc.push_spell_range(RANGE_INDEX, 0.0, 30.0);
++            dbc.push_spell_cast_time(CAST_TIME_INDEX, 1500);
++        });
++        let charmer = fixture.spawn_creature(|_| {});
++        let mage = fixture.spawn_player(|player| {
++            player.class = 8;
++            player.spells.push(FROSTBOLT);
++        });
++        let victim = fixture.spawn_creature(|unit| unit.position.x = 5.0);
++        let attacker = fixture.spawn_creature(|unit| unit.position.y = 5.0);
++        register_pet(
++            &mut fixture,
++            charmer,
++            mage,
++            pets::Aspect::Charmed(pets::Charmed {
++                original_faction: 0,
++                possess: false,
++            }),
++        );
++        let now = Instant::now();
++        if let Some(state) = fixture.map().sim.controlled.get_mut(mage) {
++            state.next_follow_at = now + Duration::from_mins(1);
++            state.spells_disabled_until = now;
++        }
++        let fight = |target| CombatState {
++            target,
++            next_swing_at: now,
++            leash: None,
++            fleeing_until: None,
++            flee_help: None,
++            hold_range: None,
++            next_offhand_at: None,
++            entered_at: now,
++        };
++        fixture.map().sim.melee.state.insert(mage, fight(victim));
++        fixture.map().sim.melee.state.insert(attacker, fight(mage));
++
++        // Act
++        fixture.map().charmed_player_execute_spells(mage, now);
++
++        // Assert
++        let target = fixture
++            .map()
++            .sim
++            .cast
++            .pending
++            .get(&mage)
++            .map(|cast| cast.target);
++        assert_eq!(
++            target,
++            Some(attacker),
++            "the per-spell selector picks a random attacker in LOS — the creature attacking the \
++             charmed mage — not the mage's melee victim"
++        );
++    }
++
+     /// Every `(field index, value)` pair carried by a raw values-update body, decoded back out of
+     /// the hand-serialized `SMSG_UPDATE_OBJECT` layout `raw::values_update` writes. Pins the field
+     /// NUMBERS a packet actually addresses rather than merely the values it happens to contain.

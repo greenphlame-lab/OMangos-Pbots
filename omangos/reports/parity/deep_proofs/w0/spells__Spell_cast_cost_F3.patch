@@ -1,0 +1,195 @@
+diff --git a/crates/world-core/src/spells.rs b/crates/world-core/src/spells.rs
+index 51bd9f04..d5ef5991 100644
+--- a/crates/world-core/src/spells.rs
++++ b/crates/world-core/src/spells.rs
+@@ -3663,6 +3663,12 @@ impl SpellStore {
+         self.threat_mods.get(&spell).copied()
+     }
+ 
++    /// Seeds one `spell_threat` row directly, without a database (tests only).
++    #[cfg(test)]
++    pub(crate) fn insert_threat_mod(&mut self, spell: u32, row: ThreatMod) {
++        self.threat_mods.insert(spell, row);
++    }
++
+     /// The `spell_proc_event` extra requirements for a proc-bearing aura's spell, if any.
+     ///
+     /// A higher rank without a row of its own answers with its FIRST rank's row — the table stores
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..cd36369b 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -38309,7 +38309,13 @@ impl MapState {
+         // upstream: Spell::HandleThreatSpells, called once at Spell::cast.
+         // Threat and quest credit cover every struck unit, whichever effects reached it.
+         let struck_guids: Vec<ObjectGuid> = hit_targets.iter().map(|&(guid, _)| guid).collect();
+-        threat_state::handle_threat_spells(self, caster, spell, &struck_guids, now);
++        let unique_targets = self
++            .sim
++            .cast
++            .threat_target_count
++            .take()
++            .unwrap_or(struck_guids.len());
++        threat_state::handle_threat_spells(self, caster, spell, &struck_guids, unique_targets, now);
+         // Cast-on-creature quest credit (e.g. "cast spell X on creature Y"): a player's cast
+         // credits any objective whose ReqSpellCast matches this spell and ReqCreatureOrGO the
+         // struck creature, shared with nearby groupmates on a sharable quest. The req_spell gate
+diff --git a/crates/world-core/src/world/cast_state.rs b/crates/world-core/src/world/cast_state.rs
+index 4057f610..c9518aab 100644
+--- a/crates/world-core/src/world/cast_state.rs
++++ b/crates/world-core/src/world/cast_state.rs
+@@ -31,6 +31,10 @@ use crate::update;
+ /// A map's in-flight cast state.
+ #[derive(Default)]
+ pub(crate) struct CastState {
++    /// The in-flight instant cast's whole unique-target count — struck AND avoided — that a harmful
++    /// `spell_threat` row divides by. `None` outside an instant landing. upstream:
++    /// `Spell::HandleThreatSpells`' `m_UniqueTargetInfo.size()`.
++    pub(crate) threat_target_count: Option<usize>,
+     /// Guards re-entrant spell scripts: a `SpellScript::on_effect` that re-casts its own spell
+     /// (Renataki's Thousand Blades fanning out to nine players) must not recurse into its own
+     /// dummy effect. Keyed by `(caster, spell_id)`. upstream: the `m_IsTriggeredSpell` guard.
+@@ -2254,7 +2258,13 @@ fn execute_cast_inner(
+     if spells::is_delayed(spell) {
+         world.queue_traveling_landings(caster, spell, target, combo, item_target, &hit, now);
+     } else {
++        let previous_count = world
++            .sim
++            .cast
++            .threat_target_count
++            .replace(hit.len() + missed.len());
+         world.apply_landings(caster, spell, target, combo, item_target, &hit, now);
++        world.sim.cast.threat_target_count = previous_count;
+     }
+     world.sim.cast.cast_item = previous_cast_item;
+     world.sim.cast.triggered = previous_triggered;
+diff --git a/crates/world-core/src/world/threat_state.rs b/crates/world-core/src/world/threat_state.rs
+index 029dbb93..4177b790 100644
+--- a/crates/world-core/src/world/threat_state.rs
++++ b/crates/world-core/src/world/threat_state.rs
+@@ -369,6 +369,7 @@ pub(crate) fn handle_threat_spells(
+     caster: ObjectGuid,
+     spell: &spells::SpellTemplate,
+     hit_targets: &[ObjectGuid],
++    unique_targets: usize,
+     now: Instant,
+ ) {
+     if hit_targets.is_empty() {
+@@ -386,7 +387,8 @@ pub(crate) fn handle_threat_spells(
+     // upstream: harmful threat is divided across the affected targets; helpful is not, but it is
+     // scaled by the spell's helpful-threat coefficient (Dispel Magic halves its assist threat).
+     if harmful {
+-        threat /= to_f32_count(hit_targets.len());
++        // Every unique target counts, missed ones included. upstream: Spell.cpp:4524-4530.
++        threat /= to_f32_count(unique_targets.max(hit_targets.len()));
+     } else {
+         threat *= helpful_threat_coefficient(spell.id);
+     }
+@@ -1396,6 +1398,107 @@ mod tests {
+     /// fires there. The arm sits inside `if (threatSpell)`, so a white-swing crit is unaffected.
+     /// upstream: classic/src/game/Combat/ThreatManager.cpp `ThreatCalcHelper::CalcThreat` (:46-53)
+     /// → classic/src/game/Entities/Unit.cpp `Unit::GetTotalAuraMultiplierByMiscMask` (:4572-4587)
++    /// A harmful cast's `spell_threat` flat threat is divided by EVERY unique target of the cast —
++    /// missed, resisted and immune ones included — and only then are the misses skipped. With four
++    /// targets in an AoE and one of them immune, each of the three struck targets gets `40 / 4`,
++    /// not `40 / 3`.
++    ///
++    /// upstream: classic/src/game/Spells/Spell.cpp `Spell::HandleThreatSpells` (:4524-4530 —
++    /// `if (!positive) threat /= m_UniqueTargetInfo.size();` then
++    /// `if (ihit->missCondition != SPELL_MISS_NONE) continue;`)
++    #[tokio::test]
++    async fn harmful_flat_spell_threat_is_divided_by_every_target_not_only_the_struck() {
++        /// `SPELL_AURA_SCHOOL_IMMUNITY`.
++        const SCHOOL_IMMUNITY: u32 = 39;
++        /// `SpellRadius.dbc` row 22 — 200 yards.
++        const RADIUS_INDEX: u32 = 22;
++        const AOE: u32 = 90_100;
++        const IMMUNE: u32 = 90_101;
++
++        // An instant arcane AoE around the caster: no hit roll (DmgClass NONE), no crit.
++        let mut aoe = spells::SpellTemplate::test_zeroed();
++        aoe.id = AOE;
++        aoe.effect = [2, 0, 0];
++        aoe.school = 6;
++        aoe.base_points = [9, 0, 0];
++        aoe.implicit_target_a = [22, 0, 0];
++        aoe.implicit_target_b = [15, 0, 0];
++        aoe.radius_index = [RADIUS_INDEX, 0, 0];
++        aoe.attributes_ex2 = spells::SPELL_ATTR_EX2_CANT_CRIT;
++        let mut immunity = spells::SpellTemplate::test_zeroed();
++        immunity.id = IMMUNE;
++        immunity.apply_aura = [SCHOOL_IMMUNITY, 0, 0];
++        immunity.misc_value = [127, 0, 0];
++
++        let mut store = spells::SpellStore::from_templates([aoe.clone(), immunity.clone()]);
++        store.insert_threat_mod(
++            AOE,
++            spells::ThreatMod {
++                flat: 40,
++                multiplier: 1.0,
++                ap_bonus: 0.0,
++            },
++        );
++        let mut fixture = TestMap::new().with_dbc(|dbc| {
++            dbc.spell_radii
++                .rows
++                .push(wow_dbc::vanilla_tables::spell_radius::SpellRadiusRow {
++                    id: wow_dbc::vanilla_tables::spell_radius::SpellRadiusKey::new(RADIUS_INDEX),
++                    radius: 200.0,
++                    radius_per_level: 0.0,
++                    radius_max: 200.0,
++                });
++        });
++        fixture.map().sim.spell_store = std::sync::Arc::new(store);
++        let mage = fixture.spawn_player(|player| player.class = 8);
++        let mobs: Vec<ObjectGuid> = (0..4_u8)
++            .map(|i| {
++                fixture.spawn_creature(|creature| {
++                    creature.faction = 21;
++                    creature.max_health = 10_000;
++                    creature.health = 10_000;
++                    creature.position.x = 5.0 + f32::from(i);
++                })
++            })
++            .collect();
++        let immune = *mobs.last().expect("four mobs");
++        fixture.map().sim.aura.book.apply_passive(
++            immune,
++            &immunity,
++            [(SCHOOL_IMMUNITY, 1), (0, 0), (0, 0)],
++            Instant::now().into(),
++            None,
++            None,
++        );
++
++        // Act
++        crate::world::cast_state::execute_cast(fixture.map(), mage, AOE, mage, 0, None, None, true);
++
++        // Assert — threat minus the 1:1 damage threat is the flat share.
++        for &mob in mobs.iter().take(3) {
++            let (health, threat) = {
++                let map = fixture.map();
++                let health = map.sim.map.get(mob).map_or(0, crate::Entity::health);
++                let threat = map
++                    .sim
++                    .threat_state
++                    .table
++                    .get(&mob)
++                    .and_then(|list| list.get(&mage))
++                    .copied()
++                    .unwrap_or(0.0);
++                (health, threat)
++            };
++            assert!(health < 10_000, "the AoE struck mob {mob:?}");
++            #[allow(clippy::cast_precision_loss, reason = "small test values")]
++            let flat_share = threat - (10_000 - health) as f32;
++            assert!(
++                (flat_share - 10.0).abs() < 0.01,
++                "each struck target takes 40 / 4 = 10 flat threat, got {flat_share}"
++            );
++        }
++    }
++
+     #[tokio::test]
+     async fn a_critical_hit_multiplies_its_spell_threat_by_aura_183() {
+         /// `SPELL_AURA_MOD_CRITICAL_THREAT`. upstream: SpellAuraDefines.h:318

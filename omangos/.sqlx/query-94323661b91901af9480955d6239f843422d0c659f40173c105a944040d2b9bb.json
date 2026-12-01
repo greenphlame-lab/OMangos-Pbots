@@ -1,0 +1,748 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, method, questlevel, zoneorsort, type, repobjectivefaction, repobjectivevalue, nextquestinchain, reworreqmoney, rewmoneymaxlevel, rewspell, srcitemid, questflags, rewitemid1, rewitemid2, rewitemid3, rewitemid4, rewitemcount1, rewitemcount2, rewitemcount3, rewitemcount4, rewchoiceitemid1, rewchoiceitemid2, rewchoiceitemid3, rewchoiceitemid4, rewchoiceitemid5, rewchoiceitemid6, rewchoiceitemcount1, rewchoiceitemcount2, rewchoiceitemcount3, rewchoiceitemcount4, rewchoiceitemcount5, rewchoiceitemcount6, pointmapid, pointx, pointy, pointopt, title, objectives, details, endtext, objectivetext1, objectivetext2, objectivetext3, objectivetext4, reqitemid1, reqitemid2, reqitemid3, reqitemid4, reqitemcount1, reqitemcount2, reqitemcount3, reqitemcount4, reqcreatureorgoid1, reqcreatureorgoid2, reqcreatureorgoid3, reqcreatureorgoid4, reqcreatureorgocount1, reqcreatureorgocount2, reqcreatureorgocount3, reqcreatureorgocount4 FROM vanilla.quest_template WHERE entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "method",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "method"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "questlevel",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "questlevel"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "zoneorsort",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "zoneorsort"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "type",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "repobjectivefaction",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "repobjectivefaction"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "repobjectivevalue",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "repobjectivevalue"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "nextquestinchain",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "nextquestinchain"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "reworreqmoney",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reworreqmoney"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "rewmoneymaxlevel",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewmoneymaxlevel"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "rewspell",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewspell"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "srcitemid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "srcitemid"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "questflags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "questflags"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "rewitemid1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewitemid1"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "rewitemid2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewitemid2"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "rewitemid3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewitemid3"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "rewitemid4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewitemid4"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "rewitemcount1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewitemcount1"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "rewitemcount2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewitemcount2"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "rewitemcount3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewitemcount3"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "rewitemcount4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewitemcount4"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "rewchoiceitemid1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemid1"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "rewchoiceitemid2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemid2"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "rewchoiceitemid3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemid3"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "rewchoiceitemid4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemid4"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "rewchoiceitemid5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemid5"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "rewchoiceitemid6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemid6"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "rewchoiceitemcount1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemcount1"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "rewchoiceitemcount2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemcount2"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "rewchoiceitemcount3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemcount3"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "rewchoiceitemcount4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemcount4"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "rewchoiceitemcount5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemcount5"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "rewchoiceitemcount6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "rewchoiceitemcount6"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "pointmapid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "pointmapid"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "pointx",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "pointx"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "pointy",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "pointy"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "pointopt",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "pointopt"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "objectives",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "objectives"
+          }
+        }
+      },
+      {
+        "ordinal": 39,
+        "name": "details",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "details"
+          }
+        }
+      },
+      {
+        "ordinal": 40,
+        "name": "endtext",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "endtext"
+          }
+        }
+      },
+      {
+        "ordinal": 41,
+        "name": "objectivetext1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "objectivetext1"
+          }
+        }
+      },
+      {
+        "ordinal": 42,
+        "name": "objectivetext2",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "objectivetext2"
+          }
+        }
+      },
+      {
+        "ordinal": 43,
+        "name": "objectivetext3",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "objectivetext3"
+          }
+        }
+      },
+      {
+        "ordinal": 44,
+        "name": "objectivetext4",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "objectivetext4"
+          }
+        }
+      },
+      {
+        "ordinal": 45,
+        "name": "reqitemid1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqitemid1"
+          }
+        }
+      },
+      {
+        "ordinal": 46,
+        "name": "reqitemid2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqitemid2"
+          }
+        }
+      },
+      {
+        "ordinal": 47,
+        "name": "reqitemid3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqitemid3"
+          }
+        }
+      },
+      {
+        "ordinal": 48,
+        "name": "reqitemid4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqitemid4"
+          }
+        }
+      },
+      {
+        "ordinal": 49,
+        "name": "reqitemcount1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqitemcount1"
+          }
+        }
+      },
+      {
+        "ordinal": 50,
+        "name": "reqitemcount2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqitemcount2"
+          }
+        }
+      },
+      {
+        "ordinal": 51,
+        "name": "reqitemcount3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqitemcount3"
+          }
+        }
+      },
+      {
+        "ordinal": 52,
+        "name": "reqitemcount4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqitemcount4"
+          }
+        }
+      },
+      {
+        "ordinal": 53,
+        "name": "reqcreatureorgoid1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqcreatureorgoid1"
+          }
+        }
+      },
+      {
+        "ordinal": 54,
+        "name": "reqcreatureorgoid2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqcreatureorgoid2"
+          }
+        }
+      },
+      {
+        "ordinal": 55,
+        "name": "reqcreatureorgoid3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqcreatureorgoid3"
+          }
+        }
+      },
+      {
+        "ordinal": 56,
+        "name": "reqcreatureorgoid4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqcreatureorgoid4"
+          }
+        }
+      },
+      {
+        "ordinal": 57,
+        "name": "reqcreatureorgocount1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqcreatureorgocount1"
+          }
+        }
+      },
+      {
+        "ordinal": 58,
+        "name": "reqcreatureorgocount2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqcreatureorgocount2"
+          }
+        }
+      },
+      {
+        "ordinal": 59,
+        "name": "reqcreatureorgocount3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqcreatureorgocount3"
+          }
+        }
+      },
+      {
+        "ordinal": 60,
+        "name": "reqcreatureorgocount4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "reqcreatureorgocount4"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "94323661b91901af9480955d6239f843422d0c659f40173c105a944040d2b9bb"
+}

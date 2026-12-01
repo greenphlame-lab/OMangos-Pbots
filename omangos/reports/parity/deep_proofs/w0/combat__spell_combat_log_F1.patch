@@ -1,0 +1,131 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..b4734b0f 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -39284,9 +39284,10 @@ impl MapState {
+         spell_id: u32,
+         value: u32,
+         misc: i32,
++        // The ticking aura's own kind (`PERIODIC_ENERGIZE` 24 or `OBS_MOD_MANA` 21), which the log
++        // names. upstream: `Unit::SendPeriodicAuraLog` writes `mod->m_auraname`.
++        aura_type: u32,
+     ) {
+-        /// `SPELL_AURA_PERIODIC_ENERGIZE`. upstream: classic/src/game/Spells/SpellAuraDefines.h.
+-        const PERIODIC_ENERGIZE: u32 = 24;
+         let Some(Entity::Player(player)) = self.sim.map.get_mut(holder) else {
+             return;
+         };
+@@ -39309,7 +39310,7 @@ impl MapState {
+             holder,
+             caster,
+             spell_id,
+-            PERIODIC_ENERGIZE,
++            aura_type,
+             wire::server::combat_log::PeriodicAuraTail::Energize {
+                 power_type: u32::try_from(misc).unwrap_or(0),
+                 amount: value,
+diff --git a/crates/world-core/src/world/aura_state.rs b/crates/world-core/src/world/aura_state.rs
+index 9bc91ce0..24b5aae0 100644
+--- a/crates/world-core/src/world/aura_state.rs
++++ b/crates/world-core/src/world/aura_state.rs
+@@ -1817,7 +1817,7 @@ pub(crate) fn process_auras(world: &mut MapState, now: Instant) {
+                 dispatch_aura_tick_end(world, holder, caster, spell_id);
+                 continue;
+             }
+-            world.tick_periodic_energize(holder, caster, spell_id, value, misc);
++            world.tick_periodic_energize(holder, caster, spell_id, value, misc, PERIODIC_ENERGIZE);
+             continue;
+         }
+         if kind == PERIODIC_LEECH || kind == HEALTH_FUNNEL {
+@@ -1877,7 +1877,7 @@ pub(crate) fn process_auras(world: &mut MapState, now: Instant) {
+                 _ => 0,
+             };
+             if amount != 0 {
+-                world.tick_periodic_energize(holder, caster, spell_id, amount, 0);
++                world.tick_periodic_energize(holder, caster, spell_id, amount, 0, OBS_MOD_MANA);
+             }
+             dispatch_aura_tick_end(world, holder, caster, spell_id);
+             continue;
+@@ -5277,6 +5277,82 @@ mod tests {
+     ///
+     /// upstream: classic/src/game/Spells/SpellAuras.cpp `Aura::PeriodicTick` (the `IsImmuneToDamage`
+     /// guard) + classic/src/game/Entities/Unit.cpp `Unit::SendSpellOrDamageImmune`
++    /// An `OBS_MOD_MANA` (21) tick — Drink — logs its own aura id in `SMSG_PERIODICAURALOG`, not
++    /// `PERIODIC_ENERGIZE` (24): upstream writes `mod->m_auraname` and shares only the payload
++    /// layout between the two arms.
++    ///
++    /// upstream: classic/src/game/Spells/SpellAuras.cpp `Aura::PeriodicTick` (OBS_MOD_MANA arm,
++    /// :4855-4889) → classic/src/game/Entities/Unit.cpp `Unit::SendPeriodicAuraLog` (:5921)
++    #[tokio::test]
++    async fn an_obs_mod_mana_tick_logs_aura_id_21() {
++        /// `SPELL_AURA_OBS_MOD_MANA`.
++        const OBS_MOD_MANA: u32 = 21;
++        /// Skips one packed guid, returning the rest.
++        fn skip_packed_guid(body: &[u8]) -> &[u8] {
++            let mask = *body.first().expect("packed-guid mask");
++            body.get(1 + mask.count_ones() as usize..)
++                .expect("packed-guid bytes")
++        }
++
++        let mut drink = spells::SpellTemplate::test_zeroed();
++        drink.id = 24355;
++        drink.apply_aura = [OBS_MOD_MANA, 0, 0];
++        drink.amplitude = [3_000, 0, 0];
++        let mut fixture = TestMap::new().with_spells([drink.clone()]);
++        let mage = fixture.spawn_player(|player| {
++            player.class = 8;
++            player.max_power = 1_000;
++            player.power = 0;
++        });
++        let start = super::Instant::now();
++        fixture.map().sim.aura.book.apply(
++            &auras::Application {
++                target: mage,
++                caster: mage,
++                spell: &drink,
++                positive: true,
++                duration_ms: 30_000,
++                rolled: [(OBS_MOD_MANA, 10), (0, 0), (0, 0)],
++                caster_level: 60,
++                stacks_across_casters: false,
++                cast_item: None,
++                triggered_by: None,
++                diminish_group: spells::DiminishingGroup::None,
++            },
++            start.into_std(),
++        );
++        let _ = fixture.drain_packets(mage);
++
++        // Act: one tick past the amplitude.
++        super::process_auras(
++            fixture.map(),
++            start + std::time::Duration::from_millis(3_100),
++        );
++
++        // Assert
++        let logs: Vec<Vec<u8>> = fixture
++            .drain_packets(mage)
++            .into_iter()
++            .filter_map(|packet| match packet {
++                crate::world::Outgoing::Packet { opcode, body }
++                    if opcode == wire::opcodes::SMSG_PERIODICAURALOG =>
++                {
++                    Some(body.to_vec())
++                }
++                _ => None,
++            })
++            .collect();
++        let body = logs.first().expect("the Drink tick is logged");
++        let rest = skip_packed_guid(skip_packed_guid(body));
++        let aura_id = u32::from_le_bytes(
++            rest.get(8..12)
++                .expect("spell, count, aura id")
++                .try_into()
++                .expect("4 bytes"),
++        );
++        assert_eq!(aura_id, OBS_MOD_MANA, "the log names the aura that ticked");
++    }
++
+     #[tokio::test]
+     async fn a_dot_tick_on_a_school_immune_target_deals_nothing() {
+         /// `SPELL_AURA_PERIODIC_DAMAGE`.

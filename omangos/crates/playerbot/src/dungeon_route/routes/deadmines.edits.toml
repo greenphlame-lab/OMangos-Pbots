@@ -1,0 +1,3 @@
+# Hand edits to the generated route, keyed by a member spawn (creature.guid) so they
+# survive a regenerate. Written by the route editor (tools/nav-viewer --route); see
+# docs/bots/adding-a-dungeon.md.

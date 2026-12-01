@@ -1,0 +1,134 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..950fd5c4 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -38728,6 +38728,39 @@ impl MapState {
+         }
+     }
+ 
++    /// [`broadcast_raw_near`](Self::broadcast_raw_near) for a game object: every non-transport
++    /// values update also carries the observer's `GAMEOBJECT_DYN_FLAGS` and the
++    /// `GAMEOBJECT_ANIMPROGRESS` word.
++    ///
++    /// upstream: classic/src/game/Entities/Object.cpp `Object::BuildValuesUpdate` (the
++    /// `UPDATETYPE_VALUES` gameobject arm: `SetBit(GAMEOBJECT_DYN_FLAGS)`,
++    /// `SetBit(GAMEOBJECT_ANIMPROGRESS)`).
++    pub(crate) fn broadcast_go_fields_near(&self, object_guid: ObjectGuid, pairs: &[(u16, u32)]) {
++        const GAMEOBJECT_DYN_FLAGS: u16 = 19;
++        const GAMEOBJECT_ANIMPROGRESS: u16 = 24;
++        let Some(Entity::GameObject(object)) = self.sim.map.get(object_guid) else {
++            return;
++        };
++        if matches!(
++            object.go_type,
++            entities::go_type::TRANSPORT | entities::go_type::MO_TRANSPORT
++        ) {
++            self.broadcast_raw_near(object_guid, pairs);
++            return;
++        }
++        for observer in self.players_near_pos(&object.position) {
++            let mut fields = pairs.to_vec();
++            fields.push((
++                GAMEOBJECT_DYN_FLAGS,
++                self.gameobject_dyn_flags_for(object, observer),
++            ));
++            fields.push((GAMEOBJECT_ANIMPROGRESS, u32::from(object.anim_progress)));
++            if let Some(body) = raw::values_update(object_guid, &fields) {
++                self.send_raw_update(observer, body);
++            }
++        }
++    }
++
+     /// Sends a raw indexed-field values update for `unit` to every player nearby.
+     fn broadcast_raw_near(&self, unit: ObjectGuid, pairs: &[(u16, u32)]) {
+         let Some(body) = raw::values_update(unit, pairs) else {
+@@ -51836,7 +51869,7 @@ impl MapState {
+                     state.splashed = true;
+                 }
+                 // GO_STATE_ACTIVE plus the custom animation play the splash on the client.
+-                self.broadcast_raw_near(bobber.guid, &[(GAMEOBJECT_STATE, 0)]);
++                self.broadcast_go_fields_near(bobber.guid, &[(GAMEOBJECT_STATE, 0)]);
+                 let (opcode, body) = wire::server::gameobject::custom_anim(bobber.guid.raw(), 0);
+                 self.broadcast_near_raw(owner, opcode, &body);
+             }
+diff --git a/crates/world-core/src/world/continent.rs b/crates/world-core/src/world/continent.rs
+index 4a0235db..6924a0aa 100644
+--- a/crates/world-core/src/world/continent.rs
++++ b/crates/world-core/src/world/continent.rs
+@@ -688,7 +688,7 @@ fn set_tower_banners(
+         )
+         .collect();
+     for banner in banners {
+-        world.broadcast_raw_near(banner, &[(outdoor_pvp::GAMEOBJECT_ARTKIT_FIELD, artkit)]);
++        world.broadcast_go_fields_near(banner, &[(outdoor_pvp::GAMEOBJECT_ARTKIT_FIELD, artkit)]);
+         let (opcode, body) = wire::server::gameobject::custom_anim(banner.raw(), anim);
+         world.broadcast_near_raw(banner, opcode, &body);
+     }
+diff --git a/crates/world-core/src/world/fishing_state.rs b/crates/world-core/src/world/fishing_state.rs
+index a64cfe0f..41120a0f 100644
+--- a/crates/world-core/src/world/fishing_state.rs
++++ b/crates/world-core/src/world/fishing_state.rs
+@@ -506,4 +506,63 @@ mod tests {
+         assert_eq!(fishing_steps_needed(300), 6u8); // 300/44
+         assert_eq!(fishing_steps_needed(310), 10u8); // 310/31
+     }
++
++    /// upd-08: the bobber splash's values update carries the forced `GAMEOBJECT_DYN_FLAGS` and
++    /// `GAMEOBJECT_ANIMPROGRESS` bits.
++    ///
++    /// Derivation (mangos-classic): `Object::BuildValuesUpdate` (Object.cpp:395-404), the
++    /// `UPDATETYPE_VALUES` arm: for a gameobject that is not `IsTransport()` (a FISHINGNODE, type
++    /// 17, is not) it calls `updateMask->SetBit(GAMEOBJECT_DYN_FLAGS)` (19) and
++    /// `SetBit(GAMEOBJECT_ANIMPROGRESS)` (24) on top of the changed `GAMEOBJECT_STATE` (14), so the
++    /// splash block carries 14 = 0, 19 = the observer's dyn flags, 24 = the anim progress.
++    #[tokio::test]
++    async fn upd_08_the_bobber_splash_carries_the_forced_gameobject_bits() {
++        const ANIM: u8 = 100;
++        let mut fixture = TestMap::new();
++        let fisher = fixture.spawn_player(|_| {});
++        let bobber = fixture.spawn_gameobject(|object| {
++            object.go_type = crate::entities::go_type::FISHINGNODE;
++            object.anim_progress = ANIM;
++        });
++        register_bobber(&mut fixture, fisher, bobber, false);
++        fixture.drain_packets(fisher);
++
++        fixture.map().tick_bobbers(Instant::now());
++
++        let values: Vec<Vec<(u16, u32)>> = fixture
++            .drain_packets(fisher)
++            .into_iter()
++            .filter_map(|packet| match packet {
++                crate::world::Outgoing::Packet { opcode, body }
++                    if opcode == wire::opcodes::SMSG_UPDATE_OBJECT =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .filter_map(|body| match wire::messages::parse_server(0x00A9, &body) {
++                Ok(wire::messages::ServerPacket::UpdateObject { objects }) => Some(objects),
++                _ => None,
++            })
++            .flatten()
++            .filter_map(|object| match object {
++                wire::messages::Object::Values { guid, mask } if guid == bobber.raw() => {
++                    Some(mask.raw_fields().collect())
++                }
++                _ => None,
++            })
++            .collect();
++        let splash = values
++            .iter()
++            .find(|fields| fields.iter().any(|&(index, value)| index == 14 && value == 0))
++            .expect("a GAMEOBJECT_STATE = 0 values update for the bobber");
++        assert!(
++            splash.iter().any(|&(index, _)| index == 19),
++            "GAMEOBJECT_DYN_FLAGS is forced into every gameobject values update: {splash:?}"
++        );
++        assert!(
++            splash.contains(&(24, u32::from(ANIM))),
++            "GAMEOBJECT_ANIMPROGRESS is forced into every gameobject values update: {splash:?}"
++        );
++    }
+ }

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET level = $1, xp = $2 WHERE guid = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5a9b273ecc103644f2a4c0555d7292d7c533cfb126709bcf42469ad2cfbdb5b9"
+}

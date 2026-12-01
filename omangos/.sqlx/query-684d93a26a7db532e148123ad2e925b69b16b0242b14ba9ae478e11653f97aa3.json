@@ -1,0 +1,281 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT owner_guid, map, instance, position_x, position_y, position_z, orientation, zone, death_time, display_id, race, gender, skin, face, hair_style, hair_color, facial_hair, flags, dynamic_flags, rank_snapshot, equipment, guild_id FROM vanilla.corpse WHERE map = $1 AND instance = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_guid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "owner_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "instance",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "instance"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "position_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "position_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "position_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "position_z"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "orientation",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "orientation"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "zone",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "zone"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "death_time",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "death_time"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "display_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "display_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "race",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "race"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "gender",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "gender"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "skin",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "skin"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "face",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "face"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "hair_style",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "hair_style"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "hair_color",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "hair_color"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "facial_hair",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "facial_hair"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "flags"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "dynamic_flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "dynamic_flags"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "rank_snapshot",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "rank_snapshot"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "equipment",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "equipment"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "guild_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.corpse",
+            "name": "guild_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "684d93a26a7db532e148123ad2e925b69b16b0242b14ba9ae478e11653f97aa3"
+}

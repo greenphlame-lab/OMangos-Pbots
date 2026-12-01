@@ -1,0 +1,61 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..dc9c7d02 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -19070,6 +19070,24 @@ impl MapState {
+         if creature.npc_flags & npcflag::VENDOR == 0 {
+             return;
+         }
++        // Stop the vendor if it is walking a path, for its interaction pause — the gossip-hello
++        // pause, which a vendor-only NPC (opened straight through CMSG_LIST_INVENTORY) never gets.
++        // upstream: ItemHandler.cpp `WorldSession::SendListInventory` (:719-721)
++        // `if (uint32 pauseTimer = pCreature->GetInteractionPauseTimer()) PauseWaypoints(pauseTimer)`
++        let pause = self
++            .sim
++            .interaction_pause_timers
++            .get(&creature.entry)
++            .copied()
++            .unwrap_or(self.sim.config.interval.interaction_pause_timer);
++        if pause > 0 {
++            let until =
++                tokio::time::Instant::now() + std::time::Duration::from_millis(u64::from(pause));
++            self.sim.escort.paused_until.insert(vendor, until);
++        }
++        let Some(Entity::Creature(creature)) = self.sim.map.get(vendor) else {
++            return;
++        };
+         if !self
+             .sim
+             .npc_store
+@@ -126316,6 +126334,31 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// Opening a vendor window pauses the vendor's waypoint movement, exactly as a gossip hello
++    /// does. A vendor-only NPC (no gossip flag) is opened by the client with `CMSG_LIST_INVENTORY`
++    /// directly, so this is the only pause it ever gets.
++    ///
++    /// upstream: classic/src/game/Entities/ItemHandler.cpp `WorldSession::SendListInventory`
++    /// (:719-721) `if (uint32 pauseTimer = pCreature->GetInteractionPauseTimer())
++    /// pCreature->GetMotionMaster()->PauseWaypoints(pauseTimer);`
++    #[tokio::test]
++    async fn opening_a_vendor_list_pauses_the_vendors_waypoints() {
++        // Arrange: a vendor-only creature with a 30 s interaction pause.
++        let mut fixture = TestMap::new();
++        let player = fixture.spawn_player(|_| {});
++        let vendor = fixture.spawn_creature(|creature| creature.npc_flags = npcflag::VENDOR);
++        fixture.map().sim.interaction_pause_timers =
++            Arc::new(HashMap::from([(vendor.entry(), 30_000)]));
++
++        // Act
++        fixture.map().send_vendor_list(player, vendor);
++
++        // Assert
++        assert!(
++            fixture.map().sim.escort.paused_until.contains_key(&vendor),
++            "the vendor's waypoints pause while its window is open"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

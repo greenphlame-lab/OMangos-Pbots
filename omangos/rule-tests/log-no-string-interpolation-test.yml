@@ -1,0 +1,7 @@
+id: log-no-string-interpolation
+valid:
+  - 'tracing::info!(user_id = %id, "connecting");'
+  - 'error!(?err, "failed to place call");'
+invalid:
+  - 'tracing::info!("connecting as {id}");'
+  - 'warn!("retrying {attempt} of {max}");'

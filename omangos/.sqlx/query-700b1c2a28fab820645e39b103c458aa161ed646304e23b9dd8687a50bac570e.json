@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT spell, caster_guid, rolled1, rolled2, rolled3, remaining_ms FROM vanilla.character_aura WHERE character_guid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "spell",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_aura",
+            "name": "spell"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "caster_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_aura",
+            "name": "caster_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rolled1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_aura",
+            "name": "rolled1"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "rolled2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_aura",
+            "name": "rolled2"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "rolled3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_aura",
+            "name": "rolled3"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "remaining_ms",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_aura",
+            "name": "remaining_ms"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "700b1c2a28fab820645e39b103c458aa161ed646304e23b9dd8687a50bac570e"
+}

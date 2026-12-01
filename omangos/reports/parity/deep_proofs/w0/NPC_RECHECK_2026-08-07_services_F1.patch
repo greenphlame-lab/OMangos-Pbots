@@ -1,0 +1,121 @@
+diff --git a/crates/world-core/src/world/pet_stable.rs b/crates/world-core/src/world/pet_stable.rs
+index 72da3107..eb58d1e1 100644
+--- a/crates/world-core/src/world/pet_stable.rs
++++ b/crates/world-core/src/world/pet_stable.rs
+@@ -173,21 +173,10 @@ pub(crate) async fn stable_swap_pet(
+         );
+         return;
+     }
+-    let owner_low = player.counter();
+-    // Client slot N maps to DB stable slot N − 1.
+-    let db_slot = i16::try_from(pet_slot).unwrap_or(0) - 1;
+-    let stabled = pets::load_stabled(&world.sim.pool, owner_low)
+-        .await
+-        .unwrap_or_default();
+-    let Some(target) = stabled.into_iter().find(|r| r.slot == db_slot) else {
+-        send_stable_result(
+-            world,
+-            player,
+-            wire::server::pet_stable::stable_result::ERR_STABLE,
+-        );
+-        return;
+-    };
+-    let result = if bring_stabled_pet_to_current(world, player, target.pet_number).await {
++    // The opcode carries the stabled pet's NUMBER (upstream reads `npcGUID >> pet_number` and
++    // selects `WHERE owner = .. AND id = pet_number`), not a client slot.
++    // upstream: classic/src/game/Entities/NPCHandler.cpp `HandleStableSwapPet` (:883-935)
++    let result = if bring_stabled_pet_to_current(world, player, pet_slot).await {
+         wire::server::pet_stable::stable_result::SUCCESS_UNSTABLE
+     } else {
+         wire::server::pet_stable::stable_result::ERR_STABLE
+@@ -325,3 +314,90 @@ pub(crate) async fn bring_stabled_pet_to_current(
+         _ => false,
+     }
+ }
++
++#[cfg(test)]
++mod prover_tests {
++    use shared::ObjectGuid;
++
++    use crate::world::harness::TestMap;
++    use crate::world::{Outgoing, npcflag};
++
++    /// The scratch Postgres these DB-backed handlers need (vanilla + characters migrations).
++    const PROVER_DB: &str = "postgres://mangos@127.0.0.1:55432/prover";
++
++    /// A friendly hunter and a friendly stable master on a map whose pool is the real database.
++    async fn stable_fixture() -> (TestMap, ObjectGuid, ObjectGuid, sqlx::PgPool) {
++        let pool = sqlx::PgPool::connect(PROVER_DB)
++            .await
++            .expect("the prover database is reachable");
++        let mut fixture = TestMap::new().with_dbc(|dbc| {
++            dbc.push_race(1, 49, 50, 1);
++            dbc.push_faction_template(1, 10, 0b01, 0b01, 0);
++        });
++        fixture.map().sim.pool = pool.clone();
++        let player = fixture.spawn_player(|player| {
++            player.race = 1;
++            player.class = 3;
++        });
++        let npc = fixture.spawn_creature(|creature| {
++            creature.faction = 1;
++            creature.npc_flags = npcflag::STABLEMASTER;
++        });
++        sqlx::query("DELETE FROM vanilla.character_pet WHERE owner_guid = $1")
++            .bind(i64::from(player.counter()))
++            .execute(&pool)
++            .await
++            .expect("clean slate");
++        (fixture, player, npc, pool)
++    }
++
++    /// Inserts a hunter pet row `pet_number` for `owner` in `slot`.
++    async fn insert_pet(pool: &sqlx::PgPool, owner: ObjectGuid, pet_number: i32, slot: i16) {
++        sqlx::query(
++            "INSERT INTO vanilla.character_pet (pet_number, owner_guid, entry, pet_type, slot, name) \
++             VALUES ($1, $2, 3_000, 1, $3, 'Prover') \
++             ON CONFLICT (pet_number) DO UPDATE SET owner_guid = $2, slot = $3",
++        )
++        .bind(pet_number)
++        .bind(i64::from(owner.counter()))
++        .bind(slot)
++        .execute(pool)
++        .await
++        .expect("insert pet row");
++    }
++
++    /// The last `SMSG_STABLE_RESULT` code sent to `who`.
++    fn last_stable_result(fixture: &mut TestMap, who: ObjectGuid) -> Option<u8> {
++        fixture
++            .drain_packets(who)
++            .into_iter()
++            .filter_map(|out| match out {
++                Outgoing::Packet { opcode, body } if opcode == wire::opcodes::SMSG_STABLE_RESULT => {
++                    body.first().copied()
++                }
++                _ => None,
++            })
++            .next_back()
++    }
++
++    /// PROVER (NPC_RECHECK services#F1): `CMSG_STABLE_SWAP_PET` carries a pet NUMBER, which the
++    /// handler resolves against `character_pet.pet_number`, not a client slot.
++    ///
++    /// upstream: classic/src/game/Entities/NPCHandler.cpp `HandleStableSwapPet` (:883-889 reads
++    /// `npcGUID >> pet_number`; :929-935 `SELECT slot,entry ... WHERE owner = .. AND id = pet_number`)
++    #[tokio::test]
++    #[ignore = "requires the scratch Postgres on :55432"]
++    async fn prover_services_f1_stable_swap_resolves_the_pet_by_number() {
++        const PET_NUMBER: i32 = 0x00BE_EF01;
++        let (mut fixture, player, npc, pool) = stable_fixture().await;
++        insert_pet(&pool, player, PET_NUMBER, 1).await;
++
++        super::stable_swap_pet(fixture.map(), player, npc, PET_NUMBER.unsigned_abs()).await;
++
++        assert_eq!(
++            last_stable_result(&mut fixture, player),
++            Some(wire::server::pet_stable::stable_result::SUCCESS_UNSTABLE),
++            "the pet named by number is swapped in"
++        );
++    }
++}

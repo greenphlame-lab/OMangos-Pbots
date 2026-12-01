@@ -1,0 +1,62 @@
+diff --git a/crates/wire/src/server/update_object.rs b/crates/wire/src/server/update_object.rs
+index 5209517c..b9133c66 100644
+--- a/crates/wire/src/server/update_object.rs
++++ b/crates/wire/src/server/update_object.rs
+@@ -32,10 +32,23 @@ use crate::{ServerOpcode, opcodes::SMSG_UPDATE_OBJECT, write_packed_guid};
+ /// kept this family invisible to the migration ledger.
+ #[must_use]
+ pub fn update_object(has_transport: bool, blocks: &[Vec<u8>]) -> (ServerOpcode, Vec<u8>) {
+-    (
+-        SMSG_UPDATE_OBJECT,
+-        update_object_body(has_transport, blocks),
+-    )
++    use std::io::Write;
++    let body = update_object_body(has_transport, blocks);
++    // upstream: UpdateData.cpp `BuildPacket` — `if (pSize > 100)` the body is deflated into
++    // SMSG_COMPRESSED_UPDATE_OBJECT as [u32 inflated size][zlib stream].
++    if body.len() > 100 {
++        let mut encoder =
++            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
++        if encoder.write_all(&body).is_ok()
++            && let Ok(stream) = encoder.finish()
++        {
++            let mut out = Vec::with_capacity(4 + stream.len());
++            out.extend_from_slice(&u32::try_from(body.len()).unwrap_or(u32::MAX).to_le_bytes());
++            out.extend_from_slice(&stream);
++            return (crate::opcodes::SMSG_COMPRESSED_UPDATE_OBJECT, out);
++        }
++    }
++    (SMSG_UPDATE_OBJECT, body)
+ }
+ 
+ /// The whole one-object values-update body: block count, the has-transport byte, the
+@@ -658,4 +671,29 @@ mod tests {
+         expected.extend_from_slice(&values);
+         assert_eq!(body, expected);
+     }
++
++    /// upd-09: an update body over 100 bytes is framed as `SMSG_COMPRESSED_UPDATE_OBJECT`.
++    ///
++    /// Derivation (mangos-classic): `UpdateData::BuildPacket` (UpdateData.cpp:118-158) builds the
++    /// plain body `[u32 block count][u8 has_transport][blocks]`, then `if (pSize > 100)` writes
++    /// `put<uint32>(0, pSize)` (the INFLATED size) followed by the zlib `deflate` stream and sets
++    /// the opcode to `SMSG_COMPRESSED_UPDATE_OBJECT` (0x01F6). A 200-byte block gives a 205-byte
++    /// plain body, so the reference sends 0x01F6 with `CD 00 00 00` + zlib(plain body).
++    #[test]
++    fn upd_09_a_large_update_is_compressed() {
++        use std::io::Read;
++        let block: Vec<u8> = (0..200_u32).map(|i| (i % 7) as u8).collect();
++        let plain = update_object_body(false, std::slice::from_ref(&block));
++        assert_eq!(plain.len(), 205);
++
++        let (opcode, payload) = update_object(false, &[block]);
++
++        assert_eq!(opcode.get(), 0x01F6, "pSize > 100 -> SMSG_COMPRESSED_UPDATE_OBJECT");
++        assert_eq!(payload.get(..4), Some(205_u32.to_le_bytes().as_slice()));
++        let mut inflated = Vec::new();
++        flate2::read::ZlibDecoder::new(payload.get(4..).unwrap_or_default())
++            .read_to_end(&mut inflated)
++            .expect("a zlib stream");
++        assert_eq!(inflated, plain);
++    }
+ }

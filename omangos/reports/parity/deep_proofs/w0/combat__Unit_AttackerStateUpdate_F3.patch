@@ -1,0 +1,81 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..ef15e244 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -55678,16 +55678,15 @@ impl MapState {
+             damage = vetoed;
+             absorbed = veto_absorb(absorbed, before, damage);
+         }
++        // A non-DOT hit stands a seated victim up (since patch 1.5.0) — "including 0 damage", so a
++        // missed or wholly absorbed swing stands it up too. upstream: Unit::DealDamage (:903-910).
++        if matches!(kind, DamageKind::Direct) {
++            self.set_stand_state(target, 0, false);
++        }
+         if damage == 0 {
+             return absorbed;
+         }
+         self.roll_combat_durability(attacker, target);
+-        // A connecting non-DOT hit stands a seated victim up (since patch 1.5.0), so only the first
+-        // swing against a sitting target auto-crits. No-ops for non-players and already-standing.
+-        // upstream: Unit::DealDamage.
+-        if matches!(kind, DamageKind::Direct) {
+-            self.set_stand_state(target, 0, false);
+-        }
+         // Taking damage does NOT dismount: vanilla mount auras carry only
+         // AURA_INTERRUPT_FLAG_UNDERWATER_CANCELS (0x80), not AURA_INTERRUPT_FLAG_DAMAGE (0x2), so
+         // `DealDamage`'s `RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_DAMAGE)` never removes
+@@ -111743,6 +111742,54 @@ mod tests {
+     /// (`InterruptOrDelaySpell`, which runs after the return) is spared.
+     ///
+     /// upstream: classic/src/game/Entities/Unit.cpp `Unit::DealDamage` (:917-955)
++    /// A melee swing that deals 0 damage (a miss, or a hit an absorb shield swallows whole) still
++    /// stands a seated player up: upstream's stand-up sits at the very top of `DealDamage`,
++    /// "including 0 damage", above its `if (!damage)` bail, and `DealMeleeDamage` calls
++    /// `DealDamage` for every outcome.
++    ///
++    /// upstream: classic/src/game/Entities/Unit.cpp `Unit::DealDamage` (:903-910),
++    /// `Unit::DealMeleeDamage` (:2214), `Unit::AttackerStateUpdate` (:2648-2660)
++    #[tokio::test]
++    async fn a_zero_damage_swing_stands_a_sitting_player_up() {
++        // Power Word: Shield (17): an all-school `SPELL_AURA_SCHOOL_ABSORB` (69) pool big enough
++        // that every outcome of the swing — miss, dodge, hit or the forced crit — deals 0.
++        let mut shield = spells::SpellTemplate::test_zeroed();
++        shield.id = 17;
++        shield.apply_aura = [69, 0, 0];
++        shield.misc_value = [127, 0, 0];
++        let mut fixture = TestMap::new().with_spells([shield.clone()]);
++        let player = fixture.spawn_player(|player| {
++            player.max_health = 2000;
++            player.health = 2000;
++            player.stand_state = 1; // UNIT_STAND_STATE_SIT
++        });
++        let mob = fixture.spawn_creature(|creature| creature.health = 500);
++        hold_aura_with(&mut fixture, player, &shield, [(69, 1_000_000), (0, 0), (0, 0)]);
++        let now = Instant::now();
++        let pos = fixture
++            .map()
++            .sim
++            .map
++            .get(mob)
++            .map(Entity::position)
++            .expect("the fixture creature is on the map");
++        fixture.map().begin_attack(mob, player, now);
++
++        // Act
++        fixture.map().swing(mob, player, &pos, now, false);
++
++        // Assert
++        assert_eq!(health_of(&mut fixture, player), 2000, "the swing dealt 0");
++        let stand_state = match fixture.map().sim.map.get(player) {
++            Some(Entity::Player(player)) => player.stand_state,
++            _ => panic!("the fixture player is on the map"),
++        };
++        assert_eq!(
++            stand_state, 0,
++            "a 0-damage swing still stands the seated player up"
++        );
++    }
++
+     #[tokio::test]
+     async fn a_fully_absorbed_hit_still_breaks_a_damage_flagged_channel() {
+         // Power Word: Shield (17): an all-school `SPELL_AURA_SCHOOL_ABSORB` (69) pool.

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT spell, active FROM vanilla.pet_spell WHERE pet_number = $1 ORDER BY spell",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "spell",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.pet_spell",
+            "name": "spell"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "active",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.pet_spell",
+            "name": "active"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "893aca89e7a3bd16715d266fe23d73f46f71b649725b7411f3268caa70699a06"
+}

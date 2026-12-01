@@ -1,0 +1,13 @@
+101a87e2a [z2836] Rework CLS formulae
+f8ce5c311 [z2835] Refactor PetAI
+fae655c8a [z2834] Add column rename from wotlk work
+6a6bd14e0 Fix Spelllist Loading garbage values
+e8be4eb4f Tryfix linux compilation
+f1fe076b4 Fix pch linux compile
+3fb1d35c9 Fix linux compilation
+ce341ae2d Add flag convertible enum for enum class case Closes https://github.com/cmangos/mangos-tbc/pull/766
+cfadfaf3a Refactor: Make function for generating Bitmasks
+e17890201 Add spell list safeties on load against min and max being mismatched
+33ce1227f Add error for item being in vendor and template for same npc
+40195df51 Add minor adjustments to SMSG_TRADE_STATUS
+b080fb69b [z2831] Implement wmogroupid generation alongside zone/area

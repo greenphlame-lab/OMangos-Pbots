@@ -1,0 +1,167 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- Load the logic first so the frame's script handlers resolve. -->
+    <Script file="BugReport.lua"/>
+
+    <Frame name="BugReportFrame" parent="UIParent" hidden="true" movable="true" enableMouse="true" toplevel="true" frameStrata="DIALOG">
+        <Size>
+            <AbsDimension x="380" y="320"/>
+        </Size>
+        <Anchors>
+            <Anchor point="CENTER"/>
+        </Anchors>
+        <Backdrop bgFile="Interface\DialogFrame\UI-DialogBox-Background" edgeFile="Interface\DialogFrame\UI-DialogBox-Border" tile="true">
+            <BackgroundInsets>
+                <AbsInset left="11" right="12" top="12" bottom="11"/>
+            </BackgroundInsets>
+            <TileSize>
+                <AbsValue val="32"/>
+            </TileSize>
+            <EdgeSize>
+                <AbsValue val="32"/>
+            </EdgeSize>
+        </Backdrop>
+        <Layers>
+            <Layer level="ARTWORK">
+                <FontString name="BugReportTitle" inherits="GameFontNormalLarge" text="Report a Bug">
+                    <Anchors>
+                        <Anchor point="TOP">
+                            <Offset><AbsDimension x="0" y="-16"/></Offset>
+                        </Anchor>
+                    </Anchors>
+                </FontString>
+                <FontString name="BugReportTypeLabel" inherits="GameFontNormalSmall" text="Type of bug:">
+                    <Anchors>
+                        <Anchor point="TOPLEFT">
+                            <Offset><AbsDimension x="24" y="-48"/></Offset>
+                        </Anchor>
+                    </Anchors>
+                </FontString>
+                <FontString name="BugReportDescLabel" inherits="GameFontNormalSmall" text="Describe what happened:">
+                    <Anchors>
+                        <Anchor point="TOPLEFT">
+                            <Offset><AbsDimension x="24" y="-104"/></Offset>
+                        </Anchor>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+        <Frames>
+            <!-- Close (X) button, top-right. -->
+            <Button name="BugReportCloseButton" inherits="UIPanelCloseButton">
+                <Anchors>
+                    <Anchor point="TOPRIGHT">
+                        <Offset><AbsDimension x="-6" y="-6"/></Offset>
+                    </Anchor>
+                </Anchors>
+            </Button>
+
+            <!-- Bug-type dropdown. Populated in BugReport_OnShow. -->
+            <Frame name="BugReportTypeDropDown" inherits="UIDropDownMenuTemplate">
+                <Anchors>
+                    <Anchor point="TOPLEFT">
+                        <Offset><AbsDimension x="8" y="-62"/></Offset>
+                    </Anchor>
+                </Anchors>
+            </Frame>
+
+            <!-- Multi-line description box, capped at 200 characters (mirrors the server-side cap). A
+                 1.12.1 multi-line text area must be the ScrollChild of a ScrollFrame (see the client's
+                 own MacroFrameText / SendMailBodyEditBox); a standalone multiLine EditBox renders as a
+                 single line. The ScrollFrame carries the dark backdrop (coloured in BugReport_OnShow),
+                 and the ScrollingEdit_* helpers (FrameXML UIPanelTemplates.lua) keep the cursor in view. -->
+            <ScrollFrame name="BugReportScrollFrame" inherits="UIPanelScrollFrameTemplate">
+                <Size>
+                    <AbsDimension x="300" y="110"/>
+                </Size>
+                <Anchors>
+                    <Anchor point="TOPLEFT">
+                        <Offset><AbsDimension x="24" y="-122"/></Offset>
+                    </Anchor>
+                </Anchors>
+                <Backdrop bgFile="Interface\ChatFrame\ChatFrameBackground" edgeFile="Interface\Tooltips\UI-Tooltip-Border" tile="true">
+                    <BackgroundInsets>
+                        <AbsInset left="4" right="4" top="4" bottom="4"/>
+                    </BackgroundInsets>
+                    <TileSize>
+                        <AbsValue val="16"/>
+                    </TileSize>
+                    <EdgeSize>
+                        <AbsValue val="12"/>
+                    </EdgeSize>
+                </Backdrop>
+                <ScrollChild>
+                    <EditBox name="BugReportEditBox" multiLine="true" letters="200" autoFocus="false">
+                        <Size>
+                            <AbsDimension x="278" y="110"/>
+                        </Size>
+                        <FontString inherits="ChatFontNormal"/>
+                        <Scripts>
+                            <OnLoad>
+                                this:SetTextInsets(6, 6, 6, 6);
+                            </OnLoad>
+                            <OnTextChanged>
+                                ScrollingEdit_OnTextChanged(this:GetParent());
+                            </OnTextChanged>
+                            <OnCursorChanged>
+                                ScrollingEdit_OnCursorChanged(arg1, arg2, arg3, arg4);
+                            </OnCursorChanged>
+                            <OnUpdate>
+                                ScrollingEdit_OnUpdate(this:GetParent());
+                            </OnUpdate>
+                            <OnEscapePressed>
+                                this:ClearFocus();
+                            </OnEscapePressed>
+                        </Scripts>
+                    </EditBox>
+                </ScrollChild>
+            </ScrollFrame>
+
+            <Button name="BugReportSubmitButton" inherits="UIPanelButtonTemplate" text="Submit">
+                <Size>
+                    <AbsDimension x="110" y="24"/>
+                </Size>
+                <Anchors>
+                    <Anchor point="BOTTOMRIGHT">
+                        <Offset><AbsDimension x="-24" y="20"/></Offset>
+                    </Anchor>
+                </Anchors>
+                <Scripts>
+                    <OnClick>
+                        BugReport_Submit();
+                    </OnClick>
+                </Scripts>
+            </Button>
+
+            <Button name="BugReportCancelButton" inherits="UIPanelButtonTemplate" text="Cancel">
+                <Size>
+                    <AbsDimension x="110" y="24"/>
+                </Size>
+                <Anchors>
+                    <Anchor point="BOTTOMLEFT">
+                        <Offset><AbsDimension x="24" y="20"/></Offset>
+                    </Anchor>
+                </Anchors>
+                <Scripts>
+                    <OnClick>
+                        HideParentPanel(this);
+                    </OnClick>
+                </Scripts>
+            </Button>
+        </Frames>
+        <Scripts>
+            <OnLoad>
+                this:RegisterForDrag("LeftButton");
+                BugReport_OnLoad();
+            </OnLoad>
+            <OnShow>
+                BugReport_OnShow();
+            </OnShow>
+            <OnDragStart>
+                this:StartMoving();
+            </OnDragStart>
+            <OnDragStop>
+                this:StopMovingOrSizing();
+            </OnDragStop>
+        </Scripts>
+    </Frame>
+</Ui>

@@ -1,0 +1,85 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..aa75f496 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -84359,9 +84359,14 @@ impl MapState {
+             .entry(player_guid)
+             .or_insert(0);
+         *steps = steps.saturating_add(1);
++        // upstream: `if (urand(0, stepsNeededToLevelUp) == 0) ++m_fishingSteps;`
++        if rand::Rng::random_range(&mut rand::rng(), 0..=steps_needed) == 0 {
++            *steps = steps.saturating_add(1);
++        }
+         let level_up = *steps >= steps_needed;
+         if level_up {
+-            *steps = 0;
++            // upstream: `m_fishingSteps -= stepsNeededToLevelUp;`
++            *steps -= steps_needed;
+         }
+         if level_up {
+             self.set_skill(player_guid, SKILL_FISHING, value + 1, max);
+@@ -100178,6 +100183,64 @@ mod tests {
+         );
+     }
+ 
++    /// Fishing practice carries a random bonus step (`urand(0, stepsNeeded) == 0`) and keeps the
++    /// remainder on a level-up, so it levels FASTER than one point per `stepsNeeded` catches.
++    ///
++    /// The skill is pinned at 176 (4 steps per point) for every catch. The deterministic counter
++    /// gives exactly 400 / 4 = 100 points; upstream adds a bonus step with probability 1/5, for
++    /// about 480 steps = ~120 points (P(<= 100) is far below 1e-12).
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::UpdateFishingSkill` (d13f5d4f7)
++    #[tokio::test]
++    async fn fishing_practice_carries_a_random_bonus_step() {
++        const SKILL_FISHING: u16 = 356;
++        const CATCHES: u32 = 400;
++
++        // Arrange
++        let mut fixture = TestMap::new();
++        let angler = fixture.spawn_player(|player| {
++            player.skills.push(entities::SkillRank {
++                skill: SKILL_FISHING,
++                value: 176,
++                max: 300,
++                temp_bonus: 0,
++                perm_bonus: 0,
++            });
++        });
++        let value = |fixture: &mut TestMap| match fixture.map().sim.map.get(angler) {
++            Some(Entity::Player(player)) => player
++                .skills
++                .iter()
++                .find(|rank| rank.skill == SKILL_FISHING)
++                .map_or(0, |rank| rank.value),
++            _ => 0,
++        };
++
++        // Act
++        let mut points = 0;
++        for _ in 0..CATCHES {
++            fixture.map().update_fishing_skill(angler);
++            if value(&mut fixture) > 176 {
++                points += 1;
++                if let Some(Entity::Player(player)) = fixture.map().sim.map.get_mut(angler)
++                    && let Some(rank) = player
++                        .skills
++                        .iter_mut()
++                        .find(|rank| rank.skill == SKILL_FISHING)
++                {
++                    rank.value = 176;
++                }
++            }
++        }
++
++        // Assert
++        assert!(
++            points > CATCHES / 4,
++            "the random bonus step must beat the deterministic {} points, got {points}",
++            CATCHES / 4
++        );
++    }
++
+     /// Two vetoes that fire only after the roll is already won: a fishing pole trains no weapon
+     /// line, and a form that forbids the weapon trains none either — a cat/bear druid grinds Feral
+     /// Combat, not the mace they happen to be holding.

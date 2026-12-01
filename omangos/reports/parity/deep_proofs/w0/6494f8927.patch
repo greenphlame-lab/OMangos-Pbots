@@ -1,0 +1,135 @@
+diff --git a/crates/world-core/src/commands.rs b/crates/world-core/src/commands.rs
+index 98409426..16b00d7d 100644
+--- a/crates/world-core/src/commands.rs
++++ b/crates/world-core/src/commands.rs
+@@ -735,6 +735,26 @@ pub enum GmCommand {
+     /// `.wp <add|modify|export>` — the three editing leaves.
+     /// upstream: `wpCommandTable`'s `add` / `modify` / `export` rows.
+     Wp(WpCommand),
++    /// `.lookup account <email|ip|name|all> [pattern] [limit]`. upstream:
++    /// `lookupAccountCommandTable` / `HandleLookupAccount*Command`.
++    LookupAccount {
++        /// Which column the pattern matches.
++        by: AccountLookupBy,
++        /// The `LIKE` fragment (empty for `all`).
++        pattern: String,
++        /// `accountsLimit` (`ExtractOptUInt32(.., 100)`; `all` uses 1000).
++        limit: u32,
++    },
++    /// `.lookup player <account|email|ip> <pattern> [limit]`. upstream:
++    /// `lookupPlayerCommandTable` / `HandleLookupPlayer*Command`.
++    LookupPlayer {
++        /// Which column the pattern matches.
++        by: AccountLookupBy,
++        /// The `LIKE` fragment.
++        pattern: String,
++        /// `playersLimit` (`ExtractOptUInt32(.., 100)`).
++        limit: u32,
++    },
+     /// `.lookup <kind> <text>` — content searches. upstream: the `lookup` command table.
+     Lookup {
+         /// What to search.
+@@ -2259,6 +2279,19 @@ pub enum GobjectCommand {
+     },
+ }
+ 
++/// The account column a `.lookup account` / `.lookup player` matches on.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum AccountLookupBy {
++    /// `username`.
++    Name,
++    /// `email`.
++    Email,
++    /// `account_logons.ip`.
++    Ip,
++    /// Every account (`.lookup account all`).
++    All,
++}
++
+ /// What a `.lookup` searches. upstream: `lookupCommandTable`.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum LookupKind {
+@@ -2449,6 +2482,8 @@ impl GmCommand {
+                 kind: LookupKind::Event | LookupKind::Pool,
+                 ..
+             }
++            | Self::LookupAccount { .. }
++            | Self::LookupPlayer { .. }
+             // wpCommandTable `{ "show", SEC_GAMEMASTER, … }` (`Chat.cpp:836`), and the same tier
+             // on `add` (:837) and `modify` (:838). `export` is SEC_ADMINISTRATOR (:839) and is
+             // matched separately below — folding it in here compiles, passes every functional test,
+@@ -4265,6 +4300,31 @@ pub fn parse(line: &str) -> Result<GmCommand, ParseError> {
+             }),
+             None => Err(ParseError::Usage("Usage: .appear <character name>")),
+         },
++        "lookup" if matches!(rest.first().copied(), Some("account" | "player")) => {
++            const USAGE: &str = "Usage: .lookup <account|player> <name|email|ip|all|account> <pattern> [limit]";
++            let player = rest.first().copied() == Some("player");
++            let by = match (player, rest.get(1).copied()) {
++                (false, Some("name")) | (true, Some("account")) => AccountLookupBy::Name,
++                (_, Some("email")) => AccountLookupBy::Email,
++                (_, Some("ip")) => AccountLookupBy::Ip,
++                (false, Some("all")) => {
++                    return Ok(GmCommand::LookupAccount {
++                        by: AccountLookupBy::All,
++                        pattern: String::new(),
++                        limit: 1000,
++                    });
++                }
++                _ => return Err(ParseError::Usage(USAGE)),
++            };
++            let pattern = rest.get(2).ok_or(ParseError::Usage(USAGE))?;
++            let limit = opt_u32(rest.get(3).copied())?.unwrap_or(100);
++            let pattern = (*pattern).to_owned();
++            Ok(if player {
++                GmCommand::LookupPlayer { by, pattern, limit }
++            } else {
++                GmCommand::LookupAccount { by, pattern, limit }
++            })
++        }
+         "lookup" => {
+             const USAGE: &str = "Usage: .lookup <item|creature|object|quest|spell|tele|skill|area|faction|taxinode|itemset|event|pool> <name>";
+             let kind = match rest.first().copied() {
+@@ -6856,6 +6916,26 @@ mod tests {
+         assert!(matches!(parse("lookup event"), Err(ParseError::Usage(_))));
+     }
+ 
++    /// `.lookup account <email|ip|name|all>` and `.lookup player <account|email|ip>` are commands.
++    ///
++    /// upstream: classic/src/game/Chat/Chat.cpp `lookupAccountCommandTable` (`all` added by
++    /// 6494f8927) and `lookupPlayerCommandTable`; Level2.cpp `HandleLookupAccount*Command` /
++    /// `HandleLookupPlayer*Command`.
++    #[test]
++    fn lookup_account_and_player_parse() {
++        for line in [
++            "lookup account all",
++            "lookup account name foo",
++            "lookup account email foo@bar",
++            "lookup account ip 127.0.0.1",
++            "lookup player account foo",
++            "lookup player ip 127.0.0.1",
++        ] {
++            let parsed = parse(line);
++            assert!(parsed.is_ok(), "`.{line}` must parse, got {parsed:?}");
++        }
++    }
++
+     #[test]
+     fn go_next_seeds_the_cursor_only_with_both_args() {
+         // Act / Assert — bare form continues from the stored cursor…
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..5e591d85 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -69675,6 +69675,11 @@ impl MapState {
+             GmCommand::Lookup { kind, query } => {
+                 gm_state::gm_lookup(self, player_guid, kind, &query);
+             }
++            // MUTATION SKETCH ONLY: the realmd `account`/`account_logons` queries and
++            // `ShowAccountListHelper` / `LookupPlayerSearchCommand` output are the real port.
++            GmCommand::LookupAccount { .. } | GmCommand::LookupPlayer { .. } => {
++                gm_state::gm_reply(self, player_guid, "No matches found.");
++            }
+             GmCommand::Quest(commands::QuestCommand::Add { quest }) => {
+                 if self.sim.quest_store.get(quest).is_none() {
+                     return gm_state::gm_reply(

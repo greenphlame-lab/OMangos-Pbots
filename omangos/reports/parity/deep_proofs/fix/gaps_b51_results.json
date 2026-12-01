@@ -1,0 +1,88 @@
+[
+ {
+  "branch": "fix/deep-gap51-cast",
+  "head": "05fcc070916048e34e7f0cea6117edf4138bf389",
+  "fixed": [
+   {
+    "id": "GAP-fail-on-all-targets-immune",
+    "test": "world::cast_pipeline_tests::a_cast_every_target_is_immune_to_fails_immune_when_its_spell_says_so, world::cast_pipeline_tests::the_casters_own_entry_counts_toward_all_targets_immune",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 6492751f. Ported SPELL_ATTR_EX2_FAIL_ON_ALL_TARGETS_IMMUNE (Spell.cpp:685-702). Once the target map is built, a cast whose rolled missConditions are all IMMUNE or IMMUNE2 fails SPELL_FAILED_IMMUNE before anything is paid. That covers the caster's own entry, channel-only casts, and an empty entry list, which passes vacuously as upstream's loop does. The GO's IMMUNE2 rewrites do not count. The 32 live rows are all single-target buffs (PW:S, Divine Shield, Stealth, Prowl, Ice Block). The swing-timer reset moved past the new refusal. The refusal report is now the shared helper report_target_map_failure."
+   },
+   {
+    "id": "GAP-fillunittargets-pvp-block",
+    "test": "world::cast_pipeline_tests::listing_a_flagged_players_unit_flags_the_caster, world::cast_pipeline_tests::a_duel_opponents_flag_does_not_flag_the_caster, world::tests::an_on_next_swing_ability_flags_its_caster_off_a_flagged_players_unit",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/unit_target_lists.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/battlegrounds.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit f71eb1d8; the duel pin was corrected in 05fcc070. The gap was real: FillUnitTargets' PvP block was unported. Each side's filtered list, the persistent-area sweep included, now flags a player caster with update_pvp(true) and interrupts his PVP_ACTIVE_CANCELS auras when the list holds a unit whose beneficiary is another PvP-flagged player and no duel opponent. The block runs ahead of the target map's refusals. The on-next-swing path, which never enters fill_unit_target_lists, runs the same block on its victim. The AURA_INTERRUPT_FLAG_PVP_ACTIVE_CANCELS constant moved to aura_state.rs. The duel pin passes before the fix by design, since it pins an absence; mutation-checked: removing the duel clause fails it."
+   },
+   {
+    "id": "GAP-begin-cast-server-cast-gates",
+    "test": "world::cast_pipeline_tests::a_server_cast_takes_the_slot_a_players_running_cast_holds, world::cast_pipeline_tests::a_server_cast_is_not_held_to_the_casters_aura_state",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit c21ca5fc. Confirmed real: upstream never uses SPELL_FAILED_SPELL_IN_PROGRESS, and it reads CasterAuraState only in Player::IsNeedCastPassiveLikeSpellAtLearn. cast_untriggered and its siblings now carry next_raw_cast for a player, as they do for a creature. Such a cast waits for nothing and, at Spell::Prepare, breaks the generic cast, unless it is on-next-swing, a plain Auto Shot, takes no slot, or is a parallel-allowed channel. A cancelling auto-repeat also breaks the channel. CasterAuraState is exempt for every server cast. The charmed player's volley is a DoCastSpellIfCan, a server cast that is not raw, so it still gets SPELL_IN_PROGRESS with no change to charm code. The on-next-swing clause was mutation-checked."
+   },
+   {
+    "id": "GAP-executionless-reflect-return-flight",
+    "test": "world::persistent_area_cast_tests::an_executionless_reflector_holds_the_finish_for_the_return_flight, world::persistent_area_cast_tests::a_channel_only_entry_that_reflected_flies_back",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/persistent_area_cast_tests.rs",
+    "summary": "Commit e375707c. A new FlyingEntry carries TargetInfo::procReflect (turned_back) for persistent-area swept units, channel-only entries and all-avoided casts. queue_avoided_landings gives the half-flight extension (the port's U72 fix) from that field instead of from Avoided(REFLECT). An entry rolled REFLECT but rewritten IMMUNE2 for the GO now keeps the extension too, as upstream keeps procReflect."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "A timed raw cast that takes no slot (TRIGGERED_IGNORE_CURRENT_CASTED_SPELL, or a timed channel with SPELL_ATTR_EX4_ALLOW_CAST_WHILE_CASTING) beside a running player cast is still refused SPELL_IN_PROGRESS. CastState::pending holds one timed cast per caster; upstream runs both side by side. The creature path has the same limit for the ignore-current-cast case.",
+   "The raw-cast check breaks the generic cast for a new channel without reading the running generic spell's own SPELL_ATTR_EX4_ALLOW_CAST_WHILE_CASTING, which Unit::SetCurrentCastedSpell's channel arm does read (:4259-4261).",
+   "A client's or bot's begin_cast still answers SPELL_IN_PROGRESS and CASTER_AURASTATE, neither of which upstream produces. Both were left as port reinforcements because a real client never sends such a cast; the item scoped only server casts.",
+   "AddUnitTarget's GO-caster arm (Spell.cpp:990-994, !m_originalCasterGUID.IsUnit() with the caster not in combat with the target): a trap's reflected spell is negated with procReflect false. The port's reflect arm has no such branch, so a trap reflect gets the ordinary reflect handling. Read only, not traced or tested.",
+   "A caster entry whose effects were all stripped by the partial-application mask is not counted as an entry in the all-immune test (carried_caster_mask == 0). Unreachable with live data: no attribute-bearing row has a partial-application aura."
+  ],
+  "checks": "All run against the final tree unless noted, and all clean. Workspace clippy with -D warnings: pass. cargo nextest run --workspace: 8706 passed, 227 skipped. bot-debug clippy: pass. bot-debug nextest: 6316 passed, 148 skipped; this run was on the tree with the final duel-pin edit, just before that test-only edit was committed. cargo fmt --check: pass. Run on the previous commit, before that test-only edit: clippy -p world-core --no-default-features; taplo fmt --check; typos; ast-grep scan (no findings); check_upstream_bug_refs (102 references, 0 mismatches); parity drift (0 errors, 0 warnings); cargo test --workspace --doc; docgen --check. No migrations, no ignored tests run. /scratch/omangos-agent-1 removed. Commits are signed (last commit verified G). No live server verification was done."
+ },
+ {
+  "branch": "fix/deep-gap51-charm",
+  "head": "1a717206",
+  "fixed": [
+   {
+    "id": "GAP-charmed-player-threat-reads",
+    "test": "a_charmed_player_picks_its_targets_off_its_threat_list",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 90be8368. random_charm_attacker and charm_spell_target now use select_attacking_target over the real threat list, not the units swinging at the player. Also fixed a defect found on the way: the threat-change retarget called begin_attack, which refuses while a victim is held, so it never switched target; it now uses attack_start. Updated two existing tests that seeded the old swinger model: a_charmed_players_offensive_spell_picks_a_non_player_attacker and a_player_under_a_charm_aura_still_casts_for_its_charmer."
+   },
+   {
+    "id": "GAP-charminfo-save-restore",
+    "test": "an_uncharm_puts_back_the_flags_the_charm_found, an_uncharm_gives_the_creature_back_its_gait",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/pets.rs, crates/world-core/src/world/threat_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 4a797835. SetCharmState's save and ResetCharmState's restore are ported, held in a new Registry side map. take_charm_of_with copies the charmer's UNIT_FLAG_PLAYER_CONTROLLED and immunities and takes the charmer's gait with SetWalk(IsWalking(), true); uncharm restores the player-control, immune and PvP bits and the gait, and drops PET_IN_COMBAT. A player charmed by a creature now really loses PLAYER_CONTROLLED, as upstream. bytes2_1 is not saved: the port keeps that byte as a per-kind constant and no charm path changes it. Fixed an upstream bug rather than mirroring it: IsWalking reads the last spline's gait, so a creature charmed mid-chase would have run its patrol by default for good. Documented as U?? (`CharmInfo` saves a chase's gait as the creature's default)."
+   },
+   {
+    "id": "GAP-formation-charmed-player-slot",
+    "test": "a_player_charmed_by_a_formation_member_takes_a_slot, a_players_formation_slot_follows_a_new_master, a_player_in_a_formation_re_spaces_its_followers, a_creature_a_formation_member_charmed_leaves_at_the_uncharm, a_freed_player_gives_its_slot_up_past_a_dead_charmer, a_killed_player_gives_its_formation_slot_up",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/escort_state.rs, crates/world-core/src/motion/motion_master.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commits 818827ec and 1a717206. JustGotCharmed's Add and Uncharm's Remove are ported. A charmed player takes a slot past the group's own and follows the formation master at the slot offset (FormationMovementGenerator derives from the follow generator). The slot counts in the layout, so creature followers re-space on wander slots and on patrol paths with the walker's cursor kept. The slot goes at the uncharm, on the kill (Unit::Kill :1140) and on a GM formation reset. A creature held by a formation member gives up its own slot at the uncharm until it stands up again. refresh_group_formation was split into formation_layout and its movement arms. Fixed an upstream bug: a freed player keeps its slot past a dead charmer, documented as U?? (A player charmed into a formation keeps its slot past a dead charmer). Most of these pins were written with their fix, because the new state had to exist before they compiled, so red was shown by mutating each fix and rerunning. a_players_formation_slot_follows_a_new_master was changed after that run because the join mutation did not fail it, and it was not re-mutated; red_seen is therefore unconfirmed for it. a_killed_player_gives_its_formation_slot_up was added later and has no red run of its own."
+   },
+   {
+    "id": "GAP-initialize-formation-branch",
+    "test": "a_formation_master_defaults_to_the_formation_path, a_formation_master_freed_from_a_charm_leads_again",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 818827ec. initialize_default_movement's waypoint arm gives a default-slot-0 creature the formation path, with its own generator's wrap and no fallback to its own path, as LoadPath has none. rebuild_uncharmed_motion restarts the formation for a freed live master via refresh_group_formation, because the port's followers walk independent path copies. Red was shown by mutation, as both tests need the new code to compile."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "PlayerAI::EnterEvadeMode (PlayerAI.cpp:113-124) has no port. A charmed player never runs CombatStopWithPets and never re-issues its formation Add or MoveFollow when its fight ends; drive_charmed_players only looks for the next nearest victim.",
+   "The aggro scan in world.rs ORs UNIT_FLAG_PLAYER_CONTROLLED into every player's flags ('A player is always UNIT_FLAG_PLAYER_CONTROLLED to the relation checks'). A player charmed by a creature now really loses the bit, so the scan disagrees with upstream, which reads the live flag. I left it because the aggro scan is out of bounds for this task.",
+   "refresh_group_formation's `_ => {}` arm has no SetMasterMovement `MoveIdle`: the master of a formation with movement type 0 is not cleared to idle when the formation sets up, so at spawn it keeps whatever default motion it had.",
+   "Runtime script formations (`CreatureGroup::AddMember`, the script join_formation path) are not covered by gm_formation_context. A player charmed by a member of one still heels on its charmer at PET_FOLLOW_DIST instead of taking a slot.",
+   "Unit::Uncharm's FormationData::Remove(Creature*) acts on the charmer's formation even when the charmed creature belongs to another group, so OnDeath and TrySetNewMaster run on the wrong formation. The port acts on the creature's own group. I did not write this up in UPSTREAM_BUGS.md, so it may need an entry."
+  ],
+  "checks": "Run at the final tree, before the commit of 1a717206 (the tree has not changed since). All clean: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo clippy with --features bot-debug on the five listed crates; cargo nextest run --workspace (8708 passed, 227 skipped); cargo nextest run with --features bot-debug on the five listed crates (6318 passed, 148 skipped); typos; ast-grep scan; check_upstream_bug_refs.py (102 references, 0 mismatches); parity drift (0 errors, 0 warnings); cargo test --workspace --doc; docgen --check. No ignored tests were run. All four commits are SSH-signed. The agent scratch directory /scratch/omangos-agent-0 is deleted; the build directory /scratch/omangos-fix-0 was left in place."
+ }
+]

@@ -1,0 +1,108 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cl.guid, cl.master_guid, cl.flag,\n                      c.position_x::real AS \"sx!\", c.position_y::real AS \"sy!\",\n                      c.position_z::real AS \"sz!\", c.orientation::real AS \"so!\",\n                      m.position_x::real AS \"mx!\", m.position_y::real AS \"my!\",\n                      m.position_z::real AS \"mz!\", m.orientation::real AS \"mo!\"\n               FROM vanilla.creature_linking cl\n               JOIN vanilla.creature c ON c.guid = cl.guid\n               JOIN vanilla.creature m ON m.guid = cl.master_guid AND m.map = c.map\n               WHERE c.map = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_linking",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "master_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_linking",
+            "name": "master_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "flag",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_linking",
+            "name": "flag"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sx!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "sy!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "sz!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "so!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "mx!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "my!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "mz!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "mo!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "aed0d9877f8fcf69852323ea58a9ad08543df7e2d9e1d47706d7e5aba7ebb57e"
+}

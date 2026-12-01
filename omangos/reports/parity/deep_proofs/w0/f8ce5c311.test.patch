@@ -1,0 +1,57 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..7f287aa3 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -104662,6 +104662,52 @@ mod tests {
+         );
+     }
+ 
++    /// A felhunter holds its Spell Lock (19244) until the victim is actually casting. Upstream's
++    /// `PetAI::ShouldCast` returns `victim->IsNonMeleeSpellCasted(false)` for 19244/19647, and the
++    /// self/owner fallbacks fail `CheckPetCast` (a negative spell on a friendly), so a felhunter
++    /// fighting a mob that is merely meleeing autocasts nothing.
++    ///
++    /// upstream: classic/src/game/AI/BaseAI/PetAI.cpp `PetAI::ShouldCast` (:411)
++    #[tokio::test]
++    async fn a_felhunter_holds_spell_lock_until_its_victim_casts() {
++        const SPELL_LOCK: u32 = 19244;
++        // Arrange: row 19244 — INTERRUPT_CAST + TRIGGER_SPELL at TARGET_UNIT_ENEMY.
++        let mut lock = spells::SpellTemplate::test_zeroed();
++        lock.id = SPELL_LOCK;
++        lock.effect = [68, 64, 0];
++        lock.implicit_target_a = [6, 6, 0];
++        lock.range_index = 4;
++        lock.mana_cost = 120;
++        let mut fixture = TestMap::new().with_spells([lock]);
++        let warlock = fixture.spawn_player(|_| {});
++        let pet = fixture.spawn_creature(|unit| unit.name = "Felhunter".to_owned());
++        let mob = fixture.spawn_creature(|unit| unit.health = 100_000);
++        register_pet(
++            &mut fixture,
++            warlock,
++            pet,
++            pets::Aspect::SummonPet(pets::SummonPet {
++                pet_number: 1,
++                name: "Felhunter".to_owned(),
++                level: 60,
++                created_by_spell: 691,
++            }),
++        );
++        let now = Instant::now();
++
++        // Act: the felhunter is in combat with a mob that is not casting anything.
++        assert!(!fixture.map().sim.cast.pending.contains_key(&mob));
++        let pick = fixture
++            .map()
++            .pick_pet_autocast(pet, warlock, Some(mob), &[SPELL_LOCK], true, now);
++
++        // Assert
++        assert_eq!(
++            pick, None,
++            "Spell Lock is only autocast at a victim that is casting (PetAI::ShouldCast)"
++        );
++    }
++
+     /// Sap rank 1, exactly as `vanilla.spell_template` row 6770 stores it: `effectApplyAuraName1`
+     /// **12** (`SPELL_AURA_MOD_STUN`) and `auraInterruptFlags` **2**
+     /// (`AURA_INTERRUPT_FLAG_DAMAGE`) — the pair `HasBreakableByDamageCrowdControlAura` looks for.

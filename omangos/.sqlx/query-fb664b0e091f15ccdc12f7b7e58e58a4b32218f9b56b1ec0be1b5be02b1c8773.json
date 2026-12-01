@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE realm.uptime SET uptime_secs = $2, max_players = $3 WHERE realm_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fb664b0e091f15ccdc12f7b7e58e58a4b32218f9b56b1ec0be1b5be02b1c8773"
+}

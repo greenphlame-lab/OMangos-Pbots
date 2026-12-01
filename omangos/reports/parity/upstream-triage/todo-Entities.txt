@@ -1,0 +1,33 @@
+9c4fb5556 Creature: Properly use AP with damage multiplier to fix ingame dmg diff
+101a87e2a [z2836] Rework CLS formulae
+3b0d4e84b Spell: fix castspell server crash (#819)
+f8ce5c311 [z2835] Refactor PetAI
+3b08b4d55 Movement: Fix charms and possess sending packets to themselves
+e39543ecd Implement passing of bag slot for EQUIP_ERR_ITEM_DOESNT_GO_INTO_BAG2
+fae655c8a [z2834] Add column rename from wotlk work
+137de11cb Fix port compilation
+49f8ff39b Creature: Also for DoScriptText
+48275eca6 Add missing ! to logic for combat check in GameObject::CanUseNow
+e76616c32 GameObject: Add a couple more checks to CanUseNow
+b1906186b GameObject: Add rest of CanUseNow for GO checks
+aa7ddd2d9 GameObject: Add CanUseNow logic to gameobject use packet
+2fe23564c Fix cooldowns (#647)
+5b64366c0 Remove redundant double call to mod value
+4fd5a9e28 Fix for talents that modify AP based on another stat
+60be4d261 Unit: Use pos/neg enum for 0 and 1 for easier impact search
+2c1eee653 Fix compiler warnings about enums and arithmetics (#634)
+2872ec958 Code quality : overrides. (#632)
+0166c81d6 Various (very minor) fixes suggested by CppCheck
+733b909f6 Player: Add slot safety check for CMSG_BUY_BANK_SLOT
+28434e27e Add notes and new item flag
+de631b6ec Creature: Increase say range proportionally to large/gigantic aoi
+d13f5d4f7 Player: Add random skillup component to deterministic fishing
+cf4164164 Fix wrong use of looting UNIT_FIELD_FLAGS field
+09beee82f Player/Quest: Move QUEST_FLAGS_STAY_ALIVE to release
+7de7f0fe8 Player: Update comment to be more useful
+63ca53387 Player: Fix load skill mono type not taking maximized into account causing wrong calc and tooltips
+a6c293c95 fix calling .back() on empty vector
+cfadfaf3a Refactor: Make function for generating Bitmasks
+89b87fc8b Pet: Make hp scale with cls for npc controlled guardians
+75121e2dd Object: remove unused function.
+40195df51 Add minor adjustments to SMSG_TRADE_STATUS

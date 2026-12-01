@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ii.entry, ii.stack_count, ii.durability, ii.perm_enchant_id, ii.randomprop_id, ii.dyn_flags, cg.owner_guid AS \"gift_creator?\", cg.entry AS \"gift_entry?\" FROM vanilla.item_instance ii LEFT JOIN vanilla.character_gifts cg ON cg.item_guid = ii.item_guid WHERE ii.item_guid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stack_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "stack_count"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "durability",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "durability"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "perm_enchant_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "perm_enchant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "randomprop_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "randomprop_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "dyn_flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "dyn_flags"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "gift_creator?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_gifts",
+            "name": "owner_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "gift_entry?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_gifts",
+            "name": "entry"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "2737c9cf8899b5a58bb927d38d7a4c949377f890d3f7f81fd23b27b24c18d973"
+}

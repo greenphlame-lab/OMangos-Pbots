@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry AS \"id!\", name AS \"name!\" FROM plugins.creature_template_all\n                           WHERE name ILIKE $1 ORDER BY entry LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Bpchar",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "8a33316a4fc40a278f23d4989ce8df8ac8b19cb39e2f1ed1ab9539ecf6a6b3cb"
+}

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT skill, value, max FROM vanilla.character_skill WHERE character_guid = $1 ORDER BY skill",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "skill",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_skill",
+            "name": "skill"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_skill",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "max",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_skill",
+            "name": "max"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "453a7daf007cdb831ad951d929d2a97ef87d6e541bda6242fc95fc5d1f401b10"
+}

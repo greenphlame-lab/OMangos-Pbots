@@ -1,0 +1,17 @@
+[package]
+name        = "auth"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Realm-server authentication: vanilla SRP6 handshake and auth command/result codes."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rand      = { workspace = true }
+sha1      = "0.10"
+sqlx      = { workspace = true }
+thiserror = { workspace = true }
+wow_srp   = { workspace = true }

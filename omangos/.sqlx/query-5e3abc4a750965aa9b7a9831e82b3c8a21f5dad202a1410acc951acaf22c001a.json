@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.guild (id, name, leader_guid, motd, info, created_unix, emblem_style, emblem_color, border_style, border_color, background_color) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO UPDATE SET name = $2, leader_guid = $3, motd = $4, info = $5, emblem_style = $7, emblem_color = $8, border_style = $9, border_color = $10, background_color = $11",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5e3abc4a750965aa9b7a9831e82b3c8a21f5dad202a1410acc951acaf22c001a"
+}

@@ -1,0 +1,76 @@
+diff --git a/crates/world-core/src/world/loot_state.rs b/crates/world-core/src/world/loot_state.rs
+index a8289559..09adc321 100644
+--- a/crates/world-core/src/world/loot_state.rs
++++ b/crates/world-core/src/world/loot_state.rs
+@@ -2279,7 +2279,7 @@ pub(crate) fn take_loot_money(world: &mut MapState, player_guid: ObjectGuid) {
+             }
+         }
+         // No shared-loot context — the lone looter keeps the whole purse.
+-        _ => credit_loot_money(world, player_guid, gold, true, true),
++        _ => credit_loot_money(world, player_guid, gold, false, true),
+     }
+ }
+ 
+@@ -4369,14 +4369,14 @@ mod loot_credential_tests {
+         }
+     }
+ 
+-    /// A solo looter gets the same money toast as a grouped looter.
++    /// A solo looter is credited the coin but gets NO `SMSG_LOOT_MONEY_NOTIFY`; only the
++    /// group-split path sends the per-recipient notify.
+     ///
+-    /// Upstream credits the coin first and then always sends `SMSG_LOOT_MONEY_NOTIFY`; the solo path
+-    /// used to skip that packet even though the money was awarded.
+-    ///
+-    /// upstream: classic/src/game/Loot/LootMgr.cpp `Loot::SendGold`.
++    /// upstream: classic/src/game/Loot/LootMgr.cpp `Loot::SendGold` — 3a78d7181 removed the solo
++    /// branch's notify ("Known deviation from WoW Classic Era: do not send
++    /// SMSG_LOOT_MONEY_NOTIFY for solo money loot").
+     #[tokio::test]
+-    async fn solo_loot_money_sends_money_notify() {
++    async fn solo_loot_money_sends_no_money_notify() {
+         // Arrange
+         const COPPER: u32 = 1_234;
+         let mut map = TestMap::new();
+@@ -4394,28 +4394,36 @@ mod loot_credential_tests {
+         );
+         map.map().sim.loot_state.looting.insert(looter, corpse);
+         map.drain_packets(looter);
++        let money = |map: &mut TestMap| match map.map().sim.map.get(looter) {
++            Some(crate::world::Entity::Player(player)) => player.money,
++            _ => 0,
++        };
++        let before = money(&mut map);
+ 
+         // Act
+         super::take_loot_money(map.map(), looter);
+ 
+         // Assert
++        assert_eq!(
++            money(&mut map),
++            before + COPPER,
++            "the solo looter keeps the whole purse"
++        );
+         let packets = map.drain_packets(looter);
+         assert!(
+             packets.iter().any(|packet| matches!(
+                 packet,
+                 Outgoing::Packet { opcode, body }
+                     if *opcode == wire::opcodes::SMSG_LOOT_CLEAR_MONEY && body.is_empty()
+             )),
+             "the loot window's money field is cleared, with an empty body"
+         );
+         assert!(
+-            packets.iter().any(|packet| matches!(
++            !packets.iter().any(|packet| matches!(
+                 packet,
+-                Outgoing::Packet { opcode, body }
+-                    if *opcode == wire::opcodes::SMSG_LOOT_MONEY_NOTIFY
+-                        && body.as_slice() == COPPER.to_le_bytes()
++                Outgoing::Packet { opcode, .. } if *opcode == wire::opcodes::SMSG_LOOT_MONEY_NOTIFY
+             )),
+-            "the solo looter is told how much coin they received"
++            "upstream sends no SMSG_LOOT_MONEY_NOTIFY for solo money loot"
+         );
+     }
+ 

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.character_skill WHERE character_guid = $1 AND skill = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9beea47970afdfb80998d2e6b7be5a42450de63f5f54fdeb0aa6eedab4469d41"
+}

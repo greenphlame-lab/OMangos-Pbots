@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.ai_playerbot_ahbot_history WHERE item_id = $1 AND won = $2 AND auction_house = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b4f8f818c7747d656d81c1dd45805ee617cae14763215453332f662043788c6"
+}

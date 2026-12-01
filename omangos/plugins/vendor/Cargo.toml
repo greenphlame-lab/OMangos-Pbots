@@ -1,0 +1,12 @@
+[package]
+name        = "vendor-plugin"
+description = "Vendor NPC: a gossip free-vendor for consumables, reagents, and world buffs."
+version     = { workspace = true }
+edition     = { workspace = true }
+publish     = { workspace = true }
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mangos-plugin-sdk = { path = "../sdk" }

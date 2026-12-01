@@ -1,0 +1,88 @@
+[
+ {
+  "branch": "fix/deep-gap39-aireact",
+  "head": "0598d0f8cf65c63ac6ba4c59536337b5a83bf506",
+  "fixed": [
+   {
+    "id": "GAP-combat-condition-target-gate",
+    "test": "world::tests::a_combat_conditions_target_gate_reads_the_casters_live_target (crates/world-core/src/world.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/conditions.rs",
+    "summary": "Commit 61e7e02d. combat_condition_met read the raw melee.state victim guid. It now resolves the target through aura_state::current_target, the port's Unit::GetTarget: the player's selection, else the victim, and only while that unit is still on the map. A victim that has left the map is now no target, so a target-gated condition fails as CombatConditionMgr::Meets does (`!self->GetTarget()`). Before, a candidate test such as IS_SELF==0 passed for the missing unit. Note: a creature in this port has no selection separate from its victim, so the gap's exact wording ('a selection and no swing') cannot arise here. The real divergence was the unresolved guid. Added the test helper CombatConditionStore::insert_target_gate_for_test."
+   },
+   {
+    "id": "GAP-react-passive-begin-attack",
+    "test": "world::tests::a_passive_creature_takes_no_victim_on_any_ai_route (crates/world-core/src/world.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit a682e4c2. begin_attack now refuses a REACT_PASSIVE attacker up front, as CreatureAI::AttackStart / UnitAI::AttackStart do (`if (!who || HasReactState(REACT_PASSIVE)) return;`). This covers every route: retaliation from a hostile spell or a melee hit (AttackedBy -> AttackStart), EventAI ATTACK_START, link, assist and creature-group engagement, and dbscript ATTACK_START. A unit in sim.controlled (a player's pet or charm) is exempt, because it runs PetAI::AttackStart, which has no react gate. A passive bot pet sent in by bot_pet_attack still attacks, and the test pins that case."
+   },
+   {
+    "id": "GAP-testkit-in-combat",
+    "test": "world::testkit::tests::in_combat_reads_the_in_combat_flag (crates/world-core/src/world/testkit.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/testkit.rs",
+    "summary": "Commit efc402f6. ScriptHarness::in_combat now reads the unit's UNIT_FLAG_IN_COMBAT bit (Unit::IsInCombat) instead of whether it is in melee.state. A creature being swung at now reads as in combat. A player who has only pressed attack now reads as not in combat. All 1013 content tests still pass."
+   },
+   {
+    "id": "GAP-gothik-shadowbolt-29317",
+    "test": "eastern_kingdoms::naxxramas::encounter_tests::gothiks_shadow_bolt_throws_a_second_bolt_half_the_time_and_never_a_third (crates/content)",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/naxxramas.rs, crates/content/src/eastern_kingdoms/naxxramas/encounter_tests.rs, crates/content/src/lib.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "Commit 0598d0f8. Ported ShadowboltGothik (OnEffectExecute effect 1). When the cast's script value is not 1, it rolls a 50% chance (urand(0,1)). On a hit it picks a random player for the spell (SelectAttackingTarget RANDOM, SELECT_FLAG_PLAYER) and recasts 29317 with IGNORE_COOLDOWNS|IGNORE_CURRENT_CASTED_SPELL|IGNORE_GCD and script value 1. Engine additions: ScriptCtx::cast_with_partial_trigger_flags_and_script_value (seeds the value), ScriptCtx::random_player_attacker_for_spell, and dispatch_spell_effect_execute now sets current_script so cast_value works in OnEffectExecute. ScriptHarness gains with_spell_range and land_spells. The spell is bound by id 29317 and by name spell_shadowbolt_gothik. The CODE_BOUND_SPELL_SCRIPT_IDS pin list gains 29317; the commit message says so. Mutation checks: with the script disabled the test reports '0 of 64'. Seeding value 0 instead of 1 lets the bolts chain, and the 'never a third' assertion fails."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "MapUnitView::target() and is_anchor_target() (crates/world-core/src/world.rs ~116271/116355) still read melee.state for the unit_condition IS_ATTACKING_ANCHOR / IS_ANCHOR_TARGET variables, which are source/target.GetTarget() upstream. They should resolve through aura_state::current_target, the same fix as the combat-condition target gate.",
+   "A REACT_PASSIVE creature hit only by spells now never enters combat in this port. A creature's in-combat state comes from melee.state (or being some unit's melee target), and begin_attack is now refused for it. Upstream it still enters combat through SetInCombatWithAggressor, with EnterCombat / Aggro raised. The port needs a non-swinging in-combat state for creatures, like pet_combat is for player-controlled units. A passive creature that is meleed is unaffected, because it is its attacker's melee target.",
+   "EventAI ATTACK_START (world.rs ~80350) calls begin_attack, which does nothing when the creature is already fighting. Upstream's AttackStart switches the victim (Unit::Attack on a unit already fighting). The action should go through attack_start.",
+   "UnitAI::AttackedBy only calls AttackStart when `!IsInCombat() && !GetVictim()`. The port's retaliation routes (engage_on_hostile_spell, the melee swing engage) call begin_attack without the IsInCombat half of that guard.",
+   "ScriptCtx::cast_with_partial_trigger_flags* cannot pass a triggeredBy spell. Upstream ShadowboltGothik passes spell->m_spellInfo as triggeredBy, setting m_triggeredBySpellInfo on the recast.",
+   "Spell script values (sim.cast.script_values) are keyed by (caster, spell) and cleared at the cast's finish. A projectile whose OnEffectExecute or OnHit reads GetScriptValue on a non-caster target at impact loses the value: TravelingLanding / LandingTrigger do not carry m_scriptValue. Gothik's bolt does not need it, because its caster-targeted effect 1 executes at launch."
+  ],
+  "checks": "All run with CARGO_TARGET_DIR=/scratch/omangos-fix-1 SQLX_OFFLINE=true at HEAD 0598d0f8, all green. cargo fmt --check: pass. taplo fmt --check: pass. cargo clippy --workspace --all-targets -D warnings: clean. cargo clippy -p world-core --no-default-features --all-targets: clean. cargo clippy for the bot-debug crate set (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world): clean. cargo nextest run --workspace: 8430 passed, 221 skipped. cargo nextest for the same crate set with --features bot-debug: 6070 passed, 147 skipped. cargo test --workspace --doc: ok. typos: clean. ast-grep scan: clean. check_upstream_bug_refs.py: 0 mismatches. parity drift: 0 errors, 0 warnings. docgen --check: ok. All 4 commits are SSH-signed (%G? = G). The scratch directory /scratch/omangos-agent-1 has been removed. No UPSTREAM_BUGS entries were needed, and no migrations were added."
+ },
+ {
+  "branch": "fix/deep-gap39-delayedtrig",
+  "head": "b5c06a73",
+  "fixed": [
+   {
+    "id": "GAP-shared IsSpellReady predicate",
+    "test": "an_item_slot_naming_no_category_keeps_the_spells_category_cooldown (crates/world-core/src/world/cast_pipeline_tests.rs); existing pet/totem/cooldown tests still green",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/pet_ops.rs, crates/world-core/src/world/ranged_mode.rs, crates/world-core/src/world/gameobject_cast.rs, crates/world-core/src/world/cast_pipeline_tests.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 2ac677d9. MapState::ai_spell_ready, pet_ops::pet_spell_ready, begin_cast's three inline arms and spell_off_cooldown are now one predicate, MapState::spell_ready(unit, spell, item: Option<&ItemCast>, now). Every caster uses it: player, creature, pet command and autocast, totem, gameobject, the Unstuck hearth and the Reincarnation pick. It keeps the item-record check and the item-category override. This is a refactor, so there was no red state. The pin test covers the override, which keeps the spell's own category when the item slot names none (category 0). That matches Player::AddCooldown. Upstream IsSpellReady instead reads the 0 and skips the category check (Thunder Ale and other drinks in category 59). This is documented as a new placeholder entry '## U?? \u2014 An item cast whose slot names no category ignores its category cooldown'."
+   },
+   {
+    "id": "GAP-SpellCategory CooldownIsGlobal",
+    "test": "a_cooldown_in_a_global_category_holds_every_spell (cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/dbc/src/lib.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cooldown_state.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 7eb343c9. The dbc crate now loads SpellCategory.dbc (wow_dbc's spell_category table) and adds spell_category_cooldown_is_global and push_spell_category. Every category recovery now starts through the new MapState::start_category_cooldown: cast cooldowns, the equip cooldown and the cooldown-on-event release. A category with flag 0x2 goes to the new CooldownState::global (upstream's m_globalCooldown) instead of its category entry. spell_ready checks global first, for every caster. In the 1.12 data only category 351 (wand Shoot) carries the flag."
+   },
+   {
+    "id": "GAP-completion re-check IsSpellReady",
+    "test": "a_cooldown_started_during_the_bar_stops_the_cast_at_completion (cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/gameobject_cast.rs, crates/world-core/src/world.rs, plus PendingCast literals in tests (eventai_tests.rs, persistent_area_cast_tests.rs, testkit.rs, aura_state.rs, world.rs)",
+    "summary": "Commit 652f6ecf. completion_refusal now runs spell_ready first, before the creature/player split, for every caster type including gameobjects. It refuses with NOT_READY, skips passive spells, and does not re-check the GCD (that check is strict-only). PendingCast gains ignore_cooldowns, filled from begin_cast and the creature cast entry, so a TRIGGERED_IGNORE_COOLDOWNS cast skips the re-check. completion_refusal now takes the tick's `now`."
+   },
+   {
+    "id": "GAP-delayed triggered casts with cast time",
+    "test": "a_triggered_cast_with_a_cast_time_lands_once_its_time_has_run (cast_pipeline_tests.rs); updated eventai_tests::a_triggered_cast_goes_off_mid_cast_and_lands_after_its_cast_time and dbscript_cast_tests::a_script_cast_without_the_triggered_flag_is_a_timed_cast",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/content/src/eastern_kingdoms/zulgurub.rs, crates/world-core/src/world/eventai_tests.rs, crates/world-core/src/world/dbscript_cast_tests.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commits e70df5bb and b5c06a73 (b5c06a73 only fixes a doc-comment typo). After the triggered CheckCast(true) passes, execute_cast_inner checks the cast time. A triggered cast that is not TRIGGERED_INSTANT_CAST and whose spell has no mana cost (IsTriggeredSpellWithRedundantCastTime) keeps its GetSpellCastTime: DBC time at the caster's rank, the ranged half-second, SPELLMOD_CASTING_TIME and haste; 19968 stays 0. Such a cast goes on CastState::delayed_triggered as a DelayedTriggeredCast and SpellStart returns OK, with no slot, no bar and no SPELL_START. Each entry carries target, item, item_target, target_mask, dest/source, triggered_by, triggered_by_aura, original_caster, casting_object, custom base points, and the do_not_proc / hide / ignore_hit / ignore_costs / force_costs / no_leash_reset flags. finish_casts calls land_delayed_triggered_casts. That function drops entries whose caster has left the map. It cancels an entry whose unit target is gone, per Spell::update: ResetGCD, SMSG_SPELL_FAILURE broadcast, INTERRUPTED unless aura-triggered, remove_dyn_objects. A dead target or a moving caster does not cancel the cast. A due entry re-runs as an instant execute_cast with its state scoped back around it. CastState::next_instant_cast (TRIGGERED_INSTANT_CAST) is set at the upstream INSTANT_CAST sites: procced_cast (TriggerProccedSpell), the Unstuck hearth, the summoning ritual spell, and dbscript command 15 when the step's flags carry it. It is also set by the new ScriptCtx::creature_cast_triggered_instant, which Renataki's Thousand Blades now uses. Two tests that pinned the old instant landing were updated (named in the commit message)."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Weapon chance-on-hit procs (MapState::cast_item_combat_spells, world.rs) are cast with no castItem, while upstream CastItemCombatSpell passes the weapon. So the proc's cooldown record carries no item id and no slot category. Its readiness check (on_cooldown with the raw ItemCombatSpell.category, 0 = no category check) still mirrors the upstream IsSpellReady 0-slot behaviour that the new U?? entry fixes elsewhere. Pass the weapon as the cast item and route the check through spell_ready.",
+   "Delayed triggered casts: the landing re-runs the same triggered_check_cast_refusal used at the start. That check has no strict flag, so Spell::cast's CheckCast(false) differences for triggered casts (e.g. the strict-only arms) are not modelled. triggered_cast_ms also uses the non-consuming modded_value for SPELLMOD_CASTING_TIME, where upstream's Prepare consumes it (consume=true), so a charged cast-time mod is not spent by a triggered timed cast.",
+   "ModifyMountCommandHelper's no-argument branch (Level1.cpp ~:2090-2160: cast a random unusual mount from a pool with TRIGGERED_OLD_TRIGGERED | TRIGGERED_INSTANT_CAST | TRIGGERED_DO_NOT_PROC) appears unported. The port's Modify::Mount only calls set_custom_mount(display). Not verified in depth.",
+   "Spell::cancel's RemoveGameObject(spellId) / RemoveCreature(spellId) tail has no port counterpart in either interrupt_pending_cast or the new delayed-triggered cancel. Only remove_dyn_objects is done."
+  ],
+  "checks": "Full gate on HEAD e70df5bb; every check passed except typos. typos flagged one word, fixed in b5c06a73, after which `typos` and `cargo fmt --all --check` passed. Checks that passed: cargo fmt --all --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy and nextest sets (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world), cargo nextest run --workspace --no-fail-fast, cargo test --workspace --doc, ast-grep scan, python3 docs/porting/check_upstream_bug_refs.py, cargo run -q -p parity -- drift, cargo run -q -p docgen -- --check. All 5 commits are SSH-signed (good signature checked on the last one). /scratch/omangos-agent-0 has been removed. CARGO_TARGET_DIR /scratch/omangos-fix-0 is left in place."
+ }
+]

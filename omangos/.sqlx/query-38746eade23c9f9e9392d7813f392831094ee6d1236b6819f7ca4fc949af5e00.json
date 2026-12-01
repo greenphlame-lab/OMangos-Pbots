@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.player_group_member (group_id, player_guid, player_name, subgroup, assistant) VALUES ($1, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Text",
+        "Int2",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "38746eade23c9f9e9392d7813f392831094ee6d1236b6819f7ca4fc949af5e00"
+}

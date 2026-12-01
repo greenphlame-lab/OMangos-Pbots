@@ -1,0 +1,76 @@
+[
+ {
+  "branch": "fix/deep-gap8-nav",
+  "head": "6c2aa839",
+  "fixed": [
+   {
+    "id": "GAP-nav-query route end (gap follow-up 7)",
+    "test": "crates/world-core/src/world/pathfinder_route_tests.rs::a_route_to_a_goal_beside_its_polygon_ends_on_the_polygon_boundary",
+    "red_seen": true,
+    "files": "crates/nav-query/src/poly_mesh.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit 048ba1ac. The gap was real: the route from PLAIN to (-25.5,-23,3) ended on the requested goal (last point (-25.5,-23,3.0)) and was typed NORMAL. route_filtered now clamps the goal with closest_point_on_poly_boundary (a port of Detour closestPointOnPolyBoundary) on the corridor's last polygon, which is what upstream findSmoothPath steers to. The type stays NORMAL. The partial-corridor case uses the same helper. It used to call closestPointOnPoly, which re-heights a goal lying over the polygon."
+   },
+   {
+    "id": "GAP-route_to_path NOPATH short leg (gap follow-up 7)",
+    "test": "crates/world-core/src/world/pathfinder_route_tests.rs::a_chaser_refuses_a_leg_that_ends_out_of_reach_of_its_victim (new case: the nearby victim with no polygon in reach)",
+    "red_seen": true,
+    "files": "crates/nav/src/backend_rust.rs, crates/world-core/src/world.rs, crates/world-core/src/world/motion_state.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit 27c7c7b1. LegRequest's `authored: bool` is replaced by a NoRouteLeg enum: Shortcut for waypoint and home legs, ShortStraight for everything else, and Fail for every chase-generator leg (relaunch, distancing, backpedal, fan-out). With Fail, plan_leg holds (returns None, so LegOutcome::NoPath and its owner-reach fallback) when the route is None and the new LosView::routes_over_mesh confirms that resident tiles answered the query. That is upstream DispatchSplineToPosition returning false on PATHFIND_NOPATH. A tile that is not resident still fails open, like upstream's !HaveTile BuildShortcut."
+   },
+   {
+    "id": "GAP-MapState::ground_z ignores vmap (gap follow-up 7)",
+    "test": "crates/world-core/src/world/collision_position.rs::a_unit_on_a_model_with_no_navmesh_stands_on_the_model; nav-query collision_bvh::vmap_height_reads_placed_models_but_not_terrain; dyn_tree::the_height_probe_finds_the_top_of_a_placed_model",
+    "red_seen": true,
+    "files": "crates/nav-query/src/collision_bvh.rs, crates/nav-query/src/dyn_tree.rs, crates/nav/src/backend_rust.rs, crates/world-core/src/world.rs, crates/world-core/src/world/collision_position.rs, crates/world-core/src/world/harness.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit 6c2aa839. Red before the fix: Some(0.0) on top of the pillar. A mutation that dropped the dynamic arm also turned the crate assertion red. ground_z is now Map::GetHeight: the .map grid height goes into LosView::get_height. That is height_static, a port of TerrainInfo::GetHeightStatic with the z+2 probe, the extension to mapHeight, the 10000 retry, the upward search and the near-terrain retry, all over the new CollisionBvh::vmap_height (StaticMapTree::getHeight: placed models only, M2 included). The result is then max'd with the new DynamicModels::height (DynamicMapTree::getHeight). The navmesh is no longer used for height. It reads the map's own NavMap, with no new locks. NavMap::from_terrain now builds each tile's BVH from query_geometry(), as the extractor pipeline does. A new terrain::plain_with_pillar fixture carries a WMO pillar. Cost per call, measured in release on real Azeroth tiles at 4096 grid points each (ground+1): Stormwind 48_30 568 ns (the old navmesh path was 3.0 us), Ironforge 41_33 669 ns (was 2.8 us), 24_36 176 ns (was 633 ns). Heights changed by more than 1 yd at 112 of 4096 Stormwind points and 294 of 4096 Ironforge points: model surfaces that the navmesh does not represent. All existing tests stayed green."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "crates/nav/src/backend_rust.rs LosView::ground_height and height_in_range (used by the random-point-in-air and ground-wander samplers) call CollisionBvh::height_below. Its doc says the tile BVH holds the terrain as well ('a single cast answers what the pair is reconciled into'). But the shipped .navbvh is built from CollisionTile::query_geometry(), which drops terrain (nav-build pipeline.rs). In production these casts therefore never see the ADT ground, and on open terrain they answer None or a model surface. They should reconcile against the .map grid the way GetHeightStatic and GetHeightInRange do, which the new LosView::get_height can now serve.",
+   "Upstream ChaseMovementGenerator::DispatchSplineToPosition first tries calculate(x,y,z,false,true), the straight-line PathFinder, when within 200 yd, |dz|<5, in LoS and neither unit is in water. It only falls back to the full route on NOPATH/INCOMPLETE, and CONFIG_BOOL_PATH_FIND_NORMALIZE_Z can reject the straight path. The port's chase legs always use the full route_filtered, and I did not check whether this straight-first arm is ported anywhere."
+  ],
+  "checks": "Run on the final tree at HEAD 6c2aa839, all green: cargo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace (7631 passed, 220 skipped); typos; ast-grep scan (rc 0). All three commits are SSH-signed (G). The item-3 commit was amended before the item-2 commit: its first version added a fourth bool to LegRequest and failed clippy::struct_excessive_bools, so the bools became the NoRouteLeg enum. The item-2 work was saved as a patch in /home/cg/.cache/omangos-fix-1/bak and re-applied cleanly. The temporary cost-measurement test (crates/nav/tests/zz_height_cost.rs) was deleted after use. data/nav was not regenerated and no tiles need rebuilding."
+ },
+ {
+  "branch": "fix/deep-gap8-content",
+  "head": "34d4bb68",
+  "fixed": [
+   {
+    "id": "GAP-necropolis-health-sustain-loop",
+    "test": "crates/content/src/world_scripts/scourge_invasion.rs necropolis_tests: a_whole_health_raises_its_fallen_proxies_after_five_seconds, a_whole_health_raises_its_circles_and_its_necropolis_model, after_its_first_raise_a_circle_comes_back_only_over_a_living_shard, a_hurt_health_sustains_nothing_and_its_loop_ends, a_sunken_health_is_put_back",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/world-core/src/maps.rs, crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "86bb49cf (+34d4bb68, a rename for the ast-grep rule). Ported NecropolisHealthAI custom action 0. It first runs at 5 s and then every 60 s, but only while health is above 99%. Each beat respawns dead or despawned proxies within 200 yd and adopts the zone's GO_SUMMON_CIRCLEs within 350 yd. It raises an unspawned circle the first time unconditionally (m_firstSpawn), and after that only where a living Necrotic Shard stands within 1 yd. It also respawns the closest unspawned GO_NECROPOLIS_* within 20 yd. A beat that finds the health hurt does not re-arm the timer, matching upstream's disabled Timer. Also ported the UpdateAI teleport-back when sunk more than 10 yd below spawn. New engine pieces: Map::entities_within, a cell walk sized by the search radius, needed because entities_near is clipped to the visibility radius and missed proxies at 150 yd. New ScriptCtx calls: gameobject_spawn, zone_at, nearest_creature_at, dead_or_despawned_creatures_near. New test helper: ScriptHarness::run_respawns. Upstream's ownedCircles > 3 prune erases an element and then advances the erased iterator (undefined behaviour). It is documented as 'U?? \u2014 The Necropolis Health's circle prune steps an erased iterator' and implemented with BTreeSet::retain. The GoSummonCircle doc comment now describes the real behaviour."
+   },
+   {
+    "id": "GAP-eventai-kill-every-victim-playerOnly",
+    "test": "crates/world-core/src/world/eventai_tests.rs a_kill_row_answers_every_victim_unless_it_is_player_only",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/eventai_tests.rs",
+    "summary": "615d3d51. handle_lethal_blow fired ai::event::KILL only when the victim was a player. It now fires for every victim through fire_ai_event_matching. A row with kill.playerOnly (param 3) == 1 skips a victim that is not a player, as in CreatureEventAI::KilledUnit and the EVENT_T_KILL check in CheckEvent (CreatureEventAI.cpp:323)."
+   },
+   {
+    "id": "GAP-summon-died-before-victim-justdied",
+    "test": "crates/world-core/src/world/summon_state.rs summon_death_order_tests::a_dying_summon_hears_its_own_death_before_its_summoner_does",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/summon_state.rs",
+    "summary": "196441e8 (+47157871, which switches the test probe to parking_lot::Mutex because clippy bans std Mutex). In kill_creature_inner, the summoner's on_summon_died, EVENT_T_SUMMONED_JUST_DIED and the Eluna summoned-died event now run after the victim's own JustDied (the Death ai_trigger). They still run before the instance's OnCreatureDeath, matching Unit::JustKilledCreature."
+   },
+   {
+    "id": "GAP-necropolis-health-zap-armor",
+    "test": "crates/world-core/src/world.rs tests::the_necropolis_healths_zap_truncates_its_armor_reduced_damage",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs, crates/content/src/eastern_kingdoms/naxxramas/encounter_tests.rs",
+    "summary": "5b2308cd. Checked the engine. Armor resolves to round(15 x 55) = 825, and physical school spells are armor-mitigated. But the zap landed for 15, not upstream's 14. CalcArmorReducedDamage returns a float, and upstream stores it in SpellNonMeleeDamage::damage (uint32) or in CalculateSpellDamage's int32, so it is truncated. The port rounded it in both the land_spell path and the proc_trigger_damage path. Both now truncate, so each zap does 14 and three zaps take exactly 42 health. Two existing tests had pinned the rounding and were updated: armor_reduces_physical_school_damage_and_only_physical now expects the truncated value, and Gluth's decimate_floors_a_raider_at_five_percent now computes the armor-reduced, truncated floor through a new ScriptHarness::armor helper."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Every range search in ScriptCtx (nearest_creature, creatures_near, nearest_gameobject_guid, creatures_in_range, despawn_gameobjects_near_unit, gameobject_spawns_near and others) goes through Map::entities_near, which only covers the map's visibility cell radius. A script search wider than that silently comes back short. Examples: the relay/proxy death-communique lookup NecropolisRelayAi/NecropolisProxyAi nearest_creature(\u2026, 200 yd), and the Pallid Horror's 533 yd creatures_near. Upstream sizes Cell::Visit by the search radius. The new Map::entities_within does that and could replace entities_near in these calls.",
+   "In kill_creature_inner the victim's JustDied/EVENT_T_DEATH (ai_trigger Death) still runs after its auras are cleared, its totems destroyed and its channels settled. Upstream's JustKilledCreature calls JustDied before SetDeathState(JUST_DIED) removes the auras, so a JustDied script that reads the dying creature's own auras sees none in the port.",
+   "The respawn_nearest_gameobject and respawn_gameobjects_near helpers ('SetRespawnTime(0); Respawn()') pass uptime 0, which the engine reads as 'use the object's own -spawntimesecs window'. For a script-spawned GO with spawntimesecs 0, the next respawn pass despawns it again immediately. Upstream's SetRespawnTime(0) clears m_respawnDelayTime and leaves the object standing. This was not checked against live data for GO_SUMMON_CIRCLE or the necropolis models."
+  ],
+  "checks": "All run on HEAD 34d4bb68 and all pass: cargo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace (7635 passed, 220 skipped); typos; ast-grep scan (no findings). All 6 commits are SSH-signed (%G? = G)."
+ }
+]

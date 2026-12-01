@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT str, agi, sta, inte, spi FROM vanilla.player_levelstats WHERE race = $1 AND class = $2 AND level = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "str",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_levelstats",
+            "name": "str"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "agi",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_levelstats",
+            "name": "agi"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sta",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_levelstats",
+            "name": "sta"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "inte",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_levelstats",
+            "name": "inte"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "spi",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_levelstats",
+            "name": "spi"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4420863fda0f680ccbedceeb279d6cd00cd5ee6f0f38d826031c27992f7896b7"
+}

@@ -1,0 +1,139 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.entry, t.master_entry,\n                      s.guid AS \"slave!\", m.guid AS \"master!\", t.flag,\n                      s.position_x::real AS \"sx!\", s.position_y::real AS \"sy!\",\n                      s.position_z::real AS \"sz!\", s.orientation::real AS \"so!\",\n                      m.position_x::real AS \"mx!\", m.position_y::real AS \"my!\",\n                      m.position_z::real AS \"mz!\", m.orientation::real AS \"mo!\",\n                      ((s.position_x - m.position_x) * (s.position_x - m.position_x)\n                     + (s.position_y - m.position_y) * (s.position_y - m.position_y))::real\n                        AS \"dist2!\"\n               FROM vanilla.creature_linking_template t\n               JOIN vanilla.creature s ON s.map = t.map AND s.id = t.entry\n               JOIN vanilla.creature m ON m.map = t.map AND m.id = t.master_entry\n               WHERE t.map = $1\n                 AND (t.search_range = 0\n                      OR (s.position_x - m.position_x) * (s.position_x - m.position_x)\n                       + (s.position_y - m.position_y) * (s.position_y - m.position_y)\n                       < (t.search_range * t.search_range)::numeric)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_linking_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "master_entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_linking_template",
+            "name": "master_entry"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "slave!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "master!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "flag",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_linking_template",
+            "name": "flag"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sx!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "sy!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "sz!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "so!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "mx!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "my!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "mz!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "mo!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "dist2!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "1807bae99751744e3892bf27353fef176456185419d103d08cd96df5f4e10050"
+}

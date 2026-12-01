@@ -1,0 +1,91 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..8a12eb2d 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -80184,7 +80184,11 @@ impl MapState {
+             return;
+         }
+         // Anti-exploit: wrapping while casting could re-use an item mid-cast.
+-        if self.sim.cast.pending.contains_key(&player_guid) {
++        // upstream: `IsNonMeleeSpellCasted(true, false, false)` — generic, channel, auto-repeat.
++        if self.sim.cast.pending.contains_key(&player_guid)
++            || self.sim.cast.channels.contains_key(&player_guid)
++            || self.sim.melee.auto_repeat.contains_key(&player_guid)
++        {
+             self.inventory_fail_item(player_guid, fail::CANT_DO_RIGHT_NOW, item.guid);
+             return;
+         }
+@@ -99355,6 +99359,73 @@ mod tests {
+         assert!(!item_use_needs_equipping(0, 19, 3));
+     }
+ 
++    /// A hunter mid Auto Shot cannot gift-wrap: upstream's busy gate is
++    /// `IsNonMeleeSpellCasted(true, false, false)`, which counts the auto-repeat slot.
++    ///
++    /// upstream: classic/src/game/Entities/ItemHandler.cpp `HandleWrapItemOpcode` (:1142) and
++    /// classic/src/game/Entities/Unit.cpp `Unit::IsNonMeleeSpellCasted` (:4363-4379)
++    #[tokio::test]
++    async fn wrapping_while_auto_shot_is_running_is_refused() {
++        let mut fixture = TestMap::new();
++        let target = fixture.spawn_creature(|_| {});
++        let hunter = fixture.spawn_player(|player| {
++            let mut paper = entities::OwnedItem::test_dummy(5042);
++            paper.slot = BACKPACK_START;
++            paper.flags = 0x0000_0200;
++            paper.max_stack = 20;
++            paper.count = 5;
++            player.items.push(paper);
++            let mut gift = entities::OwnedItem::test_dummy(2589);
++            gift.slot = BACKPACK_START + 1;
++            player.items.push(gift);
++        });
++        fixture.map().sim.melee.auto_repeat.insert(
++            hunter,
++            melee_state::AutoRepeatState {
++                spell: 75,
++                target,
++                next_shot_at: Instant::now() + Duration::from_secs(2),
++                first_cast: false,
++            },
++        );
++        let _ = fixture.drain_packets(hunter);
++
++        fixture.map().wrap_item(
++            hunter,
++            BUILTIN_BAG,
++            BACKPACK_START,
++            BUILTIN_BAG,
++            BACKPACK_START + 1,
++        );
++
++        let refusals: Vec<u8> = fixture
++            .drain_packets(hunter)
++            .iter()
++            .filter_map(|packet| match packet {
++                Outgoing::Packet { opcode, body }
++                    if *opcode == inventory::SMSG_INVENTORY_CHANGE_FAILURE =>
++                {
++                    body.first().copied()
++                }
++                _ => None,
++            })
++            .collect();
++        assert_eq!(
++            refusals,
++            vec![inventory::fail::CANT_DO_RIGHT_NOW],
++            "an active auto-repeat spell blocks wrapping"
++        );
++        let entry = match fixture.map().sim.map.get(hunter) {
++            Some(Entity::Player(player)) => player
++                .items
++                .iter()
++                .find(|item| item.slot == BACKPACK_START + 1)
++                .map(|item| item.entry),
++            _ => None,
++        };
++        assert_eq!(entry, Some(2589), "the item stays unwrapped");
++    }
++
+     /// `HandleUseItemOpcode` runs the WHOLE of `Player::CanUseItem(Item*)` before the on-use spell,
+     /// and its last arm is the reputation gate — so a player below an item's
+     /// `RequiredReputationRank` cannot eat it either. The port ran the class/race/level/skill half

@@ -1,0 +1,51 @@
+diff --git a/crates/world-core/src/inventory.rs b/crates/world-core/src/inventory.rs
+index 9256e886..ea258f59 100644
+--- a/crates/world-core/src/inventory.rs
++++ b/crates/world-core/src/inventory.rs
+@@ -200,6 +200,9 @@ pub fn required_skill(item_class: u8, item_subclass: u8) -> Option<u16> {
+         // (`SharedDefines.h:1383`). Deliberately NOT pushed into `weapon_skill_id`, which the
+         // skill-up, melee and character-create paths share and which must keep answering 162.
+         (2, 13) => Some(473),
++        // A fishing pole requires Fishing. upstream: Item.cpp `Item::GetSkill` (subclass 20 →
++        // `SKILL_FISHING` 356).
++        (2, 20) => Some(356),
+         // Weapons train (and require) their weapon line.
+         (2, _) => Some(crate::combat::weapon_skill_id(item_class, item_subclass)),
+         // Armor: cloth/leather/mail/plate/shield proficiencies; misc (0) is skill-free.
+@@ -547,6 +550,36 @@ mod tests {
+         assert_eq!(result, Err(fail::SKILL));
+     }
+ 
++    /// A fishing pole's implicit proficiency is Fishing (356), not Unarmed: a character who knows
++    /// Unarmed but not Fishing cannot equip one. upstream: classic/src/game/Entities/Item.cpp
++    /// `Item::GetSkill` (:560-569, subclass 20 → `SKILL_FISHING`) and
++    /// classic/src/game/Entities/Player.cpp `Player::CanUseItem` (:9800-9806).
++    #[test]
++    fn a_fishing_pole_needs_the_fishing_skill() {
++        // Arrange: Unarmed known, Fishing not; item 6256 Fishing Pole (class 2, subclass 20).
++        let player = {
++            let mut p = Player::test_dummy();
++            p.skills.push(SkillRank {
++                skill: 162,
++                value: 1,
++                max: 5,
++                temp_bonus: 0,
++                perm_bonus: 0,
++            });
++            p
++        };
++        let pole = {
++            let mut i = OwnedItem::test_dummy(1);
++            i.entry = 6256;
++            i.item_class = 2;
++            i.item_subclass = 20;
++            i
++        };
++
++        // Act + Assert
++        assert_eq!(usable_by(&player, &pole), Err(fail::PROFICIENCY));
++    }
++
+     #[test]
+     fn required_spell_must_be_known() {
+         // Arrange: item gated on a spell the player does not know.

@@ -1,0 +1,260 @@
+diff --git a/crates/world-core/src/world/pet_stable.rs b/crates/world-core/src/world/pet_stable.rs
+index 72da3107..20590cb9 100644
+--- a/crates/world-core/src/world/pet_stable.rs
++++ b/crates/world-core/src/world/pet_stable.rs
+@@ -93,10 +93,56 @@ pub(crate) async fn list_stabled_pets(world: &mut MapState, player: ObjectGuid,
+     world.send_raw(player, opcode, body);
+ }
+ 
++/// The hunter pet the player has out of the world (dismissed `NOT_IN_SLOT`, or temporarily
++/// unsummoned `CURRENT`), as `Pet::TryLoadFromDB(_player, 0, 0, temp_unsummoned, HUNTER_PET)` finds
++/// it: `Ok(Some(row))` usable, `Ok(None)` none stored, `Err(())` dead or of the wrong type.
++/// upstream: the `!pet` arms of `HandleStablePet` / `HandleUnstablePet` (NPCHandler.cpp:662-676,
++/// :792-822)
++fn dismissed_hunter_pet(
++    world: &MapState,
++    player: ObjectGuid,
++) -> Result<Option<pets::SavedPet>, ()> {
++    let current = world.sim.temporary_unsummoned_pet.contains_key(&player);
++    match world.try_load_pet_from_db(player, 0, 0, current, Some(pets::PetType::Hunter)) {
++        pets::SavedPetLookup::Ok(row) => Ok(Some(row)),
++        pets::SavedPetLookup::NoPet | pets::SavedPetLookup::Unknown => Ok(None),
++        pets::SavedPetLookup::TargetsDead | pets::SavedPetLookup::BadTargets => Err(()),
++    }
++}
++
++/// `UPDATE character_pet SET slot = ? WHERE owner = ? AND slot = (CURRENT | NOT_IN_SLOT)` for the
++/// dismissed row, mirrored. Returns whether the write landed.
++async fn move_dismissed_pet(
++    world: &mut MapState,
++    player: ObjectGuid,
++    row: &pets::SavedPet,
++    new_slot: i16,
++) -> bool {
++    let owner_low = player.counter();
++    if pets::move_pet_to_slot(&world.sim.pool, owner_low, row.pet_number, new_slot)
++        .await
++        .is_err()
++    {
++        return false;
++    }
++    world
++        .sim
++        .saved_pets
++        .apply_move_to_slot(owner_low, row.pet_number, new_slot);
++    world.sim.temporary_unsummoned_pet.remove(&player);
++    true
++}
++
+ /// `CMSG_STABLE_PET`: moves the current hunter pet into the first free stable slot.
+ /// upstream: `WorldSession::HandleStablePet`.
+ pub(crate) async fn stable_pet(world: &mut MapState, player: ObjectGuid, npc: ObjectGuid) {
+-    if !is_stable_master(world, player, npc) || !world.has_live_hunter_pet(player) {
++    let live = world.has_live_hunter_pet(player);
++    let dismissed = if live || world.sim.controlled.active_pet_of(player).is_some() {
++        None
++    } else {
++        dismissed_hunter_pet(world, player).ok().flatten()
++    };
++    if !is_stable_master(world, player, npc) || (!live && dismissed.is_none()) {
+         send_stable_result(
+             world,
+             player,
+@@ -117,8 +163,15 @@ pub(crate) async fn stable_pet(world: &mut MapState, player: ObjectGuid, npc: Ob
+         );
+         return;
+     };
+-    if persist_pet_to_slot(world, player, slot).await {
++    let stabled = if let Some(row) = dismissed {
++        move_dismissed_pet(world, player, &row, slot).await
++    } else if persist_pet_to_slot(world, player, slot).await {
+         world.dismiss_pet(player);
++        true
++    } else {
++        false
++    };
++    if stabled {
+         send_stable_result(
+             world,
+             player,
+@@ -305,6 +358,16 @@ pub(crate) async fn bring_stabled_pet_to_current(
+         } else {
+             return false;
+         }
++    } else {
++        match dismissed_hunter_pet(world, player) {
++            Ok(Some(row)) => {
++                if !move_dismissed_pet(world, player, &row, freed_slot).await {
++                    return false;
++                }
++            }
++            Ok(None) => {}
++            Err(()) => return false,
++        }
+     }
+     // The chosen pet becomes current and is resummoned.
+     if pets::move_pet_to_slot(&world.sim.pool, owner_low, pet_number, pets::slot::CURRENT)
+@@ -325,3 +388,163 @@ pub(crate) async fn bring_stabled_pet_to_current(
+         _ => false,
+     }
+ }
++
++#[cfg(test)]
++mod prover_tests {
++    use shared::ObjectGuid;
++
++    use crate::world::harness::TestMap;
++    use crate::world::{Outgoing, npcflag};
++
++    /// The scratch Postgres these DB-backed handlers need (vanilla + characters migrations).
++    const PROVER_DB: &str = "postgres://mangos@127.0.0.1:55432/prover";
++
++    /// A friendly hunter and a friendly stable master on a map whose pool is the real database.
++    async fn stable_fixture() -> (TestMap, ObjectGuid, ObjectGuid, sqlx::PgPool) {
++        let pool = sqlx::PgPool::connect(PROVER_DB)
++            .await
++            .expect("the prover database is reachable");
++        let mut fixture = TestMap::new().with_dbc(|dbc| {
++            dbc.push_race(1, 49, 50, 1);
++            dbc.push_faction_template(1, 10, 0b01, 0b01, 0);
++        });
++        fixture.map().sim.pool = pool.clone();
++        let player = fixture.spawn_player(|player| {
++            player.race = 1;
++            player.class = 3;
++        });
++        let npc = fixture.spawn_creature(|creature| {
++            creature.faction = 1;
++            creature.npc_flags = npcflag::STABLEMASTER;
++        });
++        sqlx::query("DELETE FROM vanilla.character_pet WHERE owner_guid = $1")
++            .bind(i64::from(player.counter()))
++            .execute(&pool)
++            .await
++            .expect("clean slate");
++        (fixture, player, npc, pool)
++    }
++
++    /// Inserts a hunter pet row `pet_number` for `owner` in `slot`.
++    async fn insert_pet(pool: &sqlx::PgPool, owner: ObjectGuid, pet_number: i32, slot: i16) {
++        sqlx::query(
++            "INSERT INTO vanilla.character_pet (pet_number, owner_guid, entry, pet_type, slot, name) \
++             VALUES ($1, $2, 3_000, 1, $3, 'Prover') \
++             ON CONFLICT (pet_number) DO UPDATE SET owner_guid = $2, slot = $3",
++        )
++        .bind(pet_number)
++        .bind(i64::from(owner.counter()))
++        .bind(slot)
++        .execute(pool)
++        .await
++        .expect("insert pet row");
++    }
++
++    /// The last `SMSG_STABLE_RESULT` code sent to `who`.
++    fn last_stable_result(fixture: &mut TestMap, who: ObjectGuid) -> Option<u8> {
++        fixture
++            .drain_packets(who)
++            .into_iter()
++            .filter_map(|out| match out {
++                Outgoing::Packet { opcode, body } if opcode == wire::opcodes::SMSG_STABLE_RESULT => {
++                    body.first().copied()
++                }
++                _ => None,
++            })
++            .next_back()
++    }
++
++    /// `pet_number`'s `character_pet.slot`, or `None` when the row is gone.
++    async fn pet_slot(pool: &sqlx::PgPool, pet_number: i32) -> Option<i16> {
++        sqlx::query_scalar("SELECT slot FROM vanilla.character_pet WHERE pet_number = $1")
++            .bind(pet_number)
++            .fetch_optional(pool)
++            .await
++            .expect("read slot")
++    }
++
++    /// The `SavedPets` mirror row for a live, tameable hunter pet `pet_number` in `slot`.
++    fn mirror_row(pet_number: i32, slot: i16) -> crate::pets::SavedPet {
++        crate::pets::SavedPet {
++            pet_number: pet_number.unsigned_abs(),
++            entry: 3_000,
++            cur_health: 100,
++            created_by_spell: 0,
++            pet_type: crate::pets::PetType::Hunter,
++            slot,
++            template_exists: true,
++            tameable: true,
++        }
++    }
++
++    /// PROVER (NPC_RECHECK services#F2): with no pet summoned, the stable handlers act on the
++    /// dismissed hunter pet's row — stabling moves it into the free slot, and unstabling another pet
++    /// moves it into the slot that pet vacated (so it is never left beside a new CURRENT row for the
++    /// next hunter save to purge).
++    ///
++    /// upstream: classic/src/game/Entities/NPCHandler.cpp `HandleStablePet` (:662-676, :700-711
++    /// `UPDATE character_pet SET slot = free_slot WHERE owner AND slot = NOT_IN_SLOT`) and
++    /// `HandleUnstablePet` (:792-822, the same UPDATE into the unstabled pet's `slot`)
++    #[tokio::test]
++    #[ignore = "requires the scratch Postgres on :55432"]
++    async fn prover_services_f2_a_dismissed_pet_is_stabled_and_swapped_by_its_row() {
++        const PET_A: i32 = 0x00AA_0001;
++        const PET_C: i32 = 0x00AA_0003;
++        let (mut fixture, player, npc, pool) = stable_fixture().await;
++        let owner = player.counter();
++        sqlx::query(
++            "INSERT INTO vanilla.character_stable (owner_guid, slots) VALUES ($1, 2) \
++             ON CONFLICT (owner_guid) DO UPDATE SET slots = 2",
++        )
++        .bind(i64::from(owner))
++        .execute(&pool)
++        .await
++        .expect("two stable slots");
++        sqlx::query("DELETE FROM vanilla.character_pet WHERE pet_number IN ($1, $2)")
++            .bind(PET_A)
++            .bind(PET_C)
++            .execute(&pool)
++            .await
++            .expect("clean pets");
++        // Pet A was dismissed: its row is NOT_IN_SLOT and nothing is on the map.
++        insert_pet(&pool, player, PET_A, crate::pets::slot::NOT_IN_SLOT).await;
++        sqlx::query("UPDATE vanilla.character_pet SET cur_health = 100 WHERE pet_number = $1")
++            .bind(PET_A)
++            .execute(&pool)
++            .await
++            .expect("alive");
++        fixture
++            .map()
++            .sim
++            .saved_pets
++            .seed(owner, vec![mirror_row(PET_A, crate::pets::slot::NOT_IN_SLOT)]);
++
++        // Case 1: stabling with no pet out stables the dismissed row.
++        super::stable_pet(fixture.map(), player, npc).await;
++        assert_eq!(
++            last_stable_result(&mut fixture, player),
++            Some(wire::server::pet_stable::stable_result::SUCCESS_STABLE),
++            "the dismissed pet is stabled"
++        );
++        assert_eq!(pet_slot(&pool, PET_A).await, Some(1), "pet A now sits in stable slot 1");
++
++        // Case 2: a second pet C is dismissed; unstabling A moves C into A's freed slot.
++        insert_pet(&pool, player, PET_C, crate::pets::slot::NOT_IN_SLOT).await;
++        sqlx::query("UPDATE vanilla.character_pet SET cur_health = 100 WHERE pet_number = $1")
++            .bind(PET_C)
++            .execute(&pool)
++            .await
++            .expect("alive");
++        fixture.map().sim.saved_pets.seed(
++            owner,
++            vec![mirror_row(PET_A, 1), mirror_row(PET_C, crate::pets::slot::NOT_IN_SLOT)],
++        );
++        super::unstable_pet(fixture.map(), player, npc, PET_A.unsigned_abs()).await;
++        assert_eq!(
++            pet_slot(&pool, PET_C).await,
++            Some(1),
++            "the dismissed pet C takes the slot A vacated"
++        );
++        assert_eq!(pet_slot(&pool, PET_A).await, Some(0), "pet A is current");
++    }
++}

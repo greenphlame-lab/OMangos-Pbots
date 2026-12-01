@@ -1,0 +1,48 @@
+diff --git a/crates/world-core/src/world/loot_state.rs b/crates/world-core/src/world/loot_state.rs
+index a8289559..a04bd3f6 100644
+--- a/crates/world-core/src/world/loot_state.rs
++++ b/crates/world-core/src/world/loot_state.rs
+@@ -3290,15 +3290,13 @@ mod loot_status_tests {
+         );
+     }
+ 
+-    /// `Corpse.EmptyLootShow` makes a drop-less corpse sparkle *sometimes* — upstream's "show
+-    /// sometimes an empty window", a one-in-three roll — so a mob with no drops is not instantly
+-    /// distinguishable from one somebody already looted. With the switch off it never happens; with
+-    /// it on, over enough corpses, both outcomes occur.
++    /// `Corpse.EmptyLootShow` makes EVERY drop-less corpse show a (fake, empty) loot window; with
++    /// the switch off none does. e42ef12ef removed the `urand(0, 2) == 1` roll.
+     ///
+     /// upstream: classic/src/game/Loot/LootMgr.cpp `Loot::CreateLoot`'s
+-    /// `if (CONFIG_BOOL_CORPSE_EMPTY_LOOT_SHOW && urand(0, 2) == 1)` (:1710)
++    /// `if (sWorld.getConfig(CONFIG_BOOL_CORPSE_EMPTY_LOOT_SHOW))` (:1717)
+     #[tokio::test]
+-    async fn an_empty_corpse_sometimes_shows_a_window_only_when_the_switch_is_on() {
++    async fn an_empty_corpse_always_shows_a_window_when_the_switch_is_on() {
+         // Arrange: the switch off (the harness baseline) — every empty corpse goes to LOOTED.
+         let mut off = TestMap::new();
+         let killer = off.spawn_player(|_| {});
+@@ -3318,19 +3316,17 @@ mod loot_status_tests {
+         let mut on = TestMap::new().with_config(|config| config.corpse.empty_loot_show = true);
+         let killer = on.spawn_player(|_| {});
+ 
+-        // Act: 200 corpses is enough that a 1-in-3 roll missing every time is not a real outcome
+-        // (2/3^200), so this cannot flake in practice.
+-        let faked = (0..200)
++        // Act
++        let faked = (0..60)
+             .filter(|_| {
+                 let body = corpse(&mut on, 0);
+                 roll_corpse_loot(on.map(), body, killer);
+                 status(&mut on, body) != CreatureLootStatus::Looted
+             })
+             .count();
+ 
+-        // Assert: some were faked and some were not — the roll is a roll, not a switch.
+-        assert!(faked > 0, "EmptyLootShow must sometimes show the window");
+-        assert!(faked < 200, "and must not show it every time");
++        // Assert: no roll — every empty corpse keeps its fake window.
++        assert_eq!(faked, 60, "EmptyLootShow must show the window on every empty corpse");
+     }
+ 
+     /// Emptying a corpse's own loot puts it on the `LOOTED` rung, and only there does the skinning

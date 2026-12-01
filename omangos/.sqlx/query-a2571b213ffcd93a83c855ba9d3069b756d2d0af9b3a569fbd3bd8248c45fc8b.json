@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET cinematic = 1 WHERE guid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a2571b213ffcd93a83c855ba9d3069b756d2d0af9b3a569fbd3bd8248c45fc8b"
+}

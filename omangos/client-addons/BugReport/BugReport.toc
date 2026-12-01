@@ -1,0 +1,6 @@
+## Interface: 11200
+## Title: Bug Report
+## Notes: Report a bug to the server team, with game context attached automatically.
+## Author: OMaNGOS
+## Version: 1.0
+BugReport.xml

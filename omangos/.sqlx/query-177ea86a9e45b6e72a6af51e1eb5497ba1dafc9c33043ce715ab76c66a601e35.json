@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT button, action, type FROM vanilla.character_action WHERE character_guid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "button",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_action",
+            "name": "button"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "action",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_action",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_action",
+            "name": "type"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "177ea86a9e45b6e72a6af51e1eb5497ba1dafc9c33043ce715ab76c66a601e35"
+}

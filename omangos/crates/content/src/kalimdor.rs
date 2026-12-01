@@ -1,0 +1,34 @@
+//! Kalimdor zone scripts (the C++ `scripts/kalimdor/` tree).
+
+pub mod ashenvale;
+pub mod azshara;
+pub mod blackfathom_deeps;
+pub mod boss_azuregos;
+pub mod boss_onyxia;
+pub mod darkshore;
+pub mod desolace;
+pub mod dire_maul;
+pub mod durotar;
+pub mod dustwallow_marsh;
+pub mod felwood;
+pub mod feralas;
+pub mod maraudon;
+pub mod moonglade;
+pub mod mulgore;
+pub mod onyxias_lair;
+pub mod orgrimmar;
+pub mod razorfen_downs;
+pub mod razorfen_kraul;
+pub mod ruins_of_ahnqiraj;
+pub mod silithus;
+pub mod stonetalon_mountains;
+pub mod tanaris;
+pub mod teldrassil;
+pub mod temple_of_ahnqiraj;
+pub mod the_barrens;
+pub mod thousand_needles;
+pub mod ungoro_crater;
+pub mod wailing_caverns;
+pub mod winterspring;
+pub mod world_kalimdor;
+pub mod zulfarrak;

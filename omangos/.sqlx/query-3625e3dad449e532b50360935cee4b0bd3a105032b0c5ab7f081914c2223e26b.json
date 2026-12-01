@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_action (character_guid, button, action, type) SELECT $1, button, action, type FROM vanilla.playercreateinfo_action WHERE race = $2 AND class = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3625e3dad449e532b50360935cee4b0bd3a105032b0c5ab7f081914c2223e26b"
+}
