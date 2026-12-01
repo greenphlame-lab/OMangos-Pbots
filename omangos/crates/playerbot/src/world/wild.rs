@@ -250,8 +250,32 @@ impl StepReason {
     }
 }
 
+/// Whether a wild solo bot should run from a fight it cannot win: three or more living attackers,
+/// two while under 35% health, or one four or more levels above it while under half health.
+/// `top_level_over` is how many levels the highest attacker stands above the bot.
+///
+/// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonDisengage]`
+#[must_use]
+pub fn disengage_due(attackers: usize, top_level_over: i16, my_hp_pct: f32) -> bool {
+    attackers >= 3
+        || (attackers >= 2 && my_hp_pct < 0.35)
+        || (attackers >= 1 && top_level_over >= 4 && my_hp_pct < 0.5)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_bot_disengages_from_fights_it_cannot_win() {
+        use super::disengage_due;
+        assert!(disengage_due(3, 0, 1.0), "three attackers at full health");
+        assert!(!disengage_due(2, 0, 0.5), "two attackers, still healthy");
+        assert!(disengage_due(2, 0, 0.3), "two attackers under 35%");
+        assert!(!disengage_due(1, 3, 0.2), "one orange mob three levels up");
+        assert!(disengage_due(1, 4, 0.45), "one red mob under half health");
+        assert!(!disengage_due(1, 4, 0.6), "one red mob, still above half");
+        assert!(!disengage_due(0, 9, 0.1), "nobody attacking");
+    }
+
     use super::*;
     use playerbot_world::{BotPosition, MockUnit, MockWorld};
 
@@ -562,6 +586,30 @@ mod tests {
             owned.snap.self_.health = 20;
             owned.snap.self_.current_target = SAFE;
             owned.snap.self_.in_combat = true;
+            let mut ctx = owned.ctx();
+            assert_eq!(Bt::ShouldFlee.tick(&mut ctx), BtResult::Success);
+        }
+
+        /// Silvermoon's disengage: three attackers send a wild solo bot running even at full health
+        /// and without the flee strategy; two only once it is under 35%.
+        #[test]
+        fn a_wild_bot_disengages_from_three_attackers() {
+            const THIRD: UnitHandle = 302;
+            let mut owned = owned(&[
+                (SAFE, mob(10, 3.0), 3.0),
+                (OVER, mob(10, 3.0), 3.0),
+                (THIRD, mob(10, 3.0), 3.0),
+            ]);
+            owned.snap.self_.current_target = SAFE;
+            owned.snap.self_.in_combat = true;
+            owned.attackers = vec![SAFE, OVER];
+            let mut ctx = owned.ctx();
+            assert_eq!(
+                Bt::ShouldFlee.tick(&mut ctx),
+                BtResult::Failure,
+                "two attackers at full health: fight on"
+            );
+            owned.attackers = vec![SAFE, OVER, THIRD];
             let mut ctx = owned.ctx();
             assert_eq!(Bt::ShouldFlee.tick(&mut ctx), BtResult::Success);
         }
