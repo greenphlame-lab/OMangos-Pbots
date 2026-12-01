@@ -170,6 +170,11 @@ pub enum Key {
     // each tick from `bot::recovery::RecoveryState::level_drop`.
     // upstream: greenbots playerbot/silvermoon/Recovery.cpp [SilvermoonRecoveryTick]
     StruggleLevelDrop, // u32
+    // Where (and on which map) the current struggle began, and when the struggle hearth was last
+    // tried. upstream: greenbots playerbot/silvermoon/Recovery.cpp [SilvermoonMarkStruggling]
+    StruggleStartPos,    // vec3
+    StruggleStartMap,    // u32
+    StruggleHearthTryMs, // u64
 
     // ── Guild meeting (GuildMeetingTrigger / "guild meeting" travel) ──
     // Cached parse of the guild MOTD's `Meeting: <loc> <start> <end>`, refreshed every 60s (the
@@ -387,6 +392,9 @@ impl Key {
         Key::SupplyHourStartMs,
         Key::SupplySpentCopper,
         Key::StruggleLevelDrop,
+        Key::StruggleStartPos,
+        Key::StruggleStartMap,
+        Key::StruggleHearthTryMs,
         Key::GuildMeetingEndSecs,
         Key::GuildMeetingMap,
         Key::GuildMeetingPos,

@@ -205,6 +205,7 @@ pub(crate) mod maintenance {
     pub(crate) mod skin_corpses;
     pub(crate) mod stand_up_after_loiter;
     pub(crate) mod step_out_of_collision;
+    pub(crate) mod struggle_hearth;
     pub(crate) mod use_consumables;
     pub(crate) mod use_meeting_stone;
     pub(crate) mod warlock_soulstones;
@@ -346,6 +347,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::destroy_junk::behaviour(),
         maintenance::cash_out::behaviour(),
         maintenance::repair::behaviour(),
+        maintenance::struggle_hearth::behaviour(),
         maintenance::general_chatter::behaviour(),
         maintenance::random_emote::behaviour(),
         maintenance::greet_nearby_player::behaviour(),

@@ -65,7 +65,9 @@ impl NativeItemWorld {
 
     /// Every `vanilla.conditions` row by entry, for [`vendor_condition_rep_gate`].
     fn load_vendor_conditions(&self) -> HashMap<u32, ConditionRow> {
-        let sql = "SELECT condition_entry, type, value1, value2, value3, value4 \
+        // `type` is a smallint column; widen it in SQL so it decodes into the `i32` field (an
+        // INT2 → `i32` decode is a runtime error that left every vendor gate unloaded).
+        let sql = "SELECT condition_entry, type::int4 AS type, value1, value2, value3, value4 \
                    FROM vanilla.conditions";
         self.block_on(async {
             sqlx::query_as::<_, ConditionRow>(sql)
