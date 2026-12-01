@@ -169,6 +169,7 @@ pub(crate) mod maintenance {
     pub(crate) mod answer_ready_check;
     pub(crate) mod auto_loot_roll;
     pub(crate) mod buff_group;
+    pub(crate) mod buy_bag;
     pub(crate) mod cannibalize;
     pub(crate) mod cash_out;
     pub(crate) mod clear_needless_war;
@@ -348,6 +349,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::mount_up::behaviour(),
         maintenance::sell_in_passing::behaviour(),
         maintenance::mail_in_passing::behaviour(),
+        maintenance::buy_bag::behaviour(),
         maintenance::sell_to_vendor::behaviour(),
         maintenance::restock_ammo::behaviour(),
         maintenance::restock_supplies::behaviour(),

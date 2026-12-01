@@ -235,6 +235,19 @@ pub trait MapAccess: crate::world::LiveMapAccess {
         self.sim_data().bot_is_owned_character(guid)
     }
 
+    /// The buy price of `item` at `vendor` when the vendor sells it in its unlimited,
+    /// unconditional rows; `None` otherwise. upstream: greenbots `SilvermoonVendorSelling`
+    /// (`GetVendorItems()->FindItem`) and `ItemPrototype::BuyPrice`.
+    fn bot_vendor_item_price(&self, vendor: u64, item: u32) -> Option<u32> {
+        self.sim_data().bot_vendor_item_price(vendor, item)
+    }
+
+    /// Bot `guid`'s bag slots: `(empty equipped-bag slots, smallest equipped plain bag's size (0 =
+    /// none), spare bags lying in the backpack)`. upstream: greenbots `SilvermoonBagWanted`.
+    fn bot_bag_slots(&self, guid: u64) -> (u8, u8, u8) {
+        self.sim_data().bot_bag_slots(guid)
+    }
+
     /// `guid`'s master in its group: a human leader, else (a bot leading) the human of `guid`'s
     /// party, else the leader (`guid` itself when it leads); `None` ungrouped.
     /// upstream: `PlayerbotAI::UpdateAI`'s master pick over `GetGroupMaster()`.

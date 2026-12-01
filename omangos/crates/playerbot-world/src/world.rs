@@ -2363,6 +2363,17 @@ pub trait World: Send {
         false
     }
 
+    /// The buy price of `item_id` at `vendor` when it sells it without limit or condition.
+    fn vendor_item_price(&self, _vendor: UnitHandle, _item_id: u32) -> Option<u32> {
+        None
+    }
+
+    /// The bot's bag slots: `(empty equipped-bag slots, smallest equipped plain bag's size (0 =
+    /// none), spare bags in the backpack)`.
+    fn bag_slots(&self) -> (u8, u8, u8) {
+        (0, 0, 0)
+    }
+
     /// Pick (or recall) the bot's talent spec tab (0..=2). See the matching
     /// doc comment on `bot_pick_spec_no` in `botffi.h` for the full policy.
     fn bot_pick_spec_no(&mut self, _incremental: bool) -> u32 {

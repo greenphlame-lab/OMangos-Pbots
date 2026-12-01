@@ -2695,6 +2695,14 @@ impl World for NativeWorld {
         self.access().bot_is_owned_character(self.bot)
     }
 
+    fn vendor_item_price(&self, vendor: UnitHandle, item_id: u32) -> Option<u32> {
+        self.access().bot_vendor_item_price(vendor, item_id)
+    }
+
+    fn bag_slots(&self) -> (u8, u8, u8) {
+        self.access().bot_bag_slots(self.bot)
+    }
+
     fn get_class_talents(&self, spec_no: u8) -> TalentList {
         self.access()
             .bot_class_talents(self.bot, spec_no)
