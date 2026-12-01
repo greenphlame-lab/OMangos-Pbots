@@ -1,0 +1,88 @@
+diff --git a/crates/world-core/src/session.rs b/crates/world-core/src/session.rs
+index da1eef15..b996d989 100644
+--- a/crates/world-core/src/session.rs
++++ b/crates/world-core/src/session.rs
+@@ -230,7 +230,25 @@ fn cooldown_records(player: &Player) -> Vec<wire::server::login_session::Cooldow
+                 category_ms: if category == 0 { 0 } else { remaining_ms },
+             })
+         })
+-        .collect()
++        // upstream keeps ONE `CooldownData` per spell carrying both expiries; the persisted spell
++        // row and category row of the same spell fold back into that one record.
++        .fold(
++            Vec::<wire::server::login_session::CooldownRecord>::new(),
++            |mut out, record| {
++                match out
++                    .iter_mut()
++                    .find(|seen| record.spell != 0 && seen.spell == record.spell)
++                {
++                    Some(seen) => {
++                        seen.category = seen.category.max(record.category);
++                        seen.spell_ms = seen.spell_ms.max(record.spell_ms);
++                        seen.category_ms = seen.category_ms.max(record.category_ms);
++                    }
++                    None => out.push(record),
++                }
++                out
++            },
++        )
+ }
+ 
+ /// Builds `SMSG_INIT_WORLD_STATES` carrying the world-state UI counters a player entering
+@@ -498,3 +516,56 @@ mod tests {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod parity_s6_10_tests {
++    use super::*;
++
++    /// Upstream keeps ONE `CooldownData` per spell in `m_cooldownMap`, carrying both the spell and
++    /// the category expiry, and `Player::SendInitialSpells` (mangos-classic Player.cpp:2988-3018)
++    /// writes one 14-byte record per entry:
++    /// `uint16 spell, uint16 GetItemId(), uint16 GetCategory(), uint32 spellCD, uint32 catCD`.
++    ///
++    /// A spell (id 1953) with a running spell cooldown AND a running category-4 cooldown is
++    /// persisted by this port's `snapshot_cooldowns` (world.rs:59598-59639) as TWO rows: a spell
++    /// row (`category 0`) and a category row naming the same spell (the category owner). Those are
++    /// the rows below. The C++ body for the same state (no spells in the book) is
++    /// `00 | 00 00 | 01 00 | A1 07 | 00 00 | 04 00 | spellms>0 | catms>0` — ONE record whose
++    /// category word is 4 and whose two durations are both non-zero.
++    #[test]
++    fn s6_10_one_cooldown_is_one_initial_spells_record() {
++        const SPELL: u32 = 1953;
++        let now = jiff::Timestamp::now().as_second();
++        let mut player = Player::test_dummy();
++        player.stored_cooldowns = vec![
++            crate::entities::StoredCooldown {
++                spell: SPELL,
++                category: 0,
++                expire_unix: now + 60,
++            },
++            crate::entities::StoredCooldown {
++                spell: SPELL,
++                category: 4,
++                expire_unix: now + 60,
++            },
++        ];
++
++        let (_, body) =
++            wire::server::login_session::initial_spells(&[], &cooldown_records(&player));
++
++        let u16_at = |at: usize| u16::from_le_bytes([body[at], body[at + 1]]);
++        let u32_at =
++            |at: usize| u32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]);
++        assert_eq!(
++            (u16_at(3), body.len()),
++            (1, 5 + 14),
++            "one CooldownData entry is one SMSG_INITIAL_SPELLS cooldown record"
++        );
++        assert_eq!(u16_at(5), 1953, "spell");
++        assert_eq!(u16_at(9), 4, "the record carries the spell's category");
++        assert!(
++            u32_at(11) > 0 && u32_at(15) > 0,
++            "both the spell and the category duration ride the same record"
++        );
++    }
++}

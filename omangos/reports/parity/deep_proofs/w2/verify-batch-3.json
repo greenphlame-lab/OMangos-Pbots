@@ -1,0 +1,172 @@
+[
+ {
+  "id": "a07-02",
+  "title": "Weapon-restricted physical damage% talents apply whatever weapon is equipped",
+  "severity": "major",
+  "claim": "Physical aura-79 talents restricted to a weapon class/subclass are folded into every melee and ranged swing and every weapon ability, with no weapon-fit check.",
+  "cpp": "SpellAuras.cpp:4136-4149: the physical arm goes into UNIT_MOD_DAMAGE_* TOTAL_PCT only when `EquippedItemClass == -1 || target not player`. Otherwise it is weapon-dependent through Player::_ApplyWeaponDependentAuraDamageMod. Unit.cpp:7503-7506 requires `pWeapon->IsFitToSpellRequirements` for ability damage.",
+  "rust": "world.rs:87083 roll_damage_hand: total_pct_product(masked_amounts(attacker, 79, NORMAL_SCHOOL)). The same unfiltered fold appears in roll_ranged_hand (~:87160), deep_wounds_weapon_damage (:54401) and AuraState::physical_damage_percent (world/aura_state.rs:150-158), which weapon abilities use.",
+  "example": "A warrior with 5/5 Two-Handed Weapon Specialization (12714: 79, misc 1, +5%, subclass mask 136546 = 2H only) dual-wields two 1H swords. C++ gives x1.00 on white swings and Rust gives x1.05. A paladin with 1H Weapon Spec 20200 (+10%) wielding a 2H gets +10% in Rust and 0 in C++. A hunter's Ranged Weapon Spec 19511 (+5%) also boosts melee in Rust.",
+  "reachability": "44 aura-79 rows have EquippedItemClass 2, among them the warrior/paladin 2H spec, the paladin 1H spec, hunter Ranged Weapon Spec and Weapon Mastery. They are applied as known passives at login, so every such talented character is affected whenever they wield an off-type weapon."
+ },
+ {
+  "id": "a07-06",
+  "title": "DoT/HoT taken-side modifiers are frozen at aura apply instead of re-read per tick",
+  "severity": "major",
+  "claim": "Upstream applies SpellDamageBonusTaken / SpellHealingBonusTaken / MeleeDamageBonusTaken on every PeriodicTick, with the done side computed at apply. Rust folds both done and taken into the stored per-tick value once, at apply. Debuffs that land or fade after the DoT/HoT never affect it.",
+  "cpp": "SpellAuras.cpp:4553-4561 (PERIODIC_DAMAGE: `pdamage = target->SpellDamageBonusTaken(...)` or MeleeDamageBonusTaken per tick), :4720 (heal arm SpellHealingBonusTaken per tick), :4644 (leech). The done side is applied once in HandlePeriodicDamage/HandlePeriodicHeal (:3156, :3223).",
+  "rust": "world/aura_state.rs:519-581 (inside apply_spell_auras) multiplies spell_damage_taken_mult(target) / healing_taken_mult(target) and adds MOD_DAMAGE_TAKEN(14) and aura-115 benefit into `*value` at apply. The tick path (world.rs:38863 tick_periodic_damage, aura_state.rs:1916 heal arm) applies only resist/absorb.",
+  "example": "A priest applies Shadow Word: Pain, then stacks Shadow Weaving (+3% shadow taken per stack, 5 stacks). In C++ later ticks are x1.15; in Rust they stay x1.00. A warrior Mortal Strikes (-50% healing) a target that already has Renew: C++ halves the remaining Renew ticks, Rust does not. Removing Curse of Shadows mid-Corruption keeps the bonus in Rust.",
+  "reachability": "Every DoT/HoT interacting with a later-applied taken modifier: Shadow Weaving, Curse of Shadows/Elements, Mortal Strike, Wound Poison, Blessing of Sanctuary-style flat taken. This is routine raid and PvP play."
+ },
+ {
+  "id": "a07-10",
+  "title": "Heartbeat resist (early CC break) not implemented",
+  "severity": "major",
+  "claim": "For negative auras of spells with SPELL_ATTR_HEARTBEAT_RESIST, upstream stores the hit-roll resist+miss chance and periodically rolls it, removing the CC early. Rust has no heartbeat-resist state, so CC always runs its full duration.",
+  "cpp": "Spell.cpp:1483-1487 calls SetHeartbeatResist(target->heartbeatResistChance, originalDuration, drLevel) for non-positive holders. heartbeatResistChance comes from Unit.cpp:2852/2884 (`die.chance[RESIST] + die.chance[MISS]` when HasAttribute(SPELL_ATTR_HEARTBEAT_RESIST)). SpellAuras.cpp:6000-6038: chance = 0.01*chance*(1+dr), interval = max(1000, dur/(2+dr)), and each interval roll_chance_f removes the holder with AURA_REMOVE_BY_CANCEL. It is driven from SpellAuraHolder::Update (:5714-5715).",
+  "rust": "No counterpart. A grep for HEARTBEAT_RESIST / heartbeat_resist / 0x40000000 attribute use in crates/world-core finds nothing. auras.rs next_heartbeat_at (:338, :1106) drives only OnHeartbeat scripts.",
+  "example": "Fear (5782) on a level 63 boss-level mob by a level 60 warlock gives a nonzero resist chance (e.g. 17%). C++ rolls every max(1000, 10000/2) ms and the mob often breaks out early. In Rust the fear always lasts its full 10 s. The same applies to Polymorph, Frost Nova, Entangling Roots, Sap and Freezing Trap.",
+  "reachability": "146 spell_template rows carry attribute 0x40000000, including Polymorph 118/12826, Fear 5782/6215, Sap 6770/11297, Frost Nova 122/10230, Entangling Roots 339/9853, Freezing Trap 3355/14309, Banish, Hibernate and Scare Beast. Every CC on a target with nonzero resist/miss chance is affected (any level gap, or resistances)."
+ },
+ {
+  "id": "a08-02",
+  "title": "spell_threat rows are never passed to higher ranks: Battle Shout, Demoralizing Shout, Growl, Torment, Faerie Fire, Shield Bash r2+ add no bonus threat",
+  "severity": "major",
+  "claim": "C++ SpellRankHelper::FillHigherRanks copies a first-rank spell_threat entry (flat threat, multiplier, ap_bonus) to every higher rank that has no row of its own. Rust's threat_mod is an exact-id lookup with no chain fallback, so 33 higher-rank spells lose their flat cast threat (and any multiplier).",
+  "cpp": "mangos-classic/src/game/Spells/SpellMgr.cpp:1082 rankHelper.RecordRank, :1086 FillHigherRanks -> :545-557 doForHighRanks -> DoSpellThreat::operator() (:1004-1009) sets threatMap[spell_id]=ste for ranks with no row.",
+  "rust": "crates/world-core/src/spells.rs:3133-3149 loads threat_mods by entry; spells.rs:3662-3664 `threat_mod` = threat_mods.get(&spell) with no chain lookup. Consumers: world/threat_state.rs:377 handle_threat_spells (returns early on None), :330 apply_spell_threat, :463 threat_assist.",
+  "example": "Hunter pet Growl rank 7 (14921). The only row is on 2649: threat 415. C++: each Growl adds 415 threat on top of the taunt. Rust: threat_mod(14921)=None, so handle_threat_spells returns and adds 0. Others: Battle Shout 25289 (rank 7) assists 0 instead of 60 per buffed target; Demoralizing Shout 11556 gives 0 instead of 43; Torment 11775 gives 0 instead of 395; Faerie Fire 9907 / Faerie Fire (Feral) 17392 give 0 instead of 108; Shield Bash 1672 gives 0 instead of 180; Maul 6808 gives 0 instead of 59; Scorpid Poison 24587 gives 0 instead of 5.",
+  "reachability": "Every warrior, druid, hunter-pet and voidwalker tank above the first rank: these are the main threat tools. 33 rank spells, enumerated by replaying the C++ chain build against vanilla.spell_threat. InverseEffectMask is 0 on every live row, so its absence in Rust is moot. Not in BURNDOWN (spells__Spell_cast_cost#F3 is about the target division, not ranks)."
+ },
+ {
+  "id": "a09-02",
+  "title": "Weapon chance-on-hit and enchant procs never fire from instant weapon abilities",
+  "severity": "major",
+  "claim": "ProcDamageAndSpell calls Player::CastItemCombatSpell after a weapon-based spell lands. Rust only calls the item-proc and enchant-proc rolls from the white-swing path, so Sinister Strike, Backstab, Mortal Strike, Hemorrhage and Auto Shot never trigger weapon procs.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:368-374: when the attacker is a player, the event is a hit or crit, and the flags are not DEAL_HARMFUL_PERIODIC, then if !spellInfo || (spellInfo->EquippedItemClass == ITEM_CLASS_WEAPON && !CANCELS_AUTO_ATTACK_COMBAT) -> CastItemCombatSpell(victim, attType, ...).",
+  "rust": "crates/world-core/src/world.rs:53248-53251: cast_item_combat_spells and cast_weapon_enchant_procs run only inside swing() under `if damage > 0`. These are the only call sites (rg). The land_spell and cast_state ability paths never call either.",
+  "example": "A rogue has Instant Poison on the main-hand and a Crusader-enchanted weapon. Sinister Strike 11294 (EquippedItemClass 2, mask 173555) lands. C++ rolls the poison and Crusader procs. Rust rolls neither, because poisons and Crusader proc only off white swings. The same happens with Backstab 53, Mortal Strike 12294 and, for ranged weapon procs, Auto Shot 75.",
+  "reachability": "Every rogue, warrior and hunter weapon ability whose EquippedItemClass=2 (verified for 53, 75, 1752, 11294, 12294, 16511, 21553, 25300). Rogue poisons are the headline case and come up constantly in normal play."
+ },
+ {
+  "id": "a09-06",
+  "title": "Fear Ward never spends its single charge, so it blocks every fear for 10 minutes",
+  "severity": "major",
+  "claim": "Fear Ward (6346: MECHANIC_IMMUNITY fear, 1 charge) is consumed in C++ by HandleMechanicImmuneResistanceAuraProc when an IMMUNE fear lands. Rust has no handler for aura 77/117 procs and spends the charge nowhere.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:110,150 (rows 77/117), :1679-1685 (OK when spellInfo->Mechanic == miscvalue). The spell_proc_event row for 6346 has procEx 256 (IMMUNE) and schoolMask 127. ProcDamageAndSpellFor :503-510 then drops the charge and removes the holder.",
+  "rust": "The victim's IMMUNE event reaches trigger_procs via cast_state.rs:2487-2488 (finish_avoiders), but trigger_procs, charge_only_aura_procs (only 138/22, world.rs:54173) and dummy_aura_procs never look at kind 77. No other consume_charge site handles it (rg consume_charge: reflect, spellmods, script command 14, proc arms only).",
+  "example": "A dwarf priest casts Fear Ward (6346, duration index 6 = 600 s, 1 charge), then a warlock casts Fear 5782 (Mechanic 5) twice. In C++ the first fear is immuned and Fear Ward is consumed, so the second fear lands. In Rust both are immuned and every fear for the next 10 minutes is too.",
+  "reachability": "Dwarf priests are common, and Fear Ward is a staple in PvP and in fear-heavy raids."
+ },
+ {
+  "id": "a09-10",
+  "title": "PPM proc chance uses main-hand speed for off-hand and ranged attacks",
+  "severity": "major",
+  "claim": "C++ computes PPM chance from GetAttackTime(data.attType), using the off-hand speed for an off-hand swing and the ranged speed for a ranged attack. Rust always uses the main-hand interval.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:597-600: `uint32 WeaponSpeed = GetAttackTime(data.attType); chance = GetPPMProcChance(WeaponSpeed, ppmRate)` (only when !isVictim).",
+  "rust": "crates/world-core/src/world.rs:53703-53706: `let interval = self.swing_interval(holder, false); ... * event.ppm_rate / 600.0`. The offhand flag is hard-coded false, and trigger_procs never receives the attack type, even though swing() passes PROC_FLAG_OFF_HAND_WEAPON_SWING in the mask (:53218-53222).",
+  "example": "A dual-wield warrior with Unbridled Wrath 5/5 (13002, ppm 10, procflags 4) uses a 2.7 s main-hand and a 1.5 s off-hand. On an off-hand swing C++ gives 1500*10/600 = 25%; Rust gives 2700*10/600 = 45%. Hand of Justice 15600 (ppm 0.6) off-hand procs are inflated the same way. Ranged-event PPM rows such as 23578 Expose Weakness (procflags 320) use the melee main-hand speed instead of the ranged weapon speed.",
+  "reachability": "Every dual-wield fury warrior or rogue with a PPM aura (Unbridled Wrath, Hand of Justice, Mace Specialization). All 42 PPM rows are attacker-side, so the victim-side skip itself is not reachable."
+ },
+ {
+  "id": "a10-02",
+  "title": "Melee swings ignore physical immunity: damage number, rage, procs and Thorns still happen",
+  "severity": "major",
+  "claim": "The swing never checks the victim's physical-school immunity. Rust rolls the hit table, sends a normal hit with the rolled damage, pays rage to both sides, fires TAKE_ANY_DAMAGE procs, rolls daze and bites back with damage shields. Only apply_damage quietly zeroes the health change.",
+  "cpp": "Unit.cpp:1919-1944 CalculateMeleeDamage: if every damage line's school is immune, it returns HitInfo|=NORMALSWING, TargetState=VICTIMSTATE_IS_IMMUNE, procEx PROC_EX_IMMUNE, total/cleanDamage=0, with no outcome roll. DealMeleeDamage :2212-2216 and :2239 then deal 0 and skip the daze and damage-shield block.",
+  "rust": "world.rs:52990-53147 `swing`: `combat::roll_melee` then `update::melee_swing(attacker,target,damage,...)` (53140) is sent before `apply_damage` (53147). The immunity check is only inside apply_damage (55559 `damage_immune_mask` -> return 0). The return value is thrown away, and reward_rage(53169/53171), roll_melee_daze/reflect_damage_shields(53196-53198) and trigger_procs with `damage>0` all use the pre-immunity damage.",
+  "example": "A warrior swings at a paladin under Blessing of Protection (physical school immunity). C++ shows 'Immune', gives no rage and fires no procs. Rust shows e.g. '312' damage in the combat log and gives the warrior about 10 rage. If the warrior had Thorns active he takes Thorns damage, and on-hit weapon procs fire.",
+  "reachability": "Every melee swing into Divine Shield, Blessing of Protection, Ice Block-style immunity or a creature template with a physical SchoolImmuneMask."
+ },
+ {
+  "id": "a10-06",
+  "title": "Pets and other player-controlled units use the NPC branches of the hit table (glance, crush, skill factors)",
+  "severity": "major",
+  "claim": "melee_side keys attacker_is_player and victim_is_player on Entity::Player. C++ keys these branches on UNIT_FLAG_PLAYER_CONTROLLED. So hunter and warlock pets never land glancing blows on mobs, mobs never crush pets, pets CAN crush players in PvP, and swings and spells against pets use the NPC miss/dodge/parry/crit factors (0.1/0.6, 0.2 crit, 11%/level spell miss) instead of the player ones. A pet's non-binary spell also never gets the resistance full-resist conversion.",
+  "cpp": "Unit.cpp:2997-3012 CanCrush/CanGlance (PLAYER_CONTROLLED, charmer/master checks); :3119-3137 CanCrushInCombat(victim PLAYER_CONTROLLED), CanGlanceInCombat(!victim PLAYER_CONTROLLED); :3241/3268/3297 isPlayerOrPet in the dodge/parry/block factors; :3755 and :3790 vsPlayerOrPet in crit and miss; :3881 (spell miss 7 vs 11); :4021 full-resist conversion gated on caster PLAYER_CONTROLLED.",
+  "rust": "world.rs:85478-85479 `attacker_is_player`/`victim_is_player = matches!(.., Entity::Player(_))`; combat.rs:672 glance gate `side.attacker_is_player && !side.victim_is_player`; combat.rs:695 crush gate `!side.attacker_is_player && side.victim_is_player`; combat.rs:433-467 factors on `victim_is_player`; world.rs:42961 and 42995-43000 magic arm on Entity::Player. A `player_controlled()` predicate exists (world.rs:85036) but is not used here.",
+  "example": "A level 60 hunter pet attacks a level 60 mob. C++ gives a 10% glancing chance (ratio about 0.91-0.99); Rust never glances. A level 63 boss hits a level 60 pet: C++ gives a crushing chance of (315-300)*2-15 = 15%; Rust gives 0. A hunter's pet attacks an enemy player in PvP: C++ cannot crush; Rust crushes once the skill gap is 15 or more.",
+  "reachability": "Every hunter, warlock and charmed-pet melee swing, and every mob or player attacking a pet. Pet tanking in dungeons and raids, and pets in PvP."
+ },
+ {
+  "id": "a10-10",
+  "title": "A paladin's melee hits do not refresh his Judgement debuffs",
+  "severity": "major",
+  "claim": "In C++ every damaging white swing by a player refreshes the duration of the ALWAYS_HIT paladin auras that player applied to the victim (the Judgements). Rust has no such refresh, so Judgements fall off after their base duration even during continuous melee.",
+  "cpp": "Unit.cpp:2244-2253 DealMeleeDamage (totalDamage>0, attacker is a player): for each holder on the victim with SPELL_ATTR_EX3_ALWAYS_HIT && SPELLFAMILY_PALADIN && caster==attacker -> RefreshHolder().",
+  "rust": "world.rs:53190-53199 (the `if damage > 0` block in `swing`) only rolls daze and damage shields. No aura refresh exists anywhere (searching for refresh/Judgement in world.rs finds only the seal and judgement cast arms at 35854-35870).",
+  "example": "A paladin judges Crusader (20303, 10 s) on a mob and keeps meleeing. C++: the debuff stays up as long as he keeps hitting. Rust: it expires 10 s after the judgement, and the Holy damage bonus is lost.",
+  "reachability": "Every melee paladin using Judgement of the Crusader, Light, Wisdom or Justice (12 live ranks carry ALWAYS_HIT + SPELLFAMILY_PALADIN)."
+ },
+ {
+  "id": "a11-03",
+  "title": "SPELLMOD_CRIT_DAMAGE_BONUS (op 15) is never applied: Impale, Lethality, Mortal Shots, Ice Shards, Ruin, Elemental Fury, Vengeance do nothing",
+  "severity": "major",
+  "claim": "The crit multiplier never applies the caster's SPELLMOD_CRIT_DAMAGE_BONUS to the bonus part, so the crit-damage talents are inert.",
+  "cpp": "Unit.cpp:3579-3589 GetCritMultiplier: `float bonus = multiplier - 1; modOwner->ApplySpellMod(spell->Id, SPELLMOD_CRIT_DAMAGE_BONUS, bonus); multiplier = 1 + bonus;`. CalculateCritAmount(victim, amount, entry) (:3600-3615) reaches it for every spell crit.",
+  "rust": "aura_state.rs:181-200 crit_amount sums only aura 163 (zero 1.12 carriers) and aura 169. spell_math.rs:68-90 spell_crit_amount then applies the 1.5 or 2.0 base times (1+bonus%). No spellmod is applied, and no op-15 constant or reader exists (spells.rs:2077-2128).",
+  "example": "A mage with Ice Shards 5/5 (11207 chain, aura 108, misc 15, +100% crit bonus) crits with Frostbolt for a base 1000. C++: multiplier = 1 + 0.5*2 = 2.0, so 2000. Rust: 1500. A warlock with Ruin (17959, +100%) behaves the same. A warrior with Impale 2/2 (+20%) Mortal Strike crit: C++ 2 + 0.2 = 2.2x, Rust 2.0x.",
+  "reachability": "25 spell_template rows carry misc 15 (measured): Impale, Lethality, Mortal Shots, Ice Shards, Ruin, Elemental Fury, Vengeance and Arcane Potency, all standard raid-spec talents. A prior sweep (reports/parity/EFFECT_HANDLER_SWEEP.md:42) noted it but it is not a BURNDOWN row."
+ },
+ {
+  "id": "a11-07",
+  "title": "Holy-school spells skip the NPC level-difference resistance (magic_resist_percent returns 0 for school 1)",
+  "severity": "major",
+  "claim": "Upstream removes only the holy RESISTANCE VALUE, then still adds the 0.4-per-skill-point NPC level bonus. The port returns 0% mitigation for any holy spell, so holy damage against higher-level NPCs is never partially resisted (and never fully resisted for player casters).",
+  "cpp": "Unit.cpp:3911-3949 CalculateEffectiveMagicResistancePercent: `schools = schoolMask & ~HOLY` (loop skipped, resistance = 0), then `if (!binary && TYPEID_UNIT && !PLAYER_CONTROLLED) percent += 0.4f * max(GetSkillMaxForLevel(attacker) - skill, 0)`. RollMagicResistanceMultiplierOutcomeAgainst (:3964-4001) and CalculateSpellResistChance (:4026-4033) consume it.",
+  "rust": "world.rs:42752-42755 magic_resist_percent: `if spell.school <= 1 { return 0.0; }` (\"holy has had no resistance since beta\"). The direct-damage partial-resist roll (world.rs:37693-37700), the periodic one (world.rs:42716-42734) and the magic hit die (world.rs:42993-43001) all read it. The melee twin melee_school_resist_percent (world.rs:85625-85660) handles holy correctly, which shows the asymmetry.",
+  "example": "A level-60 priest Smites a level-63 boss (Smite is non-binary holy). C++ percent = 0.4*(315-300) = 6%: the partial-resist table at index 600 resists part of the hits, and the 100% column adds a full-resist chance for a player caster. Rust: 0%, every Smite lands in full. Exorcism, Holy Shock and Holy Fire's direct part against any mob 1+ levels higher (2% per level) behave the same.",
+  "reachability": "Every holy damage spell (priest, paladin) against any NPC above the caster's level; raid bosses are always +3."
+ },
+ {
+  "id": "a12-02",
+  "title": "Threat modifiers ignore school and stack additively (Righteous Fury raises all paladin threat)",
+  "severity": "major",
+  "claim": "ApplyTotalThreatModifier scales threat by m_threatModifier[first school of the damage]. Each MOD_THREAT (10) aura multiplies only the schools in its misc mask (ApplyPercentModFloatVar per school). Rust ignores the school and sums every MOD_THREAT aura's percent into one additive factor applied to all threat.",
+  "cpp": "mangos-classic/src/game/Entities/Unit.cpp:8638-8649 (Unit::ApplyTotalThreatModifier); Spells/SpellAuras.cpp:2841-2843 (Aura::HandleModThreat per-school ApplyPercentModFloatVar)",
+  "rust": "crates/world-core/src/world/threat_state.rs:164-176 (add_threat: modifier_total_masked(attacker, MOD_THREAT, ALL_SCHOOLS) summed, `amount * (100 + percent)/100`; no school parameter)",
+  "example": "Paladin with Righteous Fury (25780: aura 10, misc 2 = holy only, +60) lands a 200-damage physical auto-attack: C++ threat 200, Rust 320. Mage with Arcane Subtlety 2/2 (12592, misc 64 arcane, -40) casts Fireball: C++ fire threat is unchanged, Rust takes 40% off. Warrior in Bear Form/Defensive with Defiance 5/5 (+15) and Blessing of Salvation (-30): C++ 1.3 x 1.15 x 0.7 = 1.0465, Rust (100+30+15-30)% = 1.15.",
+  "reachability": "DB: school-restricted carriers are Righteous Fury (misc 2), Arcane Subtlety (64), Burning Soul (4), Frost Channeling (16) and Silent Resolve (98). The additive stacking affects every tank under Salvation. Not covered by combat__ThreatManager#F3 (which only removed a clamp)."
+ },
+ {
+  "id": "a13-01",
+  "title": "Kill XP rounds to nearest where C++ truncates the base gain to an integer first",
+  "severity": "major",
+  "claim": "MaNGOS::XP::Gain passes the float xp_gain into Unit::GetModifierXpBasedOnDamageReceived(uint32 xp). That uint32 parameter truncates the value on every kill, whether or not others did damage, and the damage-share multiply truncates again (`xp *= (1.f - pct)` on a uint32). nearbyint therefore only ever sees an integer. Rust keeps the float and rounds it once with round_ties_even, so every kill with a fractional base pays 1 XP more than C++. A unit test pins the wrong value.",
+  "cpp": "mangos-classic/src/game/Tools/Formulas.h:385-387 (`xp_gain = target->GetModifierXpBasedOnDamageReceived(xp_gain);` then nearbyint(xp_gain*rate)); Entities/Unit.cpp:12072-12084 (uint32 param, `xp *= (1.f - percentageHp)` on uint32)",
+  "rust": "crates/world-core/src/combat.rs:1188-1196 (`xp * (1.0 - damage_done_fraction)` then `round_ties_even()`); combat.rs:2305-2307 test asserts 68; callers world.rs:59023 (solo) and 59080 (group base)",
+  "example": "Level-10 player kills a level-8 non-elite solo (ZD=7). C++ gives 95*(1-2/7)=67.857, truncated to 67 at the uint32 parameter, so 67 XP. Rust gives round(67.857)=68 XP. With non-tapper damage of 25% on a level-5 vs level-5 kill: C++ 70*0.75=52.5, truncated to 52. Rust also gets 52 here, but only through the ties-to-even rule.",
+  "reachability": "Every kill of a lower-level mob (BaseGain's ZD taper gives a fraction for most level differences), and every elite or ExperienceMultiplier kill that is not an integer. This is the normal leveling path. Commit e6fa383a switched from truncation to rounding, citing nearbyint, but missed the uint32 parameter conversion. No decision doc records it."
+ },
+ {
+  "id": "a13-06",
+  "title": "Uncharm does not seed the freed creature's threat on its former charmer (AddThreat(charmer, MaxHealth))",
+  "severity": "major",
+  "claim": "In C++, when a charm ends on a live unit that can attack the charmer, the charmer is engaged in combat. The creature gets AddThreat(charmer, charmed->GetMaxHealth()) ('Simulates being charmed'), the charmer gets reciprocal threat, and the combat start position is restored. Rust uncharm only calls end_attack and clear_threat_for and leaves re-aggro to the proximity scan. The freed mob may then pick whichever player the scan finds first, or attack nobody if it is not aggressive or the charmer is outside its detection range.",
+  "cpp": "Entities/Unit.cpp:11679-11695 (Uncharm: EngageInCombatWithAggressor, AddThreat(this, GetMaxHealth()), this->AddThreat(charmed), SetCombatStartPosition)",
+  "rust": "crates/world-core/src/world.rs:57781-57782 (`self.end_attack(charmed); threat_state::clear_threat_for(self, charmed);` with no threat seed; doc :57719-57722 'The freed creature re-aggros on its own')",
+  "example": "Priest Mind Controls (605) a dungeon mob, and the possess ends while a warrior is standing nearer the mob. C++: the mob turns on the priest with threat equal to its max HP, so the warrior has to out-threat that. Rust: the threat table is empty, so the mob takes whatever target the aggro scan supplies (often the nearer warrior), or it idles if it is a neutral or non-aggressive mob, or the priest is past its detection radius.",
+  "reachability": "Every Mind Control, Enslave Demon or charm-item break on a creature that survives the charm."
+ },
+ {
+  "id": "a14-01",
+  "title": "While possessing a creature, any CMSG_CAST_SPELL is executed by the creature as an instant, free, unchecked triggered cast",
+  "severity": "major",
+  "claim": "HandleCastSpellOpcode lets a possessing player cast through its mover only when the mover owns the spell. If the mover lacks it, the player casts it as themselves; if neither has it, the packet is dropped. Either way the cast then runs the full Spell::SpellStart/CheckCast path, with cast time, cooldown, power and range. The Rust port routes every CastSpell from a possessing player to possessed_cast. That calls execute_cast(..., triggered=true) on the creature with no spellbook/HasSpell check, no passive check, no cooldown, no cast time and no cost.",
+  "cpp": "mangos-classic src/game/Spells/SpellHandler.cpp:311-392 (mover branch :317-322; creature-mover HasSpell / fall back to _player HasSpell / drop :343-356; Spell(caster,...,TRIGGERED_NONE)->SpellStart :389-391)",
+  "rust": "crates/world-core/src/world.rs:22302-22313 (MapCommand::CastSpell -> possessed_creature_of -> possessed_cast); crates/world-core/src/world/cast_state.rs:308-335 possessed_cast -> execute_cast(world, creature, spell_id, target, 0, None, None, true). The checked path for possess-bar buttons is pet_ops.rs:154-195 (knows(action) + pet_spell_ready); the CastSpell route has none of those checks.",
+  "example": "A priest casts Mind Control (605, aura MOD_POSSESS -> handle_charm -> take_charm_of(possess=true), world.rs:57431) on a mob, then presses Flash Heal or Power Word: Shield on their own action bar (client sends CMSG_CAST_SPELL). C++: the mob lacks the spell, the priest has it, so the priest casts it normally with mana, cast time and GCD. Rust: the mob instantly casts the priest's spell for free. In BWL, a raider possessing Razorgore whose client sends CMSG_CAST_SPELL 19873 Destroy Egg (castingtimeindex 14, recoverytime 7000) has it executed instantly with no 7 s cooldown, so it can be spammed. A crafted packet with any spell id is executed by the possessed creature.",
+  "reachability": "Every priest Mind Control (605/10911/10912) and every possess (Razorgore Orb, Gnomish Mind Control Cap, EffectSummonPossessed world.rs:47966) while the player's client sends CMSG_CAST_SPELL (own action bar, keybind, macro). No decision entry found; git log on these lines is 7d43d682 'possessing-player cast routing'."
+ },
+ {
+  "id": "a14-05",
+  "title": "Poison Bolt Volley (26052) and Wyvern Sting (26180) cap to a RANDOM subset instead of the CLOSEST N",
+  "severity": "major",
+  "claim": "SpellTargetMgr::Initialize overrides the filter scheme to SCHEME_CLOSEST for spells 26052 and 26180 via GetSpellTargetingFilterScheme. FilterTargetMap then sorts by distance from the caster and keeps the nearest MaxAffectedTargets. Rust spell_area_targets always shuffles and truncates (SCHEME_RANDOM) and has no per-spell scheme override. The 42005 SCHEME_FURTHEST override and the Karazhan/BT ids are not in the 1.12 data.",
+  "cpp": "mangos-classic src/game/Spells/SpellTargets.cpp:508-523 (26052 Poison Bolt Volley '15 closest', 26180 Wyvern Sting '10 closest' -> SCHEME_CLOSEST), applied at :454-461; src/game/Spells/Spell.cpp:7629-7636 (SCHEME_CLOSEST sort + resize)",
+  "rust": "crates/world-core/src/world.rs:36863-36869 (`found.shuffle(...); found.truncate(cap)` unconditionally); no SCHEME_CLOSEST anywhere in crates (rg)",
+  "example": "Princess Huhuran (15509, boss_huhuran ported in crates/content/src/kalimdor/temple_of_ahnqiraj.rs) casts Wyvern Sting 26180 (MaxAffectedTargets 10, targets 22/15). Her Frenzy/Berserk (26051/26068 effect 3 = PERIODIC_TRIGGER_SPELL 26052) fire Poison Bolt Volley (MaxAffectedTargets 15). C++ hits the 10/15 raiders nearest Huhuran, which is why the strategy is to stack the nature-resist melee group on her. Rust hits 10/15 random raiders in range, including ranged and healers the strategy keeps out.",
+  "reachability": "Every AQ40 Huhuran pull: Wyvern Sting on its timer, Poison Bolt Volley every trigger tick while she is frenzied or berserk."
+ }
+]

@@ -1,0 +1,29 @@
+diff --git a/crates/world-core/src/commands.rs b/crates/world-core/src/commands.rs
+index 98409426..d4efbb9f 100644
+--- a/crates/world-core/src/commands.rs
++++ b/crates/world-core/src/commands.rs
+@@ -6856,6 +6856,24 @@ mod tests {
+         assert!(matches!(parse("lookup event"), Err(ParseError::Usage(_))));
+     }
+ 
++    /// `.lookup account name <name> [limit]` carries the optional row limit, default 100
++    /// (`ExtractOptUInt32(&args, accountsLimit, 100)`, ebdb5ec0f's `accountsLimit`).
++    ///
++    /// upstream: classic/src/game/Chat/Level2.cpp `ChatHandler::HandleLookupAccountNameCommand`
++    #[test]
++    fn lookup_account_name_carries_the_limit() {
++        let explicit = format!("{:?}", parse("lookup account name foo 5"));
++        assert!(
++            explicit.contains("limit: 5"),
++            "an explicit limit is carried, got {explicit}"
++        );
++        let default = format!("{:?}", parse("lookup account name foo"));
++        assert!(
++            default.contains("limit: 100"),
++            "the limit defaults to 100, got {default}"
++        );
++    }
++
+     #[test]
+     fn go_next_seeds_the_cursor_only_with_both_args() {
+         // Act / Assert — bare form continues from the stored cursor…

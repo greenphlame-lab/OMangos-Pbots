@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry AS \"id!\", name AS \"name!\" FROM vanilla.gameobject_template\n                           WHERE name ILIKE $1 ORDER BY entry LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_template",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "2ab9efc41545fee40f411f7f7d6296fa07f1dba8bf600e4f7d9d69d1904b4c0e"
+}

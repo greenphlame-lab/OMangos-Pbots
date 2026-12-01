@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.character_aura WHERE character_guid = $1 AND spell = $2 AND caster_guid = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5993a9ce15421049ee7d7dac7cd2e1862490e6ef88dcdae9f5a5fc4e11fe8ae5"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.ai_playerbot_ahbot_history (buy_time, item_id, bid, buyout, won, category, auction_house) VALUES ($1, $2, 0, 0, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Int2",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3456b21b6c64d57578959e9a63ede5ab82bbc75c76d15213a0bd17fa575b132c"
+}

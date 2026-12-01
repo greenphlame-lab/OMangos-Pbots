@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT faction, standing, flags FROM vanilla.character_reputation WHERE character_guid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "faction",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_reputation",
+            "name": "faction"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "standing",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_reputation",
+            "name": "standing"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "flags",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_reputation",
+            "name": "flags"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "6ff066f388313eb7f1809cc112172a890ce1e3b83bc8bebc6fef2a6b178b00ba"
+}

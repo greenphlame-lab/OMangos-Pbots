@@ -1,0 +1,152 @@
+diff --git a/crates/world-core/src/update.rs b/crates/world-core/src/update.rs
+index 8bc66130..99ef8f48 100644
+--- a/crates/world-core/src/update.rs
++++ b/crates/world-core/src/update.rs
+@@ -1399,6 +1399,7 @@ mod tests {
+             0,
+             // The retail two primary-profession slots.
+             2,
++            false,
+         )
+         .expect("the create-block builds");
+         assert_eq!(opcode, wire::opcodes::SMSG_UPDATE_OBJECT);
+diff --git a/crates/world-core/src/update/player_create.rs b/crates/world-core/src/update/player_create.rs
+index 4e73f4b9..cdd92ede 100644
+--- a/crates/world-core/src/update/player_create.rs
++++ b/crates/world-core/src/update/player_create.rs
+@@ -406,6 +406,9 @@ pub fn create_player(
+     // `crate::update::max_primary_professions` for it. upstream:
+     // `Player::InitPrimaryProfessions` setting `PLAYER_CHARACTER_POINTS2` at login.
+     max_primary_professions: u32,
++    // Whether the observer shares the player's group: it then sees the `UF_FLAG_GROUP_ONLY` quest-log
++    // id slots. upstream: Object.cpp:760-761 `GetUpdateFieldFlagsForTarget` (`IsInGroup`).
++    grouped_observer: bool,
+ ) -> Result<(wire::ServerOpcode, Vec<u8>), BuildError> {
+     // The identity gate is the DBC row, not a list compiled into the server: `ChrRaces` decides
+     // what a race is, and its lookup keys on the race/gender pair, so a bad either one lands here.
+@@ -522,6 +525,17 @@ pub fn create_player(
+         // in one create block.
+         fields.extend(owner_raw_fields(player));
+         fields.extend(crate::quests::full_log_fields(&player.quest_log));
++    } else if grouped_observer {
++        // PLAYER_QUEST_LOG_n_1 (the quest id) is UF_FLAG_GROUP_ONLY; _n_2/_n_3 stay PRIVATE.
++        // `_SetCreateBits` sets only non-zero values. upstream: UpdateFields.cpp:144-182.
++        for (slot, entry) in player.quest_log.iter().enumerate() {
++            if entry.quest != 0
++                && let Some(&id) =
++                    crate::quests::log_slot_fields(slot, entry.quest, [0; 4], 0, 0).first()
++            {
++                fields.push(id);
++            }
++        }
+     }
+     blocks.push(update_object::create_object_block(
+         update_object::CreateKind::Object2,
+@@ -1369,6 +1383,7 @@ mod tests {
+             0,
+             // The retail two primary-profession slots.
+             2,
++            false,
+         )
+         .expect("the create-block builds");
+         assert_eq!(opcode, wire::opcodes::SMSG_UPDATE_OBJECT);
+@@ -1434,6 +1449,7 @@ mod tests {
+             0,
+             // The retail two primary-profession slots.
+             2,
++            false,
+         )
+         .expect("the create-block builds");
+         assert_eq!(opcode, wire::opcodes::SMSG_UPDATE_OBJECT);
+@@ -1504,6 +1520,7 @@ mod tests {
+             None,
+             0,
+             2,
++            false,
+         )
+         .expect("the create-block builds");
+ 
+@@ -1567,6 +1584,7 @@ mod tests {
+             None,
+             0,
+             2,
++            false,
+         )
+         .expect("the create-block builds");
+ 
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..3a1e056d 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -88297,6 +88297,7 @@ impl MapState {
+             0,
+             // upstream: `Player::InitPrimaryProfessions`, run from the login block.
+             update::max_primary_professions(player.gm_level, &self.sim.config),
++            false,
+         ) {
+             Ok((opcode, body)) => {
+                 let raw = Outgoing::Packet { opcode, body };
+@@ -90448,6 +90449,7 @@ impl MapState {
+                     // An observer's create never carries PLAYER_CHARACTER_POINTS2 (it is a private
+                     // field, and `controlled` is false here), so the value is inert on this path.
+                     update::max_primary_professions(player.gm_level, &self.sim.config),
++                    self.in_same_group(guid, observer),
+                 ) {
+                     Ok((opcode, body)) => Some(Outgoing::Packet { opcode, body }),
+                     Err(err) => {
+@@ -126314,6 +126316,55 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++
++    /// upd-02: a party member's create of a player carries that player's GROUP_ONLY quest-log
++    /// id slots.
++    ///
++    /// Derivation (mangos-classic): UpdateFields.cpp:144 `PLAYER_QUEST_LOG_1_1` (0xC6 = 198) is
++    /// `UF_FLAG_GROUP_ONLY`, :145 `PLAYER_QUEST_LOG_1_2` (199-200) is `UF_FLAG_PRIVATE`.
++    /// `GetUpdateFieldFlagsForTarget` (Object.cpp:760-761) adds `UF_FLAG_GROUP_ONLY` when
++    /// `IsInGroup(target, false, false)`; `_SetCreateBits` (:824-833) then sets bit 198 because the
++    /// value (quest 783 = 0x30F, LE `0F 03 00 00`) is non-zero, and leaves 199/200 clear (PRIVATE
++    /// needs `target == this`). vmangos Object.cpp:1070-1071 + UpdateFields_1_12_1.h:128 agree.
++    #[tokio::test]
++    async fn upd_02_a_party_members_create_carries_the_group_only_quest_ids() {
++        const QUEST: u32 = 783;
++        let mut fixture = TestMap::new().with_dbc(|dbc| dbc.push_race(1, 49, 50, 1));
++        let observer = fixture.spawn_player(|_| {});
++        let quester = fixture.spawn_player(|player| {
++            player.quest_log.push(crate::entities::QuestSlot {
++                quest: QUEST,
++                status: 0,
++                counts: [1, 0, 0, 0],
++                explored: false,
++                fail_at: 0,
++            });
++        });
++        fixture.map().sim.group_rosters.insert(quester, vec![observer]);
++        fixture.map().sim.group_rosters.insert(observer, vec![quester]);
++
++        let Some(Outgoing::Packet { opcode, body }) = fixture.map().build_create(quester, observer)
++        else {
++            panic!("a player create is a raw packet");
++        };
++        let wire::messages::ServerPacket::UpdateObject { objects } =
++            wire::messages::parse_server(opcode.get(), &body).expect("the create parses")
++        else {
++            panic!("an update object");
++        };
++        let Some(wire::messages::Object::Create { mask, .. }) = objects.last() else {
++            panic!("a create block");
++        };
++        let fields: Vec<(u16, u32)> = mask.raw_fields().collect();
++        assert!(
++            fields.contains(&(198, QUEST)),
++            "PLAYER_QUEST_LOG_1_1 is GROUP_ONLY: a party member sees quest {QUEST}"
++        );
++        assert!(
++            !fields.iter().any(|&(index, _)| index == 199 || index == 200),
++            "PLAYER_QUEST_LOG_1_2/_3 are PRIVATE"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

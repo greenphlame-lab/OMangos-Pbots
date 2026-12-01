@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT var_key, value FROM vanilla.saved_variables",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "var_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.saved_variables",
+            "name": "var_key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.saved_variables",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "cefadd608753c7ecd8a2cd8191de6c6b656ba6c537e3bd956149ed5470137ddd"
+}

@@ -1,0 +1,281 @@
+diff --git a/crates/world-core/src/npc.rs b/crates/world-core/src/npc.rs
+index a20bfc2d..b63ab71f 100644
+--- a/crates/world-core/src/npc.rs
++++ b/crates/world-core/src/npc.rs
+@@ -130,6 +130,8 @@ pub struct PointOfInterest {
+ struct MenuText {
+     text_id: u32,
+     condition_id: u32,
++    /// `dbscripts_on_gossip` id started when this row supplies the window text (`0` = none).
++    script_id: u32,
+ }
+ 
+ /// A questgiver or trainer greeting line. upstream: ObjectMgr.h [`QuestgiverGreeting`]
+@@ -255,22 +257,28 @@ impl NpcStore {
+         // schema), so a re-import of the content DB never disturbs mods. The `!` aliases keep the
+         // columns non-null through the set operation (Postgres drops NOT NULL across a UNION).
+         // upstream: n/a (OMaNGOS plugin layer — see docs/design/plugins.md "Where plugin data lives").
+-        let texts = sqlx::query!(
+-            r#"SELECT entry AS "entry!", text_id AS "text_id!", condition_id AS "condition_id!"
+-               FROM vanilla.gossip_menu
+-               UNION ALL
+-               SELECT entry, text_id, condition_id FROM plugins.gossip_menu"#
++        // Runtime query: `script_id` is not in the offline `query!` cache. Both schemas carry it
++        // (`plugins.gossip_menu` is `LIKE vanilla.gossip_menu`); every column is `integer`.
++        let texts = sqlx::query(
++            "SELECT entry, text_id, condition_id, script_id FROM vanilla.gossip_menu
++             UNION ALL
++             SELECT entry, text_id, condition_id, script_id FROM plugins.gossip_menu",
+         )
+         .fetch_all(pool)
+         .await?;
+         for row in texts {
++            let entry: i32 = row.try_get("entry")?;
++            let text_id: i32 = row.try_get("text_id")?;
++            let condition_id: i32 = row.try_get("condition_id")?;
++            let script_id: i32 = row.try_get("script_id")?;
+             store
+                 .menu_texts
+-                .entry(row.entry.unsigned_abs())
++                .entry(entry.unsigned_abs())
+                 .or_default()
+                 .push(MenuText {
+-                    text_id: row.text_id.unsigned_abs(),
+-                    condition_id: row.condition_id.unsigned_abs(),
++                    text_id: text_id.unsigned_abs(),
++                    condition_id: condition_id.unsigned_abs(),
++                    script_id: script_id.unsigned_abs(),
+                 });
+         }
+ 
+@@ -884,18 +892,34 @@ impl NpcStore {
+         conditions: &ConditionStore,
+         ctx: &ConditionContext,
+     ) -> u32 {
++        self.menu_text_and_script(menu_id, conditions, ctx).0
++    }
++
++    /// [`Self::menu_text`] plus the winning row's `script_id` (`0` = none), which the caller starts
++    /// from `dbscripts_on_gossip`.
++    ///
++    /// upstream: `Player::GetGossipTextId(menuId, pSource)` — `scriptId = gossipMenu.script_id`.
++    #[must_use]
++    pub fn menu_text_and_script(
++        &self,
++        menu_id: u32,
++        conditions: &ConditionStore,
++        ctx: &ConditionContext,
++    ) -> (u32, u32) {
+         let mut text_id = DEFAULT_GOSSIP_MESSAGE;
++        let mut script_id = 0;
+         let mut last_condition = 0;
+         for row in self.menu_texts.get(&menu_id).map_or(&[][..], Vec::as_slice) {
+             if (row.condition_id == 0 && last_condition == 0)
+                 || (row.condition_id > last_condition
+                     && conditions.satisfied(row.condition_id, ctx))
+             {
+                 last_condition = row.condition_id;
+                 text_id = row.text_id;
++                script_id = row.script_id;
+             }
+         }
+-        text_id
++        (text_id, script_id)
+     }
+ 
+     /// The per-spawn window text for a creature without a menu id (`npc_gossip`).
+@@ -953,6 +977,21 @@ impl NpcStore {
+     /// the unit-test seam for the gossip window, and the only way to exercise a *translated* option
+     /// row: the shipped `locales_gossip_menu_option` is empty, so a test leaning on the real table
+     /// could never tell a working translation from an ignored one.
++    /// Test seam: seeds `gossip_menu` window-text rows as `(menu, text_id, condition_id, script_id)`.
++    #[cfg(test)]
++    pub(crate) fn set_menu_texts(&mut self, rows: impl IntoIterator<Item = (u32, u32, u32, u32)>) {
++        for (menu, text_id, condition_id, script_id) in rows {
++            self.menu_texts
++                .entry(menu)
++                .or_default()
++                .push(MenuText {
++                    text_id,
++                    condition_id,
++                    script_id,
++                });
++        }
++    }
++
+     #[cfg(test)]
+     #[must_use]
+     pub(crate) fn with_menu_options(
+diff --git a/crates/world-core/src/world/gossip_state.rs b/crates/world-core/src/world/gossip_state.rs
+index 79954ba3..2091c00a 100644
+--- a/crates/world-core/src/world/gossip_state.rs
++++ b/crates/world-core/src/world/gossip_state.rs
+@@ -178,6 +178,8 @@ pub(crate) struct PreparedOption {
+ pub(crate) struct GossipMenuContents {
+     pub(crate) giver: ObjectGuid,
+     pub(crate) title_text_id: u32,
++    /// The `gossip_menu.script_id` of the row that supplied the title text (`0` = none).
++    pub(crate) script_id: u32,
+     pub(crate) items: Vec<wire::server::gossip::GossipOption>,
+     pub(crate) quests: Vec<wire::server::quest_giver::QuestMenuRow>,
+ }
+@@ -769,6 +771,17 @@ pub(crate) fn prepare_gossip(
+     };
+     match window {
+         Some(GossipWindow::Menu(contents, state)) => {
++            // upstream: GetGossipTextId(menuId, pSource) starts the text row's script with the
++            // player as source and the giver as target.
++            if contents.script_id != 0 {
++                world.start_dbscript(
++                    ScriptKind::Gossip,
++                    contents.script_id,
++                    player_guid,
++                    giver,
++                    Instant::now(),
++                );
++            }
+             world.sim.gossip.menus.insert(player_guid, state);
+             let (opcode, body) = contents.into_wire();
+             world.send_raw(player_guid, opcode, body);
+@@ -877,8 +890,8 @@ pub(crate) fn build_gossip(
+     if creature.npc_flags & npcflag::GOSSIP == 0 && !quests.is_empty() {
+         return Some(GossipWindow::QuestFrame);
+     }
+-    let title_text_id = if menu_id == 0 {
+-        world.sim.npc_store.spawn_text(giver.counter())
++    let (title_text_id, script_id) = if menu_id == 0 {
++        (world.sim.npc_store.spawn_text(giver.counter()), 0)
+     } else {
+         let player_guid = player.guid;
+         let rank = |faction| world.reputation_rank(player_guid, faction);
+@@ -906,7 +919,7 @@ pub(crate) fn build_gossip(
+                 .sim
+                 .creature_alive_in_range(&player.position, player.guid, entry, range)
+         };
+-        world.sim.npc_store.menu_text(
++        world.sim.npc_store.menu_text_and_script(
+             menu_id,
+             &world.sim.condition_store,
+             &world.condition_context(
+@@ -927,6 +940,7 @@ pub(crate) fn build_gossip(
+         GossipMenuContents {
+             giver,
+             title_text_id,
++            script_id,
+             items,
+             quests,
+         },
+@@ -1026,7 +1040,7 @@ pub(crate) fn build_go_gossip(
+             .sim
+             .creature_alive_in_range(&player.position, player.guid, entry, range)
+     };
+-    let title_text_id = world.sim.npc_store.menu_text(
++    let (title_text_id, script_id) = world.sim.npc_store.menu_text_and_script(
+         menu_id,
+         &world.sim.condition_store,
+         &world.condition_context(
+@@ -1046,6 +1060,7 @@ pub(crate) fn build_go_gossip(
+         GossipMenuContents {
+             giver,
+             title_text_id,
++            script_id,
+             items,
+             quests,
+         },
+@@ -1719,4 +1734,96 @@ mod tests {
+             "the conversation-ending row credits the speak-to objective"
+         );
+     }
++
++    /// A friendly-faction fixture: the player's race template and the NPC template coincide, so
++    /// `can_interact`'s reaction test passes.
++    fn friendly_fixture(fixture: TestMap) -> TestMap {
++        fixture.with_dbc(|dbc| {
++            dbc.push_race(1, 49, 50, 1);
++            dbc.push_faction_template(1, 10, 0b01, 0b01, 0);
++        })
++    }
++
++    /// PROVER (NPC_RECHECK gossip#F1): the `gossip_menu` row that supplies the window text also
++    /// starts its `script_id` from `dbscripts_on_gossip` — the Darrowshire Spirit (11064, menu 3141)
++    /// gives quest 5211's kill credit this way.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::GetGossipTextId(menuId, pSource)`
++    /// (:11981-12001) — `ScriptsStart(SCRIPT_TYPE_GOSSIP, scriptId, this, pSource, ...)`
++    #[tokio::test]
++    async fn prover_gossip_f1_menu_text_row_starts_its_gossip_script() {
++        const MENU_ID: u32 = 3141;
++        const SPIRIT: u32 = 11_064;
++        const QUEST: u32 = 5211;
++        const GOSSIP_FLAG: u32 = 0x0001;
++        const KILL_CREDIT: u32 = 8;
++
++        let mut fixture = friendly_fixture(TestMap::new());
++        std::sync::Arc::get_mut(&mut fixture.map().sim.npc_store)
++            .expect("unshared during setup")
++            .set_menu_texts([(MENU_ID, 3873, 0, MENU_ID)]);
++        let mut step = crate::dbscripts::Step {
++            delay: 0,
++            condition_id: 0,
++            speed: 0.0,
++            command: KILL_CREDIT,
++            datalong: [0; 3],
++            buddy_entry: 0,
++            search_radius: 0,
++            data_flags: 0,
++            dataint: [0; 4],
++            x: 0.0,
++            y: 0.0,
++            z: 0.0,
++            o: 0.0,
++        };
++        step.datalong[0] = SPIRIT;
++        fixture.map().sim.script_store = std::sync::Arc::new(
++            crate::dbscripts::ScriptStore::from_steps(
++                crate::dbscripts::ScriptKind::Gossip,
++                MENU_ID,
++                vec![step],
++            ),
++        );
++        let mut quest = crate::quests::QuestTemplate {
++            entry: QUEST,
++            ..crate::quests::QuestTemplate::default()
++        };
++        quest.req_creature_or_go[0] = i32::try_from(SPIRIT).unwrap_or(0);
++        quest.req_creature_count[0] = 1;
++        fixture.map().sim.quest_store =
++            std::sync::Arc::new(crate::quests::QuestStore::from_templates([quest]));
++        let player = fixture.spawn_player(|player| {
++            player.race = 1;
++            player.quest_log.push(crate::entities::QuestSlot {
++                quest: QUEST,
++                status: crate::quests::status::INCOMPLETE,
++                counts: [0; 4],
++                explored: false,
++                fail_at: 0,
++            });
++        });
++        let spirit = fixture.spawn_creature(|creature| {
++            creature.entry = SPIRIT;
++            creature.faction = 1;
++            creature.npc_flags = GOSSIP_FLAG;
++            creature.gossip_menu_id = MENU_ID;
++        });
++
++        super::gossip_hello(fixture.map(), player, spirit);
++        fixture
++            .map()
++            .tick_dbscripts(tokio::time::Instant::now() + std::time::Duration::from_secs(1));
++
++        let credit = match fixture.map().sim.map.get(player) {
++            Some(crate::entities::Entity::Player(player)) => {
++                player.quest_log.first().map_or(0, |slot| slot.counts[0])
++            }
++            _ => 0,
++        };
++        assert_eq!(
++            credit, 1,
++            "the gossip_menu row's script_id ran and credited the spirit"
++        );
++    }
+ }

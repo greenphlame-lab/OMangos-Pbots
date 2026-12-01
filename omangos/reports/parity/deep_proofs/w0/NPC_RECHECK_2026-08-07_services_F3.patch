@@ -1,0 +1,142 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..80d7bf3c 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -64250,31 +64250,54 @@ impl MapState {
+         (0..container.container_slots).find(|&slot| !taken(slot))
+     }
+ 
+-    /// Whether `banker` is a live banker NPC. upstream: `WorldSession::CheckBanker`.
+-    fn banker_ok(&self, banker: ObjectGuid) -> bool {
++    /// The relation + `IsWithinDistInMap(unit, INTERACTION_DISTANCE)` half of
++    /// `Player::GetNPCIfCanInteractWith` (classic Player.cpp:2414-2453).
++    fn npc_within_interaction(&self, player: ObjectGuid, npc: ObjectGuid) -> bool {
++        /// upstream: ObjectDefines.h `INTERACTION_DISTANCE`.
++        const INTERACTION_DISTANCE: f32 = 5.0;
++        if !self.can_interact(player, npc) {
++            return false;
++        }
++        let (Some(player_at), Some(npc_at)) = (
++            self.sim.map.get(player).map(Entity::position),
++            self.sim.map.get(npc).map(Entity::position),
++        ) else {
++            return false;
++        };
++        if player_at.map != npc_at.map {
++            return false;
++        }
++        let max = INTERACTION_DISTANCE + self.combat_reach(player) + self.combat_reach(npc);
++        distance_3d_sq(&player_at, &npc_at) < max * max
++    }
++
++    /// Whether `banker` is a live banker NPC `player` can interact with.
++    /// upstream: `WorldSession::CheckBanker` → `GetNPCIfCanInteractWith(UNIT_NPC_FLAG_BANKER)`.
++    fn banker_ok(&self, player: ObjectGuid, banker: ObjectGuid) -> bool {
+         matches!(self.sim.map.get(banker), Some(Entity::Creature(creature))
+             if creature.npc_flags & npcflag::BANKER != 0)
++            && self.npc_within_interaction(player, banker)
+     }
+ 
+     /// Opens the bank window at a banker.
+     ///
+     /// upstream: `WorldSession::HandleBankerActivateOpcode` → `SendShowBank`.
+     fn banker_activate(&mut self, player_guid: ObjectGuid, banker: ObjectGuid) {
+-        if !self.banker_ok(banker) {
++        if !self.banker_ok(player_guid, banker) {
+             return;
+         }
+         let (opcode, body) = wire::server::bank::show_bank(banker.raw());
+         self.send_raw(player_guid, opcode, body);
+     }
+ 
+     /// Buys the next bank bag slot: priced by `BankBagSlotPrices.dbc`, counted in
+     /// `PLAYER_BYTES_2` byte 2.
+     ///
+     /// upstream: `WorldSession::HandleBuyBankSlotOpcode`.
+     fn buy_bank_slot(&mut self, player_guid: ObjectGuid, banker: ObjectGuid) {
+         /// `PLAYER_BYTES_2` (word 194 of the player mask).
+         const PLAYER_BYTES_2: u16 = 194;
+-        if !self.banker_ok(banker) {
++        if !self.banker_ok(player_guid, banker) {
+             return;
+         }
+         let Some(Entity::Player(player)) = self.sim.map.get(player_guid) else {
+@@ -73516,7 +73539,8 @@ impl MapState {
+         /// The Bind spell the reference casts for the visual/packets.
+         const BIND_SPELL: u32 = 3286;
+         let innkeeper_ok = matches!(self.sim.map.get(npc), Some(Entity::Creature(creature))
+-            if creature.npc_flags & 0x80 != 0);
++            if creature.npc_flags & 0x80 != 0)
++            && self.npc_within_interaction(player_guid, npc);
+         if !innkeeper_ok {
+             return;
+         }
+@@ -126455,3 +126479,68 @@ mod convert_item_cap_tests {
+         assert_eq!(carried(&mut map, who), vec![UNIQUE_PRODUCT]);
+     }
+ }
++
++/// Parity proofs for the NPC service handlers (NPC_RECHECK 2026-08-07 services).
++#[cfg(test)]
++mod prover_npc_service_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// A map whose player race template and NPC template coincide, so `can_interact` passes.
++    fn friendly() -> TestMap {
++        TestMap::new().with_dbc(|dbc| {
++            dbc.push_race(1, 49, 50, 1);
++            dbc.push_faction_template(1, 10, 0b01, 0b01, 0);
++        })
++    }
++
++    /// PROVER (NPC_RECHECK services#F3): the innkeeper and banker handlers run
++    /// `GetNPCIfCanInteractWith`, distance included — a crafted packet from 700 yards away neither
++    /// moves the hearthstone nor opens the bank.
++    ///
++    /// upstream: classic/src/game/Entities/NPCHandler.cpp `HandleBinderActivateOpcode` and
++    /// classic/src/game/Entities/ItemHandler.cpp `CheckBanker` (:862-885) →
++    /// `Player::GetNPCIfCanInteractWith` (Player.cpp:2414-2453, `IsWithinDistInMap(INTERACTION_DISTANCE)`)
++    #[tokio::test]
++    async fn prover_services_f3_an_innkeeper_and_a_banker_refuse_a_player_far_away() {
++        let mut fixture = friendly();
++        let player = fixture.spawn_player(|player| {
++            player.race = 1;
++            player.position.x = 500.0;
++            player.position.y = 500.0;
++        });
++        let innkeeper = fixture.spawn_creature(|creature| {
++            creature.faction = 1;
++            creature.npc_flags = npcflag::GOSSIP | npcflag::INNKEEPER;
++        });
++        let banker = fixture.spawn_creature(|creature| {
++            creature.faction = 1;
++            creature.npc_flags = npcflag::BANKER;
++        });
++        let home_before = match fixture.map().sim.map.get(player) {
++            Some(Entity::Player(p)) => (p.home.x, p.home.y),
++            _ => panic!("player spawned"),
++        };
++
++        fixture.map().binder_activate(player, innkeeper);
++        fixture.map().banker_activate(player, banker);
++
++        let home_after = match fixture.map().sim.map.get(player) {
++            Some(Entity::Player(p)) => (p.home.x, p.home.y),
++            _ => panic!("player spawned"),
++        };
++        let sent = fixture.sent_opcodes(player);
++        assert_eq!(
++            home_after, home_before,
++            "an innkeeper 700 yards away must not move the hearthstone"
++        );
++        assert!(
++            !sent.contains(&wire::opcodes::SMSG_BINDPOINTUPDATE),
++            "no bind point update from 700 yards"
++        );
++        assert!(
++            !sent.contains(&wire::opcodes::SMSG_SHOW_BANK),
++            "a banker 700 yards away must not open the bank"
++        );
++    }
++}

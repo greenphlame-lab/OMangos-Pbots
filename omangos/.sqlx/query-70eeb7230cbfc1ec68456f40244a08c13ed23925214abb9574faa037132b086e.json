@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.item_instance SET stack_count = $1 WHERE item_guid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70eeb7230cbfc1ec68456f40244a08c13ed23925214abb9574faa037132b086e"
+}

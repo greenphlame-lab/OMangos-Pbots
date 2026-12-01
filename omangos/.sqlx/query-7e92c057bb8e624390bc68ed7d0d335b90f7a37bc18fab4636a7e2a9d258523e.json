@@ -1,0 +1,134 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, name, type AS \"kind!\", maxcount, flags, worldstate,\n                      worldstateexpression, stringid, respawnoverridemin, respawnoverridemax\n               FROM vanilla.spawn_group",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "maxcount",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "maxcount"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "flags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "flags"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "worldstate",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "worldstate"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "worldstateexpression",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "worldstateexpression"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "stringid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "stringid"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "respawnoverridemin",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "respawnoverridemin"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "respawnoverridemax",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group",
+            "name": "respawnoverridemax"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "7e92c057bb8e624390bc68ed7d0d335b90f7a37bc18fab4636a7e2a9d258523e"
+}

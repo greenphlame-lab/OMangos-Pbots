@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM realm.list WHERE name = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eccc2b78b6b37e9a1cebe48060efcb1d1d4727f58e84d5dd08d40d5f3208e4ae"
+}

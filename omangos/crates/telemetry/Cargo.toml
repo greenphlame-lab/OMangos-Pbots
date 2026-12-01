@@ -1,0 +1,14 @@
+[package]
+name        = "telemetry"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Shared tracing/logging setup for the OMaNGOS server binaries (text or JSON for Grafana/Loki)."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter", "json"] }

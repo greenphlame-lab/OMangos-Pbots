@@ -1,0 +1,18 @@
+# Only tracked, first-party TOML is checked. `vendor/**` needs the `**/` prefix to match the vendored
+# copies inside scratch trees as well as the top-level one; `scratchpad/**` and `.claude/**` are
+# gitignored working areas whose formatting is nobody's business. Without these, `just check` fails on
+# seven files that are not in the repository — and a gate that is always red catches nothing.
+exclude = ["**/vendor/**", ".claude/**", "scratchpad/**", "target/**"]
+
+[formatting]
+align_entries  = true
+column_width   = 120
+reorder_arrays = true
+reorder_keys   = false
+
+[[rule]]
+include = ["**/Cargo.toml"]
+keys    = ["build-dependencies", "dependencies", "dev-dependencies", "workspace.dependencies"]
+
+[rule.formatting]
+reorder_keys = true

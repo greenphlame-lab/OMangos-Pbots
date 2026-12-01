@@ -1,0 +1,78 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..b3cd18ca 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -115310,6 +115310,73 @@ mod tests {
+         );
+     }
+ 
++    /// `CMSG_BUY_BANK_SLOT` past the sixth bag slot is dropped before the price lookup: no slot,
++    /// no charge, no reply — even though the shipped `BankBagSlotPrices.dbc` prices rows 7-12.
++    ///
++    /// upstream: classic/src/game/Entities/ItemHandler.cpp `WorldSession::HandleBuyBankSlotOpcode`
++    /// (733b909f6: `if (slot > (BANK_SLOT_BAG_END - BANK_SLOT_BAG_START)) return;`)
++    #[tokio::test]
++    async fn buying_a_seventh_bank_slot_is_refused_before_the_price_lookup() {
++        use wow_dbc::vanilla_tables::bank_bag_slot_prices::{
++            BankBagSlotPricesKey, BankBagSlotPricesRow,
++        };
++        /// The shipped `BankBagSlotPrices.dbc`: six real slots, then six 999,999,999 rows.
++        const PRICES: [i32; 12] = [
++            1_000,
++            10_000,
++            100_000,
++            250_000,
++            500_000,
++            1_000_000,
++            999_999_999,
++            999_999_999,
++            999_999_999,
++            999_999_999,
++            999_999_999,
++            999_999_999,
++        ];
++        const MONEY: u32 = 1_500_000_000;
++
++        // Arrange
++        let mut fixture = TestMap::new().with_dbc(|dbc| {
++            dbc.bank_bag_slot_prices.rows = (1_u32..)
++                .zip(PRICES)
++                .map(|(id, cost)| BankBagSlotPricesRow {
++                    id: BankBagSlotPricesKey::new(id),
++                    cost,
++                })
++                .collect();
++        });
++        let banker = fixture.spawn_creature(|creature| creature.npc_flags = npcflag::BANKER);
++        let player = fixture.spawn_player(|player| {
++            player.bank_bag_slots = 6;
++            player.money = MONEY;
++        });
++        let _ = fixture.drain_packets(player);
++
++        // Act
++        fixture.map().buy_bank_slot(player, banker);
++
++        // Assert
++        let (slots, money) = match fixture.map().sim.map.get(player) {
++            Some(Entity::Player(player)) => (player.bank_bag_slots, player.money),
++            _ => (0, 0),
++        };
++        assert_eq!(
++            (slots, money),
++            (6, MONEY),
++            "a seventh bank bag slot is neither granted nor charged"
++        );
++        assert!(
++            !fixture.drain_packets(player).iter().any(|packet| matches!(
++                packet,
++                Outgoing::Packet { opcode, .. }
++                    if *opcode == wire::opcodes::SMSG_BUY_BANK_SLOT_RESULT
++            )),
++            "upstream returns without a SMSG_BUY_BANK_SLOT_RESULT"
++        );
++    }
++
+     /// A bind-on-equip **bag** binds the moment it lands in a bag position — the four equipped bag
+     /// slots (19-22) and the six purchased bank bag slots (63-68). Upstream binds it twice over:
+     /// `Player::_StoreItem`'s `(Bonding == BIND_WHEN_EQUIPPED && IsBagPos(pos))` arm, and

@@ -1,0 +1,53 @@
+diff --git a/crates/wire/src/server/update_object.rs b/crates/wire/src/server/update_object.rs
+index 5209517c..5f24d6e2 100644
+--- a/crates/wire/src/server/update_object.rs
++++ b/crates/wire/src/server/update_object.rs
+@@ -137,7 +137,9 @@ pub fn living_create_movement(
+     spline: Option<&[u8]>,
+ ) -> Vec<u8> {
+     let mut out = Vec::with_capacity(64);
+-    let mut update_flags = UPDATEFLAG_LIVING | UPDATEFLAG_ALL;
++    // upstream: Unit.cpp:336 `m_updateFlag = (UPDATEFLAG_ALL | UPDATEFLAG_LIVING |
++    // UPDATEFLAG_HAS_POSITION)` — the LIVING arm is tested first, so HAS_POSITION adds no body bytes.
++    let mut update_flags = UPDATEFLAG_LIVING | UPDATEFLAG_ALL | 0x40;
+     if self_target {
+         update_flags |= UPDATEFLAG_SELF;
+     }
+@@ -640,7 +642,7 @@ mod tests {
+         expected.push(3); // UPDATETYPE_CREATE_OBJECT2
+         expected.extend_from_slice(&[0x03, 0x23, 0x01]); // packed 0x0123
+         expected.push(4); // TYPEID_PLAYER
+-        expected.push(0x20 | 0x10 | 0x01); // LIVING | ALL | SELF
++        expected.push(0x40 | 0x20 | 0x10 | 0x01); // HAS_POSITION | LIVING | ALL | SELF
+         expected.extend_from_slice(&MOVEFLAG_ONTRANSPORT.to_le_bytes()); // move flags
+         expected.extend_from_slice(&0_u32.to_le_bytes()); // client time
+         for v in [2050.0_f32, 242.0, 99.0, 0.25] {
+@@ -658,4 +660,28 @@ mod tests {
+         expected.extend_from_slice(&values);
+         assert_eq!(body, expected);
+     }
++
++    /// upd-05: a unit's create flag byte carries `UPDATEFLAG_HAS_POSITION`.
++    ///
++    /// Derivation (mangos-classic): Unit.cpp:336 `m_updateFlag = (UPDATEFLAG_ALL |
++    /// UPDATEFLAG_LIVING | UPDATEFLAG_HAS_POSITION)` = 0x10 | 0x20 | 0x40 = 0x70 (UpdateData.h:46-48).
++    /// Object.cpp `BuildCreateUpdateBlockForPlayer` copies it and ORs `UPDATEFLAG_SELF` (0x01) only
++    /// for `target == this`; `BuildMovementUpdate` writes it as the block's first `uint8`. So a
++    /// creature's movement block opens `70`, the owning player's self-create opens `71`.
++    #[test]
++    fn upd_05_unit_create_flag_byte_carries_has_position() {
++        let speeds = CreateSpeeds {
++            walk: 2.5,
++            run: 7.0,
++            run_back: 4.5,
++            swim: 4.722_222,
++            swim_back: 2.5,
++            turn_rate: 3.141_594,
++        };
++        let info = MovementInfo::default();
++        let creature = living_create_movement(false, 0, &info, &speeds, None);
++        let own = living_create_movement(true, 0, &info, &speeds, None);
++        assert_eq!(creature.first(), Some(&0x70), "creature: ALL|LIVING|HAS_POSITION");
++        assert_eq!(own.first(), Some(&0x71), "self: ALL|LIVING|HAS_POSITION|SELF");
++    }
+ }

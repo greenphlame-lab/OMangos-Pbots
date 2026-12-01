@@ -1,0 +1,59 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..84c04d35 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -121128,6 +121317,54 @@ mod tests {
+         );
+     }
+ 
++    /// A creature's white swing follows its live attack power: Demoralizing Shout's
++    /// `SPELL_AURA_MOD_ATTACK_POWER` -141 takes 141/14 ~= 10 off every hit. Upstream stores the bare
++    /// CLS band as weapon damage and adds `GetTotalAttackPowerValue / 14` in
++    /// `Creature::UpdateDamagePhysical`, which an AP aura re-runs.
++    ///
++    /// upstream: classic/src/game/Entities/StatSystem.cpp `Creature::UpdateAttackPowerAndDamage`
++    /// (:692-716) + `Creature::UpdateDamagePhysical` (:761-770)
++    #[tokio::test]
++    async fn a_demoralized_creature_swings_for_its_attack_power_loss_over_fourteen() {
++        /// Demoralizing Shout rank 5.
++        const DEMO_SHOUT: u32 = 11556;
++        let mut shout = spells::SpellTemplate::test_zeroed();
++        shout.id = DEMO_SHOUT;
++        shout.effect = [6, 0, 0];
++        shout.apply_aura = [99, 0, 0];
++        let mut fixture = TestMap::new().with_spells([shout.clone()]);
++        let warrior = fixture.spawn_player(|_| {});
++        let mob = fixture.spawn_creature(|creature| {
++            creature.min_damage = 100.0;
++            creature.max_damage = 100.0;
++        });
++        fixture.map().sim.aura.book.apply(
++            &auras::Application {
++                target: mob,
++                caster: warrior,
++                spell: &shout,
++                positive: false,
++                duration_ms: 30_000,
++                rolled: [(99, 141_u32.wrapping_neg()), (0, 0), (0, 0)],
++                caster_level: 60,
++                stacks_across_casters: false,
++                cast_item: None,
++                triggered_by: None,
++                diminish_group: crate::spells::DiminishingGroup::None,
++            },
++            Instant::now().into(),
++        );
++
++        // Act
++        let hit = fixture.map().roll_damage_hand(mob, warrior, false, false);
++
++        // Assert: (100 - 141/14) = 89.93, rounded.
++        assert_eq!(
++            hit, 90,
++            "the -141 AP aura lowers the creature's swing by 141/14"
++        );
++    }
++
+     /// Every `(field index, value)` pair carried by a raw values-update body, decoded back out of
+     /// the hand-serialized `SMSG_UPDATE_OBJECT` layout `raw::values_update` writes. Pins the field
+     /// NUMBERS a packet actually addresses rather than merely the values it happens to contain.

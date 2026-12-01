@@ -1,0 +1,69 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..684638d6 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -85198,10 +85198,9 @@ impl MapState {
+                 spell.dmg_class,
+                 spells::DAMAGE_CLASS_MELEE | spells::DAMAGE_CLASS_RANGED
+             );
+-        // A melee ability auto-crits a sitting or feigning player victim.
++        // A melee ability auto-crits a non-standing player victim. upstream: Unit.cpp:3897.
+         if spell.dmg_class == spells::DAMAGE_CLASS_MELEE
+-            && (matches!(self.sim.map.get(victim), Some(Entity::Player(player)) if player.stand_state != 0)
+-                || self.sim.aura.book.has_kind(victim, auras::AURA_FEIGN_DEATH))
++            && matches!(self.sim.map.get(victim), Some(Entity::Player(player)) if player.stand_state != 0)
+         {
+             return true;
+         }
+@@ -94494,6 +94493,51 @@ mod tests {
+     ///
+     /// upstream: classic/src/game/Entities/Unit.cpp `Unit::CanCrit` (:3448-3452) over
+     /// classic/src/game/Entities/Unit.h `Unit::IsPlayerControlled` (:1421)
++    /// A melee ability auto-crits only a PLAYER victim that is not standing; Feign Death changes no
++    /// stand state, so a standing feigner is rolled normally.
++    ///
++    /// upstream: classic/src/game/Entities/Unit.cpp `Unit::RollSpellCritOutcome` (:3897 —
++    /// `DmgClass == MELEE && victim->IsPlayer() && !victim->IsStandState()`), `Unit::SetFeignDeath`
++    /// (:10095-10140, sets only UNIT_STAT_FEIGN_DEATH + DYNFLAG_DEAD)
++    #[tokio::test]
++    async fn a_standing_feigning_victim_is_not_auto_crit_by_a_melee_ability() {
++        /// `SPELL_EFFECT_WEAPON_DAMAGE`.
++        const EFFECT_WEAPON_DAMAGE: i32 = 58;
++        // Sinister Strike: melee-class weapon damage.
++        let mut strike = spells::SpellTemplate::test_zeroed();
++        strike.id = 1752;
++        strike.effect = [EFFECT_WEAPON_DAMAGE, 0, 0];
++        strike.dmg_class = spells::DAMAGE_CLASS_MELEE;
++        // A synthetic passive worth -200% crit, so the rogue's own roll can never come up.
++        let mut never_crit = spells::SpellTemplate::test_zeroed();
++        never_crit.id = 90_778;
++        never_crit.apply_aura = [auras::AURA_MOD_CRIT_PERCENT, 0, 0];
++        let feign = flag_aura_spell(5384, auras::AURA_FEIGN_DEATH, 0);
++
++        let mut fixture = TestMap::new().with_spells([
++            strike.clone(),
++            never_crit.clone(),
++            feign.clone(),
++        ]);
++        let rogue = fixture.spawn_player(|_| {});
++        let hunter = fixture.spawn_player(|player| player.stand_state = 0);
++        hold_aura_with(
++            &mut fixture,
++            rogue,
++            &never_crit,
++            [(0, (-200_i32).cast_unsigned()), (0, 0), (0, 0)],
++        );
++        hold_aura_with(&mut fixture, hunter, &feign, [(66, 1), (0, 0), (0, 0)]);
++
++        // Act / Assert
++        for _ in 0..20 {
++            assert!(
++                !fixture.map().roll_spell_crit(rogue, hunter, &strike),
++                "a standing feigner is rolled normally, and the rogue's chance is 0"
++            );
++        }
++    }
++
+     #[tokio::test]
+     async fn a_player_controlled_totem_crits_with_its_spell_and_an_npcs_does_not() {
+         /// `SPELL_EFFECT_SCHOOL_DAMAGE` — a crit-capable effect.

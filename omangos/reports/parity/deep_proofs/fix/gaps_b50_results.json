@@ -1,0 +1,82 @@
+[
+ {
+  "branch": "fix/deep-gap50-castflee",
+  "head": "fe4cd39c",
+  "fixed": [
+   {
+    "id": "GAP-channel-only-skips-FillTargetMap",
+    "test": "world::cast_pipeline_tests::a_channel_only_cast_fills_its_target_map, world::cast_pipeline_tests::a_channel_only_casts_target_map_can_fail_it_or_cut_its_channel",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/unit_target_lists.rs, crates/world-core/src/world/cast_pipeline_tests.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 7c2414ad (plus fe4cd39c, which only makes the carrier struct Copy for clippy). The channel-only branch in execute_cast now runs after the target lists are filled. SCRIPT_NEAR_CASTER and the empty REQUIRE_ALL_TARGETS refusal now hold it before anything is paid. Every listed unit rolls its effectless hit result. A projectile finish waits for the last unit or gameobject entry. A channel names the first entry that is not the caster, or a gameobject when no unit entry exists. An avoided all-or-nothing target cuts the channel. Added UPSTREAM_BUGS.md entry 'U?? — A channel-only cast still runs its targetless, gameobject and item effects': upstream's mask never reaches those effects, and the port runs none of them."
+   },
+   {
+    "id": "GAP-channel-only-begin_cast-gates",
+    "test": "world::cast_pipeline_tests::a_channel_only_cast_takes_over_from_a_running_cast (the new pin a_channel_only_cast_is_held_to_every_check_ahead_of_check_casts_return was green before the fix)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 7c2414ad. Partly a real gap. The reported refusals are faithful, not bugs: m_channelOnly is not m_IsTriggeredSpell, so upstream's CheckRange and the check-targets loop run ahead of the :5163 return. At self, BAD_TARGETS comes from CanAttackSpell. An enemy 10 yd away in a 30 yd spell is accepted once the DBC range row exists, so the reported OUT_OF_RANGE did not reproduce (likely a fixture with no range row); a past-range enemy still gets OUT_OF_RANGE. That behaviour is pinned and unchanged. begin_cast did have two refusals of its own: the CasterAuraState gate (upstream Spell.cpp never tests it) and SPELL_IN_PROGRESS on a running cast. A channel-only cast now skips both, and at the Prepare point it interrupts the running cast. Added UPSTREAM_BUGS.md entry 'U?? — A new channel breaks the generic cast only when an auto-repeat runs': SetCurrentCastedSpell's channel arm reads the wrong slot, and the port interrupts in every case."
+   },
+   {
+    "id": "GAP-critter-flee-NO_MELEE_FLEE",
+    "test": "world::assistance_state::tests::a_critter_pulled_by_a_player_panics_and_evades_when_the_panic_ends, a_critter_drawn_in_without_a_swing_panics_too, a_critter_flees_only_a_player_controlled_enemy_while_free_to_run, a_critter_that_evades_mid_panic_drops_the_panic",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/assistance_state.rs, crates/world-core/src/world/summon_state.rs, crates/world-core/src/world/threat_state.rs",
+    "summary": "Commit 5251b7f1. Confirmed unported: no_melee only disabled melee. Added MapState::critter_flee_on_combat_entry, run after the Aggro trigger on both begin_attack and set_in_combat_with_aggressor. set_in_combat_state_without_enemy gets no flee, because upstream's enemy is null there. It starts a 30 s panic with combat-script status and UNIT_FLAG_FLEEING, and the critter evades when the panic ends (TimedFleeingEnded). The panic is dropped if combat ends first. Added GetCreatedBySpellId for wild summons (SummonState::spell_created plus MapState::created_by_spell). refresh_cc_state now raises FLEEING for any open panic window. Red seen for the two positive tests by disabling the flee. Each negative arm was mutation-checked one at a time (spell-created, enemy not player-controlled, casting, root, PREVENTS_FLEEING); the mid-panic evade test was only run green."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "SPELL_ATTR_EX2_FAIL_ON_ALL_TARGETS_IMMUNE (Spell::FillTargetMap :697-710, SendCastResult(SPELL_FAILED_IMMUNE) + finish(false)) has no port in world-core for any cast: grep -i ALL_TARGETS_IMMUNE over crates/world-core/src finds nothing.",
+   "FillUnitTargets' PvP block (Spell.cpp :755-765: the player caster's UpdatePvP(true) and AURA_INTERRUPT_FLAG_PVP_ACTIVE_CANCELS when a listed unit's owner is a PvP-flagged non-duel player) looks unported for all casts. No update_pvp caller appeared on the cast path, but I only checked the call sites, not an exhaustive trace.",
+   "begin_cast's CasterAuraState gate and SPELL_IN_PROGRESS refusal still apply to plain server casts (next_server_cast, cast_untriggered). Upstream refuses neither: CasterAuraState is never tested at a cast, and SetCurrentCastedSpell interrupts instead. I exempted only channel-only casts, as scoped.",
+   "The executionless reflect path has no return-flight extension: an Executionless flying entry that rolled REFLECT does not get upstream's handle_delayed procReflect half-delay. This covers flying_entries for persistent-area units and the channel-only entries. Upstream delays that entry's finish by half the flight again.",
+   "controlled_creature_enters_combat (a charmed or PetAI NO_MELEE_FLEE creature) does not run the critter flee, though upstream's block has no controlled exemption. Porting it needs tick_pets to respect the panic, so I left it out.",
+   "Panic windows from flee-from-call-for-help (on_call_for_help) and the flee path do not call refresh_cc_state when they start, so UNIT_FLAG_FLEEING only shows if something else refreshes during the window. Their end has no TimedFleeingEnded evade for ORDER_FLEE_FROM_CALL_FOR_HELP either (CreatureAI.cpp:249-253)."
+  ],
+  "checks": "Green at the tree of fe4cd39c:\n- `cargo fmt --check`, `taplo fmt --check`, `typos` and `ast-grep scan` clean\n- `cargo clippy --workspace --all-targets -- -D warnings`\n- `cargo clippy -p world-core --no-default-features --all-targets -- -D warnings`\n- `cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --all-targets --features bot-debug -- -D warnings`\n- `cargo nextest run --workspace`: 8691 passed, 227 skipped\n- `cargo nextest run` on the bot-debug package set with `--features bot-debug`: 6301 passed, 148 skipped\n- `check_upstream_bug_refs.py`: 0 mismatches across 102 references\n- `parity drift`: 0 errors, 0 warnings\n\nAll three commits are signed (G). The last commit (fe4cd39c) only adds a derive for clippy; nothing was re-run after it was committed, because those runs already included that edit in the working tree. No ignored tests were run. /scratch/omangos-agent-1 was deleted; the shared target dir /scratch/omangos-fix-1 stays. Live play not verified."
+ },
+ {
+  "branch": "fix/deep-gap50-charm",
+  "head": "dc137b71e58b396809ef1babbcf37113d22626b8",
+  "fixed": [
+   {
+    "id": "GAP-take-charm-threat-and-just-got-charmed",
+    "test": "world::tests::a_charm_puts_the_charmed_unit_on_its_charmers_enemies; world::tests::a_charm_takes_the_charmed_unit_out_of_combat_with_an_idle_charmer; world::tests::a_charmed_player_follows_its_charmer_and_attacks_the_closest_enemy",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/threat_state.rs",
+    "summary": "Commit 6722da93. take_charm_of_with now ports TakeCharmOf's tail. Each enemy on the charmer's threat list that the charmed unit can attack lands on its list at zero threat. A charmer out of combat clears the charmed unit's combat state; this also covers the TakePossessOf half. A charmed player runs PlayerAI::JustGotCharmed: follow the charmer, then attack the closest unit on its list, with a player replacing any creature held so far (player_just_got_charmed). can_have_threat_list now answers true for a creature-charmed player, as CanHaveThreatList does."
+   },
+   {
+    "id": "GAP-uncharm-default-movement",
+    "test": "world::tests::an_uncharmed_creature_resumes_its_default_movement",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit c11da86c. Built on /scratch/omangos-g50/charm-wip.patch, which applied with offsets and passed review with two additions. initialize_default_movement is factored out of place_creature and run from rebuild_uncharmed_motion, wandering about the respawn point with the first leg at once. A summon's default path id now outlives its first read. Added to the WIP: a corpse stays idle, and a player-owned creature stays idle because FOLLOW_MOTION_TYPE is not registered in the movement registry, so selectMovementGenerator returns nothing. Red was shown by disabling the initialize call with the test in place; the test was a new one from the WIP, so the pre-fix HEAD itself was not run."
+   },
+   {
+    "id": "GAP-charm-ai-suspends-own-ai",
+    "test": "world::eventai_tests::a_charm_ai_holds_the_creatures_own_eventai_back; world::eventai_tests::a_charm_ai_holds_the_creatures_native_script_back; world::eventai_tests::a_charm_stops_the_creatures_own_ai_clocks; world::eventai_tests::a_charm_of_a_creature_that_keeps_its_ai_holds_nothing_back; world::tests::a_charm_ai_casts_nothing_off_the_creatures_spell_list",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/eventai_tests.rs, crates/world-core/src/world/combat_ai_state.rs, crates/world-core/src/ai.rs, crates/world-core/src/spell_list.rs",
+    "summary": "Commit 15b9a6ba. The gap was wider than reported: every charmed creature, by a player or a creature, plain charm or possess, kept running its own AI. New MapData::charm_ai_replaces_own gates ai_tick, tick_spell_lists, the Aggro and Reset triggers and the one-shot EventAI rows. New dispatch_own_ai gates the native reaction hooks. JustDied stays open because dying ends the charm first. Upstream counts these clocks down in UpdateAI, so they stand still under a charm; uncharm moves the port's deadlines out by the time held. ACTION_TRIGGERS_WHILE_CHARMED creatures keep their AI. a_charm_of_a_creature_that_keeps_its_ai_holds_nothing_back is a control that passed before the fix; the other four were red."
+   },
+   {
+    "id": "GAP-charmed-own-ai-on-sight-aggro",
+    "test": "world::tests::a_charmed_creature_that_keeps_its_ai_aggroes_creatures_on_sight",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit c2e3b6e1. New acquire_targets_of_charmed and creatures_sighted_by run MoveInLineOfSight/DetectOrAttack for every plain-charmed creature that keeps its own AI, against nearby creatures, on the aggro scan's cadence. It attacks the first enemy and engages further ones on dungeon maps only. Players were already seen by the existing scan. It applies to creature charmers as well as player charmers, because the C++ does not distinguish them."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "JustGotCharmed's and Uncharm's formation arms are not ported: `charmer->GetFormationSlot()->GetFormationData()->Add(m_player)` and `Remove(charmed)`. A player charmed by a creature in a formation follows at PET_FOLLOW_DIST instead of taking a slot; the port's formations hold creatures only (WanderFormation).",
+   "MotionMaster::Initialize's formation branch is not in initialize_default_movement: a waypoint creature that is slot 0 of a formation should take the formation path (MovementIdOrWander). A charmed formation leader, once freed, falls back to its own default movement and does not restart the formation via refresh_group_formation.",
+   "General creature-vs-creature on-sight aggro looks absent, from reading only (no test written): acquire_targets scans from players and what they own, while upstream's MoveInLineOfSight runs for any unit (for example guards against hostile mobs). This batch adds it only for charmed creatures that keep their own AI.",
+   "PlayerAI::AttackClosestEnemy now reads the charmed player's real threat list, but random_charm_attacker and charmed_player_execute_spells still model that list as the units swinging at the player. A charmed player's threat list is seeded from the charmer and only grows through add_threat's existing callers.",
+   "CharmInfo::SetCharmState's save and ResetCharmState's restore of bytes2_1, the walk state and the pre-charm immune/PvP unit flags, plus TakeCharmOf's SetWalk(IsWalking(), true), were not checked here. take_charm_of_with and uncharm show no such save/restore in the code I read. Worth its own audit."
+  ],
+  "checks": "Green: cargo fmt --check, taplo fmt --check, typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), and parity drift (0 errors, 0 warnings). Green: clippy --workspace --all-targets, clippy -p world-core --no-default-features, and clippy with --features bot-debug, all -D warnings. nextest --workspace passed 8693 of 8693 (227 skipped); nextest with --features bot-debug on the five bot packages passed 6303 of 6303 (148 skipped). These suites ran before the last edit, a rustdoc-only rewording in dc137b71. After that edit I reran fmt, typos, ast-grep, cargo check -p world-core and the 42 charm tests, all green; clippy and the full nextest suites were not rerun. Not run because the task did not list them: cargo test --doc, docgen --check, plugingen --check. No live verification and no ignored tests were run. All 5 commits are signed (git %G? = G). /scratch/omangos-agent-0 is deleted; the build dir /scratch/omangos-fix-0 is left in place. The prescribed agent-socket loop was refused by the worktree guard, but the inherited SSH_AUTH_SOCK was live, so it was not needed."
+ }
+]

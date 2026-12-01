@@ -1,0 +1,172 @@
+[
+ {
+  "id": "a07-01",
+  "title": "Wand Specialization (and every item-restricted MOD_DAMAGE_PERCENT_DONE) multiplies ALL spell damage",
+  "severity": "major",
+  "claim": "The caster-side spell percent multiplier sums every aura-79 whose school mask covers the spell, without upstream's EquippedItemClass == -1 && EquippedItemInventoryTypeMask == 0 filter. Wand-bound talents therefore boost every magic spell.",
+  "cpp": "Entities/Unit.cpp:7055-7066 Unit::SpellDamageBonusDone only multiplies DoneTotalMod for aura 79 when `EquippedItemClass == -1 && EquippedItemInventoryTypeMask == 0` (\"not wand then\"). Spells/SpellAuras.cpp:4155-4163 HandleModDamagePercentDone also returns early for the magic arm when EquippedItemClass != -1.",
+  "rust": "crates/world-core/src/world.rs:43714-43729 spell_damage_done_mult = percent_mult_product(masked_amounts(book, 79, school_bit)) with no item filter. The doc comment says the filter \"is omitted here\". It is used for direct damage (world.rs:37369, :42413) and for DoTs at apply (world/aura_state.rs:536). auras.rs damage_done_unrestricted exists but only gates kind 13.",
+  "example": "A priest with 5/5 Wand Specialization (14528: aura 79, misc 126, +25%, EquippedItemClass 2, subclass mask = wands) casts Mind Blast. C++ gives x1.00 and Rust gives x1.25. The same happens with mage Wand Specialization 6085 (+25%). Hunter Ranged Weapon Specialization 19511 (misc 127, bows/guns/xbows) adds +5% to Arcane Shot and Serpent Sting in Rust and 0% in C++.",
+  "reachability": "DB: aura-79 carriers with EquippedItemClass != -1 include 14524-14528 (priest) and 6057/6085 (mage) Wand Specialization, both common leveling talents, plus 19507-19511 Ranged Weapon Spec. They are applied unconditionally as passives by apply_known_passives (world.rs:43873; is_need_cast_passive_like_spell_at_learn ignores the item class). No decision doc covers it. BURNDOWN auras__SpellAuras_stat_mods#F2 fixed only the flat kind-13 half."
+ },
+ {
+  "id": "a07-05",
+  "title": "HoT, periodic-energize and Health Funnel ticks generate no threat",
+  "severity": "major",
+  "claim": "Upstream's PERIODIC_HEAL/OBS_MOD_HEALTH, PERIODIC_ENERGIZE, OBS_MOD_MANA and HEALTH_FUNNEL tick arms call threatAssist(gain * 0.5 * threat multiplier). The Rust tick handlers never call threat_assist, so healers draw no threat from HoTs.",
+  "cpp": "SpellAuras.cpp:4731-4732 (heal arm: `if (pCaster->IsInCombat() && !IsCrowdControlled()) threatAssist(pCaster, gain*0.5*mult)`), :4825-4826 (energize), :4866-4867 (OBS_MOD_MANA), :4689-4690 (HEALTH_FUNNEL; LEECH alone breaks before it). The heal arm also `break`s when the target is at full health (:4699), so no log is sent.",
+  "rust": "world/aura_state.rs:1916-1995 (heal arm) sets health and sends the log with no threat call. The comment says \"the reference's threat-assist side is N/A solo\". world.rs:39278-39316 tick_periodic_energize has no threat call, and world.rs:39140-39271 tick_periodic_leech has none for the funnel. threat_state::threat_assist is called only from the direct heal/energize paths (world.rs:37807, :37913). The heal arm also sends a periodic log with gain 0 at full health.",
+  "example": "A priest casts Renew (6074) on a tank that 5 mobs are attacking, healing 1000 effective over 15 s. C++ gives the priest 500 * 1.0 split threat on those mobs. Rust gives 0, so the priest never pulls aggro from HoTs.",
+  "reachability": "Every HoT (Renew, Rejuvenation, Regrowth's HoT, Lightwell, Mend Pet) and periodic energize (Innervate is OBS_MOD_MANA on others, Blessing of Wisdom ticks) cast in combat. Not in BURNDOWN: combat__ThreatManager#F2 and combat__Unit_power#F3 cover the direct paths only."
+ },
+ {
+  "id": "a07-09",
+  "title": "CleanupTriggeredSpells unported: permanent trinket stacks outlive their 20-30 s parent",
+  "severity": "major",
+  "claim": "When a holder is removed (other than by stack), upstream removes the auras of its effects' trigger spells whose duration is infinite. Rust has no counterpart, so Talisman of Ascendance and Badge of the Swarmguard stacks become permanent.",
+  "cpp": "SpellAuras.cpp:5309-5310 `_RemoveSpellAuraHolder` calls CleanupTriggeredSpells (:5395-5421), which runs `RemoveAurasDueToSpell(EffectTriggerSpell[i])` when GetSpellDuration(trigger) == -1.",
+  "rust": "No counterpart. world/aura_state.rs:1648-1676 (expiry) and on_aura_removed (world/aura_state.rs:2391-2546) remove only the expired holder's own effects. A grep for CleanupTriggered, 28204 or 26481 across crates/ finds nothing.",
+  "example": "Talisman of Ascendance use (28200: proc aura 42 -> 28204 Ascendance, +40 spell damage per stack, 5 stacks, durationindex 21 = infinite). C++ removes the stacks when 28200 fades after 20 s. Rust keeps +200 spell damage forever (and saves it to character_aura). The same applies to Badge of the Swarmguard 26480 -> 26481 Insight of the Qiraji (-200 armor per stack, 6 stacks).",
+  "reachability": "30 spell rows match the shape (aura effect whose trigger spell has durationindex 21), including the raid trinkets 28200 and 26480, Absorption 7849/7445/7446, Parry 23548, Plainsrunning 12566 and Lightning Shield 28821."
+ },
+ {
+  "id": "a07-13",
+  "title": "Bear/Dire Bear form (and Heart of the Wild stamina) do not preserve health percent on shift",
+  "severity": "major",
+  "claim": "For 1178/9635, upstream keeps the health percentage across the max-health change. For MOD_TOTAL_STAT_PERCENTAGE on stamina with SPELL_ATTR_IS_ABILITY it rescales current HP proportionally. Rust keeps the absolute current health and only clamps.",
+  "cpp": "SpellAuras.cpp:3702-3712 (`case 1178: case 9635: pct = GetHealthPercent(); HandleStatModifier; SetHealthPercent(pct)`). :3566-3571 HandleModTotalPercentStat does `newHP = max(1, newMaxHP*curHP/maxHP)` when misc == STAT_STAMINA && HasAttribute(SPELL_ATTR_IS_ABILITY).",
+  "rust": "world.rs:81957-81958 handle_shapeshift_boosts applies 1178/9635 with apply_spell_auras. Stats are re-derived through world/aura_state.rs:1461 into recompute_max_vitals (world.rs:38790-38850), which sets `health = health.min(new_max)` and never rescales.",
+  "example": "A druid at 3000/3000 enters Dire Bear Form (9635: +600 max HP from aura 34, plus HotW 24899 +20% stamina). C++ gives full health at the new max. Rust stays at 3000 of ~3800 (79%) and shows as damaged. At 50% the druid enters bear with 1500/3800 instead of 1900/3800.",
+  "reachability": "Every druid shift into Bear or Dire Bear. 24899/25141 and Demonic Embrace/Vitality (137 stamina, attribute 0x10) also hit the rescale arm."
+ },
+ {
+  "id": "a09-01",
+  "title": "Fear, root and pacify-silence auras never break from damage",
+  "severity": "major",
+  "claim": "The proc handler for aura types 7, 26 and 60 (HandleRemoveByDamageChanceProc) has no Rust counterpart. CC auras such as Fear, Psychic Scream, Frost Nova and Entangling Roots last their full duration however much damage the target takes.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:40,59,93 (AuraProcHandler table rows 7/26/60 map to HandleRemoveByDamageChanceProc), :1709-1722: max_dmg = level>8 ? 25*level-150 : 50; chance = damage/max_dmg*100; roll succeeds -> RemoveAurasByCasterSpell.",
+  "rust": "crates/world-core/src/world.rs:53572 trigger_procs gathers only kinds 42/43 (auras.rs:1172 proc_trigger_auras). charge_only_aura_procs (world.rs:54140, :54173) covers only 138/22, and dummy_aura_procs covers only kind 4. No code in crates/world-core computes 25*level-150 or removes a fear/root on a damage roll (searched with rg). Fear 5782 has aurainterruptflags=0, so the interrupt-flag path does not remove it either.",
+  "example": "A mage casts Frost Nova (122, root on effect 2, procflags 664232, procchance 100) on a level-60 mob, then Frostbolt hits it for 900. In C++ the root breaks with chance 900/1350 = 66.7%. In Rust it never breaks and the mob stays rooted for the full 8 s. Same for a feared player hit for 1350 or more: C++ always breaks the fear, Rust never does.",
+  "reachability": "47 player CC spells carry these procflags (Fear 5782/6213/6215, Psychic Scream 8122.., Howl of Terror, Intimidating Shout, Scare Beast, Turn Undead, Frost Nova 122.., Entangling Roots 339.., Frostbite 12494), plus 7 more aura-7/26/60 spells (54 total). Players meet this in normal PvE and PvP play. It is not an OPEN BURNDOWN row. The June spells__UnitAuraProcHandler.md report lists it only as 'deferred'."
+ },
+ {
+  "id": "a09-05",
+  "title": "SPELLMOD_CHANCE_OF_SUCCESS never modifies aura proc chance: Improved Aspect of the Hawk never procs",
+  "severity": "major",
+  "claim": "IsTriggeredAtSpellProcEvent applies the owner's SPELLMOD_CHANCE_OF_SUCCESS to the aura's proc chance. Rust uses the raw template chance, so a proc aura whose base procChance is 0 (Aspect of the Hawk) can never fire, and chance-raising talents do nothing.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:603-604: `if (Player* modOwner = GetSpellModOwner()) modOwner->ApplySpellMod(spellProto->Id, SPELLMOD_CHANCE_OF_SUCCESS, chance);` runs before the roll at :679.",
+  "rust": "crates/world-core/src/world.rs:53701-53711 builds the chance from custom_chance, PPM, or template.proc_chance and rolls with no spellmod. modded_chance_of_success (world.rs:43613) is called only from the weapon-enchant path (world.rs:53504).",
+  "example": "A hunter with Improved Aspect of the Hawk 5/5 (19556: flat +5 on SPELLMOD 18, EffectItemType 0x100000) has Aspect of the Hawk 25296 up (procflags 87376, procchance 0, PROC_TRIGGER_SPELL 6150 Quick Shots). In C++ 5% of ranged attacks give Quick Shots. In Rust chance 0.0 means `random_range(0.0..100.0) >= 0.0` always holds, so it never procs. Improved Nature's Grasp 4/4 (17249, +65) leaves Nature's Grasp at 35% instead of 100%.",
+  "reachability": "40 live CHANCE_OF_SUCCESS auras. The proc-aura ones are Improved Aspect of the Hawk (19552-19556), Improved Nature's Grasp (17245-17249) and the hunter Frenzy/Bestial Fury talents. Every hunter who takes the talent loses it entirely."
+ },
+ {
+  "id": "a09-09",
+  "title": "PROC_TRIGGER_DAMAGE (Holy Shield, Blessing of Sanctuary) deals flat damage: no crit, no spell power, no damage mods",
+  "severity": "major",
+  "claim": "HandleProcTriggerDamageAuraProc routes the amount through CalculateSpellDamage (crit roll, SpellDamageBonusDone/Taken including the effect bonus coefficient, crit multiplier, armor for physical) and then CalculateAbsorbResistBlock. Rust deals the aura's raw modifier amount.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:1585-1590 (CalculateSpellDamage, CalculateAbsorbResistBlock, DealDamageMods). Entities/Unit.cpp:1789-1843: RollSpellCritOutcome, SpellDamageBonusDone/Taken for DmgClass MAGIC/NONE, CalculateCritAmount.",
+  "rust": "crates/world-core/src/world.rs:54242-54290 proc_trigger_damage: after the hit roll it calls `apply_damage(victim, damage, ...)` with `damage = amount` unchanged, and logs is_crit false.",
+  "example": "A paladin with 300 +holy damage has Holy Shield 20925 up (aura 43 on effect 2, effectbonuscoefficient2 = 0.05) and blocks a melee hit. In C++ the damage is the base amount + 15 from spell power, can crit (x1.5), and is raised by holy-damage-taken debuffs such as Judgement of the Crusader. In Rust it is always the flat base amount and never crits.",
+  "reachability": "Every protection paladin (Holy Shield 20925/20927/20928) and every Blessing of Sanctuary or Greater Blessing of Sanctuary user (20911-20914, 25899)."
+ },
+ {
+  "id": "a09-13",
+  "title": "Nefarian's priest class call (Corrupted Healing) never punishes heals",
+  "severity": "major",
+  "claim": "The 23401 aura is OVERRIDE_CLASS_SCRIPTS misc 3656. Its proc (HandleOverrideClassScriptAuraProc case 3656) casts the 23402 DoT on the healer when a direct heal lands. Rust has no handler for that script id, so the class call is harmless.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:1614-1621 (case 3656: if spellInfo has SPELL_EFFECT_HEAL then trigger 23402, via TriggerProccedSpell at :1651). The spell_proc_event 23401 row has procflags 32768, schoolmask 2 and family 6.",
+  "rust": "crates/content/src/lib.rs:837 binds 23_401 only to NefarianClassCall (a target filter). No aura script or proc arm handles misc 3656, and rg 23_402/23402 finds nothing in crates/world-core or crates/content.",
+  "example": "In the Nefarian encounter the priest call lands (23401), then a priest takes a holy direct heal (e.g. Heal 6064). In C++ 23402 Corrupted Healing (periodic damage) is cast on the healer. In Rust nothing happens.",
+  "reachability": "Every Blackwing Lair Nefarian kill with priests in the raid."
+ },
+ {
+  "id": "a10-05",
+  "title": "Victim casting, feared or confused, disarmed, or evading home still dodges, parries and blocks",
+  "severity": "major",
+  "claim": "Rust closes the dodge, parry and block bands only for a STUNNED victim (or an attack from behind). C++ also closes them while the victim is casting (cast bar, channel or auto-repeat), confused or fleeing, or evading home. Parry is also closed while disarmed (creature UNIT_FLAG_DISARMED), and block against a magic-school melee swing.",
+  "cpp": "Unit.cpp:3049-3113: CanDodgeInCombat/CanParryInCombat/CanBlockInCombat require CanReactInCombat() (Unit.h:1502: !IsCrowdControlled = CONFUSED|FLEEING|STUNNED, !IsEvadingHome) and !IsNonMeleeSpellCasted(false). Parry also needs !UNIT_FLAG_DISARMED. Block returns false for weaponSchoolMask & MAGIC. RollMeleeOutcomeAgainst :2735 and MeleeSpellHitResult :2835 gate every band on these.",
+  "rust": "combat.rs:483-512 avoidance(): dodge/parry/block zeroed only on `side.victim_stunned` (world.rs:85599, AURA_MOD_STUN only) or `behind`. MeleeSide has no casting, fear, confuse or evade field. world.rs can_parry (~85660) ignores disarm for creatures, and block_chance (86061) ignores the attacker's melee school.",
+  "example": "A rogue Sinister Strikes a mob that is casting Fireball (cast bar running). C++ gives no dodge or parry chance; Rust gives about 5%+5%. A warrior hits a Psychic-Screamed (feared) player: C++ gives no dodge; Rust gives the class base plus agility dodge.",
+  "reachability": "Any melee attack or melee ability against a unit mid-cast or mid-channel (most caster mobs and PvP casters), feared or polymorphed-then-broken targets, and mobs evading home."
+ },
+ {
+  "id": "a10-09",
+  "title": "Parry haste is not ported",
+  "severity": "major",
+  "claim": "A parried swing never shortens the parrying unit's own swing timer.",
+  "cpp": "Unit.cpp:2172-2209 DealMeleeDamage: when TargetState==VICTIMSTATE_PARRY (and the victim creature lacks CREATURE_EXTRA_FLAG_NO_PARRY_HASTEN 0x8), the victim's next swing timer is cut. If it has between 20% and 60% of its swing left, it drops to 20%; if more than 60% is left, it is reduced by 40% of the weapon speed.",
+  "rust": "world.rs:52929-53260 `swing`: the parry outcome only feeds proc_reactives (53189). No writer of the victim's `next_swing_at`/`next_offhand_at` reacts to a parry (all writers: world.rs:4797, 33113, 53254/53256).",
+  "example": "A raid boss with a 2.0 s swing parries a tank's attack 0.5 s into its own swing (1.5 s remaining, more than 60% of 2.0). C++: the next boss swing comes 0.8 s earlier. Rust: no change. The same applies to players parrying mobs.",
+  "reachability": "Every parry by any unit (creatures parry by default; players with Parry 3124/3127/18848). Most visible on boss tanking."
+ },
+ {
+  "id": "a11-02",
+  "title": "SPELLMOD_CRITICAL_CHANCE (op 7) is never applied: Cold Blood, Divine Favor, Elemental Mastery, Holy Specialization, Improved Overpower etc. grant no crit",
+  "severity": "major",
+  "claim": "Spell crit chance never folds in the caster's SPELLMOD_CRITICAL_CHANCE spellmods. No SPELLMOD_CRITICAL_CHANCE constant or reader exists in the port.",
+  "cpp": "Unit.cpp:3525-3527 GetCritChance(entry, schoolMask) ends with `modOwner->ApplySpellMod(entry->Id, SPELLMOD_CRITICAL_CHANCE, chance)`. Both crit paths reach it: CalculateEffectiveCritChance (:3736, ability != null) and CalculateSpellCritChance (:3841).",
+  "rust": "world.rs:85077-85110 spell_crit_chance_magic and world.rs:85126-85178 spell_crit_chance_weapon sum agility/intellect, aura 52/57/71 and the victim terms, with no spellmod call. spells.rs:2077-2128 defines SPELLMOD_* ops 0,1,2,5,6,8,9,10,11,14,16,18,21,22,24 and no 7. rg finds no reader of op 7 anywhere in crates/.",
+  "example": "A rogue casts Cold Blood (14177: aura 107, misc 7, bp 99 = +100% crit, 1 charge), then Eviscerate. C++ is a guaranteed crit. In Rust the crit roll is unchanged, while the charge is still spent by the proc walk, so the cooldown is burned for nothing. The same holds for Divine Favor (20216) on a Holy Light, Elemental Mastery's crit half (16166), Holy Specialization's +5% holy crit and Improved Overpower's +50%.",
+  "reachability": "97 spell_template rows carry a 107/108 aura with EffectMiscValue 7 (measured). They are core talents and cooldowns for rogue, paladin, shaman, priest, mage, warlock, warrior and druid."
+ },
+ {
+  "id": "a11-06",
+  "title": "SPELL_ATTR_EX3_ALWAYS_HIT magic spells still roll the 4%+ spell-miss die (Judgement debuffs miss)",
+  "severity": "major",
+  "claim": "The magic arm of the hit roll never checks ALWAYS_HIT. Upstream's CalculateSpellMissChance returns 0 for such spells, so their only failure is dispel/mechanic or binary-resistance resist.",
+  "cpp": "Unit.cpp:3857-3858 `if (!spell || spell->HasAttribute(SPELL_ATTR_EX3_ALWAYS_HIT)) return 0.0f;`, added by CalculateSpellResistChance (:4007) into MagicSpellHitResult's resist side (:2875).",
+  "rust": "world.rs:42958-43008, the DAMAGE_CLASS_MAGIC arm of spell_hit_result, always computes combat::spell_miss_chance (floor 1%, combat.rs:788-805) with no attributes_ex3 test. The only ALWAYS_HIT check in the crate is feign_death_resisted (world.rs:57926-57934).",
+  "example": "A level-60 paladin judges Seal of the Crusader on a level-63 boss; the triggered Judgement of the Crusader 21183 is DmgClass 1, ex3 0x40000. C++: miss term 0, holy binary resist 0, so it always lands. Rust: 4 + 2 + 1*11 = 17% of judgements are resisted. Against a same-level mob Rust still resists 4%. Judgement of Wisdom 20186 and Judgement of Light 20185 behave the same.",
+  "reachability": "19 DmgClass-1 rows carry ALWAYS_HIT (measured), led by all the Judgement of Crusader/Wisdom/Light/Justice debuff ranks: every paladin, every judgement."
+ },
+ {
+  "id": "a12-01",
+  "title": "Wand Specialization (and other weapon-gated aura-79 talents) multiply every spell's damage",
+  "severity": "major",
+  "claim": "SpellDamageBonusDone counts a MOD_DAMAGE_PERCENT_DONE (79) aura only when its spell has EquippedItemClass == -1 and EquippedItemInventoryTypeMask == 0. The Rust spell path multiplies in every school-matching aura 79 with no item-class gate. Talent passives are applied at login with no item check, so a mage or priest with Wand Specialization (misc 126 = every magic school) gets the wand bonus on every direct spell and DoT.",
+  "cpp": "mangos-classic/src/game/Entities/Unit.cpp:7056-7066 (Unit::SpellDamageBonusDone: `EquippedItemClass == -1 && EquippedItemInventoryTypeMask == 0`)",
+  "rust": "crates/world-core/src/world.rs:43714-43733 (spell_damage_done_mult: masked_amounts over all 79 auras; its doc comment admits the wand filter 'is omitted here'), used by world.rs:37369 (direct) and world/aura_state.rs:528 (periodic); passives applied unconditionally at world.rs:43873-43904 (apply_known_passives)",
+  "example": "Mage with Wand Specialization 2/2 (6085: aura 79, misc 126, +25%, EquippedItemClass 2 / subclass wand) and +300 fire damage casts Fireball R12 (25306, coeff 1.0). A 650 base roll gives 950 in C++ and 950 x 1.25 = 1187 in Rust. Priest Wand Spec 5/5 (14528, +25%) inflates Smite and Mind Blast the same way. Hunter Ranged Weapon Specialization (19511, misc 127, +5%) also lands on Arcane Shot and Serpent Sting.",
+  "reachability": "DB: 44 aura-79 rows carry EquippedItemClass=2, including mage 6057/6085 and priest 14524-14528 Wand Specialization (misc 126), plus 2H/1H weapon specs (physical) that land on physical-school SCHOOL_DAMAGE spells. Wand Specialization is a tier-1 talent common in mage and priest builds. The burndown's auras__SpellAuras_stat_mods#F2 FIXED only the flat aura-13 half, not aura 79."
+ },
+ {
+  "id": "a12-05",
+  "title": "Peaceful spells are not stopped by combat (mounting while being hit)",
+  "severity": "major",
+  "claim": "Unit::SetInCombatState interrupts any in-progress spell that IsNonCombatSpell (SPELL_ATTR_NOT_IN_COMBAT_ONLY_PEACEFUL) when the unit enters combat, and CheckCast refuses such spells while IsInCombat(). Rust never interrupts on combat entry. Its only gate tests whether the caster is auto-attacking (melee.state), not whether it is in combat.",
+  "cpp": "mangos-classic/src/game/Entities/Unit.cpp:7955-7960 (SetInCombatState: interrupt non-combat casts); Spells/Spell.cpp:4706-4707 (`IsNonCombatSpell && m_caster->IsInCombat()` -> SPELL_FAILED_AFFECTING_COMBAT)",
+  "rust": "crates/world-core/src/world/cast_state.rs:1096-1101 (gate is `world.sim.melee.state.contains_key(&caster)`); spells::is_non_combat (spells.rs:1786) is read only by pet autocast (world.rs:48989/48996)",
+  "example": "A player chased and hit by a mob who has not started auto-attack casts Brown Horse (458, 3 s cast, attributes include 0x10000000). C++ refuses it with AFFECTING_COMBAT, or interrupts the cast if the hit lands mid-cast. Rust lets the mount complete and the player rides away in combat. The same goes for Summon Felsteed (5784), Astral Recall (556), mage Teleports and Ritual of Summoning.",
+  "reachability": "DB: 197 peaceful spells have a non-instant cast time, including every mount summon. A player fleeing a mob meets this constantly."
+ },
+ {
+  "id": "a13-05",
+  "title": "Charm and possess never temporarily unsummon the charmer's existing pet, and Uncharm never resummons it",
+  "severity": "major",
+  "claim": "In C++, TakeCharmOf (advertised) and TakePossessOf both call UnsummonPetTemporaryIfAny for a player charmer, so the charmed or possessed creature takes over the pet slot and the pet bar. Uncharm then calls ResummonPetTemporaryUnSummonedIfAny. Rust take_charm_of makes the charm act as a pet only if `!has_active_pet(master)`. Otherwise the charmed creature gets a plain control record, no pet bar, and the old pet stays out. uncharm resummons nothing.",
+  "cpp": "Entities/Unit.cpp:11362-11363 (TakeCharmOf: `charmerPlayer->UnsummonPetTemporaryIfAny()`); :11238-11239 and :11325-11328 (TakePossessOf unsummons); :11718-11724 (Uncharm: ResummonPetTemporaryUnSummonedIfAny, PetSpellInitialize/RemovePetActionBar)",
+  "rust": "crates/world-core/src/world.rs:57567-57568 (`acts_as_pet = owned_by_player && !possess && !self.sim.controlled.has_active_pet(master)`); :57643-57650 (no pet bar when not acts_as_pet); :57722-57790 (uncharm: no resummon); unsummon_pet_temporary_if_any exists at :46857 but only taxi_state.rs:358 and :46962 call it",
+  "example": "Warlock with a Voidwalker out casts Enslave Demon (1098, aura 6 MOD_CHARM) on a demon. C++: the Voidwalker is put away, the demon gets the pet bar and obeys attack/follow, and the Voidwalker returns when the charm breaks. Rust: the Voidwalker stays, the enslaved demon gets no pet bar and cannot be commanded.",
+  "reachability": "Any warlock who casts Enslave Demon with a pet out, which is the usual case. Also a hunter or warlock using a possess item (Gnomish Mind Control Cap) with a pet out."
+ },
+ {
+  "id": "a13-09",
+  "title": "PPM proc chance uses the hasted main-hand swing time instead of the unhasted attack time of the hand that hit",
+  "severity": "major",
+  "claim": "In C++, PPM chance = GetAttackTime(data.attType) * PPM / 600, and only when !data.isVictim. GetAttackTime divides UNIT_FIELD_BASEATTACKTIME by m_modAttackSpeedPct, so the result is unhasted, for the attacking hand. Rust uses swing_interval(holder, false): the hasted interval, always the main hand, capped at 10 s, and with no isVictim gate. Haste therefore lowers every PPM proc rate, and off-hand hits use main-hand speed.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:596-601; Entities/Unit.h:1353 (GetAttackTime = BASEATTACKTIME / m_modAttackSpeedPct); Entities/Unit.cpp:10474-10491 (ApplyAttackTimePercentMod keeps m_modAttackSpeedPct and the field in step)",
+  "rust": "crates/world-core/src/world.rs:53701-53705 (`let interval = self.swing_interval(holder, false); ... .min(10_000) * ppm_rate / 600`); swing_interval :87486-87521 applies MOD_ATTACKSPEED/MOD_MELEE_HASTE",
+  "example": "Warrior with Unbridled Wrath rank 5 (13002, PPM 10) and a 3.8 s two-hander, with Flurry (+30%) up. C++ chance is 3.8*10/6 = 63.3%. Rust uses 3800/1.3 = 2923 ms, so 48.7%. Seal of Command (20375, PPM 7) is likewise reduced under any haste.",
+  "reachability": "42 spell_proc_event rows carry ppmRate (Seal of Command, Unbridled Wrath, Mace Specialization, Omen of Clarity, Hand of Justice, and others), and they meet melee haste (Flurry, Slice and Dice, Blade Flurry, Jackhammer, Kiss of the Spider) in normal play."
+ },
+ {
+  "id": "a14-04",
+  "title": "CMSG_GAMEOBJ_USE skips the lock-spell, NO_INTERACT, GENERIC-type, despawned, remote-control and teleport refusals, so a herb, ore or locked chest opens its loot without the gather or open spell",
+  "severity": "major",
+  "claim": "HandleGameObjectUseOpcode refuses the opcode outright in these cases: the player is not self-mover, the player is being teleported, the player knows a spell that opens the object's lock (the client should have cast it), the object is despawned, the object is GAMEOBJECT_TYPE_GENERIC, or it carries GO_FLAG_NO_INTERACT. In C++ GameObject::Use's CHEST arm never sends loot. Rust gameobject_use checks only the interaction distance, CanUseNow and GO_FLAG_IN_USE, and its CHEST arm calls loot_state::open_chest_loot directly with no lock check.",
+  "cpp": "mangos-classic src/game/Spells/SpellHandler.cpp:262-309 (IsSelfMover :262, IsBeingTeleported :265, GetSpellForLock :275-279, IsSpawned :282, GENERIC :289, NO_INTERACT :299); src/game/Entities/GameObject.cpp:1548-1565 (CHEST Use: linked trap + event only, no loot); GameObject.cpp:2539-2576 GetSpellForLock",
+  "rust": "crates/world-core/src/world.rs:75338-75350 gameobject_use (distance + can_use_now + IN_USE only); :75534 has_spell_for_lock is used only for the GO_FLAG_LOCKED arm of CanUseNow; :75737-75740 CHEST arm -> use_chest + loot_state::open_chest_loot (loot_state.rs:778-827, no lock check). The NO_INTERACT flag is set by scripts (world.rs:33482, 46051) but never read on this path.",
+  "example": "Peacebloom (gameobject 1618, type 3, flags 0, data0 lockId 29). A character without Herbalism, or a herbalist skipping the 2366 cast, sends CMSG_GAMEOBJ_USE. C++ either drops it (GetSpellForLock non-null for the herbalist) or runs Use, which sends no loot. Rust opens the herb loot window with no skill check, no cast and no skill-up. The same applies to Copper Vein 1731 (lock 38) and Battered Chest 2843 (lock 57). For a quest object gated by GO_FLAG_NO_INTERACT (BRD Secret Safe, scripts.rs:1430; 33 templates carry 0x10), Rust lets the use through before the script clears the flag.",
+  "reachability": "725 gameobject_template rows are type 3 with a lockId and no GO_FLAG_LOCKED. Reaching this needs a client that sends CMSG_GAMEOBJ_USE where the stock client would cast the open spell (crafted packet/addon automation), so it is a server-authority bypass rather than stock-client play."
+ }
+]

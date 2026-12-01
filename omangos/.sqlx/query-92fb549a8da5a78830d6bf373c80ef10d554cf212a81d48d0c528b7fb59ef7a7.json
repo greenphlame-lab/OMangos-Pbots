@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.character_pet WHERE pet_number = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "92fb549a8da5a78830d6bf373c80ef10d554cf212a81d48d0c528b7fb59ef7a7"
+}

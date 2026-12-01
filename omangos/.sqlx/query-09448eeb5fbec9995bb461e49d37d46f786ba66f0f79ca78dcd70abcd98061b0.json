@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT eg.guid, eg.event\n               FROM vanilla.game_event_gameobject eg\n               JOIN vanilla.gameobject g ON g.guid = eg.guid\n               WHERE g.map = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event_gameobject",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event_gameobject",
+            "name": "event"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "09448eeb5fbec9995bb461e49d37d46f786ba66f0f79ca78dcd70abcd98061b0"
+}

@@ -1,0 +1,633 @@
+[
+ {
+  "branch": "fix/deep-maj-b6-combat",
+  "head": "af615a43bce798628f1e57cb27eef7497f662e0a",
+  "fixed": [
+   {
+    "id": "GAP-sessile-root-undone",
+    "test": "world::tests::a_sessile_creature_is_rooted_on_spawn_and_after_respawn",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Confirmed: init_creature_ai removed the SESSILE root right after place_creature added it. The root now lives in init_creature_ai, after that clear, matching the CreatureAI constructor. It is also re-applied on respawn: upstream loses it on an ordinary respawn, because JUST_ALIVED clears every unit state. That upstream bug is documented as U?? 'A sessile creature walks after respawn'. Commit 63bd6977."
+   },
+   {
+    "id": "GAP-dispel-mechanic-no-resist",
+    "test": "world::tests::a_mechanic_dispel_rolls_the_resist_chance_and_reports",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/spell_math.rs, crates/world-core/src/world/aura_state.rs",
+    "summary": "dispel and dispel_mechanic now share one process_dispel_list. It covers the SPELLMOD_RESIST_DISPEL_CHANCE roll, SMSG_DISPEL_FAILED, SMSG_SPELLDISPELLOG, the SPELL_EFFECT_DISPEL log entry and the on-success script. dispel_mechanic now takes the caster and the dispelling spell. The dead pick_dispels helper is removed and its unit test drives pick_dispels_resisted instead. Red was proven by mutating back to the old body. Commit 9baa2c6d."
+   },
+   {
+    "id": "GAP-canentercombat-sites",
+    "test": "world::tests::a_unit_that_cannot_enter_combat_is_engaged_by_no_hit, world::tests::a_players_projectile_holds_him_in_combat_until_it_lands, world::assistance_state::tests::a_neighbour_that_cannot_enter_combat_never_joins, eastern_kingdoms::naxxramas::tests::a_toxic_tunnel_cannot_enter_combat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/assistance_state.rs, crates/world-core/src/scripts.rs, crates/content/src/eastern_kingdoms/naxxramas.rs",
+    "summary": "New both_can_enter_combat gate added at: deal_damage's combat arming (HandleDamageDealt :1211 / DealMeleeDamage :2219); the swing's victim engagement; the landed, burn and avoided hostile spell engagements (:6021); the assist arm (:6053), which also gained its missing NO_INITIAL_THREAT/NO_THREAT gate; and CanJoinInAttacking in can_assist_in_combat_against. Spell.cpp:3308-3331 had not been ported at all: enter_combat_on_launch now puts a player caster in combat when his hostile projectile launches, until timeDelay+500. Naxxramas NPC_TOXIC_TUNNEL (16400) is barred from combat on create via a new MapEffect::SetCreatureCanEnterCombat. The swing and spell gates were each mutation-checked. NullCreatureAI is listed under not_fixed. Commit 1df22efa."
+   },
+   {
+    "id": "GAP-no-threat-enters-combat",
+    "test": "world::tests::a_no_threat_spell_hit_enters_no_combat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "deal_damage no longer arms combat for a hit whose spell carries SPELL_ATTR_EX_NO_THREAT. This matches HandleDamageDealt skipping SetInCombatWith/TriggerCombatTimer. Committed in the same cluster as the CanEnterCombat fix (1df22efa)."
+   },
+   {
+    "id": "GAP-reflect-return-delay",
+    "test": "world::tests::a_reflected_projectile_returns_at_twice_the_speed",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "A reflected projectile now lands back on its caster at 1.5x the one-way delay. Upstream's handle_delayed actually lands it at once: it writes initialDelay/2 into an offset-from-launch that has already passed, which contradicts its own 'twice the speed' comment. Fixed here rather than mirrored, and documented as U?? 'A reflected projectile comes back instantly'. Commit 37fe48ab."
+   },
+   {
+    "id": "GAP-on-next-swing-white-arm",
+    "test": "world::tests::an_on_next_swing_ability_takes_its_spells_damage_modifier",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "swing now builds an affordable on-next-swing spell's value before armor and the outcome factor: spells::execute over the weapon roll, then melee_spell_bonus_damage, which uses the spell's done arm and ends with SPELLMOD_DAMAGE before the taken step. Previously it took melee_bonus_damage(None) and added the flat bonus after armor and crit. Commit ba0274cc, shared with the SPELLMOD_DAMAGE item."
+   },
+   {
+    "id": "GAP-on-next-swing-spellmod-damage",
+    "test": "world::tests::an_on_next_swing_ability_takes_its_spells_damage_modifier",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "SPELLMOD_DAMAGE now reaches Heroic Strike/Maul/Raptor Strike through melee_spell_bonus_damage. Before the fix a +900% modifier dealt 202; it is now >1000. Commit ba0274cc."
+   },
+   {
+    "id": "GAP-U7-mislabelled",
+    "test": "none (documentation only; the existing the_class_level_swing_band_matches_the_reworked_formula pins the unchanged numbers)",
+    "red_seen": false,
+    "files": "docs/porting/UPSTREAM_BUGS.md, crates/world-core/src/entities/creature_stats.rs",
+    "summary": "Confirmed. At HEAD, UpdateDamagePhysical computes band*m_damageMultiplier + AP/14 with AP = m_baseAP*m_damageMultiplier (StatSystem.cpp:715,761-767). That folds to the port's (band + BaseAP/14)*mult. U7 now marks its severity as historical (between 101a87e2a and 9c4fb5556) and adds a 'What this port does: no divergence' section. The creature_stats doc comments no longer call the formula a deliberate divergence. No code change. Commit 61f8d444."
+   },
+   {
+    "id": "GAP-encounter-credit-cast-spell",
+    "test": "world::tests::a_finished_cast_credits_its_cast_spell_encounter",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/encounters.rs",
+    "summary": "New credit_cast_spell_encounter is called from all three finish(true) tails: the landed cast, the all-avoided cast and finish_pending_cast. It raises UpdateEncounterState(CREDIT_CAST_SPELL, spell). Added a test-only EncounterStore::with_credit. Commit fb563720."
+   },
+   {
+    "id": "GAP-dummy-proc-charge-drop",
+    "test": "world::tests::a_charged_dummy_proc_spends_a_charge_on_success",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "dummy_aura_procs now drops a charge itself, as ProcDamageAndSpellFor does: when useCharges && (success || PROC_FAILURE_BURNS_CHARGE), with the last charge removing the aura. AuraScript-bound auras are excluded because the script lane already drops their one charge; the existing scripted-veto test caught the double drop. The Sweeping Strikes and Combustion arms no longer spend charges themselves. Combustion now answers PROC_FAILED on a non-crit, as upstream does. Commit 3fd84158."
+   },
+   {
+    "id": "GAP-hasgcd-per-category",
+    "test": "world::cast_pipeline_tests::the_global_cooldown_blocks_only_its_own_recovery_category",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cooldown_state.rs, crates/world-core/src/world/map_data_reads.rs",
+    "summary": "These now read has_gcd(spell.start_recovery_category): the CheckCast gate, the pet/totem gcd_elapsed and the bot can_cast probe. Before, a category-0 potion was refused during a category-133 GCD. gcd_ready is kept as the any-category deadline (HasGCD(nullptr)) and is only ever pushed out by a new add_gcd_any, mirroring AddGCD's emplace. Commit c5405520."
+   },
+   {
+    "id": "GAP-isspellready-item-id",
+    "test": "world::cast_pipeline_tests::a_spell_cooldown_recorded_by_one_item_spares_another",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cooldown_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs",
+    "summary": "Item-id half only; the IsGlobalCooldownExpired half is under not_fixed. Spell cooldowns now record the casting item's entry in cooldown_state.spell_item. The cast gate refuses an item cast only when the record is that same item's; a cast with no item is refused by any record. item_entry_of is no longer plugins-only. Commit 09b693d5."
+   },
+   {
+    "id": "GAP-all-effects-fold-order",
+    "test": "world::tests::the_all_effects_spellmod_scales_the_school_damage_before_its_family_rider",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "The SPELLMOD_ALL_EFFECTS fold now runs right after the rolled or custom base points. It comes before the calc_amount hook (OnEffectExecute) and before the handler's split, Thundercrash and family riders, matching HandleEffects. Before, a +100% modifier on an Eviscerate gave 494 instead of 347. Commit 43fcbddd."
+   },
+   {
+    "id": "GAP-stack-refresh-duration",
+    "test": "auras::tests::restacking_a_holder_refreshes_to_its_own_max_duration",
+    "red_seen": true,
+    "files": "crates/world-core/src/auras.rs",
+    "summary": "A StackAmount re-stack now sets expires_at from the holder's own max_duration and reports that duration back, as RefreshHolder's SetAuraDuration(GetAuraMaxDuration()) does. Before, it used the new application's duration_ms. Commit 6e01eb58."
+   },
+   {
+    "id": "GAP-reloaded-periodic-tick",
+    "test": "world::lifecycle_tests::a_reloaded_periodic_aura_resumes_its_tick_count",
+    "red_seen": true,
+    "files": "crates/world-core/src/auras.rs, crates/world-core/src/entities/player/auras.rs, crates/world-core/src/world.rs, crates/db/migrations/characters/0092_character_aura_max_duration.sql",
+    "summary": "Upstream persists maxduration and Aura::SetLoadedState resumes m_periodicTick = maxticks - remaining/period. The port persisted no maximum. New nullable character_aura.max_duration_ms (migration 0092), carried in HolderState and written by save_aura and save_aura_remaining. set_loaded_state restores the maximum and the tick count; NULL on older rows restores nothing. The SQL was validated in a rolled-back transaction on the local DB. Red was proven by mutation. Commit 7f7903e1."
+   },
+   {
+    "id": "GAP-flaky-heartbeat-test",
+    "test": "world::aura_state::tests::a_heartbeat_resist_spell_memorises_its_resist_side",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/aura_state.rs",
+    "summary": "The flake reproduced in 2 of 12 runs here: the real cast rolls the same 17% miss it memorises. The test now repeats the cast until the root lands and passed 15 of 15 runs afterwards. Commit 68e40bef."
+   },
+   {
+    "id": "GAP-tick-guardians-order",
+    "test": "world::tests::a_guardian_helps_against_its_owners_victim_before_its_attacker",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "tick_guardians now requires owner IsInCombat (unit_in_combat). It attacks getAttackerForHelper(): the owner's own melee victim first, otherwise the first unit attacking the owner. Commit 5942ce5b."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-canentercombat-sites (NullCreatureAI part)",
+    "reason": "NullCreatureAI is only selected when a template's AIName is 'NullAI' or names no registered factory: CreatureEventAI::Permissible gives every other creature REACTIVE or PROACTIVE. On the local content DB, vanilla.creature_template.ainame takes only '', 'EventAI' and 'TotemAI', so no row reaches NullCreatureAI. The port also loads no AIName at all. Modelling it would mean loading AIName (a spawn-query column plus a selector) for zero affected rows. Left for a decision, with this evidence. The other two parts of this item are fixed: Naxxramas NPC_TOXIC_TUNNEL in commit 1df22efa, and every listed CanEnterCombat site."
+   },
+   {
+    "id": "GAP-isspellready-item-id (IsGlobalCooldownExpired part)",
+    "reason": "m_globalCooldown is set only by CooldownContainer::AddCooldown when the spell's SpellCategory.dbc row has the CooldownIsGlobal flag (0x2) and the cast has a non-zero categoryDuration. In the 1.12 SpellCategory.dbc only category 351 carries 0x2. Its spells (1485, 5019 Shoot, 19881) all have CategoryRecoveryTime 0, and no item_template row uses spellcategory 351. So the global category cooldown can never be armed on this data, and modelling it would be dead code. The item-id half is fixed (09b693d5)."
+   }
+  ],
+  "new_gaps": [
+   "Shared scratchpad clobbering. Parallel agents of this workflow share one scratchpad directory (/tmp/claude-1000/-home-cg-Code-gitea-CarlG-omangos/ca1f470d-.../scratchpad). Another agent wrote world.rs.bak there at the same moment I did. My 'restore from backup' then copied that agent's world.rs, which carried a creature.spawn_runs change from another branch, into my worktree, and I committed it once. I caught it from the diff stat and undid that commit before anything else built on it (git reset --soft, git restore, edits re-applied). The branch history is clean. Other agents' restore-from-backup steps in this run may have hit the same race; their branches should be checked for foreign hunks.",
+   "Migration number. 0092_character_aura_max_duration.sql may collide with a 0092 migration from another batch-6 branch at merge time; renumber if so.",
+   "Mage creature attack power. creature_swing_band adds only the live attack power's movement over its spawn value (live minus non-live AP). The spawn band (class_level_melee_damage) holds only BaseMeleeAttackPower/14. For a CLASS_MAGE creature, upstream's UpdateAttackPowerAndDamage adds its whole Strength (val2 = GetStat(STAT_STRENGTH)), and that Str/14 never reaches the swing in the port.",
+   "Pet assist order. tick_pets' assist (world.rs, the PetAI getAttackerForHelper block) still takes the first melee fight targeting the owner or the pet. That is the same divergence fixed here for guardians: upstream takes the owner's victim first.",
+   "Stale doc reference. The entities/player/auras.rs module doc used to name a test 'aura_rows_round_trip_their_holder_state' that does not exist. I removed the reference; the persistence has no DB round-trip test.",
+   "Duplicated combat timer. enter_combat_on_launch stamps player_combat_until directly (deadline = timeDelay+500). Upstream's TriggerCombatTimer(uint32) sets the caster's own m_combatTimer. A pet caster gets none in the port, because the port tracks combat deadlines for players only."
+  ],
+  "checks": "All run on the whole workspace at HEAD af615a43, with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-3 and SQLX_OFFLINE=true:\n- cargo fmt --check: clean\n- cargo clippy --workspace --all-targets -- -D warnings: clean\n- cargo clippy -p world-core --no-default-features --all-targets -- -D warnings: clean\n- cargo nextest run --workspace: 6764 passed, 0 failed, 206 skipped\n- typos: clean\n- ast-grep scan: clean\n- taplo fmt --check: clean\n- cargo run -p docgen -- --check: clean\n\nEvery commit is SSH-signed and was made with a targeted git add."
+ },
+ {
+  "branch": "fix/deep-maj-b6-pvp",
+  "head": "cb1ee396",
+  "fixed": [
+   {
+    "id": "DEEP_W8_pvp#F2",
+    "test": "world::pvp_parity_tests::an_av_death_to_a_creature_costs_no_reinforcement_but_a_pvp_death_does (+ an_av_environmental_death_still_costs_a_reinforcement)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/pvp_parity_tests.rs",
+    "summary": "6ed29e9b: kill_player's AV arm is gated on killed_by_player (responsible player: a player killer or the victim itself), so a death to a creature no longer costs a reinforcement. The spell-instakill path now passes the caster's controlling player instead of always false."
+   },
+   {
+    "id": "DEEP_W8_pvp#F3",
+    "test": "world::pvp_parity_tests::an_av_premature_finish_goes_to_the_side_with_more_reinforcements, a_wsg_premature_finish_goes_to_the_side_with_more_captures",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/battlegrounds.rs, crates/world-core/src/world.rs",
+    "summary": "5f5d82e0: new BgMode::premature_score (AV reinforcements, AB resources, WSG captures) decides the premature winner. The player count only breaks a tie."
+   },
+   {
+    "id": "DEEP_W8_pvp#F4",
+    "test": "world::pvp_parity_tests::an_av_premature_finish_still_pays_the_end_of_match_bonuses",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/battlegrounds.rs, crates/world-core/src/world.rs",
+    "summary": "5f5d82e0: BgShared::end_premature takes the mode and pays its EndBattleGround bonuses: WSG win honor, AB win and map-end honor, AV award_end_bonuses. The GM `.bg stop` (EndBattleGround(TEAM_NONE)) uses the same path."
+   },
+   {
+    "id": "DEEP_W8_pvp#F5",
+    "test": "world::pvp_parity_tests::assaulting_an_av_graveyard_signals_the_defending_spirit_guide, a_despawning_spirit_guide_repops_its_waiting_ghosts; content world_scripts::battlegrounds::tests::the_spirit_guide_teleports_its_ghosts_when_its_graveyard_is_assaulted",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/battlegrounds.rs, crates/world-core/src/world.rs, crates/world-core/src/world/resurrect_ops.rs, crates/content/src/world_scripts/battlegrounds.rs",
+    "summary": "5f387300: an AV graveyard assault sends AI_EVENT_CUSTOM_A to the closest defending guide within 100 yd. SpiritGuideAi answers by interrupting its channel and casting 24237. A departing guide (deactivate_creature) repops waiting ghosts within 20 yd. New MapCommand::RepopAtGraveyard (Player::RepopAtGraveyard): the old Repop was a release and did nothing to a ghost. The 24237 effect test was updated."
+   },
+   {
+    "id": "DEEP_W8_pvp#F8",
+    "test": "world::pvp_parity_tests::the_spirit_heal_pulse_revives_only_waiting_ghosts_beside_a_friendly_guide",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/battlegrounds.rs, crates/world-core/src/world.rs, crates/world-core/src/world/harness.rs",
+    "summary": "5f387300: the revive queue moved from BgShared to the map (sim.bg_waiting_ghosts, standing in for the 2584 aura). tick_revive heals only waiting ghosts within 20 yd of a live guide of their own team; the others keep waiting. A guide despawn repops the waiting ghosts near it (shared with F5)."
+   },
+   {
+    "id": "DEEP_W8_pvp#F6",
+    "test": "world::pvp_parity_tests::removing_the_wsg_flag_aura_drops_the_flag",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/battlegrounds.rs, crates/world-core/src/world.rs",
+    "summary": "a316b255: on_aura_removed sends the removal of 23333/23335 from a player to BgWsg::player_dropped_flag (renamed from player_died), following FlagAuraBg::OnApply(false). A cancel or a Divine Shield/Ice Block purge now drops the flag. Removals that BG code drives itself run with the BG state checked out, so they do not re-enter."
+   },
+   {
+    "id": "DEEP_W8_pvp#F7",
+    "test": "world::pvp_parity_tests::a_wsg_capture_takes_both_base_flags_off_the_field_until_the_respawn",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/battlegrounds.rs",
+    "summary": "2c7d703d: the Captured arm also despawns the scoring team's own base flag. The post-capture respawn (was_captured) re-places it together with the enemy flag."
+   },
+   {
+    "id": "DEEP_W8_pvp#F9",
+    "test": "world::chat_state::tests::world_defense_mutes_a_speaker_below_visual_rank_eleven",
+    "red_seen": true,
+    "files": "crates/dbc/src/lib.rs, crates/world-core/src/channels.rs, crates/world-core/src/world/chat_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/bot_ops.rs",
+    "summary": "9fbb17b0: ChannelRequest::Say carries the speaker's HonorRankInfo, read on its map. New Dbc::chat_channel_id (+ push_chat_channel seam). channels::defense_rank_muted gates LocalDefense (22, below 0) and WorldDefense (23, below 11), and a refused speaker gets the muted notice. Lines now carry the internal rank, not 0. The existing Channels::say tests pass `false` for the new argument."
+   },
+   {
+    "id": "DEEP_W8_pvp#F10",
+    "test": "world::duel_ops::tests::losing_a_duel_to_damage_begs_and_stops_combat_on_both_sides",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/duel_ops.rs, crates/world-core/src/world.rs",
+    "summary": "56ee8b81: shared duel_ops::concede_duel runs CombatStopWithPets on both duellists, casts Grovel 7267 and then completes the duel. Both the forfeit path and the damage-loss path in deal_damage use it."
+   },
+   {
+    "id": "DEEP_W8_pvp#F11",
+    "test": "world::pvp_parity_tests::the_honor_falloff_forgives_a_victim_at_the_day_boundary",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "dcb6f05f: pvp_kills stores (UTC day, count), and a count from an earlier day reads as 0 (CalculateTotalKills(today, today)). Red was shown by mutation, because the old field type cannot express a dated count."
+   },
+   {
+    "id": "DEEP_W8_pvp#F12",
+    "test": "world::pvp_parity_tests::a_dead_groupmate_neither_shares_nor_receives_kill_honor",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "107e8f34: kill_honor_recipients returns the paid list and the split count separately. A group counts living in-range members plus the tapper by distance alone, and pays only the living (RewardGroupAtKill). A solo killer is paid alone at size 1 with no range or alive gate (RewardSinglePlayerAtKill). A released ghost's distance is measured from its corpse."
+   },
+   {
+    "id": "DEEP_W8_pvp#F13",
+    "test": "world::pvp_parity_tests::a_civilian_kill_dishonors_every_nearby_groupmate",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "22911b0f: the civilian arm walks kill_honor_recipients and charges each living nearby member a DK at their own level, when the civilian is trivial and hostile for that member."
+   },
+   {
+    "id": "DEEP_W8_pvp#F14",
+    "test": "honor::tests::a_missed_maintenance_day_is_caught_up_week_by_week, each_week_is_ranked_against_its_own_standing_list, an_on_time_maintenance_ranks_the_week_that_just_ended; entities::honor::tests::the_honor_log_queries_decode_against_the_live_schema (ignored, run locally green)",
+    "red_seen": true,
+    "files": "crates/world-core/src/honor.rs, crates/world-core/src/entities/honor.rs, crates/world-core/src/entities.rs, crates/world-core/src/world.rs",
+    "summary": "5cf5df67 (+cb1ee396 split): honor::due_maintenance_weeks schedules by date, from the last ranked maintenance day, and lists each unranked week. honor::rank_week ranks one week from the dated character_honor_cp log, keeping the U49 fix. run_honor_maintenance folds the weeks in order, records the maintenance day it ranked up to, and carries part of the new week forward (DB and live via SetHonor/HonorReset). The new log reads are runtime sqlx queries, so the .sqlx cache is untouched. Red was shown by mutating the due rule back to weekday equality."
+   },
+   {
+    "id": "DEEP_W8_pvp#F15",
+    "test": "world::continent::tests::an_empty_capture_point_keeps_its_slider",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/continent.rs",
+    "summary": "c445f250: an empty capture point now returns early and keeps its slider and state (TickCapturePoint) instead of being removed and recreated at neutral 50."
+   },
+   {
+    "id": "GAP-battlemaster-join-InBattleGround",
+    "test": "world::quest_dialog_tests::a_player_inside_a_battleground_cannot_queue_for_one",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "a229b103: the gap was real. The map-side BattlemasterJoinGate now calls battlemaster_join_allowed, which refuses on a battleground map before the battlemaster check (HandleBattlemasterJoinOpcode :118-120). Red was shown by mutation."
+   },
+   {
+    "id": "GAP-spirit_healer_activate-mask",
+    "test": "world::pvp_parity_tests::the_spirit_healer_activate_opcode_serves_only_a_spirit_healer",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/resurrect_ops.rs, crates/world-core/src/world/bot_ops.rs",
+    "summary": "fa0b4e31: the gap was real. spirit_healer_activate now requires npcflag::SPIRITHEALER only (new SPIRITHEALER/SPIRITGUIDE consts). At a spirit guide the playerbot ghost now queues through spirit_healer_queue (the player's CMSG_AREA_SPIRIT_HEALER_QUEUE path) instead of taking the sickness resurrect."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "world::aura_state::tests::a_heartbeat_resist_spell_memorises_its_resist_side is flaky (it failed 1 of 6 isolated runs here). Its execute_cast leg rolls the real 17% magic miss, so roughly 1 run in 6 the root misses and no heartbeat_resist entry exists. The test needs a forced hit, for example SPELL_ATTR_EX3_NO_AVOIDANCE on that leg. I did not touch it.",
+   "The unstuck path (world.rs, the cast_unstuck ghost arm) sends MapCommand::Repop for a ghost. resurrect_ops::repop -> release_spirit returns early on health > 0, so a ghost's unstuck does nothing. It probably wants the new MapCommand::RepopAtGraveyard (the upstream note says 'graveyard closest to their corpse').",
+   "Silithyst (29519) still drops the flag only on a right-click cancel (aura_state cancel_aura special case). FlagAuraBg is bound to 29519 too, so an immunity purge or death removal should also call OutdoorPvP::HandleDropFlag, the way the WSG flags now do in on_aura_removed.",
+   "Honor civilian check: Unit::IsCivilianForTarget also requires the creature's IsPvP() (its faction-template PvP flag). The port still checks only trivial level + hostility (noted by the F13 finder; not measured).",
+   "Honor RewardHonor PvP arm: upstream checks team and IsTrivialLevelDifference per group member (each member's own level). The port gates team and triviality once, on the killer.",
+   "run_honor_maintenance: the doc comment of reap_expired-auctions ('Resolves every auction whose time is up...') sits stranded above the honor maintenance doc block in world.rs (pre-existing misplaced doc, harmless).",
+   "The global 30 s BG revive pulse (one timer for the whole map) stands in for each guide's own 22011 channel timer, so SMSG_AREA_SPIRIT_HEALER_TIME reports the shared timer, not each guide's. The Waiting to Resurrect state is the map set, not a real 2584 aura, so it shows no client buff and cannot be cancelled (overlaps the open NPC_RECHECK gossip#F9)."
+  ],
+  "checks": "All run across the whole workspace with CARGO_TARGET_DIR=$HOME/.cache/omangos-fix-0 SQLX_OFFLINE=true at cb1ee396.\n- cargo fmt --check: clean.\n- cargo clippy --workspace --all-targets -- -D warnings: clean.\n- cargo clippy -p world-core --no-default-features --all-targets -- -D warnings: clean.\n- cargo nextest run --workspace --no-fail-fast: 6769 passed, 207 skipped. The one failure seen in an earlier run is the pre-existing flaky a_heartbeat_resist_spell_memorises_its_resist_side (listed in new_gaps); it passed in the final run.\n- typos: clean.\n- ast-grep scan: clean.\n- cargo run -p docgen -- --check: clean.\n- The ignored live-schema honor-log test passes against the local Postgres; the log table there is empty, so only the empty-table case was exercised.\n- All 15 commits are SSH-signed (G)."
+ },
+ {
+  "branch": "fix/deep-maj-b6-social",
+  "head": "56f734b8",
+  "fixed": [
+   {
+    "id": "DEEP_W9_social_economy#F4",
+    "test": "world::group_state::tests::party_chat_in_a_raid_reaches_only_the_speakers_subgroup",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/group_state.rs",
+    "summary": "c9e444d7. In fan_group_chat, CHAT_MSG_PARTY now goes only to the speaker's own subgroup, as Group::BroadcastPacket does with GetMemberGroup. In a plain party everyone is in subgroup 0, so nothing changes there."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F5",
+    "test": "server::tests::addon_messages_skip_mute_and_flood_control (vanilla-world)",
+    "red_seen": true,
+    "files": "bin/vanilla-world/src/server.rs",
+    "summary": "b331b58a. is_flood_controlled_chat now also reads the language. LANG_ADDON frames skip both the mute check and the flood counter, as in HandleMessagechatOpcode."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F6",
+    "test": "world::battlegrounds::tests::going_afk_inside_a_battleground_leaves_it",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/battlegrounds.rs",
+    "summary": "d4a9b02f. When a non-GM turns AFK on a battleground map, MapState::set_away now calls BgState::leave_battleground. That teleports them out and applies Deserter while the match is running, as Player::ToggleAFK does."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F7",
+    "test": "auction::tests::deposit_and_cut_come_from_the_houses_dbc_row; world::auction_state::tests::the_deposit_is_the_houses_dbc_percentage; dbc::tests::the_real_auction_house_dbc_carries_the_deposit_and_cut_percentages (ignored; real data, run green)",
+    "red_seen": true,
+    "files": "crates/dbc/src/lib.rs, crates/world-core/src/auction.rs, crates/world-core/src/auction_house.rs, crates/world-core/src/world/auction_state.rs, crates/world-core/src/world.rs, crates/world-core/src/loot.rs, crates/playerbot-host/src/random_mgr_world.rs",
+    "summary": "fdb60126. AuctionHouse.dbc is now loaded. Deposit and cut come from the house's row through HouseRates: 5%/5% for faction houses, 25%/15% for goblin house 7, and house 1 under two-side auctions. The auction-house actor carries the rates so the AHbot buyout pays the house cut. Auction.Deposit.Min is now applied before Rate.Auction.Deposit, as in GetAuctionDeposit. Existing deposit, cut, charged-stack and cancel tests were updated."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F9",
+    "test": "world::mail_ops::tests::an_equipped_bag_cannot_be_mailed; world::auction_state::tests::an_equipped_bag_cannot_be_auctioned",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/mail_ops.rs, crates/world-core/src/world/auction_state.rs",
+    "summary": "33ff3418. Mail send and auction sell now run trade_ops::item_can_be_traded, which is Item::CanBeTraded. That includes the arm refusing a bag in a bag slot or a bag that still holds items."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F10",
+    "test": "auction_house::tests::a_displaced_high_bidder_is_named_for_the_refund",
+    "red_seen": false,
+    "files": "crates/world-core/src/auction_house.rs, crates/world-core/src/auction.rs, crates/world-core/src/world/auction_state.rs, crates/playerbot-host/src/random_mgr_world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "74653581. Red was a compile failure only: the host path needs a database and has no harness. New BidOutcome::displaced names the bidder to refund. dispatch_ahbot_bid now mails that bidder's escrowed bid back with the AUCTION_OUTBIDDED letter and routes the outbid popup, for a plain bid and a buyout. Upstream AhBot::Answer has the same hole; documented as 'U?? \u2014 the AHbot outbid never refunds the displaced bidder'."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F11",
+    "test": "groups::tests::the_last_decline_destroys_a_group_that_never_formed",
+    "red_seen": true,
+    "files": "crates/world-core/src/groups.rs",
+    "summary": "75b6d5b3. When the last pending invite is declined, GroupRegistry::decline now destroys a group that never formed (only its leader, no invites left), as Player::UninviteFromGroup does. The inviter is freed to be invited elsewhere."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F12",
+    "test": "groups::tests::a_raid_assistant_may_kick_anyone_but_the_leader (and updated only_the_leader_may_kick_and_not_themselves)",
+    "red_seen": true,
+    "files": "crates/world-core/src/groups.rs, crates/world-core/src/world/group_state.rs",
+    "summary": "cfec752e. kick() now allows the leader or an assistant (CanUninviteFromGroup), refuses only the leader as a target, and returns Result<LeaveOutcome, PartyResult>. Red was a compile failure on the new signature. Refusals are now answered with SMSG_PARTY_COMMAND_RESULT under PARTY_OP_LEAVE, and a self-kick is dropped silently."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F13",
+    "test": "world::group_state::tests::leave_and_kick_are_refused_inside_a_battleground",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/group_state.rs",
+    "summary": "cfec752e. Red confirmed by disabling the gate. Inside a live battleground instance, Leave is refused with PARTY_OP_INVITE/ERR_NOT_LEADER and Kick/KickByName with ERR_NOT_IN_GROUP, as in HandleGroupDisbandOpcode and CanUninviteFromGroup."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F14",
+    "test": "world::tests::group_kill_reputation_is_split_by_the_alive_members_and_reaches_the_dead",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/reputation_state.rs",
+    "summary": "a9194331. Outside a dungeon, group kill reputation now pays every member in range, alive or dead, RewardReputation(victim, 1/count). count is the alive members plus the tapper, and int32(donerep*rate) truncation is kept. The solo kill path is unchanged."
+   },
+   {
+    "id": "DEEP_W9_social_economy#F15",
+    "test": "world::group_state::tests::{leaving_and_disbanding_keep_the_lfg_queue_in_step, a_kick_or_a_leader_change_takes_the_party_out_of_the_queue, an_accepted_invite_joins_the_queued_party}; lfg::tests::a_roster_change_updates_the_queued_group",
+    "red_seen": true,
+    "files": "crates/world-core/src/lfg.rs, crates/world-core/src/world/group_state.rs, crates/world-core/src/groups.rs, crates/world-core/src/world.rs, crates/wire/src/server/lfg.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "cf2881be. New handle_group_request_with_lfg mirrors the IsInLFG arms of Group::AddMember, RemoveMember and Disband. Disband: queue removal plus SETQUEUE NONE to every former member. Kick: PARTY_MEMBER_REMOVED, the group leaves the queue (LEAVE_QUEUE), and the kicked member gets LOOKING_FOR_NEW_PARTY and is re-queued solo through their own map via the new MapCommand::LfgRequeue, so their talent role is used. Leave: NONE to the leaver and PARTY_MEMBER_LEFT_LFG to the party. Leader change: the group leaves the queue. Join or other changes: new LfgQueue::update_group re-reads roles and count, and the group completes at five. A joiner leaves their own solo queue. update_group keeps team, area and timer; upstream overwrites them with uninitialized fields, documented as 'U?? \u2014 the LFG roster update overwrites a queued group's area and team'."
+   },
+   {
+    "id": "GAP-questgiver_complete_quest completable",
+    "test": "world::questgiver_ops::tests::completing_a_quest_asks_can_reward_quest",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/questgiver_ops.rs, crates/world-core/src/world.rs",
+    "summary": "be60b4e4. The gap was real. The handler now uses can_complete_repeatable_quest for a repeatable quest not yet COMPLETE and can_reward_quest otherwise, and no longer drops a quest the player does not hold. An auto-complete quest at NONE with nothing to hand in now goes straight to the reward offer."
+   },
+   {
+    "id": "GAP-incremental party stats pet fields",
+    "test": "groups::tests::a_charm_rides_the_incremental_stats_update",
+    "red_seen": true,
+    "files": "crates/wire/src/server/party_stats.rs, crates/world-core/src/groups.rs, crates/world-core/src/world.rs",
+    "summary": "5e1b436b. The gap was real. Red confirmed by mutation; the first red was a compile failure. The wire builder now writes the 11 pet arms, with zeros when there is no charm, and a power-type change now also sends current and max power, for member and pet. update_masks returns a StatsUpdate: gaining, losing or swapping a charm sets GROUP_UPDATE_PET, and a charm that stays sets the per-field pet flags with its own changed aura slots. The existing update-mask test was updated for the new return type."
+   },
+   {
+    "id": "GAP-SwapItem bag-in-self refusals",
+    "test": "world::tests::an_equipped_bag_cannot_be_put_into_itself",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "3c9f36b9. The gap was real only for dstslot == srcbag. Swapping an item a bag holds onto the bag's own slot answered code 3 with the pair reversed; srcslot == dstbag was already refused with code 5 through the BAG_IN_BAG placement rule. move_item now has both explicit checks after the death check: NONEMPTY_BAG_OVER_OTHER_BAG with the bag named first."
+   },
+   {
+    "id": "GAP-OPEN_LOCK CheckCast BG TRY_AGAIN / DAMAGE_IMMUNE / orange roll",
+    "test": "world::cast_state::charged_spellmod_tests::{a_lock_refuses_a_battleground_outsider_and_an_immune_opener, the_orange_lock_roll_belongs_to_the_completion_check}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/go_use_state.rs, crates/world-core/src/world/loot_state.rs",
+    "summary": "600f6c17. open_lock_refusal now refuses a game object to a dead or totally immune player on a battleground map (TRY_AGAIN), and to a UNIT_FLAG_IMMUNE player when go_blocked_by_immunity applies (DAMAGE_IMMUNE). The orange-band roll moved from the effect, where it silently failed to open, to the completion check (strict=false), which answers TRY_AGAIN. The instant-cast path now also runs the strict=false open-lock check, as Spell::cast's CheckCast(false) does. lock_skill_check (the effect) now only pays the skill-up. The Gnomeregan door test and pick_lock_on_a_lockbox_unlocks_and_opens_it now assert the refusal at the cast (open_lock_refusal) instead of at the effect."
+   },
+   {
+    "id": "GAP-CanOpenLock skillValue from effect value",
+    "test": "world::cast_state::charged_spellmod_tests::a_lock_is_measured_against_the_spells_effect_value",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/dbc/src/lib.rs, crates/world-core/src/world/loot_state.rs",
+    "summary": "600f6c17. The gap was real. In live data Mining and Pick Lock read the skill in steps of 5, and Opening and Seaforium charges carry fixed values. New open_lock_skill_value computes effect_value_at with caster level GetSpellRank/5: the player's skill in the spell's first SkillLineAbility line, capped at maxLevel*5. New dbc seam push_skill_line_ability. The lockbox test fixtures now carry Pick Lock's real Spell.dbc values."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "DEEP_W9_social_economy#F8",
+    "reason": "Already fixed at this HEAD by eb7081b1 'fix(mail): every mail opcode checks its mailbox the way CheckMailBox does', an ancestor of 215d378f. server.rs passes action.mailbox to every mail MapHandle call, and the world.rs MapCommand arms MailMarkRead/TakeMoney/TakeItem/Delete/Return/CreateTextItem are all guarded by `if mail_ops::valid_mailbox(&task, player, mailbox)`, with a catch-all arm that drops the rest. No code changed."
+   }
+  ],
+  "new_gaps": [
+   "Pre-existing flaky test: world::aura_state::tests::a_heartbeat_resist_spell_memorises_its_resist_side fails about 12-15% of runs at base 215d378f too (3/25 runs, plus one more). Its execute_cast root can be resisted by the real hit roll (17% miss for level 60 vs 63), and then no heartbeat entry exists.",
+   "Auction house routing: valid_auctioneer picks the pool from the player's race only. Booty Bay, Gadgetzan and Everlook auctioneers (factions 120/474/855, houseid 7 in GetAuctionHouseEntry) are never routed to the goblin house unless two-side is on or a GM access mode is set.",
+   "MSG_AUCTION_HELLO and auction-mail sender: under AllowTwoSide.Interaction.Auction upstream answers houseId 1, but the port sends 7 (HouseType::Neutral.hello_id).",
+   "settle_sale_mail (AHbot buyout) does not apply Rate.Auction.Cut; upstream GetAuctionCut multiplies by CONFIG_FLOAT_RATE_AUCTION_CUT.",
+   "Logout does not uninvite a player with a pending group invite. Upstream WorldSession::LogoutPlayer calls UninviteFromGroup (non-playerbots build), which also destroys a never-formed group. Separately, upstream removes a normally-logging-out member from a non-raid group.",
+   "None of the questgiver handlers (questgiver_complete_quest, request_reward, etc.) run upstream's CanInteractWithQuestGiver gate.",
+   "CanOpenLock's LOCKTYPE_DISARM_TRAP arm (reqSkillValue = go level * 5) is not ported in open_lock_refusal. Also, upstream clears m_effectSkillInfo.skillId when the spell has a cast item (no skill-up from an item cast); the effect-side skill-up does not know the cast item.",
+   "The party join path (handle_meetingstone_request Join) seeds a group's roles from class roles only. Upstream CalculateLFGRoles uses talent roles for online members when LFG.Matchmaking is on, and counts offline members' classes via GetPlayerClassByGUID."
+  ],
+  "checks": "All green at 56f734b8: cargo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace (6768 passed, 207 skipped; one earlier run hit the pre-existing heartbeat-resist flake listed in new_gaps, which fails at the base too); typos; ast-grep scan (exit 0); cargo run -p docgen -- --check. The ignored real-DBC test the_real_auction_house_dbc_carries_the_deposit_and_cut_percentages was run green against ../data/dbc through a temporary symlink, since removed. All 15 commits are SSH-signed (%G? = G)."
+ },
+ {
+  "branch": "fix/deep-maj-b6-opcodes",
+  "head": "6b4208caa181e9357e2d1dae383019014831b699",
+  "fixed": [
+   {
+    "id": "COVERAGE_outbound_opcodes#F1",
+    "test": "world::tests::a_targeted_is_channeled_spell_announces_its_chain_targets, world::tests::an_untargeted_channel_announces_no_chain_targets, wire server::cooldowns::tests::the_chain_target_list_is_full_width_counted_and_capped_at_32, world::gossip_state::tests::the_spirit_healer_option_asks_the_ghost_to_confirm, world::auction_state::tests::a_cancel_tells_the_online_high_bidder_the_auction_was_removed, world::tests::logging_in_sends_each_timed_items_countdown, world::tests::a_stored_timed_item_sends_its_countdown, wire server::login_session::tests::a_refused_login_names_its_reason, world::tests::debug_play_petdismiss_plays_the_sound_where_the_gm_stands, commands::tests::debug_leaves_parse_at_administrator",
+    "red_seen": true,
+    "files": "crates/wire/src/opcodes.rs, crates/wire/src/server/{cooldowns,death,auction,chat_notices,login_session,sound}.rs, crates/world-core/src/world.rs, crates/world-core/src/world/{cast_state,gossip_state,generic_effects,auction_state,loot_state}.rs, crates/world-core/src/{spells,commands}.rs, bin/vanilla-world/src/server.rs, docs/gm-commands.md (regenerated)",
+    "summary": "Re-measured at this HEAD: of the 37, only 7 were still never sent (everything else was built by earlier batches or is dead upstream). Six are now built. (1) SMSG_SPELL_UPDATE_CHAIN_TARGETS is sent from start_spell_channel (commit 0e3d8904). (2) SMSG_SPIRIT_HEALER_CONFIRM: the gossip SPIRITHEALER arm now has the healer cast 17251 for the ghost, and its dummy arm asks the ghost to confirm. Before, the click resurrected straight away (c7ce7dfb). (3) SMSG_AUCTION_REMOVED_NOTIFICATION goes to an online high bidder when the seller cancels (9f31bc47). (4) SMSG_ITEM_TIME_UPDATE is sent at login and when a fresh timed item is stored (e0acfb8b). (5) SMSG_CHARACTER_LOGIN_FAILED: NO_CHARACTER plus a kick when the character cannot be loaded, and FAILED/DUPLICATE for a login sent from in-world; adds WorldHandle::is_online (985951f9). (6) SMSG_PET_DISMISS_SOUND through the new SEC_MODERATOR command .debug play petdismiss (baf8c736). The seventh, SMSG_CHAT_RESTRICTED, is listed under not_fixed. The login-failed glue in server.rs is covered only through its wire builder and decision function. The e2e harness is #[ignore]d."
+   },
+   {
+    "id": "COVERAGE_outbound_opcodes#F3",
+    "test": "world::tests::each_modify_speed_command_moves_its_own_move_types, world::tests::set_walk_announces_only_a_real_flip_of_the_walk_flag",
+    "red_seen": true,
+    "files": "crates/wire/src/server/movement_force.rs, crates/world-core/src/entities.rs (GmSpeeds), crates/world-core/src/{maps,session,update}.rs, crates/world-core/src/entities/player/load.rs, crates/world-core/src/motion/motion_master.rs, crates/world-core/src/world.rs, crates/world-core/src/world/motion_state.rs",
+    "summary": "Re-ran the any-reference diff. The movement opcodes the name diff hid and that are still unsent are: the walk half of SetSpeed2Opc_table, swim-back and turn-rate, SPLINE_MOVE_SET_WALK_MODE/RUN_MODE, START/STOP_SWIM, and MONSTER_MOVE_TRANSPORT. Built: (a) The walk-speed pair. `.modify aspeed` now moves walk, run and swim, `.modify swim` only swim, and `.modify bwalk` only the backpedal (upstream Level1.cpp). The port had pointed all three at the run multiplier. refresh_walk_speed sends SMSG_FORCE_WALK_SPEED_CHANGE and SMSG_SPLINE_SET_WALK_SPEED (bd3f6226). (b) Creature::SetWalk walk/run-mode broadcasts. MotionMaster now tracks MOVEFLAG_WALK_MODE, written by spline launches and by SetWalk. Every SetWalk path goes through set_creature_ooc_run, which broadcasts SET_WALK_MODE/SET_RUN_MODE only on a real flip (f54a0d47). The other opcodes are listed under not_fixed."
+   },
+   {
+    "id": "GAP-kinelory-wp19-facing",
+    "test": "content eastern_kingdoms::arathi_highlands::kinelory_tests::at_the_escape_point_kinelory_turns_to_her_escort, ...::at_the_hand_off_kinelory_turns_to_quae",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/arathi_highlands.rs",
+    "summary": "Waypoint 19 now has Kinelory face the player she is escorting (SetFacingToObject). Waypoint 34 was also missing upstream's SetFacingToObject(pQuae) and now has it (d9d18869)."
+   },
+   {
+    "id": "GAP-melizza-clear-temporary-faction",
+    "test": "content kalimdor::desolace::melizza_tests::the_reward_beat_ends_melizzas_escort_faction",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/desolace.rs",
+    "summary": "The reward beat now calls clear_faction_temporary before SetRun/unpause, as upstream does at desolace.cpp:376. The doc comment that called the old behaviour an adaptation is removed (45f65125)."
+   },
+   {
+    "id": "GAP-daphne-say-ds-start",
+    "test": "content eastern_kingdoms::westfall::daphne_tests::daphne_speaks_as_the_escort_starts",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/westfall.rs, crates/world-core/src/world/testkit.rs (with_script_texts, sent_opcodes)",
+    "summary": "QuestAccept now says SAY_DS_START (-1000293) before Start(true) (0a1aebcb)."
+   },
+   {
+    "id": "GAP-galen-cage-reset",
+    "test": "content eastern_kingdoms::swamp_of_sorrows::tests::the_cage_closes_behind_galen_at_the_first_waypoint, ...::caged_galen_calls_for_help_every_six_seconds_until_escorted",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/swamp_of_sorrows.rs, crates/world-core/src/world.rs (ScriptCtx::reset_door), crates/world-core/src/world/testkit.rs (gameobject_state)",
+    "summary": "Confirmed real: the cage stayed open until its own auto-close. WaypointReached(1) now calls ResetDoorOrButton, and WaypointStart reuses the remembered cage guid. Two adjacent gaps in the same script are fixed too: the missing 6 s SAY_PERIODIC while not escorting, and waypoint 23, which ended the escort where upstream pauses it (a76c1776)."
+   },
+   {
+    "id": "GAP-escort-range-3d-bounding",
+    "test": "world::tests::the_escort_tether_is_three_dimensional_and_padded_by_combat_reach",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Added MapState::within_dist_in_map, a port of _IsWithinDist: 3D distance, padded by both units' combat reach, strict <. player_or_group_within (escort and follower range checks) and follower_leader's heir search now use it instead of horizontal_distance (1321759f)."
+   },
+   {
+    "id": "GAP-followerai-returning",
+    "test": "world::tests::a_quest_follower_returns_to_its_fights_start_and_heels_on_the_new_leader",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/escort_state.rs, crates/world-core/src/world/motion_state.rs",
+    "summary": "Modelled the POINT_COMBAT_START return and the STATE_FOLLOW_RETURNING re-arm. After a fight, a chasing follower now walks back to its combat start position instead of running home (which went through the 150 yd leash respawn). On arrival it is marked returning, or despawned if no leader is left. The next check re-arms the follow on whoever GetLeaderForFollower returns now and skips that round's range check. SetFollowPaused now records STATE_FOLLOW_PAUSED, ignores a completed follow, and re-leads on resume (342fc83e)."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "COVERAGE_outbound_opcodes#F1 (SMSG_CHAT_RESTRICTED)",
+    "reason": "Dead upstream. WorldSession::SendChatRestrictedNotice (ChatHandler.cpp:830) has no caller anywhere in src: rg finds only its declaration (WorldSession.h:709) and its definition. The other F1 names the report already ruled out are unchanged: SMSG_PET_CAST_FAILED and SMSG_ATTACKSWING_NOTSTANDING have no callers; WARDEN_DATA and GAMEOBJECT_SPAWN_ANIM_OBSOLETE are absent on purpose. Every other F1 opcode already has a wire builder that is called from outside wire."
+   },
+   {
+    "id": "COVERAGE_outbound_opcodes#F3 (SMSG_MONSTER_MOVE_TRANSPORT)",
+    "reason": "Needs infrastructure this port lacks. Upstream sends it whenever MoveSplineInit launches a spline for a unit aboard a transport, most often a player's pet, which GenericTransport::AddPetToTransport boards with its owner. The port only carries PLAYERS aboard (sim.transport.aboard), has no creature or pet passengers, and builds every spline in world coordinates. What is needed: (1) creature/pet passenger state on transports (AddPassenger/AddPetToTransport, carried in Transport::Update); (2) transport-local spline building (CalculatePassengerOffset) in the monster-move builder, with the transport's packed guid after the mover guid."
+   },
+   {
+    "id": "COVERAGE_outbound_opcodes#F3 (SWIM_BACK / TURN_RATE / SPLINE_MOVE_START_SWIM / STOP_SWIM)",
+    "reason": "Unreachable upstream. Nothing calls UpdateSpeed or SetSpeedRate with MOVE_SWIM_BACK or MOVE_TURN_RATE. Level1.cpp:994 has its MOVE_TURN line commented out, and UpdateSpeed returns early for MOVE_SWIM_BACK. The only other route is MovementHandler.cpp:466, which corrects a FORCE_*_ACK, and the client only sends that ACK after a forced change of the same type, which nothing sends. Unit::SetSwim (Unit.cpp:12384), the only sender of SMSG_SPLINE_MOVE_START_SWIM/STOP_SWIM, has no caller in src. The remaining F3 names are only in comments, warden code or PlayerBot code: AURA_UPDATE_ALL, SET_AURA_SINGLE, CAST_FAIL(ED), CHEAT_CHECKS/MEM_CHECKS/HASH_REQUEST/MODULE_*, DB_REPLY, GM_MESSAGECHAT, TALENTS_INVOLUNTARILY_RESET."
+   },
+   {
+    "id": "GAP-defias-traitor-wp94-despawn",
+    "reason": "Not a divergence at this HEAD; the data decides the ordering. vanilla.waypoint_path pathid 467 point 94 has waittime 5000. Upstream: WaypointReached(94) queues ForcedDespawn(3000, onlyAlive). EXTERNAL_WAYPOINT_FINISHED_LAST, which triggers the instant respawn, only fires when the generator starts the next move after the 5 s wait (WaypointMovementGenerator.cpp:337-342). So the delayed despawn fires first on a live creature, and he comes back on his normal respawn timer. The port does the same: despawn_after(3000) runs while the escort holds the last node for 5 s, then tick_escorts drops the escort of a gone creature, so end_escort_despawn's instant respawn never runs."
+   }
+  ],
+  "new_gaps": [
+   "Flaky test (not from this batch): world::aura_state::tests::a_heartbeat_resist_spell_memorises_its_resist_side does a real cast against a level-63 mob with a 17% miss chance and then asserts the root landed, so it fails about 1 run in 6 (seen 1 of 6 reruns).",
+   "npc_escortAI/FollowerAI::AssistPlayerInCombatAgainst (escort_ai.cpp:60-95, follower_ai.cpp:30-65) is not ported. Escorts and followers never join a fight against whoever attacks their player. rg AssistPlayerInCombat over crates/world-core finds nothing.",
+   "Creature base walk/run speed is per-entry template only (creature_base_speeds). Unit::UpdateModelData's SetBaseWalkSpeed/SetBaseRunSpeed from creature_model_info.SpeedWalk/SpeedRun on a display change is not modelled, so a morph never re-speeds the creature or sends SMSG_SPLINE_SET_WALK_SPEED.",
+   "GM speed multipliers (Player::gm_speed and gm_speeds) persist and multiply every later speed recompute. Upstream's .modify ratio is a one-shot UpdateSpeed argument, lost at the next aura-driven UpdateSpeed.",
+   "SMSG_ITEM_TIME_UPDATE is now sent only at login and through finish_loot_store. Upstream also sends it from every _StoreItem/EquipItem/QuickEquipItem, including bag moves, swaps, trade receive and mail take. The paths in trade_ops.rs, mail_ops.rs and the inventory move code that push into player.items without finish_loot_store do not send it.",
+   "There is no ScriptCtx verb for SetWalk on ANOTHER creature (only set_escort_run on self). Many upstream scripts call summon->SetWalk(false) (stratholme, BRD, stormwind_city and others); the port skips them, for example shadowfang_keep.rs:965's 'cosmetic detail' comment.",
+   "crates/content/src/eastern_kingdoms/westfall.rs DaphneStilwellAi::send_wave still uses #[allow(clippy::cast_possible_truncation, ...)], which breaks the #[expect] rule.",
+   "The quest follower's walk back from a fight now uses a point move. It skips the 150 yd leash respawn, as upstream does, but also skips addon-aura replay and the JustReachedHome hooks, which upstream's FollowerAI path also never fires. Any port follower script that relied on just_reached_home after a fight should be re-checked."
+  ],
+  "checks": "All run at HEAD 6b4208ca with CARGO_TARGET_DIR=~/.cache/omangos-fix-2 SQLX_OFFLINE=true. cargo fmt --check: clean. cargo clippy --workspace --all-targets -- -D warnings: clean. cargo clippy -p world-core --no-default-features --all-targets -- -D warnings: clean. cargo nextest run --workspace: 6766 passed, 206 skipped. typos: clean. ast-grep scan: clean. cargo run -p docgen -- --check: clean (docs/gm-commands.md regenerated for .debug play petdismiss). All 15 commits are SSH-signed (%G? = G). Each new test was seen failing on its assertion with the fix mutated out, except two: the login-failed and pet-dismiss tests pin new functions that did not exist before, so their red was a compile failure."
+ },
+ {
+  "branch": "fix/deep-maj-b6-content",
+  "head": "63299f82",
+  "fixed": [
+   {
+    "id": "GAP-static-spawn-spawnflags",
+    "test": "world-core entities::world_load::tests::a_spawn_templates_spawn_flags_set_run_hover_and_levitate; world::entry_reset_tests::a_run_on_spawn_static_spawn_runs_in_every_life",
+    "red_seen": true,
+    "files": "crates/world-core/src/entities/world_load.rs, crates/world-core/src/entities.rs (Creature::spawn_runs), crates/world-core/src/world.rs (place_creature, respawn_creature), .sqlx query cache (one file replaced), Creature literal sites",
+    "summary": "The spawn-template loader now reads spawnflags. apply_spawn_template sets hover/levitating and a new Creature::spawn_runs. place_creature and the non-group respawn re-apply RUN_ON_SPAWN as creature_runs_ooc, matching Creature::UpdateEntry :446-452 and JUST_ALIVED's SetWalk(true,true) followed by ResetEntry. Commit e8bc9aec."
+   },
+   {
+    "id": "GAP-pull_wander_followers-snap",
+    "test": "world-core world::collision_position::tests::a_formation_follower_travels_to_its_slot_at_the_leaders_pace (+ updated a_formation_slot_behind_a_wall_is_not_written_into_the_wall)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (pull_wander_followers, formation_slot_path), crates/world-core/src/world/wander_state.rs (WanderFormation/WanderSlot), crates/world-core/src/world/collision_position.rs",
+    "summary": "Ported FormationMovementGenerator::BuildPath's master-moving branch: slot points are taken along the leader's path (cut at distAhead, turns softened by m_lastAngle /5 or /20, routed on the navmesh unless FOLLOWERS_WILL_NOT_PATHFIND). Each follower gets a spline on its own motion master at slave distance / master time, clamped to [1, 1.5x leader speed], facing the leader's heading. Followers are no longer moved with update_position or sent a fixed walk point-move. Commits cdc90795 and 4855e154 (the clippy split)."
+   },
+   {
+    "id": "GAP-evade-home-anchor",
+    "test": "world-core motion::motion_master::tests::a_patrol_resets_to_where_it_last_stood_on_its_path; world::entry_reset_tests::an_evading_patrol_runs_home_to_the_node_it_last_stood_at; world::entry_reset_tests::an_evade_with_no_fight_behind_it_runs_home_to_the_spawn_point",
+    "red_seen": true,
+    "files": "crates/world-core/src/motion/motion_master.rs (MovementGenerator::reset_position, WaypointGenerator m_resetPoint, MotionMaster::default_reset_position), crates/world-core/src/world.rs (evade_inner, evade_anchor, enter_evade, lost-victim and .npc evade callers; evade_creature_home in be255f14)",
+    "summary": "The order is now HomeMovementGenerator::_setTargetLocation's: the default generator's GetResetPosition first (a waypoint's path start or last OnArrived node; mid-leg interrupts defer), then the combat start position, then the respawn coord. Before, callers that had never fought used the creature's current spot. Commit 3fa49c82."
+   },
+   {
+    "id": "GAP-face_unit_to-spline",
+    "test": "world-core world::entry_reset_tests::a_scripted_facing_stops_a_walking_creature_where_it_stands",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (face_unit_to)",
+    "summary": "SetFacingTo now snaps the unit to its spline cursor and clears the in-flight motion-master leg before it turns in place, as the empty-path MoveSplineInit::Launch does. Commit 3dadf47f."
+   },
+   {
+    "id": "GAP-EffectDummy-8606-16378",
+    "test": "world-core world::generic_effects_tests::summon_cyclonian_summons_him_at_the_destination; world::generic_effects_tests::temperature_reading_credits_only_the_completion_spawn",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/generic_effects.rs, crates/world-core/src/world/generic_effects_tests.rs",
+    "summary": "8606 summons 6239 at the cast destination as TEMPSPAWN_TIMED_OOC_DESPAWN 30 s and does nothing without a destination. 16378 makes each of the five Charred Vale spawn guids say one of its script_texts lines at the player; 23716 also calls group_event_credit for its entry (q.974). Commit a7948b63."
+   },
+   {
+    "id": "GAP-DireMaul-King-Gordok",
+    "test": "content kalimdor::dire_maul::tests::king_gordoks_death_makes_the_surviving_ogres_surrender_and_calls_mizzle (extended); world-core world::entry_reset_tests::a_conditional_evade_only_touches_a_fighting_creature",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/dire_maul.rs, crates/world-core/src/scripts.rs (MapEffect::EvadeCreatureIfEngaged, SummonCreatureOnPath.summoner), crates/world-core/src/world.rs, the other SummonCreatureOnPath producers (summoner EMPTY)",
+    "summary": "Kromcrush now evades only if he has a victim and Cho'rush always evades. Mizzle is summoned with Cho'rush as spawner. Commit be255f14."
+   },
+   {
+    "id": "GAP-Moonglade-Remulos-phantasm",
+    "test": "content kalimdor::moonglade::tests::a_nightmare_phantasm_turns_hostile_and_attacks_remulos",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/moonglade.rs",
+    "summary": "JustSummoned's order is now ported: on_summoned sets each Nightmare Phantasm to faction 14 and then starts its attack on Remulos. Before, the attack came from the summon call and the faction never changed. Commit 16169721."
+   },
+   {
+    "id": "GAP-ZulFarrak-Zumrah-reset",
+    "test": "content kalimdor::zulfarrak::zumrah_tests::zumrah_stays_hostile_through_a_wipe",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/zulfarrak.rs",
+    "summary": "Reset rewinds only the timers and keeps turned_hostile. It no longer restores faction 35 or IMMUNE_TO_PLAYER, so after a wipe he stays hostile until he respawns. Commit 06e5a885."
+   },
+   {
+    "id": "GAP-Stratholme-Aurius",
+    "test": "content eastern_kingdoms::stratholme::instance_tests::enlisted_aurius_joins_when_the_baron_is_engaged (updated)",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/stratholme.rs",
+    "summary": "Aurius now gets SetCreatureFactionTemporary followed by CreatureAttackCreature(aurius, baron), and the join requires the Baron to be in storage, as upstream. This replaces EngageCreature, which sent him at the zone's players. The existing test now asserts the targeted attack and that no zone engage happens. Commit 7ebf6c22."
+   },
+   {
+    "id": "GAP-BRD-patron-reactions",
+    "test": "content eastern_kingdoms::blackrock_depths::patron_tests::{pluggers_death_stands_the_patrons_up_and_sends_rocknot_and_nagmara_off, after_the_riot_patrons_spawn_standing_and_rocknot_is_gone, the_shattered_keg_angers_only_the_patrons_beside_it, idle_patrons_laugh_cheer_and_exclaim_until_the_event_is_over}; world-core world::entry_reset_tests::a_map_effect_clears_a_creatures_emote_state",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/blackrock_depths.rs, crates/world-core/src/scripts.rs (MapScript::on_object_create_at, MapEffect::SetCreatureEmoteState), crates/world-core/src/world.rs",
+    "summary": "Ported all of HandleBarPatrons: PATRON_EMOTE (every second, about 4% of patrons play an aPatronsEmotes emote), PATRON_PISSED (weighted lines from patrons within 18 yd 2D of the keg and not below it), and PATRON_HOSTILE (stand, clear emote state, wander 2 yd; Rocknot says his line and despawns; Nagmara casts Vanish and despawns). OnCreatureCreate after the riot also sets stand state and despawns Rocknot and Nagmara. Commits 41755d14 and 815aebc8."
+   },
+   {
+    "id": "GAP-TombOfSeven-living-respawn",
+    "test": "world-core world::entry_reset_tests::a_respawn_leaves_a_living_creature_alone (a_scripted_faction_swap_reverts_on_respawn_only_when_its_mask_says_so updated)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (respawn_creature), crates/content/src/eastern_kingdoms/blackrock_depths.rs (comment)",
+    "summary": "respawn_creature now does nothing for a living creature, as Creature::Respawn does. Every caller was checked: timers, linked respawns, pools, MapEffect::RespawnCreature and ScriptCtx all meant dead creatures only. A living Tomb dwarf therefore keeps walking home. An existing test that respawned living creatures now kills them first. Commit b45b2f07."
+   },
+   {
+    "id": "GAP-Noth-balcony-2-3-tests",
+    "test": "content eastern_kingdoms::naxxramas::encounter_tests::noths_second_balcony_adds_guardians_every_forty_five_seconds; noths_third_balcony_brings_constructs_every_sixty_seconds",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/naxxramas/encounter_tests.rs, crates/content/src/eastern_kingdoms/naxxramas.rs (comment), docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Added tests for the second and third balconies, checked by mutation. Writing them found an upstream bug: NOTH_PHASE_GROUND writes the 110 s / 180 s re-arm into its own action and then disables it, so upstream Noth only ever does one balcony. The port already re-arms the balcony. This is now documented as '## U?? \u2014 Noth never returns to his balcony' and referenced from return_ground. Commits 0b477055 and 63299f82."
+   },
+   {
+    "id": "GAP-SEND_TAXI-flights",
+    "test": "world-core world::lifecycle_tests::a_send_taxi_cast_flies_an_unpaid_undiscovered_mounted_rider (the_send_taxi_effect_activates_the_misc_value_taxi_path updated)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/taxi_state.rs (TaxiActivator, activate_taxi_path_to, activate_taxi_by_spell, prepare_cast_rider, cast_rider_refusal), crates/world-core/src/world.rs (MapCommand::SpellTaxi, effect_send_taxi)",
+    "summary": "SEND_TAXI now goes through the cast case of ActivateTaxiPathTo. It does not ask GetNPCIfCanInteractWith and skips the discovered-node gate. It removes MOUNTED and a disallowed shapeshift, and interrupts generic and channelled spells other than the casting spell plus auto-repeat. The flight is free (no discount, so not commercial). A rider already flying gets UNSPECIFIED_SERVER_ERROR. Commit bc7dadb1."
+   },
+   {
+    "id": "GAP-far-teleport-lock-ladder",
+    "test": "world-core world::far_teleport::tests::{a_far_teleport_with_no_trigger_is_judged_by_the_destination_entrance, a_far_teleport_into_a_dungeon_asks_the_registry_and_honours_a_refusal, a_refused_arrival_is_sent_back_to_where_it_came_from}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/far_teleport.rs, crates/world-core/src/world.rs (MapCommand::FarTeleportLocked, send_transfer_aborted_by_lock_status, registry transfer-arm arrival gate, worldport_arrival, teleport_player_far origin), crates/world-core/src/entities.rs (Player::transfer_origin/arrival_refused) + Player literal sites",
+    "summary": "begin_far_teleport now runs the ladder for other non-BG maps over GetMapEntranceTrigger. A non-dungeon destination is judged locally; a dungeon asks the registry and continues on FarTeleportLocked. The area-trigger paths use begin_far_teleport_through_trigger. On arrival the registry runs the ladder again (not forceAllChecks, judged from the origin map), and the destination's worldport_arrival sends a refused player back to the recorded origin (position and copy), or home if that is refused too. Commit 1770452f."
+   },
+   {
+    "id": "GAP-reapply_stored_auras-stale-doc",
+    "test": "n/a (doc comment only)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "The DIVERGENCE note now says the key is (character_guid, spell, caster_guid), as since migration 0078. Commit c49de008."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-mode38-GetGOTarget",
+    "reason": "No observable effect on classic data, so no code was changed. Upstream sends a mode-38 gameobject hit to the effect's GO list and leaves the unit list empty. All three classic mode-38 GO effects were checked against the live DB. 28806 effect 2 DUMMY has no SpellScript, no EffectDummy case and no dbscripts_on_spell rows. 24731's EffectScriptEffect case reads unitTarget only. 19250's dbscripts_on_spell rows find their objects through buddy search, and its implicitType is TARGET_TYPE_UNIT, so ScriptsStart never receives gameObjTarget. Exposing it faithfully would mean splitting the unit and GO target per effect slot through execute_cast_inner and land_spell: the resolved GO set would ride to the landing (e.g. sim.cast keyed by caster, like dests), gameobject_target would be set for that slot's effects, and the cast's unit target would be dropped for that slot. There is a related risk: the port keeps the cast's own unit target for that slot. That only matters if a future handler acts on unitTarget for a GO-resolved mode-38 slot."
+   },
+   {
+    "id": "GAP-BWL-SPELL_POSSESS-8302",
+    "reason": "Not a divergence. Upstream ProcessEventIdRazorgorePossess (boss_razorgore.cpp:216-226) returns true on every path, so the dbscripts_on_event 8302 rows (0 ms cast 23014; 90 s remove 23014 and cast 23958) never run there. RazorgorePossessEvent::suppresses_default() == true is the faithful port. The 90 s cleanup is done by PossessRazorgore::on_remove and on_apply, as upstream's PossessRazorgore aura script does. SPELL_POSSESS is #[cfg(test)] because only tests name it."
+   }
+  ],
+  "new_gaps": [
+   "Moonglade npc_keeper_remulosAI::JustSummoned NPC_NIGHTHAVEN_DEFENDER arm is unported. Upstream adds each defender to m_defendersList, SetWalk(false) and MoveWaypoint(0); tops up only MAX_DEFENDERS - list.size() per wave; despawns the list in DoDespawnSummoned; and re-paths them in SummonedJustReachedHome. The port summons a fixed set with no path and no tracking (crates/content/src/kalimdor/moonglade.rs summon_wave/on_summoned).",
+   "SEND_TAXI cast arm: upstream's isLogingOut() PLAYER_BUSY gate cannot be read map-side, because the logout countdown lives only in the session. activate_taxi_by_spell passes logging_out=false.",
+   "Upstream's activation order: HandleActivateTaxiOpcode checks the taximask (NOT_VISITED) before ActivateTaxiPathTo's busy, mounted and shapeshift rungs. The port's flight-master path runs the rider refusals first, so a mounted rider with an undiscovered node gets ALREADY_MOUNTED where upstream gives NOT_VISITED.",
+   "ActivateTaxiPathTo's UnsummonPetTemporaryIfAny() has no counterpart in activate_taxi_path_to / begin_taxi_flight (not verified whether begin_taxi_flight dismisses the pet).",
+   "Instance resolution for a no-trigger far teleport into a dungeon (e.g. a summon): the player's instance_id stays at the source copy's id, not FRESH_INSTANCE, so the registry's resolve_instance_id may treat it as Fixed(source id). This was not changed here.",
+   "dbscripts command 30 SCRIPT_COMMAND_SEND_TAXI_PATH (ScriptMgr.cpp:2559-2566, the scripted ActivateTaxiPathTo arm with spellid 0, which requires a mount model) has no port. The local DB has 0 rows using it.",
+   "Dire Maul SummonCreatureOnPath producers in other instances (Scholomance necrofiend, Sunken Temple suppressor, BRS elites, Zul'Farrak) still pass summoner EMPTY. Each upstream SummonCreature call site should be checked to see whether it summons through a creature.",
+   "WaypointGenerator now records m_resetPoint, and escort.patrols[guid].reset_point (used by reset_orientation) records the same upstream member; the two sources of truth could be merged."
+  ],
+  "checks": "Final run at 63299f82, all passing: cargo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace (6771 passed, 206 skipped); cargo test --workspace --doc; typos (exit 0); ast-grep scan (exit 0); taplo fmt --check; cargo run -p docgen -- --check. All 18 commits are SSH-signed (G). For each fix RED was seen before the change, either from a mutation of the fix or by running the new test against the old code (Aurius). The spawnflags query cache file was regenerated with an online build against the local DB, then copied into .sqlx; the stale query file was removed. Nothing was verified live."
+ }
+]

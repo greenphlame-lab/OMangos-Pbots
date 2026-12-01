@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, mount, stand_state, sheath_state, emote, auras\n         FROM vanilla.creature_template_addon",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_template_addon",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mount",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_template_addon",
+            "name": "mount"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "stand_state",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_template_addon",
+            "name": "stand_state"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sheath_state",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_template_addon",
+            "name": "sheath_state"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "emote",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_template_addon",
+            "name": "emote"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "auras",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_template_addon",
+            "name": "auras"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "ec587e4538a541512e3ff89a630ab7d6cd447ed5960a21615241f3d10b73b933"
+}

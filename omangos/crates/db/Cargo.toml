@@ -1,0 +1,19 @@
+[package]
+name        = "db"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Postgres access layer: connection config, pools, and committed schema migrations."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde     = { workspace = true }
+sqlx      = { workspace = true }
+thiserror = { workspace = true }
+tracing   = { workspace = true }
+
+[dev-dependencies]
+toml = { workspace = true }

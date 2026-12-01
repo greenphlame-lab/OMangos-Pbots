@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT faction, quest_rate, creature_rate, spell_rate FROM vanilla.reputation_reward_rate",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "faction",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_reward_rate",
+            "name": "faction"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "quest_rate",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_reward_rate",
+            "name": "quest_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "creature_rate",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_reward_rate",
+            "name": "creature_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "spell_rate",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reputation_reward_rate",
+            "name": "spell_rate"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f217c0412cb3e96c85999561dc94ec25674d412547c7a289938c6e01823ee57e"
+}

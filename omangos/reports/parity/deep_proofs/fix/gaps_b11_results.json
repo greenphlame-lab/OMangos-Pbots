@@ -1,0 +1,82 @@
+[
+ {
+  "branch": "fix/deep-gap11-nav",
+  "head": "a40ab968e8c683612a7d17ad30934d91289689f8",
+  "fixed": [
+   {
+    "id": "GAP-formation UpdateAllowedPositionZ (gap follow-up 10)",
+    "test": "world::pathfinder_route_tests::a_swimming_formation_follower_keeps_its_leaders_depth (+ update_allowed_position_z_dispatches_on_what_it_is_called_on)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/normalize_z.rs, crates/world-core/src/world.rs, crates/world-core/src/world/collision_position.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit 7cb2d238. New MapState::object_allowed_position_z sends a unit to Unit::UpdateAllowedPositionZ (unit_allowed_position_z over allowed_z_shape) and anything else to the bare ground height. formation_slot_path now pushes each point through it. MovePositionToFirstCollision's probe (collision_position.rs) also had to change, or the formation fix would have no visible effect: BuildPath projects every slot through it, and that probe ground-snapped units. The probe's allowed_position_z now takes the mover, and a new ground_height serves Unit::AdjustZForCollision (Map::GetHeight). Four existing tests that read Map::GetHeight directly now call ground_height. Mutation-checked: reverting either the formation push or the probe makes the formation test fail."
+   },
+   {
+    "id": "GAP-GetNearPointAt searcher snap (gap follow-up 10)",
+    "test": "world::pathfinder_route_tests::a_near_point_for_a_swimming_searcher_keeps_its_depth",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit 7cb2d238. snap_near_point_z now calls the searcher's own UpdateAllowedPositionZ through object_allowed_position_z, so a unit searcher gets the swim/fly clamp. With no searcher it keeps UpdateGroundPositionZ (+0.05)."
+   },
+   {
+    "id": "GAP-transport deck legs under PathFinder.NormalizeZ (gap follow-up 10)",
+    "test": "world::tests::normalize_z_regrounds_a_passengers_deck_leg_through_the_world_frame",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit d8033f08. With the option on, apply_leg_timed's deck branch now re-grounds the deck-local controls (from deck_route or the straight shortcut) through the world frame: deck.to_world, then normalize_path_z (the mover's UpdateAllowedPositionZ), then deck.to_local. This is upstream NormalizePath's CalculatePassengerPosition / UpdateAllowedPositionZ / CalculatePassengerOffset round trip. With the option off (the default) nothing changes."
+   },
+   {
+    "id": "GAP-GetCollisionHeight stand-ins (gap follow-up 10)",
+    "test": "world::entry_reset_tests::a_creature_too_tall_for_the_water_at_its_spawn_does_not_swim; world::pathfinder_route_tests::a_pets_path_is_sighted_at_its_own_collision_height; world::tests::a_chain_hop_is_sighted_at_each_units_collision_height",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/map_data_reads.rs, crates/world-core/src/world/party_area_targets.rs, crates/world-core/src/world/entry_reset_tests.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Commit a40ab968. Added MapData::model_collision_height(display, scale), which unit_collision_height now uses, and MapData::object_collision_height (a unit's height, 0 for anything else). creature_swims_at_spawn reads the spawning creature's own model and scale. pet_has_path_to lifts each path leg by unit_collision_height(pet). point_within_los now takes a lift for each end in place of the flat EYE_HEIGHT 2.0. Each check gets the lifts upstream gives it: target height at both ends for LOS_SRC/LOS_DEST (area gathers, script AoE, party modes 33/34); each unit's own height for chain hops and for party mode 20 (IsWithinLOSInMap(caster)). Mutation-checked: all three tests fail when their fix is reverted."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "pet_has_path_to (crates/world-core/src/world.rs, CheckPathToTarget port) picks its goal with nav.height_at(gx, gy, to.z) at attack distance. Upstream's goal is target->GetNearPoint(pet, ..., pet->GetObjectBoundingRadius(), attackDistance, angle, target->IsInWater()), which brings the ObjectPosSelector angle sweep, the |init_z - z| < dist and LOS tests, and the pet's own UpdateAllowedPositionZ (swim/fly). MapState::near_point already implements all of that and could be reused.",
+   "spell_area_targets (world.rs, the `!ignores_los && !self.point_within_los(&center, ...)` gate) LOS-checks every gathered unit from the gather centre with the target's height at both ends, i.e. as TARGET_LOS_SRC/DEST. Rows that keep SpellTargetInfoTable's default TARGET_LOS_CASTER (e.g. TARGET_ENUM_UNITS_ENEMY_WITHIN_CASTER_RANGE 36, and rows centred on a unit) should instead test target eye to caster position plus the caster's GetCollisionHeight (IsWithinLOSInMap(caster)). The port carries no per-enumerator los column."
+  ],
+  "checks": "All run across the whole workspace at HEAD a40ab968, all green. cargo fmt --check passed (exit 0). cargo clippy --workspace --all-targets -- -D warnings was clean. cargo clippy -p world-core --no-default-features --all-targets -- -D warnings was clean. cargo nextest run --workspace: 7697 passed, 0 failed, 220 skipped. typos: exit 0. ast-grep scan: exit 0. Every commit is SSH-signed (good signature on 7cb2d238 checked). The mutation-check backups live in /home/cg/.cache/omangos-fix-1/bak, inside CARGO_TARGET_DIR."
+ },
+ {
+  "branch": "fix/deep-gap11-content",
+  "head": "f6e16eaf",
+  "fixed": [
+   {
+    "id": "GAP-mode51-sentinel-sweep-cost",
+    "test": "maps::tests::a_map_wide_sweep_does_not_probe_every_cell_of_the_map, maps::tests::a_map_wide_sweep_finds_what_the_cell_walk_finds_in_the_same_order",
+    "red_seen": true,
+    "files": "crates/world-core/src/maps.rs",
+    "summary": "Checked the live DB. Heigan's Plague Wave Effect 1-4 (30116-30119) are mode 51 with EffectRadiusIndex 28 (the 50000 sentinel) on all 3 ACTIVATE_OBJECT slots, so each wave probed about 786k cells (about 64 ms per slot in a test build). Upstream visits with the raw radius too, so what the search finds stays the same. Only the cost is fixed: Map::entities_within now walks just the occupied cells inside the rectangle, sorted X-major, when the rectangle has more cells than the map has occupied. Same answer, same order. The cost test took 12.7 s for 200 sweeps before the fix (red) and microseconds after. Commit 753c9078."
+   },
+   {
+    "id": "GAP-script-target-go-reach-sizefactor",
+    "test": "world::tests::the_gameobject_script_target_modes_measure_reach_as_upstream_does, world::script_near_caster::tests::a_gameobject_script_target_reach_adds_the_casters_combat_reach",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/script_near_caster.rs",
+    "summary": "Mode 40 (AllGameObjectEntriesListInObjectRangeCheck -> IsWithinDistInMap) and the mode-38 GO, GO-guid and string-id arms (IsWithinDist) now compare dist < radius + caster combat reach + 0, through _IsWithinDist. Upstream's sizefactor is GetCombatReach, not the bounding radius. Mode 51 uses the other check, AllGameObjectEntriesListInPosRangeCheck (GetDistance with DIST_CALC_COMBAT_REACH off the GO's own 0 reach), so it now compares strictly with dist < radius. The sweep radius is widened to match. Commit 850410bb."
+   },
+   {
+    "id": "GAP-dbscripts-respawn-go-despawnDelay-0",
+    "test": "world::tests::a_raise_command_with_a_zero_time_stands_for_good (updated)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/go_use_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Decided this is an upstream bug. Only these 4 rows have despawnDelay 0, and all of them name -180 objects (GO guids 46424/46425/46429 and 176088 guid 99885). Upstream treated a delay below 5 as 5 s until dd44c8b3a (2018) dropped that floor in passing, and vmangos still has the floor. vmangos also gives the same events explicit delays: 60 s for the wells (migration 20210312231945) and 180 s for the Forward Camp (20230602125230). A RESPAWN_GAMEOBJECT step with a 0 delay now uses GoUptime::OwnWindow, so these objects stand 180 s. `.gobject respawn 0` still stands an object for good. The existing test pinned the indefinite stand and was updated. Logged as UPSTREAM_BUGS.md U?? 'SCRIPT_COMMAND_RESPAWN_GAMEOBJECT with despawnDelay 0 never despawns'. Commit 2cd3e6a2, with a doc backtick fix in f6e16eaf."
+   },
+   {
+    "id": "GAP-felvine-shards-minute",
+    "test": "kalimdor::dire_maul::tests::alzzins_death_respawns_the_felvine_shard (updated)",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/dire_maul.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Decided this is an upstream bug. Of all the loot-chest calls I surveyed (the DoRespawnGameObject calls under ScriptDevAI/scripts), it is the only one with no time. Every sibling passes HOUR (Uldaman, Deadmines and Wailing Caverns chests, BRD Arena Spoils and Chest of the Seven, Cache of the Firelord) or 30*MINUTE (Four Horsemen). The shards carry -604800, the same as the Cache of the Firelord and the Four Horsemen Chest. vmangos has the same bare call, but it comes from the shared SD2 source, so it is not separate evidence. The shards now stand for an HOUR (FELVINE_SHARD_STAND_SECS). The existing test pinned 60 s and was updated. Logged as UPSTREAM_BUGS.md U?? 'Alzzin's Felvine Shards stand for one minute'. Commit 2cd3e6a2, with a doc backtick fix in f6e16eaf."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Upstream's mode-40 / mode-38 gameobject search (AllGameObjectEntriesListInObjectRangeCheck) has no IsSpawned filter. Despawned GOs stay in upstream's grid, so it can pick an unspawned object. Here despawned/dormant GOs are off the map, so script_target_gameobjects and script_near_caster_gameobject never see them. Mode 51's PosRangeCheck does check IsSpawned, so it already matches.",
+   "script_near_caster_gameobject string-id arm: the fix was applied, but the test only covers the by-entry and by-guid kinds. SpawnGroupStore has no test seam for a group's string_id, so a GO tagged by string id cannot be built in a unit test."
+  ],
+  "checks": "cargo fmt --check: OK. cargo clippy --workspace --all-targets -D warnings: OK. cargo clippy -p world-core --no-default-features --all-targets -D warnings: OK. cargo nextest run --workspace: 7694 passed, 220 skipped. typos: OK. ast-grep scan: no findings. All 4 commits are SSH-signed (agent socket s.DJazck0stC.local.1819...)."
+ }
+]

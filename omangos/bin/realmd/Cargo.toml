@@ -1,0 +1,42 @@
+[package]
+name        = "realmd"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Realm (authentication) server: SRP6 logon and realm list for the 1.12.1 client."
+publish     = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["metrics"]
+# Prometheus metrics (off by default): the `/metrics` scrape endpoint (`observability/exporter`),
+# the login-outcome/connection counters, and the ~10s gauge sampler. The `[metrics]` config section
+# is always present (and inert without this feature). See docs/metrics.md.
+metrics = ["dep:metrics", "observability/exporter"]
+
+[dependencies]
+admin-proto       = { workspace = true }
+anyhow            = { workspace = true }
+auth              = { path = "../../crates/auth" }
+clap              = { workspace = true }
+config            = { workspace = true }
+db                = { path = "../../crates/db" }
+metrics           = { workspace = true, optional = true }
+observability     = { workspace = true }
+serde             = { workspace = true }
+sha1              = "0.10"
+sqlx              = { workspace = true }
+telemetry         = { workspace = true }
+thiserror         = { workspace = true }
+tikv-jemallocator = { workspace = true }
+tokio             = { workspace = true, features = ["signal", "sync"] }
+tonic             = { workspace = true }
+tracing           = { workspace = true }
+wire              = { path = "../../crates/wire" }
+
+[dev-dependencies]
+# `test-util` for the paused clock: the logon-timeout test waits out the 30-second window.
+tokio   = { workspace = true, features = ["test-util"] }
+wow_srp = { workspace = true }

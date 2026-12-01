@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT modelid_other_gender, bounding_radius, combat_reach, gender\n           FROM vanilla.creature_model_info WHERE modelid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "modelid_other_gender",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_model_info",
+            "name": "modelid_other_gender"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bounding_radius",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_model_info",
+            "name": "bounding_radius"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "combat_reach",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_model_info",
+            "name": "combat_reach"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "gender",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_model_info",
+            "name": "gender"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e0f347e48475b87416b3fc3d9a15cfeb4baf313fc891cc66a99866cd8f4883cb"
+}

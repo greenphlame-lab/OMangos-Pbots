@@ -1,0 +1,55 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..cb2390e9 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -39961,7 +39961,6 @@ impl MapState {
+         // a `ChaseMovementGenerator`.
+         if self.is_ai_melee(attacker)
+             && !self.is_movement_rooted(attacker)
+-            && !self.sim.combat_ai.is_movement_disabled(attacker)
+             && self
+                 .sim
+                 .motion_state
+@@ -121128,6 +121317,42 @@ mod tests {
+         );
+     }
+ 
++    /// A creature engaged with its combat movement switched off still gets its `ChaseGenerator`:
++    /// upstream's `HandleMovementOnAttackStart` now issues `MoveChase` for everything but a
++    /// PROPELLED unit, and it is the chase generator itself that holds a no-combat-movement unit
++    /// in place. So when a script later re-enables movement (Jeklik's `on_movement_inform`), the
++    /// creature closes on its victim instead of standing on a patrol/idle generator.
++    ///
++    /// upstream: classic/src/game/AI/BaseAI/UnitAI.cpp `UnitAI::HandleMovementOnAttackStart`
++    /// (:335-347)
++    #[tokio::test]
++    async fn a_creature_engaged_without_combat_movement_still_gets_a_chase_generator() {
++        let mut fixture = TestMap::new();
++        let victim = fixture.spawn_player(|_| {});
++        let mob = fixture.spawn_creature(|creature| creature.position.x = 20.0);
++        fixture
++            .map()
++            .sim
++            .combat_ai
++            .set_movement_disabled(mob, true);
++
++        // Act
++        fixture.map().begin_attack(mob, victim, Instant::now());
++
++        // Assert
++        assert_eq!(
++            fixture
++                .map()
++                .sim
++                .motion_state
++                .masters
++                .get(&mob)
++                .map(MotionMaster::top_kind),
++            Some(GeneratorKind::Chase),
++            "MoveChase is issued unless PROPELLED; UNIT_STAT_NO_COMBAT_MOVEMENT no longer skips it"
++        );
++    }
++
+     /// Every `(field index, value)` pair carried by a raw values-update body, decoded back out of
+     /// the hand-serialized `SMSG_UPDATE_OBJECT` layout `raw::values_update` writes. Pins the field
+     /// NUMBERS a packet actually addresses rather than merely the values it happens to contain.

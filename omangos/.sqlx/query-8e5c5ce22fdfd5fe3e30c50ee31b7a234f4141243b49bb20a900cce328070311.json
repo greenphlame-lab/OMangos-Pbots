@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry AS \"entry!\", displayid1 AS \"displayid1!\", displayid2 AS \"displayid2!\",\n                      displayid3 AS \"displayid3!\", displayid4 AS \"displayid4!\", scale AS \"scale!\"\n               FROM plugins.creature_template_all",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "displayid1!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid1"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "displayid2!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid2"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "displayid3!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid3"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "displayid4!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid4"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "scale!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "scale"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "8e5c5ce22fdfd5fe3e30c50ee31b7a234f4141243b49bb20a900cce328070311"
+}

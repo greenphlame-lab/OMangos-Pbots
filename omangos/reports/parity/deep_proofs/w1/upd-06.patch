@@ -1,0 +1,49 @@
+diff --git a/crates/world-core/src/update.rs b/crates/world-core/src/update.rs
+index 8bc66130..77369248 100644
+--- a/crates/world-core/src/update.rs
++++ b/crates/world-core/src/update.rs
+@@ -1868,4 +1868,27 @@ mod tests {
+             "an unremarkable creature leaves UNIT_FIELD_BYTES_1 out of its create"
+         );
+     }
++
++    /// upd-06: a creature that is already on the map and walks into an observer's view is
++    /// created with `UPDATETYPE_CREATE_OBJECT` (2), not `CREATE_OBJECT2` (3).
++    ///
++    /// Derivation (mangos-classic): `Object::BuildCreateUpdateBlockForPlayer` (Object.cpp:159)
++    /// starts with `updatetype = UPDATETYPE_CREATE_OBJECT` (UpdateData.h: 2) and promotes to
++    /// `UPDATETYPE_CREATE_OBJECT2` (3) only `if (m_itsNewObject)` (:166-180). `m_itsNewObject` is
++    /// false from the constructor (Object.cpp:48) and true only around `UpdateObjectVisibility` in
++    /// `Map::Add<T>` (Map.cpp:502-504). The visibility-driven create `build_create` serves is not
++    /// that window, so the body `[u32 count][u8 has_transport][u8 updatetype]...` has byte 5 = 02.
++    #[test]
++    fn upd_06_a_visibility_create_of_an_existing_creature_is_create_object() {
++        let creature = sample_creature();
++        let (_opcode, body) = create_creature(
++            &creature,
++            None,
++            7_000,
++            creature.scale,
++            (WALK_SPEED, RUN_SPEED),
++        )
++        .expect("the create builds");
++        assert_eq!(body.get(5), Some(&2), "UPDATETYPE_CREATE_OBJECT for a pre-existing unit");
++    }
+ }
+diff --git a/crates/world-core/src/update/object_create.rs b/crates/world-core/src/update/object_create.rs
+index 5ba8837a..2828f211 100644
+--- a/crates/world-core/src/update/object_create.rs
++++ b/crates/world-core/src/update/object_create.rs
+@@ -446,8 +446,11 @@ pub fn create_creature(
+         },
+         spline.as_deref(),
+     );
++    // A visibility-driven create of a unit already on the map is plain CREATE_OBJECT; only the
++    // `Map::Add` window (`m_itsNewObject`) promotes to CREATE_OBJECT2.
++    // upstream: Object.cpp `BuildCreateUpdateBlockForPlayer` (:159, :166-180), Map.cpp:502-504.
+     let block = update_object::create_object_block(
+-        update_object::CreateKind::Object2,
++        update_object::CreateKind::Object,
+         creature.guid.raw(),
+         update_object::object_type::UNIT,
+         &movement,

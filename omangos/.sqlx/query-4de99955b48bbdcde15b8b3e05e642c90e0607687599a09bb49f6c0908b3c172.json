@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.saved_variables (var_key, value) VALUES ($1, $2) ON CONFLICT (var_key) DO UPDATE SET value = EXCLUDED.value",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4de99955b48bbdcde15b8b3e05e642c90e0607687599a09bb49f6c0908b3c172"
+}

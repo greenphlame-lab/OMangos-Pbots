@@ -1,0 +1,232 @@
+[
+ {
+  "branch": "fix/deep-gap17-mirror-world",
+  "head": "f4e1d817",
+  "fixed": [
+   {
+    "id": "MIRROR spell_math.rs:1827 + :2253 (discount-power-on-miss per-target refund)",
+    "test": "world::spell_math::tests::discount_power_on_miss_refunds_four_fifths_per_avoided_target (updated: 2 avoiders -> 12, not 24; plus mixed hit/dodge case)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/spell_math.rs, crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Upstream bug (cost paid once, refunded 80% per avoiding target). Fixed: refund once when any target avoided. New U?? 'A cast avoided by several targets refunds its cost once per target'. Commit 75af929f."
+   },
+   {
+    "id": "MIRROR world.rs:67136 (Deep Wounds /6)",
+    "test": "world::tests::deep_wounds_applies_the_12721_bleed_instead_of_its_dummy_trigger (updated to / 4)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Upstream bug: 12721 ticks 4x3s in 1.12 (DurationIndex 29, amplitude 3000), upstream divides by 6 so Deep Wounds dealt 2/3 of tooltip; vmangos divides by 4. Fixed to /4. New U?? entry. Commit db5f63ce."
+   },
+   {
+    "id": "MIRROR world.rs:75273 (EventAI FRIENDLY_MISSING_BUFF radius ignored)",
+    "test": "world::tests::missing_buff_searches_at_the_event_radius_not_the_spells_range (replaces ..._at_the_spells_dbc_range_not_the_event_radius)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Upstream bug: doc/EventAI.txt documents param2 as the scan radius; bf1be73d1 made it a dead /*range*/ parameter (spell range used instead). vmangos uses the radius. Fixed: search at the row's radius. New U?? entry. Commit eaa793b2."
+   },
+   {
+    "id": "MIRROR world.rs:46092 (environmental fire damage absorb)",
+    "test": "world::tests::a_bonfire_burn_is_soaked_by_a_fire_ward (new)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/environment.rs, docs/porting/M4I_AUDIT.md, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "The comment was stale: the port already absorbed fire burns (M4I_AUDIT divergence), but it ran DAMAGE_FIRE through PHYSICAL school, so a fire-only shield (Fire Ward) was skipped. DAMAGE_FIRE now maps to the fire school, which is the school of all 8 effect-7 carriers. Added a U?? entry and updated M4I_AUDIT. Commit 588cc4af."
+   },
+   {
+    "id": "MIRROR world.rs:51450 (double SMSG_CANCEL_COMBAT)",
+    "test": "world::tests::a_cast_that_cancels_auto_attack_cancels_the_swing_once (new; player gets 1 not 2; possessor of a possessed creature gets 1)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/taxi_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Spell::finish's second send goes only to a controlling client that is not the caster itself. MapState::client_controlling (Unit::GetClientControlling) moved out of taxi_state and now covers possessed creatures. The port's old is_player() gate never told a possessor. New U?? entry. Commit dd782364."
+   },
+   {
+    "id": "MIRROR world.rs:134563 (lower rank learned under known higher stays active)",
+    "test": "world::tests::a_lower_rank_learned_under_a_known_higher_one_joins_inactive (replaces ..._stays_active)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Upstream addSpell's 'mark new spell as disable' arm is dead because it tests m_spell.first == spell_id. learn_spell now walks the new spell's spellbook successors. If one is known and active, the new rank is stored and persisted inactive, and SMSG_SUPERCEDED_SPELL(new, known) is sent with no SMSG_LEARNED_SPELL; that last part follows upstream's own comment 'will not learned'. New U?? entry. Commit 5be555b2."
+   },
+   {
+    "id": "MIRROR spell_math.rs:1115 (MOD_INCREASE_ENERGY_PERCENT ModifyPower nudge)",
+    "test": "world::tests::a_percent_max_power_aura_leaves_current_power_alone (new)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/spell_math.rs, crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Upstream bug: the raw percentage is added to current power as flat points (vmangos instead keeps the current pool's percentage). The port never ported this nudge; only the comment called it bug-for-bug. Reworded the comment, filed a U?? entry and pinned the behaviour. The test could not be red because no mirrored code ever existed. Commit 1ffdf547."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "MIRROR spell_math.rs:722 + :3238 (MOD_CRIT_PERCENT_VERSUS scales crit damage)",
+    "reason": "Not a bug. 19151-19153 and 24293-24295 are the hunter talents Humanoid and Monster Slaying, whose tooltips say 'increases critical damage'. vmangos also applies the aura as a crit-damage multiplier. Comments reworded in f4e1d817, which also corrects 'weapon enchants' to talents and x2.03 to x2.06. No code change."
+   },
+   {
+    "id": "MIRROR spell_math.rs:1199 (no Dispel==0 guard on aura 41)",
+    "reason": "Not a bug. Registering DISPEL_NONE immunity literally means immunity to spells with no dispel type, and vmangos compares the same way. No 1.12 row carries misc 0. Comment reworded in f4e1d817."
+   },
+   {
+    "id": "MIRROR world.rs:143815 (Mana Shield physical-only)",
+    "reason": "Not a code bug. The 1.12 client Spell.dbc gives Mana Shield 1463 misc mask 1 (checked in vanilla.spell_template). Upstream and vmangos both gate on the misc mask exactly as for every absorb. Changing it would mean overriding client data without evidence. Comment reworded in f4e1d817."
+   },
+   {
+    "id": "MIRROR world.rs:155441 (Retaliation double dispatch)",
+    "reason": "Already fixed at this HEAD. content RetaliationWarrior applies the HasInArc gate and casts only 20240 (U31), and the test already pins a single strike. Only the test's first doc paragraph still said 'mirrored bug-for-bug'; reworded in f4e1d817."
+   }
+  ],
+  "new_gaps": [
+   "Other comments in crates/world-core/src/world.rs still say they replicate a 'Suspected upstream bug' and were not on this list: ~88139 (prio = 3), ~92404 (gameobject__types report), ~96078, ~98347 (DISPATCH_COVERAGE_AURAS), ~98944/~98987 (immunity flag), ~119116 (whole-zone). Each needs the same mirrored-bug triage.",
+   "The same double-registration pattern as U31 (2020 script added without removing the legacy arm) reportedly survives in Seal of the Crusader: SpellAuras.cpp m_modAttackBaseDPSPct /= 1.4 next to its script. This is cited in U31 and was not checked here.",
+   "environmental_damage still sends resist 0 on the log and never applies environmental resist. Upstream also discards the resist for DAMAGE_FIRE, but it does apply it for lava and slime."
+  ],
+  "checks": "All green at f4e1d817:\n- cargo fmt --check\n- typos\n- ast-grep scan\n- cargo clippy --workspace --all-targets -D warnings\n- cargo clippy -p world-core --no-default-features --all-targets -D warnings\n- cargo clippy for playerbot/playerbot-host/playerbot-world/world-core/vanilla-world with --features bot-debug, -D warnings\n- cargo nextest run --workspace: 7717 passed\n- bot-debug nextest on the same crates: 5526 passed\n- cargo run -p docgen -- --check: no output\n\nRed check: with the six fixes temporarily reverted (tests kept), all six new or updated tests failed on their assertions. All 8 commits are SSH-signed (G)."
+ },
+ {
+  "branch": "fix/deep-gap17-mirror-other",
+  "head": "5db9a986",
+  "fixed": [
+   {
+    "id": "MIRROR-channels.rs:653+1586 (Channel::SendChannelOwnerResponse)",
+    "test": "channels::tests::the_owner_inquiry_names_the_owner_not_the_asker, channels::tests::an_owner_hidden_from_the_asker_is_answered_as_nobody",
+    "red_seen": true,
+    "files": "crates/world-core/src/channels.rs, crates/world-core/src/world/chat_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Real bug: upstream computes the visibility-checked ownerGuid and then serialises the requester's guid, so /chan owner always names the asker. vMaNGOS names m_ownerGuid. owner_inquiry now takes an owner_visible closure (the caller uses channel_member_visible against GM.InWhoList.Level, only for an owner the registry finds, as upstream's GetPlayer guard) and names the owner, or Nobody. Replaced the test that pinned the mirrored behaviour. New U?? entry. Commit f94ad5b5."
+   },
+   {
+    "id": "MIRROR-world_state.rs:891 (War Effort phase-2 modulo)",
+    "test": "world_state::tests::the_transport_caravan_sheds_one_tier_per_elapsed_day",
+    "red_seen": true,
+    "files": "crates/world-core/src/world_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Real bug: m_timer % DAY gives the sub-day ms remainder, not days. Also m_phase2Tier is never armed above 0 (only ChangeWarEffortPhase2Tier and the loader write it), so the branch was dead either way. Fix: divide by DAY_MS, and transition() arms phase2_tier at RESOURCE_TIER_5 on entering TransportingResources. Test was red on both halves in turn. New U?? entry. Commits cec1c2f9 (+ fmt 5212be87)."
+   },
+   {
+    "id": "MIRROR-stratholme.rs:1035 (scourgeInvaders z 314.18)",
+    "test": "eastern_kingdoms::stratholme::instance_tests::the_entrance_invaders_rush_a_point_on_the_ground",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/stratholme.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Real bug: a digit swap (314.18 for 134.18) sends the entrance wave toward a point 180 yd above the walkway. Its neighbours sit at 134.78 and 135.00. The port's random_point_near does not ground-snap from 314, so the mirror was harmful. Table now reads 134.18. New U?? entry. Commit eb11dc3c."
+   },
+   {
+    "id": "MIRROR-stratholme.rs:1820 (Gauntlet gate GO_FLAG_LOCKED)",
+    "test": "none (comment-only; existing GO_GAUNTLET_GATE1 test unchanged)",
+    "red_seen": false,
+    "files": "crates/content/src/eastern_kingdoms/stratholme.rs",
+    "summary": "NOT a bug mirror: the script raising GO_FLAG_LOCKED works around a DB defect (the live vanilla.gameobject_template entry 175357 has flags=0). This is faithful and correct behaviour. Reworded the comment; no behaviour change. Commit eb11dc3c."
+   },
+   {
+    "id": "MIRROR-backend_rust.rs:3262 (GetReachableRandomPointOnGround X-only slope leg)",
+    "test": "backend_rust::tests::ground_random_point_accepts_a_due_north_candidate (renamed from ..._rejects_...)",
+    "red_seen": true,
+    "files": "crates/nav/src/backend_rust.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Real bug: ab = fabs(x - i_x) rejects every due-north/south candidate and inflates near-N/S slopes. ab is now the 2-D hypot; the ab > 0 guard is kept. The test that pinned the rejection now pins acceptance. New U?? entry. Commit 5a8f9a04."
+   },
+   {
+    "id": "MIRROR-dustwallow_marsh.rs:1373 (Hendel strict damage > health)",
+    "test": "kalimdor::dustwallow_marsh::tests::hendel_yields_to_an_exactly_lethal_blow_from_high_health (renamed from hendel_is_killed_by_...)",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/dustwallow_marsh.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Real bug: DealDamage kills on health <= damage, so the strict > lets an exactly-lethal blow kill Hendel past his surrender (shadowfang_keep.cpp uses >=). hendel_surrenders now uses >=. The mirroring test was inverted. New U?? entry. Commit 0ff699e9."
+   },
+   {
+    "id": "MIRROR-priest.rs:221 (27779 Divine Protection takes Weakened Soul)",
+    "test": "existing weakened-soul precaster test (message reworded)",
+    "red_seen": false,
+    "files": "crates/content/src/spells/priest.rs",
+    "summary": "NOT a bug: 27779 is a 350-point SCHOOL_ABSORB (aura 69) shield cast by the 27778 proc, with SPELLFAMILY_PRIEST and family flag 0x1. That is the same mask vMaNGOS's CF_PRIEST_POWER_WORD_SHIELD keys on, so Weakened Soul landing on it is correct engine behaviour. Reworded the doc and test messages; no behaviour change. Commit 89194d83."
+   },
+   {
+    "id": "MIRROR-loot_state.rs:1556 (loot window refused)",
+    "test": "none (comment-only)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/loot_state.rs",
+    "summary": "NOT an upstream-bug mirror: the comment describes a client asking for a window it was never offered (a cheat or a desync). The refusal is faithful and correct. Reworded so it no longer reads as a bug claim. Commit 8f0be012."
+   },
+   {
+    "id": "MIRROR-taxi_state.rs:484+1010 (taxi reach squared vs cubed)",
+    "test": "the_reach_test_keeps_upstreams_cubed_constant (unchanged; doc reworded)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/taxi_state.rs",
+    "summary": "NOT a bug to fix: vMaNGOS ships the identical (2*INTERACTION_DISTANCE)^3 bound. A flight master stands up to 7.1 yd from its node and is used from up to 5 yd away, so a literal 10 yd radius would refuse legitimate boards. The 31.6 yd anti-cheat tolerance is the correct behaviour. Reworded both comments; no behaviour change. Commit 8f0be012."
+   },
+   {
+    "id": "GAP-damage-shield spellmod + DealDamageMods",
+    "test": "world::tests::a_players_damage_shield_takes_his_damage_spellmod, world::tests::a_scripted_attackers_damage_veto_reaches_the_shield_log",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/harness.rs",
+    "summary": "Confirmed real at this HEAD. reflect_damage_shields now applies a player holder's SPELLMOD_DAMAGE, then a new deal_damage_mods helper (dead/taxi/evade -> 0, scripted DamageTaken veto with the holder as dealer) runs before SMSG_SPELLDAMAGESHIELD, so the log carries what lands. A new sim.damage_mods_applied guard is consumed at the top of deal_damage and skips its own veto, so DamageTaken is asked exactly once (the test pins this). The evade arm is in practice preempted by SpellHitResult's SPELL_MISS_EVADE, as upstream. Commit f697ff83."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "MIRROR-wire/messages/pet.rs:315",
+    "reason": "Not a mirrored bug. The comment says the port refuses to reproduce vMaNGOS's wire bug (u16 count, u32 spellId cooldown block). The reader measures the remaining length and accepts both forms. That is already the correct stance, so no change is needed."
+   }
+  ],
+  "new_gaps": [
+   "crates/content/src/eastern_kingdoms/wetlands.rs:56 (slim_yields): `health_pct < SLIM_YIELD_PCT || damage > health` has the same exactly-lethal off-by-one as Hendel (upstream wetlands.cpp:141 too). Above 20% health a blow equal to the remaining health kills instead of yielding. Tirisfal and Stormwind avoid it because their `(health-damage)*100/max < 15` arm catches damage == health.",
+   "Damage shields still run through deal_damage's absorb and split-damage passes (Auras::absorb, mana shield, split redirect). Upstream's DealMeleeDamage damage-shield loop has its CalcAbsorbResist commented out and calls DealDamage directly with SPELL_DAMAGE_SHIELD, so no absorb or split applies. Noted but unfiled in reports/parity/deep_proofs/w2/partial_finders_UNVERIFIED.json:403.",
+   "Unit::DealDamageMods also calls the DEALER's AI()->DamageDeal(victim, damage, ...). The port has no dealer-side damage hook at all (no damage_deal on CreatureScript), on any damage path."
+  ],
+  "checks": "All run on the final HEAD 5db9a986 (CARGO_TARGET_DIR=~/.cache/omangos-fix-1, SQLX_OFFLINE=true), all green: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings; cargo nextest run --workspace (7719 passed); nextest of the same bot-debug set (5527 passed); typos; ast-grep scan. All 10 commits are SSH-signed (verified Good signature). Four new UPSTREAM_BUGS.md entries use the '## U?? \u2014 <title>' placeholder: /chan owner names the asker; the War Effort caravan never shrinks; Stratholme's entrance invaders rush a point in the sky; random ground points due north or south are always rejected. A fifth covers the exactly-lethal blow slipping past a surrender check."
+ },
+ {
+  "branch": "fix/deep-gap17-area",
+  "head": "400bff7f",
+  "fixed": [
+   {
+    "id": "GAP-persistent-area-shared-roll",
+    "test": "world::persistent_area_cast_tests::every_unit_in_one_field_takes_the_casts_one_roll",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/persistent_area.rs, crates/world-core/src/world/aura_state.rs",
+    "summary": "Commit 927699df. PersistentArea now carries `damage`: the cast's slot value, rolled once at spawn with custom base points and SPELLMOD_ALL_EFFECTS (Spell::CalculateDamage, then DynamicObject::m_damage). apply_spell_auras builds from per-slot pinned values (new AuraState::pinned_values) instead of rolling again. The per-slot amount fold moved into fold_aura_amounts so the new-holder path and the add-slot path share it."
+   },
+   {
+    "id": "GAP-persistent-area-per-slot-release",
+    "test": "world::persistent_area_cast_tests::releasing_one_slots_object_leaves_the_siblings_slot_on, leaving_one_casters_field_leaves_another_casters_holder_alone, a_unit_refused_while_still_in_the_radius_keeps_its_aura",
+    "red_seen": true,
+    "files": "crates/world-core/src/auras.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 927699df. Added AuraBook::add_holder_slot and remove_holder_slot, which split a holder back into its slots. Added aura_state::add_persistent_area_slot and remove_persistent_area_slot, which run the slot's side effects, refresh modifiers and broadcast the slot fields. VisitHelper's AddAura to a standing holder no longer re-applies the whole holder, so siblings are not re-rolled and their clocks do not restart. Release now removes only its own slot, and only that caster's holder: the old remove_aura(unit, spell) could drop another mage's Blizzard. Departure from the area is now by distance only (PersistentAreaAura::Update, DIST_CALC_COMBAT_REACH). A unit still inside the radius that the filter now refuses (GM, line of sight, immunity) keeps its aura, as upstream does."
+   },
+   {
+    "id": "GAP-persistent-area-entry-caster-hit",
+    "test": "world::persistent_area_cast_tests::a_creature_entering_a_hostile_field_stands_and_engages_its_caster (plus guard a_no_initial_threat_field_engages_nobody_on_entry)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 65f88765. New MapState::caster_hit_target_with_spell ports Unit::CasterHitTargetWithSpell (success, untriggered). It covers the NO_INITIAL_THREAT gate, the stand-up, the HOSTILE_ACTION interrupt, both-sides engagement, the PvP-enabling touch pulses (new touch_pvp_engagement) and the assist arm (flag_pvp_assist gained touchOnly, plus a zero-threat threatAssist). The persistent-area tick calls it once per unit's first entry into the affected set. The ledger also named hit procs and an AI spell-hit; VisitHelper raises neither, so neither was added."
+   },
+   {
+    "id": "GAP-dynamicobject-delay",
+    "test": "world::persistent_area_cast_tests::a_pushed_back_channel_shortens_its_ground_objects_and_their_holder_once",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit b6b5813e. New delay_persistent_areas runs from spell_pushback's channel arm with the time the channel actually lost (capped at m_timer). Each slot's first object loses that time, units that no longer hold the holder are let go, and each affected unit's shared holder is shortened once (SMSG_UPDATE_AURA_DURATION). Upstream DynamicObject::Delay erases the units of the last persistent slot's object instead of delaying them (its loop starts at m_effIndex+1), so a one-slot field strips and rebuilds its auras on every pushback. That bug is fixed here and documented as '## U?? \u2014 A pushed-back ground object drops its units instead of delaying their auras'."
+   },
+   {
+    "id": "GAP-persistent-area-aurascript-hooks",
+    "test": "world::persistent_area_cast_tests::an_aura_script_can_keep_a_unit_out_of_a_ground_field, an_aura_script_hears_its_ground_object_expire_but_not_a_cancel",
+    "red_seen": true,
+    "files": "crates/world-core/src/scripts.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 400bff7f. AuraScript gains on_persistent_area_aura_check_target (default true) and on_persistent_area_aura_end. check_target is dispatched in persistent_area_targets after the relation checks and before the player-only, immunity and LoS checks, as in VisitHelper. end is dispatched only on the object's own expiry, ahead of teardown, as in DynamicObject::Update deleteThis. The hooks are infrastructure only: no classic ScriptDevAI script implements them."
+   },
+   {
+    "id": "GAP-persistent-area-i_check-and-castOnSelf",
+    "test": "world::persistent_area_cast_tests::a_charmed_casters_field_skips_its_gm_charmer, a_school_immune_creature_is_refused_its_own_ground_field",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit a1734133, with the unused-param cleanup in 927699df. New MapState::creator_owner ports Unit::GetOwner (totem, guardian or pet owner, never a charmer), and i_check uses it rather than controlling_player. The reach pad still uses the caster's player control (IsPlayerControlled). Added creature_immune_to_spell_cast and spell_effect_immunity_mask_cast, which take castOnSelf explicitly. The persistent sweep passes false, so a creature's template school/mechanic immunity now refuses its own field."
+   },
+   {
+    "id": "GAP-template_school_immune-doc-misplaced",
+    "test": "none (doc-comment move, no behaviour)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit a1734133. Moved the template_school_immune doc comment off periodic_immune_to_damage and back onto its own fn."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Spell::DelayedChannel also calls DelaySpellAuraHolder on every SPELL_MISS_NONE unit target of the channel (m_UniqueTargetInfo), e.g. the Drain Life holder on its victim. The port's spell_pushback channel arm shortens only the channel and, now, its ground objects. A grep found no counterpart for the unit-target holders. Not verified beyond that grep.",
+   "The aura book keeps ONE periodic clock (next_tick_at) per holder, while upstream keeps one per Aura. A holder with two periodic slots, or a periodic slot added to a standing holder by add_holder_slot, ticks on the holder's shared clock instead of its own.",
+   "The port's hostile-spell engagement (finish_avoiders, land_spell's damaging arm, and now caster_hit_target_with_spell) calls begin_attack(caster, target) for a player caster too, which inserts a melee state for the caster. Upstream's CasterHitTargetWithSpell only sets combat and threat (SetInCombatWithVictim) and never calls Attack() for the caster. I followed the existing port convention and did not change it.",
+   "Per-slot add and remove (add_persistent_area_slot / remove_persistent_area_slot) do not dispatch AuraScript on_apply/on_remove per added or removed slot. Upstream's OnApply runs per Aura (slot); the port dispatches it per holder only."
+  ],
+  "checks": "All run at HEAD 400bff7f and all passed: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings; cargo nextest run --workspace (7725 passed); the same bot-debug package set under nextest (5534 passed); typos; ast-grep scan; cargo run -p docgen -- --check. cargo test --workspace --doc was not run. Every commit is SSH-signed with the agent socket s.DJazck0stC.local.1819.*; the sshd.* socket hung. Scratch scripts and patches are in /home/cg/.cache/omangos-fix-2/scratch-gap17."
+ }
+]

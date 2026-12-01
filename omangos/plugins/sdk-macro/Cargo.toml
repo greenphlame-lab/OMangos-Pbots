@@ -1,0 +1,14 @@
+[package]
+name        = "mangos-plugin-macro"
+description = "The #[plugin] attribute macro for mangos-plugin-sdk (generates the Guest export shim)."
+version     = { workspace = true }
+edition     = { workspace = true }
+publish     = { workspace = true }
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = { workspace = true }
+quote       = { workspace = true }
+syn         = { workspace = true }

@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, item, chanceorquestchance, groupid, mincountorref, maxcount, condition_id FROM vanilla.reference_loot_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reference_loot_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "item",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reference_loot_template",
+            "name": "item"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "chanceorquestchance",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reference_loot_template",
+            "name": "chanceorquestchance"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "groupid",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reference_loot_template",
+            "name": "groupid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mincountorref",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reference_loot_template",
+            "name": "mincountorref"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "maxcount",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reference_loot_template",
+            "name": "maxcount"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "condition_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.reference_loot_template",
+            "name": "condition_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "418c446433d453c631d81a7fb777cd17140bfab10db49038f8eb79094a8191d6"
+}

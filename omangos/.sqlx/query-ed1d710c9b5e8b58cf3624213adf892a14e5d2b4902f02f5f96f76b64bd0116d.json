@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, setid, type, value FROM vanilla.creature_immunities",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_immunities",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "setid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_immunities",
+            "name": "setid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_immunities",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_immunities",
+            "name": "value"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ed1d710c9b5e8b58cf3624213adf892a14e5d2b4902f02f5f96f76b64bd0116d"
+}

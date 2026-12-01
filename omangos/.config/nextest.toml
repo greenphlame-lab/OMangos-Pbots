@@ -1,0 +1,23 @@
+# The nav-boot e2e loads the full 3.1 GB navigation root; running it beside other test servers
+# starves their map tasks on IO and flakes the tail of the suite. Give it the whole runner.
+[[profile.default.overrides]]
+filter           = 'test(world_boots_and_serves_with_nav_data)'
+threads-required = 'num-cpus'
+
+# The `#[ignore]`d e2e each boot a full world and drive a client through character creation; two
+# running at once contend and one drops its client mid-handshake ("reading char create: early eof").
+# Pin them ALL to one single-slot group so `--run-ignored all` runs them serially (they still
+# parallelise against the rest of the suite). One shared group, not one per family: separate groups
+# each get their own slot and so still collide with each other.
+[test-groups]
+world-boot-e2e = { max-threads = 1 }
+
+# Match the module, not a list of names. This used to enumerate 21 test names by hand while
+# `e2e.rs` held 46 — so two thirds of the world-booting e2e ran unpinned, including six of the
+# tests the suite had written off as "known failures". They were losing the handshake race the
+# comment above describes, not failing on their own merits. Every test in `e2e.rs` boots a world,
+# so the module IS the group. Nothing outside it needs pinning: `query.rs` and `bin/realmd`'s e2e
+# only talk to Postgres, and no other package boots a world under test.
+[[profile.default.overrides]]
+filter     = 'package(vanilla-world) and test(/^e2e::/)'
+test-group = 'world-boot-e2e'

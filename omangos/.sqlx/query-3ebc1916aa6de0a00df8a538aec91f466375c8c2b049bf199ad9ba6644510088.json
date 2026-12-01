@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_aura (character_guid, spell, caster_guid, rolled1, rolled2, rolled3, remaining_ms) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (character_guid, spell, caster_guid) DO UPDATE SET rolled1 = $4, rolled2 = $5, rolled3 = $6, remaining_ms = $7",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int8",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3ebc1916aa6de0a00df8a538aec91f466375c8c2b049bf199ad9ba6644510088"
+}

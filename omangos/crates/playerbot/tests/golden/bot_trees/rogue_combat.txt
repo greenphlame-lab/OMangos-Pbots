@@ -1,0 +1,932 @@
+== combat ==
+Sel
+  Seq
+    Sel
+      ModeIs(Passive)
+      ReactivityIs(Passive)
+    MoveClass(Follow)
+      Seq
+        Disengage
+        Sel
+          Seq
+            Not
+              ModeIs(Stay)
+            Follow
+          Noop
+  Seq
+    DuelRequested
+    Sel
+      Seq
+        StrategyEnabled(StrategyFlags(1048576, 0))
+        AcceptDuelRequest
+      DeclineDuelRequest
+  Seq
+    Sel
+      InCombat
+      ShouldEngage
+      InDuel
+      Seq
+        StrategyEnabled(StrategyFlags(2097152, 0))
+        EnemyPlayerNear
+      GroupMembersBelow(1, 0.9)
+      HasFocusTarget
+      HasTankFocusTarget
+    Sel
+      Seq
+        ShouldFlee
+        FleeFromCombat
+      UseEmergencyPotion
+      Seq
+        IsCasting
+        Noop
+      MoveClass(Commanded)
+        Pull
+      CombatLeash
+      CoordinatorCc
+      Throttle(500ms) T0
+        Sel
+          InterruptEnemyHealer
+          Seq
+            TargetCastingInterruptible
+            Interrupt
+      HealInterrupt
+      Seq
+        Sel
+          IsClass(Priest)
+          IsClass(Paladin)
+          IsClass(Druid)
+          IsClass(Mage)
+          IsClass(Shaman)
+        Throttle(1000ms) T1
+          DispelParty
+      Seq
+        StrategyEnabled(StrategyFlags(262144, 0))
+        InCombat
+        Sel
+          Seq
+            Custom(BehaviorLeaf { label: "feared_or_charmed", display_text: None, .. })
+            UseRacial(SpellId(7744))
+          Seq
+            Custom(BehaviorLeaf { label: "rooted", display_text: None, .. })
+            UseRacial(SpellId(20589))
+          Seq
+            Custom(BehaviorLeaf { label: "poisoned_or_diseased", display_text: None, .. })
+            UseRacial(SpellId(20594))
+          Seq
+            Custom(BehaviorLeaf { label: "war_stomp_wanted", display_text: None, .. })
+            UseRacial(SpellId(20549))
+      Seq
+        IsClass(Paladin)
+        Throttle(2000ms) T2
+          ProtectLowAlly
+      Seq
+        IsClass(Paladin)
+        Throttle(2000ms) T3
+          FreeRootedAlly
+      Seq
+        Sel
+          IsClass(Priest)
+          IsClass(Paladin)
+          IsClass(Druid)
+          IsClass(Shaman)
+        Throttle(5000ms) T4
+          ResurrectParty
+      Seq
+        Not
+          IsTank
+        InCombat
+        PullingAggro
+        ThreatDump
+      Seq
+        InCombat
+        Throttle(2000ms) T5
+          SnareFleeingTarget
+      Seq
+        StrategyEnabled(StrategyFlags(2097152, 0))
+        Throttle(5000ms) T6
+          Seq
+            Custom(BehaviorLeaf { label: "fighting_a_player", display_text: None, .. })
+            UseUtilityPotion
+      Seq
+        StrategyEnabled(StrategyFlags(0, 1024))
+        WaitForAttack
+      Throttle(2000ms) T7
+        PreHeal
+      Seq
+        StrategyEnabled(StrategyFlags(8192, 0))
+        Custom(BehaviorLeaf { label: "not_coordinator_directed", display_text: None, .. })
+        Throttle(2000ms) T8
+          Sel
+            CcCastOnRti(SpellId(6770))
+            CcCastOnNearest(SpellId(6770))
+      Seq
+        StrategyEnabled(StrategyFlags(0, 4194304))
+        Not
+          StrategyEnabled(StrategyFlags(2596148429267413814265248164610048, 0))
+        Sel
+          Throttle(30000ms) T9
+            SayBark(CriticalHealth)
+          Throttle(30000ms) T10
+            SayBark(LowHealth)
+          Throttle(30000ms) T11
+            SayBark(LowMana)
+          Throttle(30000ms) T12
+            SayBark(Aoe)
+      Seq
+        StrategyEnabled(StrategyFlags(618970019642690137449562112, 0))
+        TellTarget
+      Seq
+        StrategyEnabled(StrategyFlags(262144, 0))
+        InCombat
+        Sel
+          Seq
+            Aura { unit: Self_, key: AnyRank([SpellId(20554), SpellId(26296), SpellId(26297)]), pred: Missing }
+            Sel
+              UseRacial(SpellId(20554))
+              UseRacial(SpellId(26296))
+              UseRacial(SpellId(26297))
+          Seq
+            Aura { unit: Self_, key: Spell(SpellId(20572)), pred: Missing }
+            UseRacial(SpellId(20572))
+          Seq
+            Custom(BehaviorLeaf { label: "stealther_near", display_text: None, .. })
+            Aura { unit: Self_, key: Spell(SpellId(20600)), pred: Missing }
+            UseRacial(SpellId(20600))
+      Seq
+        Optional
+          Seq
+            Sel
+              ShouldEngage
+              HasFocusTarget
+              InCombat
+              Seq
+                StrategyEnabled(StrategyFlags(2097152, 0))
+                EnemyPlayerNear
+            Sel
+              Sel
+                Seq
+                  HasCommandedFocus
+                  FocusAttack
+                AttackReleasedCc
+                Seq
+                  StrategyEnabled(StrategyFlags(2097152, 0))
+                  AttackEnemyPlayer
+                AttackRtiPriority
+                Seq
+                  StrategyEnabled(StrategyFlags(8388608, 0))
+                  TankAssist
+                Seq
+                  Sel
+                    Seq
+                      StrategyEnabled(StrategyFlags(16777216, 0))
+                      AttackLeastHp
+                    Seq
+                      HasFocusTarget
+                      FocusAttack
+                    Seq
+                      StrategyEnabled(StrategyFlags(0, 262144))
+                      AssistLeader
+                    Seq
+                      StrategyEnabled(StrategyFlags(0, 524288))
+                      ProtectAttacker
+                    Seq
+                      ReactivityIs(Aggressive)
+                      AttackNearest
+                Seq
+                  HasAttackers
+                  AttackNearest
+              Noop
+            EngageTarget
+            Sel
+              Seq
+                StrategyEnabled(StrategyFlags(19807040628566084398385987584, 0))
+                Throttle(3000ms) T13
+                  MarkRtiPreferred
+              Noop
+        CoordinatorHold
+        Optional
+          Throttle(1000ms) T14
+            Seq
+              IsPetClass
+              HasPet
+              PetAlive
+              PetAttack
+        Optional
+          Seq
+            Not
+              ModeIs(Stay)
+            Not
+              IsCasting
+            Sel
+              Seq
+                StrategyEnabled(StrategyFlags(1073741824, 0))
+                Sel
+                  MoveOutOfContact
+                  Seq
+                    StrategyEnabled(StrategyFlags(1073741824, 0))
+                    InCombatFsm
+                    MoveBehind(2.0)
+                  StickToTarget(5.0)
+                  FaceTarget
+              Seq
+                StrategyEnabled(StrategyFlags(134217728, 0))
+                Sel
+                  MoveOutOfContact
+                  StickToTarget(5.0)
+                  FaceTarget
+              Seq
+                StrategyEnabled(StrategyFlags(536870912, 0))
+                Sel
+                  Seq
+                    StrategyEnabled(StrategyFlags(536870912, 0))
+                    Sel
+                      Seq
+                        Not
+                          TargetInLos
+                        CloseToTarget(18.0)
+                      Seq
+                        Not
+                          TargetInLos
+                        CloseToTarget(5.0)
+                      CloseToTarget(30.0)
+                  FaceTarget
+              FaceTarget
+        Sel
+          Seq
+            StrategyEnabled(StrategyFlags(309485009821345068724781056, 0))
+            Not
+              IsTank
+            HighThreat
+            Noop
+          Seq
+            Not
+              IsTank
+            PullingAggro
+            Noop
+          Throttle(2000ms) T15
+            MaintainConfiguredCurse
+          Sel
+            Seq
+              Not
+                InCombat
+              StrategyEnabled(StrategyFlags(137438953472, 0))
+              Sel
+                Seq
+                  Aura { unit: Self_, key: AnyRank([SpellId(1784), SpellId(1785), SpellId(1786), SpellId(1787)]), pred: Missing }
+                  CastOnSelf(SpellId(1787))
+                CastOnTarget(SpellId(11290))
+            Sel
+              Seq
+                StrategyEnabled(StrategyFlags(8589934592, 0))
+                InCombat
+                Sel
+                  Seq
+                    Aura { unit: Self_, key: Spell(SpellId(13750)), pred: Missing }
+                    CastOnSelf(SpellId(13750))
+                  Seq
+                    Aura { unit: Self_, key: Spell(SpellId(13877)), pred: Missing }
+                    CastOnSelf(SpellId(13877))
+                  Seq
+                    Aura { unit: Self_, key: Spell(SpellId(14177)), pred: Missing }
+                    CastOnSelf(SpellId(14177))
+              Seq
+                Cmp(SelfHealthPct, Below(15))
+                CastOnSelf(SpellId(1857))
+              Seq
+                Cmp(SelfHealthPct, Below(30))
+                CastOnSelf(SpellId(5277))
+              Seq
+                InCombat
+                Sel
+                  Seq
+                    TargetIsCasting
+                    CastOnTarget(SpellId(1769))
+                  CastOnTarget(SpellId(14251))
+                  Seq
+                    Cmp(NearbyCount, AtLeast(2))
+                    CastOnSelf(SpellId(13877))
+                  Seq
+                    Cmp(SelfComboPoints, Above(0))
+                    Aura { unit: Self_, key: AnyRank([SpellId(5171), SpellId(6774)]), pred: Missing }
+                    CastOnSelf(SpellId(6774))
+                  Seq
+                    Cmp(SelfComboPoints, Above(3))
+                    CastOnTarget(SpellId(31016))
+                  Seq
+                    Aura { unit: Target, key: AnyRank([SpellId(1943), SpellId(8639), SpellId(8640), SpellId(11273), SpellId(11274), SpellId(11275)]), pred: Missing }
+                    CastOnTarget(SpellId(11275))
+                  CastOnTarget(SpellId(11294))
+          Noop
+  Noop
+== world ==
+Sel
+  Seq
+    OnTaxi
+    Noop
+  Custom(BehaviorLeaf { label: "leave_orphaned_instance", display_text: Some("leaving the dungeon: nobody to run it with"), .. })
+  CoordinatorCc
+  Seq
+    Sel
+      IsClass(Priest)
+      IsClass(Paladin)
+      IsClass(Druid)
+      IsClass(Shaman)
+    Throttle(5000ms) T4
+      ResurrectParty
+  Seq
+    StrategyEnabled(StrategyFlags(512, 0))
+    Throttle(30000ms) T16
+      ApplyWorldBuffs
+  Seq
+    GroupMembersBelow(1, 0.9)
+    Throttle(1000ms) T17
+      Sel
+        Seq
+          Not
+            InCombat
+          StrategyEnabled(StrategyFlags(137438953472, 0))
+          Sel
+            Seq
+              Aura { unit: Self_, key: AnyRank([SpellId(1784), SpellId(1785), SpellId(1786), SpellId(1787)]), pred: Missing }
+              CastOnSelf(SpellId(1787))
+            CastOnTarget(SpellId(11290))
+        Sel
+          Seq
+            StrategyEnabled(StrategyFlags(8589934592, 0))
+            InCombat
+            Sel
+              Seq
+                Aura { unit: Self_, key: Spell(SpellId(13750)), pred: Missing }
+                CastOnSelf(SpellId(13750))
+              Seq
+                Aura { unit: Self_, key: Spell(SpellId(13877)), pred: Missing }
+                CastOnSelf(SpellId(13877))
+              Seq
+                Aura { unit: Self_, key: Spell(SpellId(14177)), pred: Missing }
+                CastOnSelf(SpellId(14177))
+          Seq
+            Cmp(SelfHealthPct, Below(15))
+            CastOnSelf(SpellId(1857))
+          Seq
+            Cmp(SelfHealthPct, Below(30))
+            CastOnSelf(SpellId(5277))
+          Seq
+            InCombat
+            Sel
+              Seq
+                TargetIsCasting
+                CastOnTarget(SpellId(1769))
+              CastOnTarget(SpellId(14251))
+              Seq
+                Cmp(NearbyCount, AtLeast(2))
+                CastOnSelf(SpellId(13877))
+              Seq
+                Cmp(SelfComboPoints, Above(0))
+                Aura { unit: Self_, key: AnyRank([SpellId(5171), SpellId(6774)]), pred: Missing }
+                CastOnSelf(SpellId(6774))
+              Seq
+                Cmp(SelfComboPoints, Above(3))
+                CastOnTarget(SpellId(31016))
+              Seq
+                Aura { unit: Target, key: AnyRank([SpellId(1943), SpellId(8639), SpellId(8640), SpellId(11273), SpellId(11274), SpellId(11275)]), pred: Missing }
+                CastOnTarget(SpellId(11275))
+              CastOnTarget(SpellId(11294))
+  Seq
+    OutOfFreeMoveRange
+    Custom(BehaviorLeaf { label: "not_meeting_at_a_stone", display_text: None, .. })
+    Follow
+  Consumables
+  Seq
+    Not
+      InInstance
+    Custom(BehaviorLeaf { label: "wild_rest", display_text: Some("resting before the next fight"), .. })
+  Seq
+    DuelRequested
+    Sel
+      Seq
+        StrategyEnabled(StrategyFlags(1048576, 0))
+        AcceptDuelRequest
+      DeclineDuelRequest
+  LeadTheWay
+  HoldBehindTank
+  Sel
+    Seq
+      ModeIs(Follow)
+      Sel
+        Custom(BehaviorLeaf { label: "meet_the_group_at_the_meeting_stone", display_text: None, .. })
+        Follow
+        Seq
+          InInstance
+          Follow
+        Seq
+          Not
+            ServesHumanGroup
+          Sel
+            ContinueFishing
+            Seq
+              Not
+                PurposeIsTown
+              GrindMobUnderfoot
+              Seq
+                Not
+                  InCombat
+                Throttle(2000ms) T18
+                  GrindTarget
+            Seq
+              Custom(BehaviorLeaf { label: "purpose_is_quest_hub", display_text: None, .. })
+              Not
+                InCombat
+              Custom(BehaviorLeaf { label: "work_quest_spot", display_text: Some("questing"), .. })
+            Seq
+              Not
+                InCombat
+              Not
+                InInstance
+              Custom(BehaviorLeaf { label: "LeaveTown", display_text: Some("leaving town"), .. })
+            Seq
+              StrategyEnabled(StrategyFlags(75557863725914323419136, 0))
+              Not
+                InCombat
+              Not
+                InInstance
+              Sel
+                Seq
+                  HasTravelDest
+                  CrossContinentTravel
+                Seq
+                  HasTravelDest
+                  TakeTaxi
+                Seq
+                  HasTravelDest
+                  TravelToBlackboard
+                Throttle(5000ms) T19
+                  ChooseTravelTarget
+            Seq
+              Not
+                InCombat
+              Throttle(2000ms) T18
+                GrindTarget
+            Seq
+              Not
+                InCombat
+              Sel
+                ContinueFishing
+                Throttle(3000ms) T20
+                  RpgHeal
+                Throttle(5000ms) T21
+                  RpgErrands
+                Throttle(5000ms) T22
+                  RpgTownChore
+                Throttle(20000ms) T23
+                  Custom(BehaviorLeaf { label: "TownLoiter", display_text: Some("loitering in town"), .. })
+                Throttle(30000ms) T24
+                  GoFishing
+                Throttle(60000ms) T25
+                  RpgEmote
+                Throttle(3000ms) T26
+                  RpgWander
+                StopMoving
+    Seq
+      ModeIs(Stay)
+      Seq
+        Not
+          InCombat
+        StopMoving
+    Seq
+      ModeIs(Grind)
+      Seq
+        Not
+          InCombat
+        Throttle(2000ms) T18
+          GrindTarget
+    Seq
+      ModeIs(Quest)
+      Seq
+        Not
+          InCombat
+        Sel
+          EscortQuestNpc
+          Throttle(5000ms) T27
+            TurnInQuest
+          Throttle(15000ms) T28
+            AbandonGreyQuests
+          Seq
+            SettingEnabled(AutoAcceptQuest)
+            Throttle(10000ms) T29
+              AcceptQuests
+          Throttle(3000ms) T30
+            UseQuestObject
+          Throttle(3000ms) T31
+            TalkToQuestNpc
+          LootQuestContainer
+          Throttle(3000ms) T32
+            BuyQuestItems
+          LootNearest
+          AttackQuestMob
+    Seq
+      ModeIs(Guard)
+      Seq
+        Not
+          InCombat
+        Sel
+          Throttle(2000ms) T33
+            GuardReturn
+          StopMoving
+    Seq
+      ModeIs(Rpg)
+      StrategyEnabled(StrategyFlags(1, 0))
+      Seq
+        Not
+          InCombat
+        Sel
+          ContinueFishing
+          Throttle(3000ms) T20
+            RpgHeal
+          Throttle(5000ms) T21
+            RpgErrands
+          Throttle(5000ms) T22
+            RpgTownChore
+          Throttle(20000ms) T23
+            Custom(BehaviorLeaf { label: "TownLoiter", display_text: Some("loitering in town"), .. })
+          Throttle(30000ms) T24
+            GoFishing
+          Throttle(60000ms) T25
+            RpgEmote
+          Throttle(3000ms) T26
+            RpgWander
+          StopMoving
+    Seq
+      ModeIs(Bg)
+      MoveClass(Coordinator)
+        Seq
+          Not
+            InCombat
+          InBattleground
+          Sel
+            CarryFlagToBase
+            Throttle(1000ms) T34
+              BgAttackEnemy
+            Throttle(1000ms) T35
+              BgEscortFlagCarrier
+            Throttle(1000ms) T36
+              BgMoveToAvObjective
+            BgMoveToNode
+            Throttle(3000ms) T37
+              BgCaptureObjective
+            Throttle(2000ms) T38
+              Follow
+  Noop
+== dead ==
+Seq
+  RecordDeathTime
+  Sel
+    AcceptResurrect
+    RunBackToCorpse
+    DungeonDeathOrder
+    Seq
+      Custom(BehaviorLeaf { label: "wild_solo", display_text: None, .. })
+      Not
+        InInstance
+      Custom(BehaviorLeaf { label: "recover_unseen", display_text: Some("recovering out of sight"), .. })
+    Seq
+      HasMaster
+      Sel
+        Seq
+          ShouldSpiritHealer
+          Throttle(5000ms) T39
+            UseSpiritHealer
+        Noop
+    Seq
+      HasAliveGroupMember
+      DeadForLessThan(30000)
+      Noop
+    ReleaseSpirit
+    ReclaimCorpse
+    Seq
+      ShouldSpiritHealer
+      Sel
+        Throttle(5000ms) T40
+          UseSpiritHealer
+        Throttle(3000ms) T41
+          MoveToGraveyard
+    Throttle(3000ms) T42
+      CorpseRun
+    Sel
+      Throttle(30000ms) T43
+        UseSpiritHealer
+      Throttle(3000ms) T44
+        MoveToGraveyard
+    Noop
+== maintenance ==
+Sel
+  Throttle(1000ms) T45
+    Seq
+      Custom(BehaviorLeaf { label: "summoned_by_master_leader_or_gm", display_text: None, .. })
+      AcceptSummon
+  Seq
+    Not
+      InCombat
+    Throttle(1000ms) T46
+      Custom(BehaviorLeaf { label: "click_a_groupmates_summoning_portal", display_text: None, .. })
+  Seq
+    Custom(BehaviorLeaf { label: "take_ready_check", display_text: None, .. })
+    AcceptReadyCheck
+  AnnounceLevelUp
+  Seq
+    Not
+      InCombat
+    Throttle(5000ms) T47
+      Buff([])
+  Throttle(2000ms) T48
+    MaintainPaladinAura
+  Throttle(2000ms) T49
+    MaintainHunterAspect
+  Seq
+    StrategyEnabled(StrategyFlags(9671406556917033397649408, 0))
+    Not
+      InCombat
+    Throttle(5000ms) T50
+      Seq
+        Custom(BehaviorLeaf { label: "consumable_useful", display_text: None, .. })
+        HasBuffPotionAvailable
+        UseBuffPotion
+  Throttle(1000ms) T51
+    EnforceWarriorStance
+  Seq
+    Not
+      InCombat
+    Throttle(5000ms) T52
+      ApplyConfiguredBlessings
+  Seq
+    IsClass(Rogue)
+    Not
+      InCombat
+    Not
+      IsMoving
+    Throttle(5000ms) T53
+      ApplyPoisons
+  Seq
+    Not
+      InCombat
+    Throttle(30000ms) T54
+      ApplyShamanImbues
+  Seq
+    IsClass(Mage)
+    Not
+      InCombat
+    Sel
+      Throttle(30000ms) T55
+        ConjureManaGem
+      Throttle(15000ms) T56
+        ConjureForParty(true)
+      Throttle(15000ms) T57
+        ConjureForParty(false)
+      Throttle(15000ms) T58
+        GiveConjured(true)
+      Throttle(15000ms) T59
+        GiveConjured(false)
+  Seq
+    IsClass(Warlock)
+    Not
+      InCombat
+    Sel
+      Throttle(30000ms) T60
+        CreateSoulstone
+      Throttle(10000ms) T61
+        SoulstoneAlly
+  Seq
+    IsClass(Priest)
+    Throttle(10000ms) T62
+      FearWardParty
+  Seq
+    IsClass(Priest)
+    Throttle(2000ms) T63
+      FearWardIncoming
+  Seq
+    Not
+      InCombat
+    Throttle(5000ms) T64
+      Cannibalize
+  Seq
+    Not
+      InCombat
+    Throttle(60000ms) T65
+      RebindHomeAtInn
+  Throttle(2000ms) T66
+    ActivateAreaTrigger
+  Throttle(2000ms) T67
+    AcceptBgInvite
+  Seq
+    Not
+      InCombat
+    Throttle(10000ms) T68
+      UseMeetingStone
+  Seq
+    Not
+      InCombat
+    Throttle(5000ms) T69
+      Custom(BehaviorLeaf { label: "join_lfg_for_a_human", display_text: None, .. })
+  Seq
+    Not
+      InCombat
+    Throttle(60000ms) T70
+      Custom(BehaviorLeaf { label: "leave_a_stale_lfg_queue", display_text: None, .. })
+  Seq
+    Not
+      InCombat
+    Throttle(2000ms) T71
+      AcceptTradeRequest
+  Seq
+    Not
+      InCombat
+    Throttle(30000ms) T72
+      RevealGatheringNode
+  Seq
+    Not
+      InCombat
+    StrategyEnabled(StrategyFlags(5192296858534827628530496329220096, 0))
+    Throttle(60000ms) T73
+      ClearNeedlessWar
+  Custom(BehaviorLeaf { label: "StandUpAfterLoiter", display_text: None, .. })
+  Seq
+    Not
+      InCombat
+    Throttle(2000ms) T74
+      MoveOutOfCollision
+  Seq
+    Not
+      InCombat
+    StrategyEnabled(StrategyFlags(4096, 0))
+    Throttle(8000ms) T75
+      RandomChance(20)
+    MountAnim
+  Seq
+    Not
+      InCombat
+    Throttle(10000ms) T76
+      LeaveFarAwayAfk
+  Seq
+    Not
+      InCombat
+    Throttle(1500000ms) T77
+      LeaveFarAwaySeldom
+  Throttle(2000ms) T78
+    AutoLootRoll
+  Seq
+    Not
+      HasMaster
+    Not
+      InBattleground
+    Throttle(10000ms) T79
+      CheckMail
+  Seq
+    IsPetClass
+    Sel
+      Seq
+        IsClass(Hunter)
+        HasPet
+        Not
+          PetAlive
+        RevivePet
+      Seq
+        IsClass(Hunter)
+        HasPet
+        PetAlive
+        PetHealthBelow(40)
+        Throttle(10000ms) T80
+          MendPet
+      Seq
+        Not
+          HasPet
+        Not
+          InCombat
+        SummonPet
+      Seq
+        IsClass(Hunter)
+        HasPet
+        PetAlive
+        PetUnhappy
+        Not
+          InCombat
+        Throttle(30000ms) T81
+          FeedPet
+  Seq
+    Not
+      InCombat
+    Throttle(15000ms) T82
+      EquipBetterBags
+  Seq
+    Not
+      InCombatFsm
+    SettingEnabled(AutoLoot)
+    Throttle(2000ms) T83
+      LootNearest
+  Seq
+    Not
+      HasMaster
+    MoveClass(Loot)
+      Seq
+        Not
+          InCombatFsm
+        HasGatheringSkill
+        GatherNode
+  Seq
+    Not
+      HasMaster
+    MoveClass(Loot)
+      Seq
+        Not
+          InCombatFsm
+        HasGatheringSkill
+        SkinCorpse
+  Sel
+    Seq
+      IsMounted
+      Sel
+        InCombat
+        IsIndoor
+        Seq
+          HasMaster
+          Not
+            MasterIsMounted
+      Dismount
+    Seq
+      Not
+        IsMounted
+      Not
+        InCombat
+      Not
+        IsIndoor
+      MasterIsMounted
+      SettingEnabled(AutoMount)
+      MountUp
+    Seq
+      Not
+        IsMounted
+      Not
+        HasMaster
+      Not
+        InCombat
+      Not
+        IsIndoor
+      SettingEnabled(AutoMount)
+      Not
+        Custom(BehaviorLeaf { label: "TownDwelling", display_text: None, .. })
+      MountUp
+  Seq
+    Not
+      InCombat
+    SettingEnabled(AutoVendor)
+    HasSellableItems
+    Throttle(60000ms) T84
+      VendorSellGrey
+  Seq
+    StrategyEnabled(StrategyFlags(81129638414606681695789005144064, 0))
+    Not
+      InCombat
+    Throttle(10000ms) T85
+      SmartDestroyJunk
+  Seq
+    Not
+      InCombat
+    SettingEnabled(AutoVendor)
+    Throttle(60000ms) T86
+      RestockAmmo
+  Seq
+    Not
+      InCombat
+    SettingEnabled(AutoRepair)
+    Sel
+      DurabilityBelow(0.3)
+      LowestItemDurabilityBelow(0.1)
+    Throttle(60000ms) T87
+      RepairEquipment
+  Seq
+    Not
+      InCombat
+    Not
+      ServesHumanGroup
+    Throttle(5000ms) T88
+      BroadcastChatter
+  Seq
+    Not
+      InCombat
+    Throttle(30000ms) T89
+      RandomEmote
+  Seq
+    Not
+      InCombat
+    Not
+      ServesHumanGroup
+    Throttle(20000ms) T90
+      GreetNearbyPlayer
+  Seq
+    Not
+      InCombatFsm
+    Not
+      ModeIs(Stay)
+    Not
+      Recovering
+    Custom(BehaviorLeaf { label: "not_meeting_at_a_stone", display_text: None, .. })
+    Throttle(2000ms) T91
+      Follow

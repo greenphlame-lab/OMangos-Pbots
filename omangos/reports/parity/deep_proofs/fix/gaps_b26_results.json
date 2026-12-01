@@ -1,0 +1,84 @@
+[
+ {
+  "branch": "fix/deep-gap26-engine",
+  "head": "2c25153e",
+  "fixed": [
+   {
+    "id": "GAP-check_items_refusal cast-item reagent + IgnoreItemRequirements",
+    "test": "world::cast_pipeline_tests::a_lone_used_up_cast_item_cannot_also_be_its_own_reagent; world::trade_ops::tests::a_held_spell_whose_reagents_are_banked_stops_the_trade",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/trade_ops.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 9a2caa9d. Confirmed the gap at HEAD: the reagent loop in check_items_refusal had no 'CastItem is also spell reagent' branch (Spell.cpp:6571-6586). It now lives in reagent_or_totem_refusal and counts a used-up cast item as one more of its reagent, so a lone last-charge expendable with reagent count 1 is refused SPELL_FAILED_REAGENTS, naming the reagent. The 'is the cast item this reagent, and is it used up' test is one helper, cast_item_reagent, shared with take_reagents. check_items_refusal now takes the cast item and an ignore_item_requirements flag, and skips the reagent and totem arms under it (Spell.cpp:6558). Audit: check_items_refusal is reached only from the three untriggered begin_cast, instant-completion and timed-completion sites. Triggered casts never reach it, which matches upstream: IgnoreItemRequirements is true for any triggered cast without FORCE_COSTS. The one FORCE_COSTS cast, the trade's held spell, is checked in held_trade_spell_refusal. That re-check now uses the same helper. It also had its own reagent loop with two more divergences, both fixed: it counted the bank (count_item instead of HasItemCount's non-bank count), and it never checked tools."
+   },
+   {
+    "id": "GAP-TRIGGERED_CHANNEL_ONLY has no port representation (summoning ritual)",
+    "test": "world::tests::a_ritual_helper_channels_the_portals_spell_without_its_reagent_or_effects; world::cast_pipeline_tests::a_timed_channel_only_cast_runs_unseen_and_opens_only_its_channel",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/harness.rs, crates/world-core/src/world/cast_pipeline_tests.rs (+ channel_only: false added to PendingCast literals in aura_state.rs, eventai_tests.rs, persistent_area_cast_tests.rs, testkit.rs)",
+    "summary": "Commit 2c25153e. The gap is real and mattered. Upstream helpers cast GetSpellId() channel-only: Ritual of Summoning 698 (300 mana plus a Soul Shard) or Ritual of Doom 18540 (100% base mana plus a Demonic Figurine). The port instead cast the ritual's data1 summon spell triggered at each helper (7720 SUMMON_PLAYER, 18541 SUMMON_DEMON), so helpers never channelled and the effect landed on the helper. Fix: a new MapState::cast_channel_only, carried by CastState::next_channel_only and PendingCast::channel_only. It is an untriggered cast: priced, held to the caster gates, takes the GCD and runs its cast time. It also skips reagents and totems (IgnoreItemRequirements), skips the spellbook and passive opcode gates, skips the per-effect CheckCast switch (:5163), sends no SPELL_START or SPELL_GO (IsNeedSendToClient), starts no cooldown (SendSpellCooldown :3513) and lands no effect. A new finish_channel_only_cast pays power and ammo, sends OK, runs OnCast and the ACTION_LATE purge, then opens the channel with no channel object. TRANS_DOOR GOs now record their conjuring spell (go_spell, upstream m_spellId), and use_summoning_ritual channels it. The helper still pays the spell's mana, as upstream does: m_ignoreCosts is false for CHANNEL_ONLY, so CheckPower prices it and TakePower takes it. Red was confirmed by restoring the old data1 triggered cast in the ritual test: the channel was None."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-TRIGGERED_IGNORE_COSTS on a non-triggered cast (Retaliation 20240, Warrior.cpp:71)",
+    "reason": "No observable divergence for its only user, so no code change. Live data: spell 20240 has powertype 1 (rage), manacost 1 and no reagents or totems. The port casts it with ctx.cast_triggered, a triggered execute_cast. That takes no power (`cost = if triggered || item.is_some() {0}`) and no reagents (ignores_item_requirements is true when triggered), the same as upstream's m_ignoreCosts. IGNORE_COSTS also skips CheckCasterAuras upstream (Spell.cpp:5151, `!m_ignoreCosts && !m_IsTriggeredSpell`), and the triggered port path skips begin_cast's CC gates too. The flag is used nowhere else in the oracle (grep: only Warrior.cpp:71). A distinct port representation would change nothing for this spell. The remaining triggered/untriggered differences for 20240 (combat-log hiding, CheckRange) are not cost or item requirements, which is what this gap is about."
+   }
+  ],
+  "new_gaps": [
+   "use_summoning_ritual casts the ritual's anim spell (data2: 11206 Uldaman/Archaedas altars, 16532 Blackrock Altar) triggered via execute_cast. Upstream uses TRIGGERED_NONE (GameObject.cpp:1877), a full untriggered cast with SPELL_START, GCD and CheckCast. The port has no server-initiated untriggered cast entry: begin_cast is the CMSG_CAST_SPELL path and drops any spell missing from the caster's spellbook. The same limitation makes ScriptCtx::player_cast_spell (world.rs ~4937, begin_cast) silently do nothing for a spell the player has not learned.",
+   "The channel-only path in begin_cast still runs the gates the port places after the effect switch: trade-slot, no_active_pets_refusal and life_tap_refusal (LifeTap::OnCheckCast). Upstream's CheckCast returns at m_channelOnly (:5163) before the effect switch, and OnCheckCast placement relative to that return was not audited. None of these can fire for 698 or 18540.",
+   "TRIGGERED_CHANNEL_ONLY upstream still runs FillTargetMap, and AddUnitTarget masks every effect out; the port's finish_channel_only_cast skips target filling. Channel object, procs and threat on a hypothetical channel-only spell with unit targets other than the caster were not modelled. Both 1.12 users (698 and 18540) target dest or the caster, so channel object = 0 as upstream."
+  ],
+  "checks": "All green at 2c25153e (both commits SSH-signed, %G? = G): cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy bot-debug set (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world --features bot-debug) -D warnings; cargo nextest run --workspace (7967 passed); cargo nextest run bot-debug set (5728 passed); typos; ast-grep scan; python3 docs/porting/check_upstream_bug_refs.py; cargo run -q -p parity -- drift (0 errors, 0 warnings). Logs in /scratch/omangos-agent-1/. Not run: cargo test --doc and docgen --check (not on this task's list; no doc comments that feed docgen were changed)."
+ },
+ {
+  "branch": "fix/deep-gap26-landing",
+  "head": "5d25c270",
+  "fixed": [
+   {
+    "id": "GAP-targetless-effect-execution",
+    "test": "world::cast_pipeline_tests::breaths_trigger_runs_once_however_many_enemies_the_blast_strikes; world::cast_pipeline_tests::poison_clouds_summon_runs_once_however_many_enemies_it_poisons",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world.rs, crates/world-core/src/world/unit_target_lists.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/party_area_targets.rs, crates/world-core/src/world/spell_log.rs, crates/content/src/eastern_kingdoms/blackwing_lair.rs",
+    "summary": "Commit 5d25c270. New spells::targetless_effect_mask / dest_effect_mask (NONE + LOCATION_DEST, + SPECIAL_DEST); split_landing_effects clears targetless bits so no unit list carries them. execute_dest_effects now runs DoAllTargetlessEffects' order: NONE slots (+ a delayed spell's launch-time dest slots) at once, dest slots at once or after the flight (DestLanding carries dest + combo). run_dest_effects runs each non-PAA slot through apply_world_effects once with no struck unit (chance roll, OnEffectExecute, handler) in its own spell log, then OnHit + caster procs at PROC_EX_NONE with no victim; also runs in the all-missed path. A cast-scoped `targetless` flag: no OnCheckTarget, no cast-on-GO credit, TRIGGER_SPELL forwards no unit, TRIGGER_MISSILE falls back to GO target / parent dest (previously unported arms). riding_list removed; GO/LOCK/ITEM effects keep the explicit target instead of area lists; finishes the LOCATION_DEST half of the dropped-side item. ACTIVATE_OBJECT now raises OnEffectExecute per resolved object with that object as GO target; Destroy Egg content script moved to on_effect_execute (upstream DestroyEgg::OnEffectExecute). Updated tests: spell_log a_triggered_cast_keeps_its_entries_out_of_the_parents_packet (trigger slot given a unit mode), Razorgore GoTargetProbe (on_effect_execute)."
+   },
+   {
+    "id": "GAP-projectile-caster-side-landing-once",
+    "test": "world::cast_pipeline_tests::a_projectiles_caster_side_effect_lands_once_however_many_bolts_strike; world::cast_pipeline_tests::a_projectile_every_enemy_avoided_still_lands_its_caster_side_effect",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 5d25c270. LandingPlan::lands_caster_entry: a delayed cast processes the caster's own entry at launch (its gathered entry and own reflected entries, or the standalone caster landing) via an immediate apply_unit_landings; queued bolt landings carry lands_caster_entry=false. Fixes both the per-bolt repeat (700 vs 600 mana) and the all-units-missed-but-caster-struck case where nothing landed (500 vs 600)."
+   },
+   {
+    "id": "GAP-caster-double-land-spell",
+    "test": "world::cast_pipeline_tests::a_caster_swept_by_one_effect_and_named_by_another_takes_both_in_one_landing",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs",
+    "summary": "Commit 5d25c270. LandingPlan::caster_gathered: when a target-side list gathered the caster, apply_unit_landings ORs the caster mask into that entry and calls land_spell once (AddUnitTarget merge); the standalone caster landing runs only when not merged, and proc_spell_aura_triggers no longer double-counts the caster. Red seen by mutation (merge disabled): caster holder slots 0b10 instead of 0b11."
+   },
+   {
+    "id": "GAP-caster-entry-reflect",
+    "test": "world::tests::a_casters_own_entry_can_reflect_its_hostile_self_targeted_bolt",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/spells.rs",
+    "summary": "Commit 5d25c270. try_reflect takes the entry's effect mask and drops its caster==target guard; for the caster it applies SpellHitResult's earlier answers instead (mask positive toward caster, channeled caster-source self suppression; new spells::is_caster_source_target). The standalone caster entry also rolls reflect: REFLECT miss + reflect result in the GO, reflect procs, reflected-back hit lands via plan.caster_struck. Note: upstream treats any TARGET_UNIT_CASTER effect as positive, so the reachable case is a gathered caster (a script self-casting a TARGET_UNIT_ENEMY bolt); the test pins that. Red seen by mutation (guard restored): caster listed as hit and burned."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-neutralFlagFill",
+    "reason": "Not an observable divergence at this HEAD. Upstream neutralFlagFill (Spell.cpp:7808) only sets scriptTarget=true in CheckTarget (:6953-6954), which relaxes the UNINTERACTIBLE check (:6961-6966, which already never applies to m_targets.getUnitTarget(), the only unit FillFromTargetFlags pushes), the LOS checks (:6985-7029), SPELL_ATTR_EX3_ONLY_ON_GHOSTS (:7031) and the dead-target filters (:7034-7042). The port's CheckTarget model, unit_target_lists::check_targets, carries none of those: only the script veto, creature-type mask, ONLY_PEACEFUL_TARGETS, CANNOT_CAST_ON_TAPPED and MaxTargetLevel, none of which scriptTarget relaxes upstream. There is nothing for the exception to exempt; it becomes relevant only once the LOS/ghost/dead filters are modelled on gathered lists (listed under new_gaps)."
+   }
+  ],
+  "new_gaps": [
+   "spell_hit_roll_masked lacks SpellHitResult's channeled self-resist suppression (Unit.cpp:2927-2935: pVictim == caster && IsChanneledSpell && an IsCasterSourceTarget mode -> SPELL_MISS_NONE before reflect/immunity/die). Only the reflect half was applied here (try_reflect).",
+   "prepare_masks_for_proc_system (world.rs) never sets PROC_FLAG_ON_TRAP_ACTIVATION for SPELLFAMILY_HUNTER spells with SpellFamilyFlags & 0x000020000000001C (Spell.cpp:869-872), so Entrapment-style trap-activation procs cannot fire; the targetless proc path added here already honours the bit when present.",
+   "GAMEOBJECT/LOCK/ITEM effects still execute through land_spell on the cast's explicit target (per-unit machinery: AI SpellHit, procs, crit) instead of upstream's DoAllEffectOnTarget(GOTargetInfo/ItemTargetInfo); an ACTIVATE_OBJECT in a spell aimed at a unit still rides that unit's landing.",
+   "Targetless/dest passes log into their own SMSG_SPELLLOGEXECUTE, separate from the unit landings' packet; upstream sends one per Spell at _handle_finish_phase (same packet-grouping property already noted for projectile landings).",
+   "unit_target_lists::check_targets does not model CheckTarget's LOS, SPELL_ATTR_EX3_ONLY_ON_GHOSTS, dead-target or GM-visibility filters for the explicit/script lists (Spell.cpp:6968-7042); the neutralFlagFill exception depends on these.",
+   "The grid area sweep (spell_area_targets_at) unconditionally skips the caster; worth verifying against upstream FillAreaTargets for friendly AoE modes (e.g. TARGET_ENUM_UNITS_FRIEND_AOE_AT_SRC_LOC 30), which may include the caster.",
+   "Content audit owed: other on_effect (dummy/script) handlers on spells whose dummy/script slot names no unit mode (now targetless, run once before unit landings with ctx.me = the cast's explicit target) may have relied on per-unit execution or on a GO target set by an earlier slot in the same landing; only Destroy Egg (19873) was caught by tests and fixed."
+  ],
+  "checks": "All green on 5d25c270: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, bot-debug clippy (playerbot/-host/-world/world-core/vanilla-world), cargo nextest run --workspace (7969 passed, 219 skipped), bot-debug nextest (5730 passed, 145 skipped), typos, ast-grep scan, python3 docs/porting/check_upstream_bug_refs.py (0 mismatches), cargo run -p parity -- drift (0 errors/warnings), plus docgen --check and world-core doctests. Logs in /scratch/omangos-agent-0/."
+ }
+]

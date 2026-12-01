@@ -1,0 +1,14 @@
+-- Per-account client locale — the source of the session's DB-locale index.
+--
+-- upstream: cmangos realmd `account.locale varchar(4) NOT NULL DEFAULT ''`, read at world auth by
+-- `WorldSocket::HandleAuthSession` (field 8 of the account SELECT) and turned into a locale by
+-- `GetLocaleByName`, which the `WorldSession` constructor stores as `m_sessionDbLocaleIndex`.
+--
+-- Note that the locale is NOT carried in `CMSG_AUTH_SESSION`: the 1.12 auth packet holds only the
+-- build, account name, seed and proof. The realmd logon server is what learns the client's locale
+-- (from `CMD_AUTH_LOGON_CHALLENGE`) and records it here, so the world server reads it back off the
+-- account rather than off the packet.
+--
+-- `''` (the default) is not a locale name, so `GetLocaleByName` maps it to `enUS` — an account that
+-- has never been written by a locale-aware logon server behaves exactly as it does today.
+ALTER TABLE realm.account ADD COLUMN locale varchar(4) NOT NULL DEFAULT '';

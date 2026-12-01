@@ -1,0 +1,68 @@
+[
+ {
+  "branch": "fix/deep-gap15-lint",
+  "head": "7d156acd",
+  "fixed": [
+   {
+    "id": "GAP-allow-to-expect-vanilla-world-five-files",
+    "test": "Lint attributes have no runtime test. The proof is that clippy is clean on vanilla-world in every build, so every #[expect] left is fulfilled. Builds checked: default with -D warnings, --features bot-debug with -D warnings, --no-default-features, --features heap-prof, and --no-default-features with each of plugins, playerbots, inspect, inspect+playerbots and metrics.",
+    "red_seen": true,
+    "files": "bin/vanilla-world/src/e2e.rs, bin/vanilla-world/src/server.rs, bin/vanilla-world/src/query.rs, bin/vanilla-world/src/main.rs, bin/vanilla-world/src/gmticket.rs",
+    "summary": "Commit 1ee04343. Every #[allow] in the five agreed files is now #[expect]. The plugins-off cfg_attr on handle_char_create's Created arm now expects unused_variables. Five expectations were unfulfilled in every build where their code compiles, and are removed: handle_queued_packet too_many_arguments, handle_chat too_many_lines, PingFilter::latency dead_code, and too_many_lines on pull_command_makes_bot_engage_designated_target and mark_command_places_raid_icon_on_target. Those two tests sit behind cfg(all(playerbots, inspect)), and the expectation is unfulfilled wherever they compile. main.rs's unsafe_code expect on dump_heap_profile is fulfilled under heap-prof. The --no-default-features test build also warned that three e2e constants were dead. LANG_ADDON now carries cfg(feature = \"playerbots\") and CLASS_ROGUE/CLASS_PRIEST carry cfg(feature = \"inspect\"), matching their only users. admin.rs and playerbots.rs are untouched."
+   },
+   {
+    "id": "GAP-target-type-unknown-effects-audit",
+    "test": "crates/world-core/src/spells.rs spells::tests::the_unknown_typed_effects_other_than_skill_step_are_upstream_no_ops",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 7d156acd. Audit result: every TARGET_TYPE_UNKNOWN kind except SKILL_STEP (4, 12-15, 48, 49, 51, 52, 65, 66, 91, 122) is bound to Spell::EffectUnused upstream (SpellEffects.cpp :62-180). The port had no handler for any of them, and in particular no THREAT_ALL arm, so nothing became dead code. zzOLDBrainwash 8127/8194 (THREAT_ALL) has no dbscripts_on_spell, spell_scripts, spell_script_target, trigger-spell or ScriptDevAI route. One real residual: the two folds in the 1.12 data still reach the caster, zzOLDCritical Shot 1492's GUARANTEE_HIT (52) and Silithyst Cap Reward 31247's SPELL_EFFECT_122. apply_world_effects only had 49 and 78 on its no-op SILENT list, so 52 and 122 fell through to log_unported_effect and were reported as unported effects. New spells::effect_is_unused ports the full EffectUnused column (4, 12-15, 48, 49, 51, 52, 65, 66, 78, 81, 91, 93, 122, 126-129), and the dispatch matches it as a no-op. 49 and 78 left SILENT. Red before the fix: 'kind 4 is EffectUnused'."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-default-effect-target-lists-skill-step",
+    "reason": "Not a divergence, so no code changed. default_effect_target (crates/world-core/src/spells.rs:2146) has exactly one caller, split_effects_by_caster_target (:1732). That loop `continue`s on every effect_required_target == Unknown effect before it reads the default, so the 44 entry is never consulted. The entry matches upstream's SpellEffectInfoTable[44].defaultTarget = TARGET_UNIT (SpellTargets.cpp:145). Upstream FillTargetMap also resolves that defaultTarget for SKILL_STEP (Spell.cpp :576-584) and then discards the list in the type switch (:600, no UNKNOWN arm). Keeping the faithful column entry is correct, and behaviour is identical with or without it."
+   }
+  ],
+  "new_gaps": [
+   "bin/vanilla-world/src/admin.rs:19 warns `unused import: PluginSetting` in every --no-default-features / plugins-off build of vanilla-world (the import needs a cfg(feature = \"plugins\") gate). admin.rs is off-limits to this group under the BOT-BEHAVE split, so I left it alone. The workspace gate never builds vanilla-world without plugins, so it does not catch this."
+  ],
+  "checks": "All green at 7d156acd, run with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-1 and SQLX_OFFLINE=true:\n- cargo fmt --check\n- cargo clippy --workspace --all-targets -- -D warnings\n- cargo clippy -p world-core --no-default-features --all-targets -- -D warnings\n- cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -- -D warnings\n- cargo nextest run --workspace: 7699 passed, 220 skipped\n- cargo nextest run on the bot-debug package set: 5508 passed, 146 skipped\n- typos: clean\n- ast-grep scan: exit 0\n\nI also ran vanilla-world clippy in the extra feature builds listed under the lint item. Their only warning is the pre-existing admin.rs one reported under new_gaps. Not run: taplo, cargo test --doc and docgen, because no TOML or doc-generating source changed. Both commits are SSH-signed (%G? = G)."
+ },
+ {
+  "branch": "fix/deep-gap15-area",
+  "head": "b8b735a0",
+  "fixed": [
+   {
+    "id": "GAP-paa-one-object-per-slot",
+    "test": "world::persistent_area_cast_tests::each_persistent_area_slot_lays_its_own_object_and_hurricane_slows, world::persistent_area_cast_tests::two_aura_slots_share_one_holder_that_goes_when_the_unit_leaves",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (run_dest_effects, spawn_persistent_area, tick_persistent_areas departure, apply_persistent_area_hit, new release_persistent_area_unit, teardown_persistent_area), crates/world-core/src/world/persistent_area.rs (persistent_slot_holds_aura), crates/world-core/src/world/persistent_area_cast_tests.rs",
+    "summary": "Commit b8b735a0. run_dest_effects now spawns one dynobject per PAA slot, each with its own eff_index (upstream EffectPersistentAA). Each object applies only its own slot. A second slot is added to the existing holder for the same spell and caster instead of building every slot at once (VisitHelper GetSpellAuraHolder + AddAura). An aura slot's object now re-collects every update (DynamicObject::Update). Before this, an amplitude-0 slot collected only at expiry. The damage slot keeps its amplitude pulse. On departure or teardown a unit is released per slot: the holder goes when no sibling aura-slot object still holds the unit, and a damage slot no longer strips a holder that a sibling applied. Result: Hurricane's aura-138 slow now lands, and so do Blizzard 26607, Chill and Toxin's snare slot and Manastorm's leech slot."
+   },
+   {
+    "id": "GAP-channel-object-is-paa-dynobject",
+    "test": "world::persistent_area_cast_tests::a_channeled_ground_spell_channels_on_its_first_slots_object",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (start_spell_channel, persistent_area_of), crates/world-core/src/world/cast_state.rs (channel chain list), crates/world-core/src/spells.rs (channels_on_ground_object)",
+    "summary": "Commit b8b735a0. When Effect[0] is SPELL_EFFECT_PERSISTENT_AREA_AURA, start_spell_channel now writes the oldest slot-0 PAA dynobject of (caster, spell) into UNIT_FIELD_CHANNEL_OBJECT and puts it first in SMSG_SPELL_UPDATE_CHAIN_TARGETS (Unit::GetDynObject order, Spell.cpp :4206-4208). If the cast laid no such object, it writes none and sends no beam list. In that case the call site no longer drops the unit target from the beam list. The server-side SpellChannel.target is unchanged. The port's dests run before the channel opens, and channeled spells are never delayed (is_delayed), so the dynobject always exists at channel start, as it does upstream."
+   },
+   {
+    "id": "GAP-spelllogmiss-only-immunity-paths",
+    "test": "world::tests::an_ordinary_avoided_target_is_reported_in_spell_go_only",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs (execute_cast_inner, finish_all_missed_cast), crates/world-core/src/update/combat_wire.rs (doc)",
+    "summary": "Commit 209c8439. Removed the SMSG_SPELLLOGMISS broadcast for ordinary avoiders from execute_cast_inner (partial hit) and from finish_all_missed_cast (everything avoided). Those misses now travel only in SMSG_SPELL_GO's miss array. The legitimate senders are kept: the traveling-spell immunity and attackability rechecks, the split-damage immunity abort, and the aura_state immune path. The red was seen on both paths: an all-evaded single target, and a two-link chain whose evading primary misses while the second link is struck."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Spell::cancel (Spell.cpp :3151-3156) calls m_caster->RemoveDynObject(spellId) when a channel is interrupted, so a cancelled Blizzard/Hurricane/Rain of Fire takes its ground objects with it. The port's cancel_spell_channel/stop_spell_channel (world.rs) leaves the persistent areas ticking until they expire.",
+   "Unit::DealMeleeDamage's damage-shield loop (Unit.cpp :2257-2280) rolls SpellHitResult for each shield. It sends SendSpellMiss on a resist and SendSpellOrDamageImmune when the attacker is immune. The port's reflect_damage_shields (world.rs) has neither check: the shield always lands.",
+   "The split-damage immunity abort (world.rs apply_damage, the 'Suspected upstream bug, replicated bug-for-bug' comment at Unit.cpp :2551-2555/:2585-2589) is labelled as a mirrored upstream bug. Per the contract it should be documented in UPSTREAM_BUGS.md and fixed, not mirrored. Needs a decision.",
+   "DynamicObjectUpdater::VisitHelper's per-slot filters are ported only in part. The port's persistent_area_targets has no spell_script_target gate, no SPELL_ATTR_EX3_ONLY_ON_PLAYER, no TARGET_ENUM_UNITS_SCRIPT_AOE_AT_DEST_LOC neutral arm, no IGNORE_LINE_OF_SIGHT bypass, and no per-slot IsImmuneToSpellEffect check (school immunity only). It also does not refresh an existing holder's duration when the dynobject outlives it (GridNotifiersImpl.h :280-284).",
+   "Upstream's damage slot is a per-unit PersistentAreaAura ticking on each holder's own clock from that unit's entry. The port deals PAA damage as an object-wide pulse at the amplitude, so a unit entering mid-period is hit on the object's schedule, not one amplitude after its own entry."
+  ],
+  "checks": "All green at b8b735a0 (both commits SSH-signed, %G?=G): cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings; cargo nextest run --workspace (7702 passed, 220 skipped); nextest with the bot-debug package set (5511 passed, 146 skipped); typos; ast-grep scan. CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-0, SQLX_OFFLINE=true. No existing test pinned the old behaviour, so none needed changing. I added a test for a delayed-landing channel object, then dropped it together with its code branch: spells::is_delayed excludes channeled spells, so that path cannot happen."
+ }
+]

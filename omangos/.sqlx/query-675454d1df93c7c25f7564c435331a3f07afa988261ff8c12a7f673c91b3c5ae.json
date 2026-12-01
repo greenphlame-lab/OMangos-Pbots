@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, inventorytype, class, subclass, buycount, stackable, spellcategory_1 FROM vanilla.item_template WHERE entry = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "inventorytype",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "inventorytype"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "class",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "class"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subclass",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "subclass"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "buycount",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "buycount"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "stackable",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stackable"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "spellcategory_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcategory_1"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "675454d1df93c7c25f7564c435331a3f07afa988261ff8c12a7f673c91b3c5ae"
+}

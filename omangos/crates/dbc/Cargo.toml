@@ -1,0 +1,16 @@
+[package]
+name        = "dbc"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Typed DBC stores for the 1.12.1 client tables the server needs, over the wow_dbc reader."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror      = { workspace = true }
+tracing        = { workspace = true }
+wow_dbc        = { workspace = true }
+wow_world_base = { workspace = true }

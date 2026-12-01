@@ -1,0 +1,23 @@
+[package]
+name              = "playerbot-world"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description       = "Host-agnostic World seam + POD types for the playerbot AI"
+publish           = false
+
+[features]
+default = []
+# Pulls in the in-memory MockWorld used as the AI's regression net.
+mock = []
+# `bot-debug` (off by default — dev builds opt in through `playerbot`/`playerbot-host`) compiles in
+# the movement arbiter's decision log and the spatial-overlay seam reads (`World::travel_route`,
+# `World::unit_move_path`). Off, none of it exists, so a production bot pays nothing for it.
+bot-debug = []
+
+[dependencies]
+bitflags    = "2"
+parking_lot = { workspace = true }
+
+[lints]
+workspace = true

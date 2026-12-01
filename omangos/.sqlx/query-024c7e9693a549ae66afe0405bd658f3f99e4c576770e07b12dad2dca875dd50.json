@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pathid, point, waittime,\n                  positionx::real AS \"x!\", positiony::real AS \"y!\", positionz::real AS \"z!\"\n           FROM vanilla.waypoint_path\n           ORDER BY pathid, point",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pathid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.waypoint_path",
+            "name": "pathid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "point",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.waypoint_path",
+            "name": "point"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "waittime",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.waypoint_path",
+            "name": "waittime"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "x!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.waypoint_path",
+            "name": "positionx"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "y!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.waypoint_path",
+            "name": "positiony"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "z!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.waypoint_path",
+            "name": "positionz"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "024c7e9693a549ae66afe0405bd658f3f99e4c576770e07b12dad2dca875dd50"
+}

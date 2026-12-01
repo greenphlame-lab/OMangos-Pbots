@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.character_gifts WHERE item_guid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "292100064d4f9c1f331a046044dc6c10ccec5700fb321dda81babebd5b5a74f2"
+}

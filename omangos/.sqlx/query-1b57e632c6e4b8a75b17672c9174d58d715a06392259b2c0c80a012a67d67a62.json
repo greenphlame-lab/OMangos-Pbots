@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x AS \"x!\", y AS \"y!\", z AS \"z!\", map AS \"map!\"\n           FROM vanilla.world_safe_locs WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "y!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "z!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "z"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "map!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "map"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1b57e632c6e4b8a75b17672c9174d58d715a06392259b2c0c80a012a67d67a62"
+}

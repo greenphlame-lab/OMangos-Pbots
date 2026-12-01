@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.x AS \"x!\", l.y AS \"y!\", l.z AS \"z!\"\n           FROM vanilla.world_safe_locs l\n           WHERE l.map = $1 AND l.id = ANY($2)\n           ORDER BY (l.x - $3) * (l.x - $3) + (l.y - $4) * (l.y - $4)\n           LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "y!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "z!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "z"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array",
+        "Float4",
+        "Float4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f6aecf076565b98b9e90c29f7ac2e7354f2a4db70a6703ae47a50037777995d8"
+}

@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(name, '') AS \"name!\", COALESCE(quality, 0) AS \"quality!\",\n                  COALESCE(requiredlevel, 0) AS \"required_level!\", COALESCE(class, 0) AS \"item_class!\",\n                  COALESCE(subclass, 0) AS \"item_subclass!\",\n                  COALESCE(inventorytype, 0) AS \"inventory_type!\",\n                  COALESCE(allowableclass, -1) AS \"allowable_class!\",\n                  COALESCE(allowablerace, -1) AS \"allowable_race!\",\n                  COALESCE(requiredskill, 0) AS \"req_skill!\",\n                  COALESCE(requiredskillrank, 0) AS \"req_skill_rank!\",\n                  COALESCE(requiredspell, 0) AS \"req_spell!\",\n                  COALESCE(spellid_1, 0) AS \"recipe_spell!\"\n           FROM vanilla.item_template WHERE entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "quality!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "required_level!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "item_class!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "item_subclass!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "inventory_type!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "allowable_class!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "allowable_race!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "req_skill!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "req_skill_rank!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "req_spell!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "recipe_spell!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e673af847930090ec64ed64f09b812ef9e5ba74d1f16e47745a78881fe37b97f"
+}

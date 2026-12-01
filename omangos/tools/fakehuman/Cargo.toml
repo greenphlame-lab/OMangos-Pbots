@@ -1,0 +1,57 @@
+# Headless "fake human" players for live bot scenarios (design D33, plan phase 1.5 A).
+#
+# Its OWN workspace, excluded from the omangos one (root `Cargo.toml` `exclude`): it drives the
+# benilla client's protocol crate, which lives in a sibling checkout, so the main gate never builds
+# it. The relative paths below resolve from the main checkout (`omangos/tools/fakehuman`) with
+# benilla checked out next to omangos; see README.md for the layout and the worktree recipe.
+[workspace]
+
+[package]
+name        = "fakehuman"
+version     = "0.0.1"
+authors     = ["CarlG <carl@xwl.se>"]
+edition     = "2024"
+description = "Headless 1.12.1 players (benilla-protocol) that drive OMaNGOS bots through scripted scenarios and assert on them through the inspect gRPC."
+publish     = false
+
+[[bin]]
+name = "fakehuman"
+path = "src/main.rs"
+
+[lib]
+name = "fakehuman"
+path = "src/lib.rs"
+
+[dependencies]
+admin-proto        = { path = "../../crates/admin-proto" }
+anyhow             = "1.0.98"
+benilla-protocol   = { path = "../../../benilla/crates/benilla-protocol" }
+benilla-srp        = { path = "../../../benilla/crates/benilla-srp" }
+clap               = { version = "4.5.37", features = ["derive", "env"] }
+thiserror          = "2.0.16"
+tokio              = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tonic              = "0.14"
+tracing            = "0.1.44"
+tracing-subscriber = { version = "0.3.20", features = ["env-filter", "fmt"] }
+
+[lints.rust]
+unsafe_code         = "deny"
+nonstandard_style   = { level = "warn", priority = -1 }
+future_incompatible = { level = "warn", priority = -1 }
+unexpected_cfgs     = "warn"
+
+[lints.clippy]
+all                           = { level = "warn", priority = -1 }
+dbg_macro                     = "warn"
+disallowed_macros             = "warn"
+disallowed_methods            = "warn"
+disallowed_types              = "warn"
+doc_markdown                  = "warn"
+enum_glob_use                 = "warn"
+implicit_clone                = "warn"
+indexing_slicing              = "warn"
+map_unwrap_or                 = "warn"
+match_same_arms               = "warn"
+mod_module_files              = "warn"
+needless_continue             = "warn"
+semicolon_if_nothing_returned = "warn"

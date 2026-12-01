@@ -1,0 +1,93 @@
+diff --git a/crates/wire/src/server/update_object.rs b/crates/wire/src/server/update_object.rs
+index 5209517c..2be318d1 100644
+--- a/crates/wire/src/server/update_object.rs
++++ b/crates/wire/src/server/update_object.rs
+@@ -49,7 +49,42 @@ pub fn update_object(has_transport: bool, blocks: &[Vec<u8>]) -> (ServerOpcode,
+ /// classic/src/game/Entities/Object.cpp `Object::BuildValuesUpdateBlockForPlayer`
+ #[must_use]
+ pub fn values_update(guid: u64, fields: &[(u16, u32)]) -> (ServerOpcode, Vec<u8>) {
+-    update_object(false, &[values_block(guid, &fields_block(fields))])
++    let block = if fields.is_empty() {
++        Vec::new()
++    } else {
++        serialize_values_block_min_words(
++            &fields.iter().copied().collect(),
++            values_word_count(guid, fields),
++        )
++    };
++    update_object(false, &[values_block(guid, &block)])
++}
++
++/// `(m_valuesCount + 31) / 32` for the object `guid` names — the mask width
++/// `UpdateMask::SetCount(m_valuesCount)` gives every values block.
++/// upstream: UpdateFields.h `*_END`; UpdateMask.h `SetCount`.
++fn values_word_count(guid: u64, fields: &[(u16, u32)]) -> usize {
++    const OBJECT_END: usize = 0x06;
++    const ITEM_END: usize = OBJECT_END + 0x2A;
++    const CONTAINER_END: usize = ITEM_END + 0x4A;
++    const UNIT_END: usize = 0xB6 + OBJECT_END;
++    const PLAYER_END: usize = 0x446 + UNIT_END;
++    const GAMEOBJECT_END: usize = OBJECT_END + 0x14;
++    const DYNAMICOBJECT_END: usize = OBJECT_END + 0x0A;
++    const CORPSE_END: usize = OBJECT_END + 0x20;
++    let high = (guid >> 48) as u16;
++    let end = match high {
++        0x0000 => PLAYER_END,
++        0xF130 | 0xF140 => UNIT_END,
++        0xF110 | 0xF120 | 0x1FC0 => GAMEOBJECT_END,
++        0xF100 => DYNAMICOBJECT_END,
++        0xF101 => CORPSE_END,
++        // HIGHGUID_ITEM == HIGHGUID_CONTAINER: the type mask (TYPEMASK_CONTAINER 0x04) decides.
++        0x4000 if fields.iter().any(|&(i, v)| i == 2 && v & 0x04 != 0) => CONTAINER_END,
++        0x4000 => ITEM_END,
++        _ => 0,
++    };
++    end.div_ceil(32)
+ }
+ 
+ /// Serializes `(field index, raw u32)` pairs into a values block: `[word_count: u8][word_count ×
+@@ -409,8 +444,12 @@ pub fn patch_values_block(block: &[u8], extra: &[(u16, u32)]) -> Vec<u8> {
+ /// Serializes a `(field index → raw u32)` map back into the values-block layout `patch_values_block`
+ /// reads: a mask wide enough to cover the highest index, then the values in ascending index order.
+ fn serialize_values_block(fields: &BTreeMap<u16, u32>) -> Vec<u8> {
++    serialize_values_block_min_words(fields, 0)
++}
++
++fn serialize_values_block_min_words(fields: &BTreeMap<u16, u32>, min_words: usize) -> Vec<u8> {
+     let max_index = fields.keys().next_back().copied().unwrap_or(0);
+-    let word_count = usize::from(max_index) / 32 + 1;
++    let word_count = (usize::from(max_index) / 32 + 1).max(min_words);
+     let mut mask = vec![0_u32; word_count];
+     for &index in fields.keys() {
+         if let Some(word) = mask.get_mut(usize::from(index) / 32) {
+@@ -658,4 +697,30 @@ mod tests {
+         expected.extend_from_slice(&values);
+         assert_eq!(body, expected);
+     }
++
++    /// upd-07: a values block's mask spans the object's FULL descriptor width, not just the
++    /// highest set field.
++    ///
++    /// Derivation (mangos-classic): `Object::BuildValuesUpdateBlockForPlayer` (Object.cpp:220)
++    /// calls `updateMask.SetCount(m_valuesCount)`; Creature.cpp:153 sets `m_valuesCount =
++    /// UNIT_END` = 0xb6 + OBJECT_END(0x06) = 0xBC = 188 (UpdateFields.h:176); UpdateMask.h
++    /// `SetCount` makes `mBlocks = (188 + 31) / 32 = 6`; `BuildValuesUpdate` (Object.cpp:409-410)
++    /// writes `uint8(GetBlockCount())` = 06 then `GetLength()` = 24 mask bytes, then the set
++    /// values. UNIT_FIELD_HEALTH = 0x16 = 22 is word 0 bit 22 = 0x0040_0000 (LE 00 00 40 00).
++    ///
++    /// Creature guid 0xF130_0000_0000_0001 packs as mask 0xC1 + bytes 01 30 F1.
++    #[test]
++    fn upd_07_values_mask_spans_the_objects_full_width() {
++        let (_, body) = values_update(0xF130_0000_0000_0001, &[(22, 100)]);
++        let mut want = Vec::new();
++        want.extend(1_u32.to_le_bytes()); // one block
++        want.push(0); // has_transport
++        want.push(0); // UPDATETYPE_VALUES
++        want.extend([0xC1, 0x01, 0x30, 0xF1]); // packed guid
++        want.push(6); // UNIT_END 188 -> 6 mask words
++        want.extend((1_u32 << 22).to_le_bytes()); // word 0: UNIT_FIELD_HEALTH
++        want.extend([0_u8; 20]); // words 1-5 empty
++        want.extend(100_u32.to_le_bytes());
++        assert_eq!(body, want);
++    }
+ }

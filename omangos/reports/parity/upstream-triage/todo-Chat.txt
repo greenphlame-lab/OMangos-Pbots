@@ -1,0 +1,9 @@
+8b02461a1 Remove email field from lookup player email command result (change previouse PR)
+ebdb5ec0f Follow comments to PR. ORDER BY come back, variable limit renamed to (players/accounts)Limit
+4fec0191b Revert some changes of previous commit. Remove spaces between parenthesis.
+6494f8927 Fix commands lookup.account and lookup.player
+cfadfaf3a Refactor: Make function for generating Bitmasks
+227f80670 Add combat condition to spell list readout
+12723531c Move ChatHandler functions from CliRunnable to Chat.
+fd48bcae0 Chat: Fix crash in changed LANG_GO_MIXED_LIST_CHAT + ChatHandler::HandleGameObjectNearSpawnedCommand
+ebe93d6b9 Chat: Fix gobject near for dyngo link

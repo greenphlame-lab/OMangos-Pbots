@@ -1,0 +1,53 @@
+[package]
+name              = "playerbot"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description       = "Behaviour-tree AI for the server-side playerbots"
+publish           = false
+
+[features]
+default = ["vanilla"]
+vanilla = []
+tbc     = []
+wotlk   = []
+# `bot-debug` compiles in ALL of the bot debug capture: the per-tick decision trace and the traced
+# `BtNode::tick` wrapper, `ctx.why`/`ctx.monitor` reasons and BT_TRACE lines, utility-score capture,
+# the movement arbiter's decision log, the "why" line, the SPATIAL overlay capture, traced-bot debug
+# chat, and the bot-brain snapshot builder (`bot::inspect`, projecting a `BotState` into
+# `world_core::inspect::BotBrainSnapshot` — hence the optional `world-core` DTO dependency). Off by
+# default, so a production build pays nothing per tick for any of it; dev builds opt in through
+# `playerbot-host`/`vanilla-world`'s `bot-debug` (`just world` does). See docs/inspection.md.
+bot-debug = ["dep:world-core", "playerbot-world/bot-debug", "world-core/inspect"]
+
+[dependencies]
+arc-swap           = "1"
+bitflags           = "2"
+foldhash.workspace = true
+parking_lot        = "0.12"
+playerbot-world    = { path = "../playerbot-world" }
+rayon.workspace    = true
+serde.workspace    = true
+shared             = { path = "../shared" }
+strum.workspace    = true
+toml.workspace     = true
+tracing.workspace  = true
+world-core         = { path = "../world-core", optional = true }
+
+[dev-dependencies]
+# `sqlx`/`tokio`/`anyhow` are for `tests/spell_ids_live_schema.rs` only — the `#[ignore]`d
+# live-schema guard that checks every class-tree spell id against `vanilla.spell_template`.
+# `dbc` is for the same file's rank-completeness guard: `SkillLineAbility.SupercededBySpell` is
+# the only source of the combat-ability rank chains that `vanilla.spell_chain` does not carry.
+# The crate itself stays database-free.
+anyhow.workspace = true
+dbc              = { path = "../dbc" }
+# `derive-where` gives the `Bt` tree a `Debug` without a `W: Debug` bound, for the tree-equivalence
+# goldens (`bot/tree_snapshot_tests.rs`); `cfg(test)` only.
+derive-where    = "1.6"
+playerbot-world = { path = "../playerbot-world", features = ["mock"] }
+sqlx.workspace  = true
+tokio.workspace = true
+
+[lints]
+workspace = true

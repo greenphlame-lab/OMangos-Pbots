@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry AS \"entry!\" FROM vanilla.item_template WHERE itemset = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "entry"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c6c7e70212ecd7e5259b30a984bf11b6ffce9e303437a5464172e4fa4823367e"
+}

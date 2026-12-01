@@ -1,0 +1,268 @@
+[workspace]
+resolver = "3"
+
+members = ["bin/*", "crates/*", "tools/*"]
+
+# `plugins/` is the WASM guest world: the plugin SDK + example plugins, built for
+# wasm32-wasip2 in their own workspace. They are not host server crates, so they are excluded
+# from this (host) workspace and never built by `cargo check --workspace`. `tools/fakehuman` is the
+# headless-player scenario harness: its own workspace (it path-depends on the sibling benilla
+# checkout), so the main gate never builds it — see tools/fakehuman/README.md.
+exclude = ["plugins", "tools/fakehuman"]
+
+# Replace the crates.io `rerecast` (referenced via `[workspace.dependencies]`) with our vendored,
+# patched fork. This MUST be a `[patch.crates-io]` table — as a bare `[workspace]` key it was silently
+# ignored ("unused manifest key: workspace.rerecast") and the unpatched crates.io version was built,
+# so the patch below did nothing.
+[patch.crates-io]
+# Vendored + patched rerecast: upstream aborts the whole polygon mesh on a single bad contour;
+# our patch restores C++ Recast's behaviour of skipping it (see vendor/rerecast/src/poly_mesh.rs).
+# All-Rust, unlike namigator; to be dropped once the fix lands upstream.
+rerecast = { path = "vendor/rerecast" }
+
+[workspace.package]
+version       = "0.0.1"
+authors       = ["CarlG <carl@xwl.se>"]
+edition       = "2024"
+description   = "Some description"
+documentation = ""
+
+[workspace.dependencies]
+admin-proto = { path = "crates/admin-proto" }
+anyhow      = "1.0.98"
+clap        = { version = "4.5.37", features = ["derive", "env"] }
+config      = { version = "0.15", default-features = false, features = ["toml"] }
+# Statistical benchmarking for the wire reader's hot path: the wire-own-protocol migration
+# gates each opcode-family batch on not regressing the inbound frame read (crates/wire/benches).
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+crossterm = "0.28"
+flate2    = "1.1.9"
+foldhash  = "0.2"
+# Pure-Rust nav stack (ADR 0013 + ADR 0014): geometry assembly + navmesh gen + Detour-style queries,
+# which replaced the vendored C++ namigator. glam 0.30 is the shared math currency (rerecast needs ^0.30).
+glam         = { version = "0.30", features = ["bytecheck", "rkyv"] }
+hdrhistogram = { version = "7.5", default-features = false }
+hex          = "0.4"
+jiff         = { version = "0.2.15", features = ["serde"] }
+md-5         = "0.10"
+metrics      = "0.24"
+# The exporter's default features drag in the push-gateway HTTP client + TLS stack; the servers only
+# need the scrape listener. See docs/design/metrics-prometheus.md.
+metrics-exporter-prometheus = { version = "0.18", default-features = false, features = ["http-listener"] }
+metrics-process             = "2.4"
+# Only for `MetricKindMask` (the exporter's `idle_timeout` mask type, not re-exported); pinned to the
+# exact minor the exporter builds against so the types unify.
+metrics-util = { version = "0.20", default-features = false }
+# Zero-copy navmesh load: the runtime maps each `.navtile` and queries the rkyv archive in place
+# (no per-tile deserialize) — see docs/design/nav-zero-copy-mmap.md.
+memmap2       = "0.9"
+nav-build     = { path = "crates/nav-build" }
+nav-geom      = { path = "crates/nav-geom" }
+nav-query     = { path = "crates/nav-query" }
+observability = { path = "crates/observability" }
+parking_lot   = "0.12"
+parry3d       = { version = "0.28", features = ["rkyv", "serde-serialize"] }
+# Compact binary (serde) codec for the on-disk navmesh tiles.
+postcard = { version = "1.1", features = ["alloc"] }
+prost    = "0.14"
+rand     = "0.9"
+ratatui  = "0.29"
+rayon    = "1.10"
+rerecast = { version = "0.3.2", features = ["rkyv", "serialize"] }
+# Zero-copy archive codec for the on-disk navmesh (`.navtile`): the flattened `PolyNavMesh` is
+# rkyv-serialized at build time and deserialized in one bulk pass at load, replacing postcard's
+# per-element walk (the nav-load hot path). Default features carry `bytecheck` so load validates.
+rkyv      = "0.8"
+rpassword = "7.4"
+# SSH tunnelling for the admin client; `ring` backend to match the existing crypto dep (no aws-lc).
+russh = { version = "0.61", default-features = false, features = ["flate2", "ring", "rsa"] }
+russh-config = "0.58"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlparser = "0.62"
+sqlx = { version = "0.9", default-features = false, features = [
+  "macros",
+  "migrate",
+  "postgres",
+  "runtime-tokio",
+  "tls-rustls",
+] }
+# Compile-time variant-name reflection for the behaviour-tree enum (`Bt::trace_label`); derive only,
+# no runtime/std surface. See crates/playerbot/src/engine/bt.rs.
+strum              = { version = "0.27", default-features = false, features = ["derive"] }
+syn                = { version = "2", features = ["full"] }
+telemetry          = { path = "crates/telemetry" }
+terrain            = { path = "crates/terrain" }
+thiserror          = "2.0.16"
+tikv-jemalloc-ctl  = { version = "0.7", features = ["stats", "use_std"] }
+tikv-jemallocator  = "0.7"
+tokio              = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread"] }
+tokio-stream       = "0.1"
+tokio-util         = { version = "0.7", features = ["rt"] }
+toml               = "0.8"
+tonic              = "0.14"
+tonic-prost        = "0.14"
+tonic-prost-build  = "0.14"
+tracing            = "0.1.44"
+tracing-appender   = "0.2"
+tracing-subscriber = "0.3.20"
+# wasmtime's defaults minus `cache`: the plugin host never configures a module cache, and `cache` is the
+# only path to `zstd` 0.13 / `zstd-safe` 7 (RUSTSEC-2026-0391/0398/0403, fixed only in 0.14 / 8.2).
+wasmtime = { version = "49", default-features = false, features = [
+  "addr2line",
+  "anyhow",
+  "async",
+  "backtrace",
+  "compile-time-builtins",
+  "component-model",
+  "component-model-async",
+  "coredump",
+  "cranelift",
+  "debug",
+  "debug-builtins",
+  "demangle",
+  "gc",
+  "gc-copying",
+  "gc-drc",
+  "gc-null",
+  "parallel-compilation",
+  "pooling-allocator",
+  "profiling",
+  "runtime",
+  "stack-switching",
+  "std",
+  "threads",
+  "wat",
+  "wit-parser",
+] }
+wasmtime-wasi = "49"
+wire = { path = "crates/wire" }
+wow-adt = "0.6.4"
+wow-mpq = "0.6.4"
+wow-wmo = "0.6.4"
+wow_dbc = { version = "0.3.0", features = ["vanilla"] }
+wow_srp = { version = "0.7.0", default-features = false, features = ["srp-default-math"] }
+# The enums `wow_dbc`'s row structs are typed with (`LockType`, ...). It re-exports them only
+# privately, so a crate that builds a row by hand — the DBC test seeders — must name this directly.
+# PIN: this tracks `wow_dbc`'s dependency (0.2). A DBC concern, not a wire one: `crates/wire` speaks
+# the protocol in raw integers and depends on no gtker message crate at all.
+wow_world_base = { version = "0.2.0", features = ["vanilla"] }
+
+[workspace.lints.rust]
+unsafe_code         = "deny"
+nonstandard_style   = { level = "warn", priority = -1 }
+future_incompatible = { level = "warn", priority = -1 }
+unexpected_cfgs     = "warn"
+async_fn_in_trait   = "allow"
+
+[workspace.lints.clippy]
+future_not_send                    = "warn"
+mod_module_files                   = "warn"
+all                                = "warn"
+await_holding_lock                 = "warn"
+char_lit_as_u8                     = "warn"
+checked_conversions                = "warn"
+dbg_macro                          = "warn"
+disallowed_names                   = "warn"
+disallowed_methods                 = "warn"
+disallowed_macros                  = "warn"
+debug_assert_with_mut_call         = "warn"
+doc_markdown                       = "warn"
+empty_enums                        = "warn"
+enum_glob_use                      = "warn"
+exit                               = "warn"
+expl_impl_clone_on_copy            = "warn"
+explicit_deref_methods             = "warn"
+explicit_into_iter_loop            = "warn"
+fallible_impl_from                 = "warn"
+filter_map_next                    = "warn"
+flat_map_option                    = "warn"
+float_cmp_const                    = "warn"
+fn_params_excessive_bools          = "warn"
+if_let_mutex                       = "warn"
+implicit_clone                     = "warn"
+imprecise_flops                    = "warn"
+inefficient_to_string              = "warn"
+invalid_upcast_comparisons         = "warn"
+large_digit_groups                 = "warn"
+large_stack_arrays                 = "warn"
+large_types_passed_by_value        = "warn"
+let_unit_value                     = "warn"
+linkedlist                         = "warn"
+lossy_float_literal                = "warn"
+macro_use_imports                  = "warn"
+manual_ok_or                       = "warn"
+map_err_ignore                     = "warn"
+map_flatten                        = "warn"
+map_unwrap_or                      = "warn"
+indexing_slicing                   = "warn"
+match_same_arms                    = "warn"
+match_wild_err_arm                 = "warn"
+match_wildcard_for_single_variants = "warn"
+mem_forget                         = "warn"
+missing_enforced_import_renames    = "warn"
+mut_mut                            = "warn"
+mutex_integer                      = "warn"
+needless_borrow                    = "warn"
+needless_continue                  = "warn"
+needless_for_each                  = "warn"
+option_option                      = "warn"
+path_buf_push_overwrite            = "warn"
+ptr_as_ptr                         = "warn"
+rc_mutex                           = "warn"
+ref_option_ref                     = "warn"
+rest_pat_in_fully_bound_structs    = "warn"
+same_functions_in_if_condition     = "warn"
+semicolon_if_nothing_returned      = "warn"
+single_match_else                  = "warn"
+string_add_assign                  = "warn"
+string_add                         = "warn"
+string_lit_as_bytes                = "warn"
+todo                               = "warn"
+trait_duplication_in_bounds        = "warn"
+unimplemented                      = "warn"
+unnested_or_patterns               = "warn"
+unused_self                        = "warn"
+useless_transmute                  = "warn"
+verbose_file_reads                 = "warn"
+zero_sized_map_values              = "warn"
+pedantic                           = "warn"
+
+[profile.release]
+strip         = true # Automatically strip symbols from the binary.
+opt-level     = 2    # Optimize for fast and small
+lto           = true
+codegen-units = 1
+
+# Profiling builds: identical codegen to `release` (same opt-level/LTO/codegen-units, so the hot
+# paths a profiler shows are the real ones) but with symbols kept, so samply/perf, jeprof, and dhat
+# can resolve frames. Kept separate from `release` so a stray `--release` never ships unstripped.
+# `line-tables-only` gives file:line per frame without the ~1GB full-debuginfo blowup (see dev note).
+# Frame pointers (so perf `--call-graph fp` unwinds nav-build's deep recursion cheaply, ~100x smaller
+# captures than dwarf) are forced via RUSTFLAGS in the Justfile profiling recipes, not here — Cargo has
+# no stable per-profile `force-frame-pointers` key (it's silently ignored as an unused manifest key).
+[profile.profiling]
+inherits = "release"
+debug    = "line-tables-only"
+strip    = false
+
+# Keep file:line backtraces but skip variable-level debuginfo: the test binaries statically link the
+# whole dep graph (tokio/sqlx/sea-orm), and full debuginfo made each one ~1GB — linking
+# several in parallel saturated the SSD (mold writing GiB/s on every rebuild).
+[profile.dev]
+debug = "line-tables-only"
+
+# Optimize all dependencies even in debug builds, and skip their debuginfo entirely (they are
+# optimized anyway; stepping through deps is rare and re-enabling is one line).
+[profile.dev.package."*"]
+opt-level = 2
+debug     = false
+
+# Size-optimized profile for the `portal` WASM bundle (cargo-leptos `lib-profile-release`). Must live
+# at the workspace root — cargo ignores `[profile.*]` declared in member crates.
+[profile.wasm-release]
+inherits      = "release"
+opt-level     = "z"
+lto           = true
+codegen-units = 1
+panic         = "abort"

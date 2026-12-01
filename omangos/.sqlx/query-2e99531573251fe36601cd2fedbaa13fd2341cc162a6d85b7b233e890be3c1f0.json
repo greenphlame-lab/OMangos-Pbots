@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.creature (guid, id, map, position_x, position_y, position_z, orientation) VALUES ($1, $2, $3, $4::real, $5::real, $6::real, $7::real)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Int4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Float4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2e99531573251fe36601cd2fedbaa13fd2341cc162a6d85b7b233e890be3c1f0"
+}

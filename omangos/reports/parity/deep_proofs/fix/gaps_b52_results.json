@@ -1,0 +1,95 @@
+[
+ {
+  "branch": "fix/deep-gap52-cast",
+  "head": "1e7dae5707c6813bed62c85a3b1fc78a307ec1e5",
+  "fixed": [
+   {
+    "id": "GAP-side-by-side-timed-casts",
+    "test": "world::cast_pipeline_tests::a_timed_cast_that_takes_no_slot_runs_beside_the_bar, a_cast_beside_the_bar_stops_on_a_stun_at_its_own_check, a_creature_runs_a_timed_cast_that_takes_no_slot_beside_its_bar, casts_allowed_while_casting_keep_clear_of_the_bar, only_a_generic_cast_breaks_the_channel_it_finds",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/spells.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 1e7dae57. Gap confirmed real, and wider than reported: the port read m_ignoreConcurrentCasts only from the trigger flag, while Spell.cpp:469 also sets it from SPELL_ATTR_EX4_ALLOW_CAST_WHILE_CASTING. A new CastSlot type answers Spell::Prepare's slot for player and creature casts, and what taking it breaks. A new CastState::beside_casts ledger runs slotless timed casts and flagged timed channels as Spell::update runs a Spell no slot holds: bar interrupts do not reach them; movement and a lost target cancel them; a flagged channel stays reachable by what breaks the channel slot. completion_refusal gained CheckCast(false)'s dead-player and CheckCasterAuras arms, which all timed casts now get. Two related fixes came with it: on-next-swing spells and plain Auto Shot no longer break a channel, and a cancelled timed channel no longer sends CAST_RESULT. The new tests need the new ledger to compile, so red was shown by mutation: forcing beside=false on the player path and on the creature path each failed its pins, and removing the CC arm failed the stun pin. Only_a_generic_cast was red by making None/Melee break the channel. No live server verification."
+   },
+   {
+    "id": "GAP-raw-cast-reads-running-generic-attr",
+    "test": "world::cast_pipeline_tests::casts_allowed_while_casting_keep_clear_of_the_bar",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 1e7dae57. Resolved structurally rather than by an attribute read: a spell carrying the attribute never holds the generic slot (Spell.cpp:469, :3072), so it stands in beside_casts and interrupt_pending_cast cannot reach it. Upstream's :4259-4261 reads the auto-repeat slot (U209). The U209 'Fixed here' text is updated. Red by mutation: removing the attribute from CastSlot::of fails the pin."
+   },
+   {
+    "id": "GAP-begin-cast-client-refusals",
+    "test": "world::cast_pipeline_tests::a_clients_cast_takes_the_bar_where_a_bots_waits, a_server_cast_takes_the_slot_a_players_running_cast_holds (updated), a_server_cast_is_not_held_to_the_casters_aura_state (kept)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 1e7dae57. PARTIAL BY DECISION, please review. SPELL_IN_PROGRESS: removed from every begin_cast path. A client cast is now raw: it takes its slot and interrupts the running cast, as HandleCastSpellOpcode's new Spell does. A bot's or charmed volley's AI wait stays, matching DoCastSpellIfCan and PlayerbotAI::UpdateAI, but is silent. The pin that expected the packet was updated. CASTER_AURASTATE: deliberately NOT removed for client and bot casts. Upstream never checks the column, but that is documented as an upstream bug, fixed not mirrored (U??: `CasterAuraState` is never checked at a cast). Evidence: vmangos Spell.cpp:5436 refuses it; upstream gates Overpower through its combo arm; removal would let a modified client cast Revenge, Riposte, Mongoose Bite or Counterattack at will; and can_cast does not read the column, so bot rotations rely on this refusal (bot code is out of bounds). Red by mutation: removing client_cast from raw_cast fails the pin. The item as worded asked for neither refusal to remain; reverting the aura-state half is one `if` plus the bots needing their own gate."
+   },
+   {
+    "id": "GAP-go-caster-reflect-arm",
+    "test": "world::tests::a_game_objects_reflected_spell_is_negated_unless_its_caster_is_fought",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 39c3bf77. Gap confirmed. reflect_negating_object ports AddUnitTarget's first arm for a cast whose original caster is an object: negated unless the unit caster is in combat and the reflector attacks it. Procs fire at once with no attacker (the object guid stands in for upstream's nullptr), nothing comes back, and the GO entry reads REFLECT, REFLECT. The caster's own entry takes the same arm. New upstream bug documented: U?? A game object's reflected spell reads a null unit caster. Red was shown by mutation, with the fix disabled. The channel-only reflect roll was left alone because no channel-only cast has an object original caster."
+   },
+   {
+    "id": "GAP-stripped-caster-entry-all-immune",
+    "test": "world::cast_pipeline_tests::a_stripped_caster_entry_still_counts_toward_all_targets_immune",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit b6231a8e. Gap confirmed, and also a wire defect: the stripped entry was missing from SMSG_SPELL_GO. The entry is now rolled and listed like an executionless one, takes nothing, and counts in the all-immune test. Failed on the assertion before the fix."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "A timed channel in CastState::beside_casts is reached by cancel_spell_channel, interrupt_cast, InterruptNonMeleeSpells and CMSG_CANCEL_CAST, but not by the sites that first read CastState::channels: the school lockout (effect_interrupt), interrupt_non_combat_casts, the item-requirement check, the mount path, and the aura-silence arm. Zero live rows reach this: Seal of Command (20424, instant, non-channel) is the only attribute-bearing spell.",
+   "start_creature_cast's slot-taking still runs only for raw, pet and ignore-flag casts. An AI (DoCastSpellIfCan) creature cast beside a triggered or attribute-flagged channel does not run SetCurrentCastedSpell's break, though upstream's Prepare would.",
+   "The creature's auto-repeat and on-next-swing paths go through the same CastSlot, but a timed creature spell in those slots has no ledger arm: it lands in pending as before.",
+   "The bots' can_cast (map_data_reads.rs, out of bounds here) does not read CasterAuraState, so a bot retries Revenge against the begin_cast refusal instead of skipping it."
+  ],
+  "checks": "All on the final tree, HEAD 1e7dae57, all clean: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; clippy -p world-core --no-default-features; bot-debug clippy; cargo nextest run --workspace (8725 passed, 227 skipped); bot-debug nextest (6335 passed, 148 skipped); typos; ast-grep scan; check_upstream_bug_refs (102 refs, 0 mismatches); parity drift (0 errors, 0 warnings); cargo test --workspace --doc; docgen --check. No ignored tests run. No migrations. No live server verification. All 3 commits are signed (G). /scratch/omangos-agent-1 removed; the build dir /scratch/omangos-fix-1 was left in place."
+ },
+ {
+  "branch": "fix/deep-gap52-charm",
+  "head": "424f6de2",
+  "fixed": [
+   {
+    "id": "GAP-PlayerAI-EnterEvadeMode",
+    "test": "a_charmed_player_whose_fight_ends_goes_back_to_heel, a_charmed_player_takes_its_formation_slot_at_the_evade, a_charmed_player_evades_only_with_no_one_left, a_players_exit_from_combat_sends_the_player_it_charmed_to_heel, an_evading_charmer_stops_the_player_it_charmed",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 9d5227cb (evade_inner tidy in 424f6de2). Gap confirmed: a charmed player has a master, so combat_exit_check skips it and its fight never ended. drive_charmed_players now runs SelectHostileTarget's victimless tail: top of threat list, else CombatStopWithPets(true) plus the formation Add or MoveFollow, unless it is out of combat or an attacker still holds it. The crowd-controlled arm is ported too. controlled_unit_exit_combat routes a charmed player through PlayerAI, not PetAI (GetSpecificAI gives a player its class AI). An evading charmer stops the players it charmed (CONTROLLED_CHARM). join_charmers_formation is a no-op for a seated player, as FormationData::Add is."
+   },
+   {
+    "id": "GAP-refresh_group_formation-MoveIdle",
+    "test": "a_spawned_master_of_an_idle_formation_stands_idle, a_promoted_master_of_an_idle_formation_stands_idle",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit ebc3b35d. The idle arm is deliberately NOT in refresh_group_formation's match: that pass also serves re-shapes (SwitchFormation), a member's respawn and the uncharm rebuild, where upstream leaves the master alone and clearing would drop a fighting master's chase. New formation_master_stands_idle (Clear(true,true) + MoveIdle) runs where upstream calls SetMasterMovement: place_creature for a slot-0 master (FormationData::SetFormationSlot), and TrySetNewMaster from OnHome, the uncharm and .npc formation reset. The arm's comment says so. Refactored no existing test."
+   },
+   {
+    "id": "GAP-script-formation-charm-slot",
+    "test": "a_player_charmed_by_a_script_formation_member_takes_a_slot, a_players_script_formation_slot_goes_with_it_and_with_the_formation, a_creature_freed_by_a_script_formation_member_gives_up_its_slot",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/script_state.rs",
+    "summary": "Commit c51944de. Gap confirmed and reachable: Demetria leads the only runtime formation and casts Dominate Mind, so the player heeled at 1.0 yd inside her ring. Neither CreatureGroup::AddMember nor JoinCreatureGroup exists in the classic C++ (the ring comes from vmangos), so this maps PlayerAI::JustGotCharmed's GetFormationSlot test onto the port's script formation. New holds_formation_slot covers both kinds. Design choice to review: a script formation has no shape to re-space, so members keep their scripted slots and the player takes the widest gap at the ring's distance (script_state::widest_ring_gap), following the leader. The slot goes with the uncharm, the player's death and the formation dissolving (player stands where it is, as FormationData::Reset's removal arm). Uncharm's gate on the charmer holding a slot counts script formations too."
+   },
+   {
+    "id": "GAP-Uncharm-FormationData-Remove",
+    "test": "an_uncharm_passes_the_lead_on_in_the_freed_creatures_own_formation, a_master_freed_in_its_groups_fight_hands_the_lead_on_at_home",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/escort_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 6e795ce8. Confirmed upstream bug: Remove reads the creature's slot but runs OnDeath, TrySetNewMaster and IsOutOfCombat on the charmer's formation. The port already acted on the creature's own group, so that half needed only documentation: added '## U?? — Uncharm frees a slot through the charmer's formation', and the first test is a pin whose red was shown by mutation (reading the charmer's context), since it passed before any change. The second test was truly red: OnDeath's deferral was missing, so a lead lost mid-fight passed on at once. Added escort.formation_master_left (m_masterDied for a live master that left), consumed by group_home_event and cleared by the formation reset."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Creature followers of a movement-type-0 formation get no formation generator: refresh_group_formation and respace_formation do nothing for them, while upstream's SetFollowersMaster gives every follower MoveInFormation whatever the master's motion type. If a script walks such a master, its followers stay put.",
+   "drive_charmed_players still prefers nearest_charm_victim (faction scan within AGGRO_RADIUS) over the threat list, where upstream's SelectHostileTarget takes the top of the threat list first. I only added the threat list as a fallback; I left the order alone because the aggro scan is out of bounds for this task.",
+   "SCRIPT_COMMAND_SPAWN_GROUP subcommands 100/101 and .npc formation switch call refresh_group_formation, which restarts a patrol formation from its first node. Upstream's SwitchFormation only runs FixSlotsPositions. respace_formation looks like the faithful call.",
+   "A creature that holds a slot in a script formation, freed by a charmer that holds a slot, does not leave that script formation: leave_formation_after_charm handles spawn-group slots only, and script formations have no lead promotion. A freed script leader keeps its ring. The port's own content does not reach this path.",
+   "FormationData::Remove's MotionMaster Initialize is not ported for a creature that keeps its own AI through the charm: rebuild_uncharmed_motion skips those on purpose (UPSTREAM_BUGS.md, Uncharm rebuilds the motion of the wrong charms). I took that as consistent with the entry, but no entry covers this Remove path.",
+   "combat_exit_check returns on has_master without upstream's dead-master exception (CombatManager.cpp: 'if (!master || !master->IsAlive()) check = true'). A dead charmer normally ends the charm, so this is low impact."
+  ],
+  "checks": "All run on the final tree at 424f6de2 and clean: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; bot-debug clippy on playerbot, playerbot-host, playerbot-world, world-core, vanilla-world; cargo nextest run --workspace (8729 passed, 227 skipped); bot-debug nextest (6339 passed, 148 skipped); typos; ast-grep scan; check_upstream_bug_refs.py (0 mismatches across 102 references); cargo run -q -p parity -- drift (0 errors, 0 warnings). No ignored tests were run. All five commits are signed (%G? = G). No bot code was edited. /scratch/omangos-agent-0 is deleted; the shared target dir /scratch/omangos-fix-0 was left in place. Not live-verified on a running server."
+ }
+]

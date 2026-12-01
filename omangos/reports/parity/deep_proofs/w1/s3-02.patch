@@ -1,0 +1,93 @@
+diff --git a/crates/wire/src/server/petition.rs b/crates/wire/src/server/petition.rs
+index c57bdc28..0a874276 100644
+--- a/crates/wire/src/server/petition.rs
++++ b/crates/wire/src/server/petition.rs
+@@ -64,18 +64,18 @@ pub struct PetitionBuy {
+ ///
+ /// upstream: classic/src/game/Entities/PetitionsHandler.cpp `WorldSession::HandlePetitionBuyOpcode`
+ /// (:47-67) — `recv_data >> guidNPC; recv_data.read_skip<uint32>(); recv_data.read_skip<uint64>();
+-/// recv_data >> name;` then nine `read_skip<uint32>()`, one `read_skip<uint16>()`, one
++/// recv_data >> name;` then ten `read_skip<uint32>()`, one `read_skip<uint16>()`, one
+ /// `read_skip<uint8>()`, `recv_data >> unk2;`, one more `read_skip<uint32>()`.
+ ///
+ /// # Errors
+ /// Returns the underlying I/O error if the body ends before a declared field.
+ pub fn read_petition_buy(body: &[u8]) -> io::Result<PetitionBuy> {
+     let mut cursor = body;
+     let npc = read_u64_le(&mut cursor)?;
+     let _reserved_u32 = read_u32_le(&mut cursor)?;
+     let _reserved_u64 = read_u64_le(&mut cursor)?;
+     let name = read_cstring(&mut cursor)?;
+-    for _ in 0..9 {
++    for _ in 0..10 {
+         let _reserved = read_u32_le(&mut cursor)?;
+     }
+     let _reserved_u16 = read_u16_le(&mut cursor)?;
+@@ -318,28 +318,65 @@ mod tests {
+     /// around them without letting them corrupt either.
+     #[test]
+     fn a_petition_buy_body_reads_npc_and_name_around_the_reserved_fields() {
+-        // Arrange: guid + u32 + u64 + "Guild\0" + 9×u32 + u16 + u8 + u32 + u32.
++        // Arrange: guid + u32 + u64 + "Guild\0" + 10×u32 + u16 + u8 + u32 + u32.
+         let mut body = 0xF130_0000_0001_2345_u64.to_le_bytes().to_vec();
+         body.extend_from_slice(&0xAAAA_AAAA_u32.to_le_bytes());
+         body.extend_from_slice(&0xBBBB_BBBB_BBBB_BBBB_u64.to_le_bytes());
+         body.extend_from_slice(b"Guild");
+         body.push(0);
+-        for _ in 0..9 {
++        for _ in 0..10 {
+             body.extend_from_slice(&0xCCCC_CCCC_u32.to_le_bytes());
+         }
+         body.extend_from_slice(&0xDDDD_u16.to_le_bytes());
+         body.push(0xEE);
+         body.extend_from_slice(&1_u32.to_le_bytes());
+         body.extend_from_slice(&0_u32.to_le_bytes());
+ 
+         // Act
+         let buy = read_petition_buy(&body).expect("a well-formed body parses");
+ 
+         // Assert
+         assert_eq!(buy.npc, 0xF130_0000_0001_2345);
+         assert_eq!(buy.name, "Guild");
+     }
+ 
++    /// `CMSG_PETITION_BUY` carries TEN reserved `u32`s after the name, not nine.
++    ///
++    /// Derivation from mangos-classic PetitionsHandler.cpp HandlePetitionBuyOpcode (:53-71),
++    /// identical in vmangos Packets/Petition.cpp PetitionBuy::ReadFromWorldPacket:
++    ///   guidNPC u64 (8) + skip u32 (4) + skip u64 (8) + name "G\0" (2)
++    ///   + 10 x skip u32 (40) + skip u16 (2) + skip u8 (1) + unk2 index u32 (4) + skip u32 (4)
++    ///   = 73 bytes, every one consumed by `read_skip`/`>>`.
++    /// A frame that ends 4 bytes short (69 bytes, i.e. missing the trailing `read_skip<uint32>`)
++    /// throws ByteBufferException in C++, so the reader must reject it.
++    #[test]
++    fn a_petition_buy_body_has_ten_reserved_words_and_a_short_frame_is_rejected() {
++        let mut body = 0x0000_0000_0000_0042_u64.to_le_bytes().to_vec();
++        body.extend_from_slice(&0_u32.to_le_bytes());
++        body.extend_from_slice(&0_u64.to_le_bytes());
++        body.extend_from_slice(b"G\0");
++        for _ in 0..10 {
++            body.extend_from_slice(&0_u32.to_le_bytes());
++        }
++        body.extend_from_slice(&0_u16.to_le_bytes());
++        body.push(0);
++        body.extend_from_slice(&7_u32.to_le_bytes()); // index
++        body.extend_from_slice(&0_u32.to_le_bytes()); // trailing reserved
++        assert_eq!(body.len(), 73);
++
++        let buy = read_petition_buy(&body).expect("the real 73-byte client frame parses");
++        assert_eq!(buy.npc, 0x42);
++        assert_eq!(buy.name, "G");
++
++        let short = &body[..body.len() - 4];
++        assert_eq!(
++            read_petition_buy(short)
++                .expect_err("C++ rejects a frame missing the trailing u32")
++                .kind(),
++            io::ErrorKind::UnexpectedEof
++        );
++    }
++
+     /// `CMSG_PETITION_SIGN`'s trailing `u8` is read and discarded, not rejected.
+     #[test]
+     fn a_petition_sign_body_reads_the_guid_and_discards_the_trailing_byte() {

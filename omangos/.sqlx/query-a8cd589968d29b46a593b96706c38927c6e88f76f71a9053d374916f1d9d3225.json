@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.ai_playerbot_ahbot_history WHERE buy_time < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a8cd589968d29b46a593b96706c38927c6e88f76f71a9053d374916f1d9d3225"
+}

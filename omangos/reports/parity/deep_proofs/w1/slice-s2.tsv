@@ -1,0 +1,102 @@
+opcode	direction	family	symbol	cpp_handler
+0x0128	inbound	action_bar	CMSG_SET_ACTION_BUTTON	Entities/MiscHandler.cpp::HandleSetActionButtonOpcode
+0x0129	outbound	action_bar	SMSG_ACTION_BUTTONS	
+0x023C	inbound	cpp::BattleGroundHandler	CMSG_BATTLEFIELD_LIST	BattleGround/BattleGroundHandler.cpp::HandleBattlefieldListOpcode
+0x023D	outbound	cpp::BattleGroundHandler	SMSG_BATTLEFIELD_LIST	BattleGround/BattleGroundHandler.cpp::HandleBattlefieldListOpcode
+0x02D7	inbound	cpp::BattleGroundHandler	CMSG_BATTLEMASTER_HELLO	BattleGround/BattleGroundHandler.cpp::HandleBattlemasterHelloOpcode
+0x02E3	inbound	cpp::BattleGroundHandler	CMSG_AREA_SPIRIT_HEALER_QUEUE	BattleGround/BattleGroundHandler.cpp::HandleAreaSpiritHealerQueueOpcode
+0x02E9	inbound	cpp::BattleGroundHandler	MSG_BATTLEGROUND_PLAYER_POSITIONS	BattleGround/BattleGroundHandler.cpp::HandleBattleGroundPlayerPositionsOpcode
+0x02E9	outbound	cpp::BattleGroundHandler	MSG_BATTLEGROUND_PLAYER_POSITIONS	BattleGround/BattleGroundHandler.cpp::HandleBattleGroundPlayerPositionsOpcode
+0x015B	outbound	death	SMSG_RESURRECT_REQUEST	
+0x015C	inbound	death	CMSG_RESURRECT_RESPONSE	Entities/MiscHandler.cpp::HandleResurrectResponseOpcode
+0x01D2	inbound	death	CMSG_RECLAIM_CORPSE	Entities/MiscHandler.cpp::HandleReclaimCorpseOpcode
+0x0216	inbound	death	MSG_CORPSE_QUERY	Entities/QueryHandler.cpp::HandleCorpseQueryOpcode
+0x0216	outbound	death	MSG_CORPSE_QUERY	Entities/QueryHandler.cpp::HandleCorpseQueryOpcode
+0x021C	inbound	death	CMSG_SPIRIT_HEALER_ACTIVATE	Entities/NPCHandler.cpp::HandleSpiritHealerActivateOpcode
+0x0269	outbound	death	SMSG_CORPSE_RECLAIM_DELAY	
+0x02BD	outbound	death	SMSG_DURABILITY_DAMAGE_DEATH	
+0x017D	outbound	gossip	SMSG_GOSSIP_MESSAGE	
+0x0180	outbound	gossip	SMSG_NPC_TEXT_UPDATE	
+0x0101	inbound	pose	CMSG_STANDSTATECHANGE	Entities/MiscHandler.cpp::HandleStandStateChangeOpcode
+0x0171	inbound	pose	CMSG_MOUNTSPECIAL_ANIM	MotionGenerators/MovementHandler.cpp::HandleMountSpecialAnimOpcode
+0x01E0	inbound	pose	CMSG_SETSHEATHED	Combat/CombatHandler.cpp::HandleSetSheathedOpcode
+0x0122	outbound	reputation	SMSG_INITIALIZE_FACTIONS	
+0x0125	inbound	reputation	CMSG_SET_FACTION_ATWAR	Entities/CharacterHandler.cpp::HandleSetFactionAtWarOpcode
+0x0317	inbound	reputation	CMSG_SET_FACTION_INACTIVE	Entities/CharacterHandler.cpp::HandleSetFactionInactiveOpcode
+0x0318	inbound	reputation	CMSG_SET_WATCHED_FACTION	Entities/CharacterHandler.cpp::HandleSetWatchedFactionOpcode
+0x01A9	outbound	taxi	SMSG_SHOWTAXINODES	
+0x01AA	inbound	taxi	CMSG_TAXINODE_STATUS_QUERY	Maps/TaxiHandler.cpp::HandleTaxiNodeStatusQueryOpcode
+0x01AB	outbound	taxi	SMSG_TAXINODE_STATUS	
+0x01AC	inbound	taxi	CMSG_TAXIQUERYAVAILABLENODES	Maps/TaxiHandler.cpp::HandleTaxiQueryAvailableNodes
+0x01AD	inbound	taxi	CMSG_ACTIVATETAXI	Maps/TaxiHandler.cpp::HandleActivateTaxiOpcode
+0x01AE	outbound	taxi	SMSG_ACTIVATETAXIREPLY	
+0x01AF	outbound	taxi	SMSG_NEW_TAXI_PATH	
+0x0312	inbound	taxi	CMSG_ACTIVATETAXIEXPRESS	Maps/TaxiHandler.cpp::HandleActivateTaxiExpressOpcode
+0x0123	outbound	unassigned	SMSG_SET_FACTION_VISIBLE	
+0x0124	outbound	unassigned	SMSG_SET_FACTION_STANDING	
+0x0127	outbound	unassigned	SMSG_SET_PROFICIENCY	
+0x013B	inbound	unassigned	CMSG_CANCEL_CHANNELLING	
+0x013E	inbound	unassigned	CMSG_SET_TARGET_OBSOLETE	
+0x0145	outbound	unassigned	SMSG_ATTACKSWING_NOTINRANGE	
+0x0146	outbound	unassigned	SMSG_ATTACKSWING_BADFACING	
+0x0148	outbound	unassigned	SMSG_ATTACKSWING_DEADTARGET	
+0x0149	outbound	unassigned	SMSG_ATTACKSWING_CANT_ATTACK	
+0x014E	outbound	unassigned	SMSG_CANCEL_COMBAT	
+0x0159	outbound	unassigned	SMSG_CLIENT_CONTROL_UPDATE	
+0x01D7	outbound	unassigned	SMSG_ENCHANTMENTLOG	
+0x01DF	outbound	unassigned	SMSG_GAMEOBJECT_PAGETEXT	
+0x01EC	outbound	unassigned	SMSG_AUTH_CHALLENGE	
+0x01F5	outbound	unassigned	SMSG_PARTYKILLLOG	
+0x01F7	outbound	unassigned	SMSG_PLAY_SPELL_IMPACT	
+0x0203	outbound	unassigned	SMSG_REMOVED_SPELL	
+0x0224	outbound	unassigned	SMSG_GOSSIP_POI	
+0x0254	outbound	unassigned	SMSG_ZONE_UNDER_ATTACK	
+0x025E	outbound	unassigned	SMSG_AUCTION_BIDDER_NOTIFICATION	
+0x025F	outbound	unassigned	SMSG_AUCTION_OWNER_NOTIFICATION	
+0x0260	outbound	unassigned	SMSG_PROCRESIST	
+0x0263	outbound	unassigned	SMSG_SPELLORDAMAGE_IMMUNE	
+0x0266	outbound	unassigned	SMSG_SET_FLAT_SPELL_MODIFIER	
+0x0267	outbound	unassigned	SMSG_SET_PCT_SPELL_MODIFIER	
+0x0277	outbound	unassigned	SMSG_PLAY_MUSIC	
+0x0278	outbound	unassigned	SMSG_PLAY_OBJECT_SOUND	
+0x027B	outbound	unassigned	SMSG_SPELLDISPELLOG	
+0x029C	outbound	unassigned	SMSG_CANCEL_AUTO_REPEAT	
+0x029D	outbound	unassigned	SMSG_STANDSTATE_UPDATE	
+0x02A5	outbound	unassigned	SMSG_SET_FORCED_REACTIONS	
+0x02AF	outbound	unassigned	SMSG_PET_BROKEN	
+0x02B4	outbound	unassigned	SMSG_FEIGN_DEATH_RESISTED	
+0x02BB	outbound	unassigned	SMSG_MEETINGSTONE_JOINFAILED	
+0x02BC	outbound	unassigned	SMSG_PLAYER_SKINNED	
+0x02C5	outbound	unassigned	SMSG_ITEM_NAME_QUERY_RESPONSE	
+0x02CA	inbound	unassigned	CMSG_MOVE_FALL_RESET	
+0x02CC	outbound	unassigned	SMSG_RAID_INSTANCE_INFO	
+0x02D2	outbound	unassigned	SMSG_PLAY_SOUND	
+0x02E4	outbound	unassigned	SMSG_AREA_SPIRIT_HEALER_TIME	
+0x02EF	outbound	unassigned	SMSG_ADDON_INFO	
+0x02F1	outbound	unassigned	SMSG_PET_UNLEARN_CONFIRM	
+0x02FE	outbound	unassigned	SMSG_SPLINE_SET_RUN_SPEED	
+0x02FF	outbound	unassigned	SMSG_SPLINE_SET_RUN_BACK_SPEED	
+0x0300	outbound	unassigned	SMSG_SPLINE_SET_SWIM_SPEED	
+0x0304	outbound	unassigned	SMSG_SPLINE_MOVE_UNROOT	
+0x0305	outbound	unassigned	SMSG_SPLINE_MOVE_FEATHER_FALL	
+0x0306	outbound	unassigned	SMSG_SPLINE_MOVE_NORMAL_FALL	
+0x0307	outbound	unassigned	SMSG_SPLINE_MOVE_SET_HOVER	
+0x0308	outbound	unassigned	SMSG_SPLINE_MOVE_UNSET_HOVER	
+0x0309	outbound	unassigned	SMSG_SPLINE_MOVE_WATER_WALK	
+0x030A	outbound	unassigned	SMSG_SPLINE_MOVE_LAND_WALK	
+0x031A	outbound	unassigned	SMSG_SPLINE_MOVE_ROOT	
+0x031C	outbound	unassigned	SMSG_INVALIDATE_PLAYER	
+0x031E	outbound	unassigned	SMSG_INSTANCE_RESET	
+0x0320	outbound	unassigned	SMSG_UPDATE_LAST_INSTANCE	
+0x0324	outbound	unassigned	SMSG_PET_ACTION_SOUND	
+0x032B	outbound	unassigned	SMSG_UPDATE_INSTANCE_OWNERSHIP	
+0x032F	outbound	unassigned	SMSG_SPELLINSTAKILLLOG	
+0x0332	outbound	unassigned	SMSG_EXPECTED_SPAM_RECORDS	
+0x02B9	inbound	world-core::entities	CMSG_TOGGLE_HELM	
+0x02BA	inbound	world-core::entities	CMSG_TOGGLE_CLOAK	
+0x02BF	inbound	world-core::entities	CMSG_SET_ACTIONBAR_TOGGLES	Entities/MiscHandler.cpp::HandleSetActionBarTogglesOpcode
+0x02CB	outbound	world-core::entities	SMSG_INSTANCE_SAVE_CREATED	
+0x031D	inbound	world-core::entities	CMSG_RESET_INSTANCES	Entities/MiscHandler.cpp::HandleResetInstancesOpcode
+0x0053	outbound	world-core::pets	SMSG_PET_NAME_QUERY_RESPONSE	
+0x02C2	outbound	world_state	SMSG_INIT_WORLD_STATES	
+0x02C3	outbound	world_state	SMSG_UPDATE_WORLD_STATE	

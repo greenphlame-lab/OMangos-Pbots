@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET total_played = $1, level_played = $2 WHERE guid = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "88e34cda02bed12507340f0d059d8328f289fd4406fbfe5c57bcef17bf9d9483"
+}

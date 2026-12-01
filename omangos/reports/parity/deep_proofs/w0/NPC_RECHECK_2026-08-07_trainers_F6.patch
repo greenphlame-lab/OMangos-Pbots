@@ -1,0 +1,86 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..6a14557c 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -44080,8 +44080,9 @@ impl MapState {
+             return;
+         }
+         if self.reset_talents(player_guid, false) {
+-            // "Untalent Visual Effect" cast on the player. upstream: CastSpell(_player, 14867).
+-            cast_state::execute_cast(self, player_guid, 14867, player_guid, 0, None, None, true);
++            // "Untalent Visual Effect", cast BY THE TRAINER on the player.
++            // upstream: SkillHandler.cpp:63 `unit->CastSpell(_player, 14867, TRIGGERED_OLD_TRIGGERED)`.
++            cast_state::execute_cast(self, trainer, 14867, player_guid, 0, None, None, true);
+         } else {
+             // Could not afford the reset: the empty confirm tells the client nothing happened.
+             let (opcode, body) = wire::server::gossip::talent_wipe_confirm(0, 0);
+@@ -126316,6 +126317,69 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// The "Untalent Visual Effect" (14867) after a talent reset is cast BY THE TRAINER on the
++    /// player, so `SMSG_SPELL_GO` names the trainer as caster.
++    ///
++    /// upstream: classic/src/game/Entities/SkillHandler.cpp `HandleTalentWipeConfirmOpcode` (:63)
++    /// `unit->CastSpell(_player, 14867, TRIGGERED_OLD_TRIGGERED);` — `unit` is the trainer
++    #[tokio::test]
++    async fn the_untalent_visual_is_cast_by_the_trainer() {
++        /// "Untalent Visual Effect".
++        const UNTALENT_VISUAL: u32 = 14_867;
++        // Spell.dbc 14867: Effect1 = SPELL_EFFECT_DUMMY, ImplicitTargetA1 = 25, SpellVisual 3359.
++        let mut visual = spells::SpellTemplate::test_zeroed();
++        visual.id = UNTALENT_VISUAL;
++        visual.effect = [3, 0, 0];
++        visual.implicit_target_a = [25, 0, 0];
++        visual.spell_visual = 3_359;
++        visual.range_index = 1;
++
++        // Arrange: a level-10 warrior with one talent rank and gold to pay, at a warrior trainer.
++        let mut fixture = TestMap::new().with_spells([visual]).with_dbc(|dbc| {
++            dbc.push_talent_tab(1, 1 << 0);
++            dbc.push_talent(1, 1, [101, 0, 0, 0, 0]);
++        });
++        let player = fixture.spawn_player(|player| {
++            player.class = 1;
++            player.level = 10;
++            player.money = 1_000_000;
++            player.spells = vec![101];
++            player.used_talent_count = 1;
++        });
++        let trainer = fixture.spawn_creature(|creature| {
++            creature.npc_flags = npcflag::TRAINER;
++            creature.trainer_type = 0;
++            creature.trainer_class = 1;
++        });
++        let _ = fixture.drain_packets(player);
++
++        // Act
++        fixture.map().talent_wipe_confirm(player, trainer);
++
++        // Assert
++        let casters: Vec<u64> = fixture
++            .drain_packets(player)
++            .into_iter()
++            .filter_map(|out| match out {
++                Outgoing::Packet { opcode, body } if opcode == wire::opcodes::SMSG_SPELL_GO => {
++                    match wire::messages::parse_server(opcode.get(), &body) {
++                        Ok(wire::messages::ServerPacket::SpellGo(go))
++                            if go.spell_id == UNTALENT_VISUAL =>
++                        {
++                            Some(go.caster)
++                        }
++                        _ => None,
++                    }
++                }
++                _ => None,
++            })
++            .collect();
++        assert_eq!(
++            casters,
++            vec![trainer.raw()],
++            "the untalent visual's SPELL_GO names the trainer as caster"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

@@ -1,0 +1,30 @@
+# Deterministic bot-load scenario for performance profiling. NOT a production config.
+#
+# Overlay only: absent fields fall back to built-in defaults, then `WORLD_*` env vars (see
+# docs/config/world.example.toml). Supply DB/data_dir/realm via defaults or env, e.g.:
+#   WORLD_REALM_ID=1 target/profiling/vanilla-world --config config/profiling.toml
+#
+# Goal: a flat, repeatable load so before/after numbers are comparable run-to-run.
+#   - min_random_bots == max_random_bots -> the manager holds a flat target (no ramp jitter)
+#   - maps = [0]                          -> a single continent = one busy map task = one stack to read
+#   - auto_create = true on the FIRST boot only; once the profbot* accounts exist, set it to
+#     false (and restore a DB snapshot) so each session measures steady-state AI, not the
+#     one-time character factory. Discard the first ~90s (bot login + LOD/spec-resync settle).
+
+[playerbots]
+enabled = true
+
+[playerbots.random_bots]
+autologin       = true
+auto_create     = true
+maps            = [0]
+min_random_bots = 120
+max_random_bots = 120
+update_interval = 1000
+
+[playerbots.lfg_bg_pvp]
+tele_level = 5
+
+[playerbots.behavior]
+account_prefix = "profbot"
+account_count  = 120

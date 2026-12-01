@@ -1,0 +1,113 @@
+[
+ {
+  "name": "pvp",
+  "branch": "fix/deep-maj-b6-pvp",
+  "items": [
+   "DEEP_W8_pvp#F2: [AV reinforcements / HandleKillPlayer] Every player death in AV costs a reinforcement, including deaths to NPCs; upstream only counts PvP and self-inflicted deaths",
+   "DEEP_W8_pvp#F3: [premature finish / GetPrematureWinner] An AV premature finish picks the winner by player count and ignores reinforcements",
+   "DEEP_W8_pvp#F4: [premature finish / EndBattleGround bonuses] An AV that ends by premature finish pays none of the AV end-of-match bonuses",
+   "DEEP_W8_pvp#F5: [AV graveyard assault / spirit guide] Assaulting an AV graveyard leaves the defenders' waiting ghosts in the revive queue, so they resurrect in place at the contested graveyard",
+   "DEEP_W8_pvp#F6: [WSG flag aura removal] Removing the WSG flag aura (right-click cancel, Divine Shield, Ice Block, Blessing of Protection) does not drop the flag; the 'carrier' can still capture",
+   "DEEP_W8_pvp#F7: [WSG capture / respawn] After a non-winning capture the scoring team's own base flag stays up and clickable; upstream despawns both flags for 23 s",
+   "DEEP_W8_pvp#F8: [BG resurrection waves] The spirit-healer pulse revives every queued ghost anywhere on the map, and ghosts at a despawned (assaulted) graveyard guide are never moved",
+   "DEEP_W8_pvp#F9: [honor rank: defense channels] WorldDefense and LocalDefense ignore the PvP-rank speak gate",
+   "DEEP_W8_pvp#F10: [duel end] Losing a duel casts no Grovel stun and stops no combat",
+   "DEEP_W8_pvp#F11: [honor diminishing returns] Honor falloff counter never resets at the day boundary",
+   "DEEP_W8_pvp#F12: [honor group share] Dead (unreleased) groupmates share and receive kill honor",
+   "DEEP_W8_pvp#F13: [dishonorable kills] Civilian dishonorable kill is charged only to the killer, not the tapping group",
+   "DEEP_W8_pvp#F14: [honor maintenance scheduling] A missed maintenance day is never caught up; two weeks merge into one standing",
+   "DEEP_W8_pvp#F15: [outdoor PvP capture points (Eastern Plaguelands)] Capture-point slider resets to neutral whenever the point is empty",
+   "GAP (batch 4): The CMSG_BATTLEMASTER_JOIN 'already in a battleground' early return (InBattleGround) was not checked for in the session path.",
+   "GAP (batch 4): spirit_healer_activate keeps the port's healer-or-guide mask (SPIRIT_SERVICE_FLAGS). Upstream's HandleSpiritHealerActivateOpcode accepts UNIT_NPC_FLAG_SPIRITHEALER only. The mask was kept because the playerbot battleground ghost uses spirit guides through the same function."
+  ],
+  "proofs": "Ledger ids: the matching '## F<n>' entry in reports/parity/<report>.md is the spec (C++/Rust citations, example). GAP items were reported by earlier fix agents and are NOT pre-verified: first re-read the C++ and Rust and confirm the gap is real at this HEAD; if not (or a deliberate decision per docs/adr, M4I_AUDIT intentional divergences, UPSTREAM_BUGS), report it under not_fixed with evidence. Content scripts live in crates/content; their oracle is /home/cg/Code/gitea/CarlG/mangos-classic/src/game/AI/ScriptDevAI. Nothing is cosmetic-and-skippable: port stand states, emotes and facings too. An upstream bug is fixed here and documented in docs/porting/UPSTREAM_BUGS.md, never mirrored: use the placeholder heading '## U?? \u2014 <title>' (numbers are assigned at merge) and refer to it in code as 'UPSTREAM_BUGS.md (<title>)'."
+ },
+ {
+  "name": "social-economy",
+  "branch": "fix/deep-maj-b6-social",
+  "items": [
+   "DEEP_W9_social_economy#F4: [Chat / party chat] Party chat (/p) in a raid reaches the whole raid instead of only the speaker's subgroup",
+   "DEEP_W9_social_economy#F5: [Chat / flood control & mute] Addon (LANG_ADDON) messages count toward chat flood control and are blocked by mute",
+   "DEEP_W9_social_economy#F6: [Chat / AFK] Going /afk inside a battleground does not remove the player from the battleground (no deserter)",
+   "DEEP_W9_social_economy#F7: [auction] Auction deposit and cut are hardcoded at 15% and 5% for every house, but AuctionHouse.dbc says 5%/5% for faction houses and 25%/15% for the neutral house",
+   "DEEP_W9_social_economy#F8: [mail] Taking mail items or money, deleting, returning and copying letters never checks that the player is at a mailbox",
+   "DEEP_W9_social_economy#F9: [mail/auction] An equipped bag can be mailed or auctioned, leaving its contents stranded in an empty bag slot",
+   "DEEP_W9_social_economy#F10: [auction (AHbot)] When the AHbot outbids a player, that player's escrowed bid is never refunded (upstream bug mirrored)",
+   "DEEP_W9_social_economy#F11: [groups/invite] A declined invite leaves the inviter stuck in a one-member group that is never cleaned up, so nobody else can invite them",
+   "DEEP_W9_social_economy#F12: [groups/kick] Raid assistants cannot remove members; Rust lets only the leader kick",
+   "DEEP_W9_social_economy#F13: [groups/battleground] Leave and kick inside a battleground are not refused; players can quit or be kicked from the BG faction raid",
+   "DEEP_W9_social_economy#F14: [groups/kill rewards] Group kill reputation is not split by the number of eligible members outside dungeons, and dead members at the corpse get none",
+   "DEEP_W9_social_economy#F15: [lfg/meeting stone] The LFG queue never learns about group roster changes: disbanded groups keep matching, eat solo players and miscount members",
+   "GAP (batch 4): questgiver_complete_quest (CMSG_QUESTGIVER_COMPLETE_QUEST) computes completable with its own rule. Upstream uses CanRewardQuest, or CanCompleteRepeatableQuest for a repeatable quest not yet COMPLETE. So an auto-complete quest at status NONE gets completable=false where upstream gives true.",
+   "GAP (batch 4): The incremental SMSG_PARTY_MEMBER_STATS never writes the GROUP_UPDATE_PET fields: no caller names them, and gaining or losing a charm sets no pet update flag. Only the full snapshot carries the charm.",
+   "GAP (batch 4): SwapItem's 'put an equipped bag into itself' refusals (EQUIP_ERR_NONEMPTY_BAG_OVER_OTHER_BAG for srcslot == dstbag or dstslot == srcbag) were not checked for in move_item.",
+   "GAP (batch 4): CheckCast's OPEN_LOCK arm also has a battleground TRY_AGAIN (CanUseBattleGroundObject) and a DAMAGE_IMMUNE check (CannotBeUsedUnderImmunity with UNIT_FLAG_IMMUNE); neither is in open_lock_refusal. The orange-band TRY_AGAIN roll is still made at effect time, with no cast result sent.",
+   "GAP (batch 4): Upstream CanOpenLock takes skillValue from the spell's effect value (CalculateSpellEffectValue), while the port uses the player's effective skill rank. This is long-standing and was kept consistent in the new cast-time check."
+  ],
+  "proofs": "Ledger ids: the matching '## F<n>' entry in reports/parity/<report>.md is the spec (C++/Rust citations, example). GAP items were reported by earlier fix agents and are NOT pre-verified: first re-read the C++ and Rust and confirm the gap is real at this HEAD; if not (or a deliberate decision per docs/adr, M4I_AUDIT intentional divergences, UPSTREAM_BUGS), report it under not_fixed with evidence. Content scripts live in crates/content; their oracle is /home/cg/Code/gitea/CarlG/mangos-classic/src/game/AI/ScriptDevAI. Nothing is cosmetic-and-skippable: port stand states, emotes and facings too. An upstream bug is fixed here and documented in docs/porting/UPSTREAM_BUGS.md, never mirrored: use the placeholder heading '## U?? \u2014 <title>' (numbers are assigned at merge) and refer to it in code as 'UPSTREAM_BUGS.md (<title>)'."
+ },
+ {
+  "name": "opcodes-escorts",
+  "branch": "fix/deep-maj-b6-opcodes",
+  "items": [
+   "COVERAGE_outbound_opcodes#F1: 37 outbound opcodes upstream sends are never sent by this port",
+   "COVERAGE_outbound_opcodes#F3: A name-diff on WorldPacket construction misses every table-driven and ternary-picked send; 4 of the server-driven movement opcodes it hid are now sent",
+   "GAP (batch 5): arathi_highlands.rs KineloryAi waypoint 19: upstream also does m_creature->SetFacingToObject(player) (arathi_highlands.cpp:176-177); Rust omits the facing.",
+   "GAP (batch 5): desolace.rs MelizzaBrimbuzzleAi finish step: upstream calls m_creature->ClearTemporaryFaction() before SetRun/unpause (desolace.cpp:376); Rust keeps the escort faction to the end of the path.",
+   "GAP (batch 5): westfall.rs DaphneStilwellAi: upstream QuestAccept says SAY_DS_START before Start (westfall.cpp:318-322); Rust starts the escort with no line.",
+   "GAP (batch 5): swamp_of_sorrows.rs GalenGoodwardAi: upstream resets the cage (ResetDoorOrButton) in WaypointReached(1) (swamp_of_sorrows.cpp:92-94); Rust opens it with use_door in waypoint_start(1). Worth checking whether the cage ever closes again.",
+   "GAP (batch 5): Escort range checks use horizontal_distance with no bounding radii; upstream IsWithinDistInMap is 3D and adds both bounding radii (small edge-of-range divergence, pre-existing).",
+   "GAP (batch 5): FollowerAI re-lead: like upstream, a new leader only rebinds m_leaderGuid; the follow generator keeps trailing the dead leader until a RETURNING re-arm. STATE_FOLLOW_RETURNING / POINT_COMBAT_START are not modelled in tick_quest_followers.",
+   "GAP (batch 5): The Defias Traitor's ForcedDespawn(3000, onlyAlive) at wp94 versus his instant respawn: Rust despawns after 3 s on the normal timer if that fires before the path-end wait finishes. Upstream ordering is ambiguous (see F16 refutation note)."
+  ],
+  "proofs": "Ledger ids: the matching '## F<n>' entry in reports/parity/<report>.md is the spec (C++/Rust citations, example). GAP items were reported by earlier fix agents and are NOT pre-verified: first re-read the C++ and Rust and confirm the gap is real at this HEAD; if not (or a deliberate decision per docs/adr, M4I_AUDIT intentional divergences, UPSTREAM_BUGS), report it under not_fixed with evidence. Content scripts live in crates/content; their oracle is /home/cg/Code/gitea/CarlG/mangos-classic/src/game/AI/ScriptDevAI. Nothing is cosmetic-and-skippable: port stand states, emotes and facings too. An upstream bug is fixed here and documented in docs/porting/UPSTREAM_BUGS.md, never mirrored: use the placeholder heading '## U?? \u2014 <title>' (numbers are assigned at merge) and refer to it in code as 'UPSTREAM_BUGS.md (<title>)'."
+ },
+ {
+  "name": "combat-auras",
+  "branch": "fix/deep-maj-b6-combat",
+  "items": [
+   "GAP (batch 4): place_creature (world.rs) inserts a SESSILE static-flag creature into sim.ai_rooted, then immediately calls init_creature_ai, which removes ai_rooted again, so the static SESSILE root appears never to take effect. Verify and fix.",
+   "GAP (batch 4): dispel_mechanic (world.rs) has no SPELLMOD_RESIST_DISPEL_CHANCE roll and sends no SMSG_SPELLDISPELLOG / SMSG_DISPEL_FAILED. Upstream EffectDispelMechanic goes through the same ProcessDispelList + EvaluateResultLists as EffectDispel.",
+   "GAP (batch 4): CanEnterCombat still does not gate these upstream sites: DealMeleeDamage's AttackedBy (Unit.cpp:2219), the hostile/assist spell-hit combat entry (Unit.cpp:6021/6053), Spell.cpp:3323 and CanJoinInAttacking (Relations.cpp:1448). NullCreatureAI's SetCanEnterCombat(false) and Naxxramas NPC_TOXIC_TUNNEL's (naxxramas.cpp:168, script not ported) are not modelled.",
+   "GAP (batch 4): HandleDamageDealt skips SetInCombatWith/TriggerCombatTimer for a NO_THREAT spell. The port's arm_combat_for_attack still enters combat for it.",
+   "GAP (batch 4): A reflected projectile lands back on the caster after the one-way delay. Upstream returns it at initialDelay + initialDelay/2 ('return it at twice the speed').",
+   "GAP (batch 4): On-next-swing abilities (Heroic Strike etc.) call melee_bonus_damage with None, so they take the white-swing arm instead of the spell's.",
+   "GAP (batch 4): docs/porting/UPSTREAM_BUGS.md U7 says upstream's class-level-stats creature damage loses the AP term and the multiplier. In fact Creature::UpdateDamagePhysical adds AP/14 (m_baseAP*m_damageMultiplier) and multiplies the base weapon damage by m_damageMultiplier, which gives the same formula the port uses. The entry looks mislabelled and should be re-checked.",
+   "GAP (batch 4): On-next-swing path (Heroic Strike/Maul/Raptor Strike resolve inside swing) still never applies SPELLMOD_DAMAGE at the end of the melee done step; it now folds ALL_EFFECTS into the weapon effect values via spells::execute but nothing else of CalculateSpellEffectDamage.",
+   "GAP (batch 4): ENCOUNTER_CREDIT_CAST_SPELL (encounters::CREDIT_CAST_SPELL) is never raised: Spell::finish's UpdateEncounterState(ENCOUNTER_CREDIT_CAST_SPELL, spellId) has no port on either the landed-cast tail or finish_pending_cast.",
+   "GAP (batch 4): dummy_aura_procs never drops a charge of a charged DUMMY aura after a successful handler (ProcDamageAndSpellFor's useCharges && procSuccess -> DropAuraCharge); it only arms the cooldown.",
+   "GAP (batch 4): Spell::CheckCast's HasGCD still reads the single per-unit gcd_ready rather than the new per-StartRecoveryCategory gcd_categories map, and AddGCD's emplace (no overwrite of a live entry) is not mirrored by gcd_ready.insert.",
+   "GAP (batch 4): IsSpellReady's item-id match for spell-cooldown records (a cooldown recorded by a different item does not block) and IsGlobalCooldownExpired are not modelled (cooldown_state.spell carries no item id).",
+   "GAP (batch 4): SPELLMOD_ALL_EFFECTS for school/heal effects is folded after school_damage_family_rider and the calc_amount script hook in land_spell, whereas upstream folds it into the effect value inside CalculateSpellEffectValue before EffectSchoolDMG's family code.",
+   "GAP (batch 4): A StackAmount refresh sets expires_at from the NEW application's duration_ms; upstream RefreshHolder uses the holder's own GetAuraMaxDuration().",
+   "GAP (batch 5): Reloaded periodic auras restart their tick count. Upstream Aura::SetLoadedState sets m_periodicTick = maxticks - remaining/period. The port's reapply leaves tick_count at 0, so for example a Curse of Agony reloaded mid-cast replays its low-damage early ticks.",
+   "GAP (batch 5): Flaky test world::aura_state::tests::a_heartbeat_resist_spell_memorises_its_resist_side: it failed 2 of 6 isolated runs here. Its real execute_cast against a level-63 mob has a 17% resist chance, so on a resist the root never lands and heartbeat_resist is None. Unrelated to this branch.",
+   "GAP (batch 5): world-core tick_guardians (crates/world-core/src/world.rs ~52300) does not match upstream's `owner->getAttackerForHelper()` order. Upstream picks the owner's own victim first, then the first unit in m_attackers. The port picks whichever melee fight it reaches first whose target is the owner, so a guardian can assist against a different attacker than upstream would."
+  ],
+  "proofs": "Ledger ids: the matching '## F<n>' entry in reports/parity/<report>.md is the spec (C++/Rust citations, example). GAP items were reported by earlier fix agents and are NOT pre-verified: first re-read the C++ and Rust and confirm the gap is real at this HEAD; if not (or a deliberate decision per docs/adr, M4I_AUDIT intentional divergences, UPSTREAM_BUGS), report it under not_fixed with evidence. Content scripts live in crates/content; their oracle is /home/cg/Code/gitea/CarlG/mangos-classic/src/game/AI/ScriptDevAI. Nothing is cosmetic-and-skippable: port stand states, emotes and facings too. An upstream bug is fixed here and documented in docs/porting/UPSTREAM_BUGS.md, never mirrored: use the placeholder heading '## U?? \u2014 <title>' (numbers are assigned at merge) and refer to it in code as 'UPSTREAM_BUGS.md (<title>)'."
+ },
+ {
+  "name": "movement-content",
+  "branch": "fix/deep-maj-b6-content",
+  "items": [
+   "GAP (batch 4): Static creature spawns never read creature_spawn_data_template.spawnflags: the entities/world_load.rs loader query leaves the column out, so Creature.cpp:446-452 (SetWalk(false), SetHover, SetLevitate) is never applied to them. The local DB has 67 spawn_data-linked static spawns with RUN_ON_SPAWN and 15 with RUN|HOVER.",
+   "GAP (batch 4): pull_wander_followers still snaps each formation follower to its slot with update_position at leg launch, at a fixed walk point-move speed. This is the same snap-ahead problem as F30, for followers only.",
+   "GAP (batch 4): A mode-38 gameobject result is not exposed as Spell::GetGOTarget to the effects of that slot. No current classic handler reads it (19250/28806 DUMMY, 24731).",
+   "GAP (batch 4): The evade home anchor is the caller's leash home. Upstream's HomeMovementGenerator takes the top generator's GetResetPosition first, then the combat start position, then the respawn coord; the port does not do that.",
+   "GAP (batch 4): face_unit_to (SetFacingTo) does not interrupt an in-flight motion-master spline. Upstream's in-place facing Launch replaces the moving spline.",
+   "GAP (batch 4): EffectDummy SPELLFAMILY_GENERIC arms still unported (outside F15/F16 scope): 8606 Summon Cyclonian (summon 6239 at the dest, TEMPSPAWN_TIMED_OOC_DESPAWN 30s; SpellEffects.cpp:398-408) and 16378 Temperature Reading (per-spawn-guid DoScriptText plus RewardPlayerAndGroupAtEventCredit for q.974; :558-604).",
+   "GAP (batch 4): Dire Maul TYPE_KING_GORDOK: upstream also evades Kromcrush only if he has a victim, and evades Cho'rush unconditionally (instance_dire_maul.cpp:330-344); the port does not evade either. Mizzle is also summoned with no summoner, where upstream summons him through Cho'rush.",
+   "GAP (batch 4): Moonglade Remulos: upstream JustSummoned sets Nightmare Phantasm to faction 14 and AttackStart(remulos) (moonglade.cpp:223-227); the port does neither.",
+   "GAP (batch 4): Zul'Farrak Zum'rah: the port's reset puts him back to neutral and IMMUNE_TO_PLAYER, and resets turned_hostile. Upstream Reset touches neither, so he stays hostile until he respawns.",
+   "GAP (batch 4): Stratholme Aurius: upstream AttackStart(baron); the port's EngageCreature sets him in combat with the zone instead.",
+   "GAP (batch 4): BRD: the patrons' stand-state and emote changes (SetStandState STAND, PATRON_PISSED) are still omitted as cosmetic.",
+   "GAP (batch 5): [blackrock_depths / engine] Tomb of the Seven FAIL arm (blackrock_depths.rs ~2495) pushes MapEffect::RespawnCreature for all seven dwarves, but upstream respawns only those with !IsAlive(). World respawn_creature (world.rs ~33169) also has no living-creature guard on its non-group path, while upstream Creature::Respawn is a no-op on a living creature (RemoveCorpse returns unless CORPSE; only IsDespawned re-arms). Effect: a living, evading dwarf is healed to full, teleported to its spawn and reset_entry'd at once, instead of walking home and having faction restored at REACH_HOME. The fix is a living guard, in the script arm or in the engine's RespawnCreature (check the other callers first).",
+   "GAP (batch 5): Noth's balcony test pins only the first balcony: champions only, every 30 s. The second balcony (adds Guardians, every 45 s) and the third (Constructs, every 60 s) follow from the same balcony_cycle switch but have no test of their own.",
+   "GAP (batch 5): content: `SPELL_POSSESS` (19832) in blackwing_lair.rs is now #[cfg(test)]-only. The dbscripts_on_event 8302 rows (90 s: remove 23014, cast 23958) are deliberately suppressed, because upstream's event_razorgore_possess returns true. If a DB generation expects those rows to run, it will diverge.",
+   "GAP (batch 5): SPELL_EFFECT_SEND_TAXI flights never start (e.g. 27998 Flight Path). The effect queues MapCommand::ActivateTaxi with npc = ObjectGuid::default(), but taxi_state::activate_taxi first calls npc_if_can_interact(player, npc, FLIGHTMASTER), which returns false for a null npc, so the activation returns silently. The upstream cast/script arm of ActivateTaxiPathTo is also unported: it removes SPELL_AURA_MOUNTED and a disallowed form, interrupts other spells, and makes the flight free (AddRoutes(..., !spellid)).",
+   "GAP (batch 5): Upstream Player::TeleportTo runs the lock ladder for every far teleport to a non-battleground map, using GetMapEntranceTrigger when no trigger is given (summons, scripted and GM-less teleports). The port runs it only for area-trigger portals (now with live-copy rungs) and at login, and never re-runs it at the worldport ack.",
+   "GAP (batch 5): Stale doc comment in reapply_stored_auras (world.rs): its DIVERGENCE note says character_aura is keyed (character_guid, spell), but since migration 0078 the key is (character_guid, spell, caster_guid)."
+  ],
+  "proofs": "Ledger ids: the matching '## F<n>' entry in reports/parity/<report>.md is the spec (C++/Rust citations, example). GAP items were reported by earlier fix agents and are NOT pre-verified: first re-read the C++ and Rust and confirm the gap is real at this HEAD; if not (or a deliberate decision per docs/adr, M4I_AUDIT intentional divergences, UPSTREAM_BUGS), report it under not_fixed with evidence. Content scripts live in crates/content; their oracle is /home/cg/Code/gitea/CarlG/mangos-classic/src/game/AI/ScriptDevAI. Nothing is cosmetic-and-skippable: port stand states, emotes and facings too. An upstream bug is fixed here and documented in docs/porting/UPSTREAM_BUGS.md, never mirrored: use the placeholder heading '## U?? \u2014 <title>' (numbers are assigned at merge) and refer to it in code as 'UPSTREAM_BUGS.md (<title>)'."
+ }
+]

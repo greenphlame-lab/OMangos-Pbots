@@ -1,0 +1,49 @@
+diff --git a/crates/world-core/src/world_state.rs b/crates/world-core/src/world_state.rs
+index 1c785738..08c16ca8 100644
+--- a/crates/world-core/src/world_state.rs
++++ b/crates/world-core/src/world_state.rs
+@@ -1401,10 +1401,10 @@ pub const EMERALD_DRAGON_SPAWNS: [EmeraldSpawn; EMERALD_SPAWN_MAX] = [
+     },
+     EmeraldSpawn {
+         map: 0,
+-        x: 753.619,
+-        y: -4012.0,
+-        z: 94.043,
+-        o: 3.193,
++        x: 852.873,
++        y: -3978.85,
++        z: 145.916,
++        o: 3.40339,
+         path_id: 0,
+     },
+     EmeraldSpawn {
+@@ -2145,6 +2145,29 @@ mod tests {
+         }
+     }
+ 
++    /// Roam point 1 (Seradane, the Hinterlands) summons its dragon at the corrected node.
++    ///
++    /// upstream: classic/src/game/World/WorldState.cpp `emeraldDragonSpawns[1]` (5c177a392:
++    /// `{852.873f, -3978.85f, 145.916f, 3.40339f}, // .tele Seradane`).
++    #[test]
++    fn the_seradane_dragon_spawns_at_the_corrected_node() {
++        // Arrange
++        let mut ed = EmeraldDragons::default();
++        ed.roll_rotation_if_all_dead(|_| 0);
++
++        // Act
++        let orders = ed.spawn_orders();
++
++        // Assert
++        let seradane = orders.get(1).expect("all four points are filled").spawn;
++        assert_eq!(seradane.map, 0);
++        assert_eq!(
++            (seradane.x, seradane.y, seradane.z, seradane.o),
++            (852.873, -3978.85, 145.916, 3.40339),
++            "point 1 is the corrected Seradane node"
++        );
++    }
++
+     #[test]
+     fn the_fourth_death_arms_the_respawn_timer() {
+         // Arrange: a fresh, fully-spawned rotation.

@@ -1,0 +1,119 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..427b8143 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -65181,7 +65181,7 @@ impl MapState {
+             if player.quest_status(quest) == quests::status::NONE {
+                 questgiver_ops::questgiver_query_quest(self, player_guid, giver, quest);
+             } else {
+-                questgiver_ops::questgiver_complete_quest(self, player_guid, giver, quest);
++                questgiver_ops::questgiver_complete_quest_panel(self, player_guid, giver, quest, true);
+             }
+             return;
+         }
+@@ -126453,3 +126453,72 @@ mod convert_item_cap_tests {
+         assert_eq!(carried(&mut map, who), vec![UNIQUE_PRODUCT]);
+     }
+ }
++
++#[cfg(test)]
++mod parity_s6_09_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// A giver whose menu holds exactly ONE in-log INCOMPLETE quest, with no greeting, auto-opens
++    /// that quest: `Player::SendPreparedQuest` (mangos-classic Player.cpp:12118-12130) sees
++    /// `status == DIALOG_STATUS_INCOMPLETE` and calls
++    /// `SendQuestGiverRequestItems(pQuest, guid, false, true)` — `CloseOnCancel = true` — and
++    /// GossipDef.cpp:555 writes `uint32(CloseOnCancel)` = `01 00 00 00`.
++    ///
++    /// Offset: guid8 + quest u32 + "T\0" (2) + "Bring it.\0" (10) + int32 emote delay +
++    /// uint32 emote = 32, so CloseOnCancel is body[32..36].
++    #[tokio::test]
++    async fn s6_09_auto_opened_request_items_closes_on_cancel() {
++        const GO_ENTRY: u32 = 1_234;
++        const QUEST: u32 = 301;
++        let mut template = quests::QuestTemplate {
++            entry: QUEST,
++            method: 2,
++            max_level: 255,
++            title: "T".to_owned(),
++            request_items_text: "Bring it.".to_owned(),
++            ..quests::QuestTemplate::default()
++        };
++        template.req_item[0] = 5_555;
++        template.req_item_count[0] = 1;
++        let store = quests::QuestStore::with_gameobject_relations(
++            [template],
++            [],
++            [(GO_ENTRY, vec![QUEST])],
++        );
++        let mut fixture = TestMap::new().with_quest_store(store);
++        let player = fixture.spawn_player(|player| {
++            player.quest_log.push(entities::QuestSlot {
++                quest: QUEST,
++                status: quests::status::INCOMPLETE,
++                counts: [0; 4],
++                explored: false,
++                fail_at: 0,
++            });
++        });
++        let giver = fixture.spawn_gameobject(|object| {
++            object.entry = GO_ENTRY;
++            object.go_type = 2; // GAMEOBJECT_TYPE_QUESTGIVER
++        });
++
++        fixture.map().send_prepared_quest(player, giver);
++
++        let body = fixture
++            .drain_packets(player)
++            .into_iter()
++            .find_map(|packet| match packet {
++                Outgoing::Packet { opcode, body }
++                    if opcode == wire::opcodes::SMSG_QUESTGIVER_REQUEST_ITEMS =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .expect("the lone in-log quest auto-opens its collection panel");
++        assert_eq!(
++            body.get(32..36),
++            Some(&[0x01, 0x00, 0x00, 0x00][..]),
++            "SendPreparedQuest's auto-open passes CloseOnCancel = true"
++        );
++    }
++}
+diff --git a/crates/world-core/src/world/questgiver_ops.rs b/crates/world-core/src/world/questgiver_ops.rs
+index 6862f4ae..d6c2eaac 100644
+--- a/crates/world-core/src/world/questgiver_ops.rs
++++ b/crates/world-core/src/world/questgiver_ops.rs
+@@ -366,6 +366,19 @@ pub(crate) fn questgiver_complete_quest(
+     player_guid: ObjectGuid,
+     giver: ObjectGuid,
+     quest: u32,
++) {
++    questgiver_complete_quest_panel(world, player_guid, giver, quest, false);
++}
++
++/// [`questgiver_complete_quest`] with the panel's `CloseOnCancel` word chosen by the caller:
++/// `SendPreparedQuest`'s auto-open passes `true`, the CMSG handler `false`.
++/// upstream: `PlayerMenu::SendQuestGiverRequestItems(.., CloseOnCancel)`.
++pub(crate) fn questgiver_complete_quest_panel(
++    world: &mut MapState,
++    player_guid: ObjectGuid,
++    giver: ObjectGuid,
++    quest: u32,
++    close_on_cancel: bool,
+ ) {
+     let Some(template) = world.sim.quest_store.get(quest).cloned() else {
+         return;
+@@ -427,7 +440,7 @@ pub(crate) fn questgiver_complete_quest(
+         // field widths are the reference's, the content is not.
+         emote_delay: 0,
+         emote: 0,
+-        close_on_cancel: false,
++        close_on_cancel,
+         // Only the CHARGE is shown: the reference clamps a paying quest's money to zero on this
+         // panel. upstream: `GetRewOrReqMoney() < 0 ? -GetRewOrReqMoney() : 0`.
+         required_money: template.rew_or_req_money.min(0).unsigned_abs(),

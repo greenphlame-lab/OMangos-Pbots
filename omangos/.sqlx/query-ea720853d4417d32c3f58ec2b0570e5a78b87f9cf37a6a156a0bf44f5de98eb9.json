@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, entry, mincount, maxcount, chance FROM vanilla.spawn_group_entry",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group_entry",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group_entry",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mincount",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group_entry",
+            "name": "mincount"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "maxcount",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group_entry",
+            "name": "maxcount"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "chance",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spawn_group_entry",
+            "name": "chance"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ea720853d4417d32c3f58ec2b0570e5a78b87f9cf37a6a156a0bf44f5de98eb9"
+}

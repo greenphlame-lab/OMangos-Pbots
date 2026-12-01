@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.character_action WHERE character_guid = $1 AND button = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "90333ffd7861fe9c712812dd29c1c4152c261be33b2b5264156ecea7de7e23b0"
+}

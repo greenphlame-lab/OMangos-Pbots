@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM plugins.creature_template WHERE entry = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5473a730c2d429b5e45ec8413fa182a7cb1d5eeb8cd161f7702de163fa34d01b"
+}

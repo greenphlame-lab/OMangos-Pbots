@@ -1,0 +1,15 @@
+[package]
+name        = "plugingen"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Writes the generated WASM plugin contract artifacts (wit/, SDK, docs) from plugin-idl."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow     = { workspace = true }
+clap       = { workspace = true }
+plugin-idl = { path = "../../crates/plugin-idl" }

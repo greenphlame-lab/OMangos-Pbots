@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, spellid, cooldownmin, cooldownmax FROM vanilla.creature_cooldowns",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_cooldowns",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "spellid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_cooldowns",
+            "name": "spellid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "cooldownmin",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_cooldowns",
+            "name": "cooldownmin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "cooldownmax",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_cooldowns",
+            "name": "cooldownmax"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "65009403e3bbad133a777495d33a55148476983f3f9d65a0c94f4050ec7f4f00"
+}

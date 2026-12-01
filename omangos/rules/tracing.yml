@@ -1,0 +1,34 @@
+# rules/tracing.yml
+id: log-no-string-interpolation
+language: rust
+severity: error
+message: use structured fields, not string interpolation, in tracing macros
+note: |
+  Prefer `tracing::info!(user_id = %id, "connecting")` over
+  `tracing::info!("connecting as {id}")`. Structured fields are queryable.
+# vendor/ is third-party Rust we don't author (the Recast/polyanya forks); its logging is out of scope.
+ignores:
+  - "vendor/**"
+rule:
+  all:
+    - kind: macro_invocation
+    # anchor the macro name (matches `error!` or `tracing::error!`, not `log::error!`)
+    - regex: '^(tracing\s*::\s*)?(trace|debug|info|warn|error)\s*!'
+    # a string literal containing a `{...}` placeholder
+    - regex: '"[^"]*\{[^"}]*\}'
+
+---
+id: log-error-field-name
+language: rust
+severity: error
+message: record errors with the `?err` shorthand, not an `error = ...` field
+note: |
+  `tracing::error!(?err, "...")` names the field `err`. Writing
+  `error = ?e` names it `error` and uses a single-char binding.
+ignores:
+  - "vendor/**"
+rule:
+  all:
+    - kind: macro_invocation
+    - regex: '^(tracing\s*::\s*)?(trace|debug|info|warn|error)\s*!'
+    - regex: '\berror\s*=\s*[?%]'

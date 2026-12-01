@@ -1,0 +1,680 @@
+package mangos:scripting@0.1.0;
+
+interface game-types {
+  record position { %map: u32, x: f32, y: f32, z: f32, o: f32 }
+  record gossip-item { icon: u8, text: string, sender: u32, action: u32 }
+  /// Registers a plugin's creature event handler for one creature `entry`.
+  record creature-event-key { entry: u32, kind: creature-event-kind }
+  /// Registers a plugin's gameobject event handler for one gameobject `entry`.
+  record game-object-event-key { entry: u32, kind: game-object-event-kind }
+  /// Registers a plugin's item event handler for one item `entry`.
+  record item-event-key { entry: u32, kind: item-event-kind }
+  /// Registers a plugin's spell event handler for one `spell` id.
+  record spell-event-key { spell: u32, kind: spell-event-kind }
+  /// Broadcast player events. Commands are NOT here — they are keyed by verb, see the registration variant.
+  enum player-event-kind {
+    on-login,
+    on-logout,
+    on-learn-spell,
+    on-level-change,
+    on-text-emote,
+    on-update-zone,
+    on-kill-creature,
+    on-kill-player,
+    on-killed-by-creature,
+    on-enter-combat,
+    on-leave-combat,
+    on-resurrect,
+    on-repop,
+    on-save,
+    on-loot-item,
+    on-loot-money,
+    on-equip,
+    on-quest-abandon,
+    on-quest-status-changed,
+    on-duel-request,
+    on-duel-start,
+    on-duel-end,
+    on-discover-area,
+    on-whisper,
+    on-group-chat,
+    on-guild-chat,
+    on-channel-chat,
+    on-first-login,
+    on-can-use-item,
+    on-reputation-change,
+    on-skill-change,
+    on-talents-change,
+    on-talents-reset,
+    on-money-change,
+    on-chat,
+    on-send-mail,
+    on-trade-init,
+    on-trade-accept,
+    on-spell-cast,
+    on-give-xp,
+    on-environmental-death,
+    on-map-player-enter,
+    on-map-player-leave,
+    on-modify-money,
+    on-modify-skill-gain,
+    on-modify-reputation,
+    on-modify-honor,
+    on-death,
+    on-can-trade,
+    on-can-send-mail,
+    on-can-take-mail-item,
+    on-can-auction,
+    on-can-resurrect,
+    on-addon-message,
+  }
+  /// An item handle referenced an object that no longer exists.
+  enum stale {
+    gone,
+  }
+  /// How a quest's status changed, for the on-quest-status-changed player event: taken into the log, objectives met, or turned in for a reward.
+  enum quest-status-change {
+    accepted,
+    completed,
+    rewarded,
+  }
+  /// How a duel ended, for the on-duel-end player event: a knockout/forfeit win, a flee out of bounds, or an interruption before a winner was decided.
+  enum duel-end-type {
+    won,
+    fled,
+    interrupted,
+  }
+  /// The kind of spoken chat line, for the on-chat player event.
+  enum chat-kind {
+    say,
+    yell,
+    emote,
+  }
+  /// Where an experience award came from, for on-give-xp. A hunter pet's share derives from the (already modified) kill award and raises no separate event, so there is no `pet` case.
+  enum xp-source {
+    kill,
+    quest,
+    exploration,
+  }
+  /// Which reward paid the copper, for on-modify-money. Only reward paths are routed here: a charge (a vendor purchase, a repair, a quest's required money) and a transfer the player already owned (taking money out of a mail, a completed trade) are not rewards and never fire the hook.
+  enum money-source {
+    loot-coin,
+    quest-reward,
+  }
+  /// Which skill-up rolled, for on-modify-skill-gain: a crafted recipe, a gathered node (mining/herbalism/skinning/lockpicking), a weapon swing, or a blow taken on defense.
+  enum skill-source {
+    crafting,
+    gathering,
+    weapon,
+    defense,
+  }
+  /// Which path earned the standing, for on-modify-reputation. Absolute sets (a GM's `.modify rep`, a plugin's own set-reputations, the bot factory) are not gains and never fire the hook — otherwise a plugin's multiplier would overshoot a value the operator asked for exactly.
+  enum reputation-source {
+    kill,
+    quest,
+    spell,
+    battleground,
+    script,
+  }
+  /// Which path earned the contribution points, for on-modify-honor. Note that the server's Rate.Honor is applied to kill awards only, so an `objective` amount arrives unscaled by config.
+  enum honor-source {
+    pvp-kill,
+    dishonorable-kill,
+    objective,
+  }
+  /// What killed the player, for on-death.
+  enum death-cause {
+    creature,
+    player,
+    environment,
+    unknown,
+  }
+  /// Which point of a trade is being gated, for on-can-trade: opening the window, or the Accept click that would complete it.
+  enum trade-stage {
+    initiate,
+    accept,
+  }
+  /// Which auction-house interaction is being gated, for on-can-auction.
+  enum auction-action {
+    open,
+    sell,
+    bid,
+    cancel,
+    browse,
+    list-owner,
+    list-bidder,
+  }
+  /// How the player would return to life, for on-can-resurrect. Releasing the spirit to a graveyard is NOT a resurrect and is never gated — a refused player still becomes a ghost.
+  enum resurrect-method {
+    reclaim-corpse,
+    spirit-healer,
+    accepted-offer,
+    self-res,
+    battleground,
+    dungeon-entrance,
+    gm-revive,
+  }
+  /// The chat channel an addon frame rode in on. 1.12 has no WHISPER addon channel client-side, so a client sending to the server whispers a sentinel name instead; server-to-client frames are party-typed, which is what the 1.12 client reliably routes to CHAT_MSG_ADDON.
+  enum addon-channel {
+    whisper,
+    party,
+    raid,
+    guild,
+  }
+  /// A keyed creature event a plugin registers for, per creature entry (mirrors the keyed gossip routes).
+  enum creature-event-kind {
+    on-death,
+    on-enter-combat,
+    on-leave-combat,
+    on-spawn,
+    on-target-died,
+    on-reset,
+    on-reach-home,
+    on-just-summoned,
+    on-summoned-despawn,
+    on-summoned-died,
+    on-reach-wp,
+    on-receive-emote,
+    on-quest-accept,
+    on-quest-reward,
+    on-damage-taken,
+    on-corpse-removed,
+    on-spell-hit-target,
+    on-hit-by-spell,
+    on-dummy-effect,
+    on-summoned,
+    on-dialog-status,
+    on-remove,
+    on-ai-update,
+  }
+  /// A keyed gameobject event a plugin registers for, per gameobject entry.
+  enum game-object-event-kind {
+    on-use,
+    on-spawn,
+    on-quest-accept,
+    on-dialog-status,
+  }
+  /// A keyed item event a plugin registers for, per item entry.
+  enum item-event-kind {
+    on-use,
+    on-expire,
+    on-remove,
+    on-equip,
+    on-unequip,
+  }
+  /// A keyed spell event a plugin registers for, per spell id (Eluna `RegisterSpellEvent`). Only the notification (fire-and-forget) hooks are exposed; the calc/check hooks that return a value into the spell math are not representable on this broadcast seam.
+  enum spell-event-kind {
+    on-cast,
+    on-hit,
+    on-aura-application,
+    on-periodic-tick,
+    on-proc,
+    on-effect-hit-target,
+  }
+  /// A broadcast server event a plugin registers for (no subject entity), e.g. the per-tick world update, a map task starting up / shutting down, or a character being created / deleted at the character-select screen. Map-scoped kinds fire from the owning map task; world-scoped kinds (character create/delete) fire from the dedicated world plugin host — a plugin's state is isolated between the two, as it already is between maps.
+  enum server-event-kind {
+    on-world-update,
+    on-map-create,
+    on-map-destroy,
+    on-character-create,
+    on-character-delete,
+    on-config-load,
+    on-world-startup,
+    on-world-shutdown,
+    on-auction-add,
+    on-auction-remove,
+    on-auction-successful,
+    on-auction-expire,
+    on-bg-start,
+    on-bg-end,
+    on-weather-change,
+    on-game-event-start,
+    on-game-event-stop,
+    on-area-trigger,
+    on-guild-create,
+    on-guild-add-member,
+    on-guild-remove-member,
+    on-guild-disband,
+    on-group-create,
+    on-group-member-add,
+    on-group-member-remove,
+    on-group-disband,
+  }
+  /// Parameterized registration. Gossip and commands are keyed (exclusive-ownership) routes; player-events are broadcast routes.
+  variant registration {
+    player-event(player-event-kind),
+    /// slash-command verb (exclusive route)
+    command(string),
+    /// Eluna OnCommand parity: every command; capability-gated
+    any-command,
+    /// creature entry (exclusive)
+    creature-gossip(u32),
+    /// menu id (exclusive)
+    player-gossip(u32),
+    /// a creature entry's keyed event (broadcast among registrants of that entry)
+    creature-event(creature-event-key),
+    /// a gameobject entry's keyed event (broadcast among registrants of that entry)
+    game-object-event(game-object-event-key),
+    /// an item entry's keyed event (broadcast among registrants of that entry)
+    item-event(item-event-key),
+    /// a spell id's keyed event (broadcast among registrants of that spell)
+    spell-event(spell-event-key),
+    /// a broadcast server event (no subject entity), e.g. the per-tick world update
+    server-event(server-event-kind),
+  }
+  variant gossip-source {
+    /// guid of the npc
+    creature(u64),
+    /// player gossip (e.g. opened via a chat command)
+    self-menu,
+  }
+  /// Owned handle backed by item GUID. Item handles can be invalidated mid-callback, so every method is fallible.
+  resource item {
+    entry: func() -> result<u32, stale>;
+    count: func() -> result<u32, stale>;
+    item-level: func() -> result<u32, stale>;
+    /// The item's `item_template.subclass` — e.g. the weapon type (sword/mace/bow/…) a script checks before applying a weapon-class-specific enchant.
+    sub-class: func() -> result<u32, stale>;
+    /// Applies `enchant-id` (a `SpellItemEnchantment.dbc` id) to the item's permanent slot, replacing any existing one; `0` clears it. The stat/resistance bonuses apply immediately and persist. Like `Item:SetEnchantment(id, 0)` / `Item:ClearEnchantment(0)`.
+    set-permanent-enchant: func(enchant-id: u32) -> result<_, stale>;
+  }
+  /// Host-defined resource. All methods execute host-side against real world state (the shuttled MapState). Player methods are infallible: the player is owned by the dispatching map thread for the callback.
+  resource player {
+    guid: func() -> u64;
+    get-location: func() -> position;
+    get-level: func() -> u32;
+    get-class: func() -> u8;
+    get-faction: func() -> u32;
+    /// The player's team: 0 = Alliance, 1 = Horde (derived from race, as the core does).
+    get-team: func() -> u8;
+    /// The player's race id (`Races` / `ChrRaces.dbc`: Human=1, Orc=2, …).
+    get-race: func() -> u8;
+    /// The character's name — for an announcement or a log line naming them.
+    get-name: func() -> string;
+    /// The name of the zone the player is standing in, or an empty string if the area is unknown to the client database.
+    get-zone-name: func() -> string;
+    /// The player's accumulated experience toward the next level. `0` for a character that has never earned any — which is the only point at which a permadeath choice can honestly be offered, at any level.
+    get-xp: func() -> u32;
+    /// The raw guid of whatever this player currently has selected, or `0` for nothing. Any object: resolve it to a player with `host.player-by-guid` if that is what you need, which also tells you whether it was a creature.
+    get-selection: func() -> u64;
+    /// The account's security tier: 0 = player, 1 = moderator, 2 = game master, 3 = administrator. A plugin's own chat verbs bypass the core command table's tier gate entirely, so a verb that must be privileged has to check this itself.
+    get-gm-level: func() -> u8;
+    set-level: func(level: u32);
+    set-coinage: func(copper: u64);
+    send-broadcast-message: func(msg: string);
+    /// Sends an addon frame to this player's client on the addon language; the wire body is "PREFIX\tBODY", exactly what the client's own SendAddonMessage builds, so a listening addon sees it as CHAT_MSG_ADDON. A client with no such addon ignores the line.
+    send-addon-message: func(prefix: string, body: string, channel: addon-channel);
+    /// Disconnects this player's session, sending `reason` as a system message first. The message and the disconnect ride the same session channel in order, so the player is told why before the socket closes.
+    kick: func(reason: string);
+    teleport: func(pos: position);
+    get-equipped-item: func(slot: u8) -> option<item>;
+    get-item-by-entry: func(entry: u32) -> option<item>;
+    add-item: func(entry: u32, count: u32) -> option<item>;
+    equip-item: func(it: borrow<item>, slot: u8) -> bool;
+    remove-item: func(it: borrow<item>, count: u32);
+    learn-spells: func(spells: list<u32>);
+    finish-quests: func(quests: list<u32>);
+    set-reputations: func(reps: list<tuple<u32, s32>>);
+    set-skill: func(skill: u16, current: u16, max: u16);
+    advance-skills-to-max: func();
+    /// One batched call replaces clear/add×N/send.
+    send-gossip-menu: func(text-id: u32, source: gossip-source, menu-id: u32, items: list<gossip-item>);
+    /// Closes the player's open gossip window (`SMSG_GOSSIP_COMPLETE`). Sending a menu replaces what is on screen; nothing else takes it away, so a handler that ends an interaction — a choice committed, a teleport taken — has to say so explicitly or the window sits there looking like the click did nothing.
+    close-gossip: func();
+    /// Applies the auras of `spell` to the player directly — no cast, cost, GCD, or range/line-of-sight check (Eluna's `Player:AddAura`). For self-buffs a vendor or script hands out (world buffs, flask-style effects).
+    add-aura: func(spell: u32);
+    /// Removes `spell`'s aura from the player (Eluna's `Player:RemoveAura`); a no-op if absent. Pairs with `add-aura` for mutually-exclusive self-buffs — apply one and strip its siblings.
+    remove-aura: func(spell: u32);
+    /// Has the player cast `spell` at `target` (`0` = self) through the normal cast pipeline, so the visual and any cast-side effects play. Use `add-aura` to just apply an aura without a cast.
+    cast-spell: func(target: u64, spell: u32);
+  }
+}
+
+interface lifecycle {
+  use game-types.{position};
+
+  /// Typed core fields + host baseline defaults + a validated `overrides` escape hatch (the real creature_template is ~90 per-core columns).
+  record creature-template { name: string, subname: option<string>, min-level: u32, max-level: u32, display-id: u32, faction: u32, npc-flags: u32, unit-flags: u32, scale: f32, equipment-template-id: option<u32>, overrides: list<tuple<string, sql-value>> }
+  enum install-error {
+    conflict,
+    denied,
+    database,
+    invalid,
+  }
+  /// Kinds of host-allocated identifiers a plugin can own.
+  enum id-kind {
+    creature-entry,
+    gossip-menu,
+    game-object-entry,
+  }
+  /// Typed SQL parameters — the host binds these; plugins never string-format into queries.
+  variant sql-value {
+    null,
+    int(s64),
+    uint(u64),
+    float(f64),
+    text(string),
+    blob(list<u8>),
+  }
+  /// An operator-editable plugin setting's value. Declared with a default during `on-install`, then read at runtime — a plugin's behaviour is tunable without rebuilding its component. The variant carries the type so the host can reject an operator's `plugins config set` at the point they type it, instead of leaving the plugin to cope with nonsense.
+  variant setting-value {
+    /// a toggle: offer this option, enable this feature
+    flag(bool),
+    /// a signed integer: a threshold, a level, a count
+    number(s64),
+    /// a rate or multiplier: 1.0 changes nothing, 2.0 doubles, 0.3 leaves 30%. The type to reach for whenever an operator would naturally write a fraction — an integer-only rate quietly rules out every value between 1 and 2.
+    decimal(f64),
+    text(string),
+    /// a set of names — which categories to hide, which options to offer. The operator edits it as a comma-separated list.
+    %list(list<string>),
+  }
+  /// Only valid during on-install / on-uninstall (passed as borrow). Conceptually the db/world handle: every method executes host-side and everything it creates lands in the ownership ledger under this plugin, in the `plugins` schema.
+  resource installer {
+    allocate-id: func(kind: id-kind, logical-name: string) -> result<u32, install-error>;
+    /// Declarative: install is a ledger diff; resources not re-declared are swept.
+    define-creature-template: func(logical-name: string, tpl: creature-template) -> result<u32, install-error>;
+    spawn-creature: func(logical-name: string, entry: u32, pos: position) -> result<u64, install-error>;
+    /// Host namespaces the table (plugin_<name>_*) and returns the real name.
+    create-table: func(logical-name: string, ddl: string) -> result<string, install-error>;
+    /// Declares an operator-editable setting: its default, its type, and one line of documentation for `plugins config list`. Declarative like the rest of install — a re-install refreshes the default and the doc but NEVER discards an operator's override, and a setting the current version stops declaring is swept.
+    declare-setting: func(key: string, default-value: setting-value, doc: string) -> result<_, install-error>;
+    /// Capability-gated (`raw-sql` + admin). Host cannot auto-revert; returns rows affected.
+    execute-sql: func(query: string, params: list<sql-value>) -> result<u64, install-error>;
+    /// Capability-gated read, mainly for migrations.
+    query-sql: func(query: string, params: list<sql-value>) -> result<list<list<sql-value>>, install-error>;
+  }
+}
+
+interface host {
+  use game-types.{player, registration};
+  use lifecycle.{id-kind, setting-value};
+
+  /// Severity for `log`, mapped onto the host's `tracing` levels.
+  enum log-level {
+    trace,
+    debug,
+    info,
+    warn,
+    error,
+  }
+  register: func(reg: registration);
+  get-core-expansion: func() -> u32;
+  /// Writes a line to the server log at `level`, tagged with the plugin name.
+  log: func(level: log-level, msg: string);
+  /// A handle to the online player `guid`, or `none` if that guid is not a player on this map (a creature, an object, an offline character, someone elsewhere). The handle is owned and valid for the rest of this callback only.
+  ///
+  /// This is how a GM command acts on somebody else: read `player.get-selection`, resolve it here, and fall back to the issuing character when it yields `none` — which is the core's own convention for a GM target (selection, else self).
+  player-by-guid: func(guid: u64) -> option<player>;
+  /// Announces `text` to every player on the realm, as the `.announce` GM command does. For a server-wide event worth telling everyone about; noisy by nature, so use it for the rare occasion, not per kill.
+  server-announce: func(text: string);
+  /// Reads a durable value by key; `none` if never written.
+  kv-get: func(key: string) -> option<list<u8>>;
+  /// Writes (overwrites) a durable value.
+  kv-set: func(key: string, value: list<u8>);
+  /// Deletes a durable value; a no-op if absent.
+  kv-delete: func(key: string);
+  /// Reads a setting declared by this plugin: the operator's override if they set one, otherwise the declared default. `none` only for a key this plugin never declared, which is a plugin bug — so treat it as such rather than inventing a fallback silently.
+  setting: func(key: string) -> option<setting-value>;
+  /// Resolves a plugin-owned id by kind + logical name (allocated at install).
+  lookup-id: func(kind: id-kind, logical-name: string) -> option<u32>;
+}
+
+interface events {
+  use game-types.{player, gossip-source, quest-status-change, duel-end-type, chat-kind, xp-source, money-source, skill-source, reputation-source, honor-source, death-cause, trade-stage, auction-action, resurrect-method, addon-channel};
+  use lifecycle.{installer};
+
+  /// A plugin's static identity, stamped into the component by the SDK. The host reads it from a component on disk — without installing or registering it — to list the plugins available in the plugins directory with their version and description.
+  record plugin-metadata { name: string, version: string, description: string }
+  /// Called once after instantiation; the guest registers here.
+  init: func();
+  /// The plugin's static identity (name/version/description). A pure read the host calls to introspect a component on disk before installing it.
+  metadata: func() -> plugin-metadata;
+  /// `from-version` none = fresh install, some(v) = upgrade. Declarative ledger diff.
+  on-install: func(ctx: borrow<installer>, from-version: option<string>) -> result<_, string>;
+  on-uninstall: func(ctx: borrow<installer>) -> result<_, string>;
+  on-player-login: func(p: borrow<player>) -> bool;
+  /// The player is logging out; fired while still on the map.
+  on-logout: func(p: borrow<player>);
+  /// The player's level changed; `old-level` is the level before. The new level is readable via `get-level`.
+  on-level-change: func(p: borrow<player>, old-level: u32);
+  /// The player performed a text emote (`/wave` etc.). `target` is the emote's target guid (0 = none).
+  on-text-emote: func(p: borrow<player>, text-emote: u32, emote: u32, target: u64);
+  /// The player entered a new zone (`new-zone`). Eluna also passes the sub-area; this core tracks only the zone, so the area is omitted for now.
+  on-update-zone: func(p: borrow<player>, new-zone: u32);
+  /// The player killed a creature (`creature-entry`/`creature-guid`). Dispatched just after the kill resolves, so the creature may already be a corpse.
+  on-kill-creature: func(p: borrow<player>, creature-entry: u32, creature-guid: u64);
+  /// `p` (the killer) killed the player `killed-guid` (PvP).
+  on-kill-player: func(p: borrow<player>, killed-guid: u64);
+  /// `p` (the victim) was killed by the creature `creature-entry`/`creature-guid`.
+  on-killed-by-creature: func(p: borrow<player>, creature-entry: u32, creature-guid: u64);
+  /// The player entered combat. `enemy-guid` is a unit it is engaged with (0 if not determinable at the transition).
+  on-enter-combat: func(p: borrow<player>, enemy-guid: u64);
+  /// The player left combat.
+  on-leave-combat: func(p: borrow<player>);
+  /// The player returned to life (any resurrect path).
+  on-resurrect: func(p: borrow<player>);
+  /// The player was added to this map (a fresh login or a teleport-in). Fires for every map add, after the player is placed. upstream Eluna: MAP_EVENT_ON_PLAYER_ENTER.
+  on-map-player-enter: func(p: borrow<player>);
+  /// The player was removed from this map (logout, teleport-out, or a battleground port). Fires for every map removal. NOTE: it fires just after the player has been taken off the map, so the player handle is valid only for its guid — live field accessors return `stale`. upstream Eluna: MAP_EVENT_ON_PLAYER_LEAVE.
+  on-map-player-leave: func(p: borrow<player>);
+  /// The player released its spirit (became a ghost at the graveyard).
+  on-repop: func(p: borrow<player>);
+  /// The player's state was persisted to the database (periodic save / logout).
+  on-save: func(p: borrow<player>);
+  /// The player looted an item (entry and count) into their bags from a corpse.
+  on-loot-item: func(p: borrow<player>, item: u32, count: u32);
+  /// The player looted copper (their share of the purse) from a corpse.
+  on-loot-money: func(p: borrow<player>, amount: u32);
+  /// The player equipped item `item` into equipment slot `slot` (the built-in equipment container; bag slots included).
+  on-equip: func(p: borrow<player>, item: u32, bag: u32, slot: u32);
+  /// The player abandoned quest `quest` from their quest log.
+  on-quest-abandon: func(p: borrow<player>, quest: u32);
+  /// Quest `quest`'s status changed for the player: accepted into the log, its objectives completed, or turned in for a reward.
+  on-quest-status-changed: func(p: borrow<player>, quest: u32, change: quest-status-change);
+  /// The player (`p` = the challenged target) was challenged to a duel by `challenger`.
+  on-duel-request: func(p: borrow<player>, challenger: u64);
+  /// The duel countdown elapsed and the duel went live (`p` = initiator, `opponent`).
+  on-duel-start: func(p: borrow<player>, opponent: u64);
+  /// The duel ended. `p` is the winner (the initiator on an interruption), `opponent` the loser, and `kind` how it ended.
+  on-duel-end: func(p: borrow<player>, opponent: u64, kind: duel-end-type);
+  /// The player discovered a new map area (`area` id) by exploring into it.
+  on-discover-area: func(p: borrow<player>, area: u32);
+  /// The player (`p` = sender) whispered `message` to the character named `receiver`. Return `false` to suppress delivery.
+  on-whisper: func(p: borrow<player>, receiver: string, message: string) -> bool;
+  /// The player (`p` = sender) sent `message` to their party (`raid` = false) or raid (`raid` = true). Return `false` to suppress delivery.
+  on-group-chat: func(p: borrow<player>, raid: bool, message: string) -> bool;
+  /// The player (`p` = sender) sent `message` to guild chat (`officer` = false) or officer chat (`officer` = true). Return `false` to suppress delivery.
+  on-guild-chat: func(p: borrow<player>, officer: bool, message: string) -> bool;
+  /// The player (`p` = sender) sent `message` to the chat channel named `channel`. Return `false` to suppress delivery.
+  on-channel-chat: func(p: borrow<player>, channel: string, message: string) -> bool;
+  /// The player logged in for the first time ever (the character's first session).
+  on-first-login: func(p: borrow<player>);
+  /// Gate before the player uses item `item` from their bags. Return `false` to block the use (after the core's own class/race/level/skill checks).
+  on-can-use-item: func(p: borrow<player>, item: u32) -> bool;
+  /// The player's reputation with faction `faction` changed to `standing` (the new total standing, base + earned).
+  on-reputation-change: func(p: borrow<player>, faction: u32, standing: s32);
+  /// The player's skill `skill` changed to the new value `value`.
+  on-skill-change: func(p: borrow<player>, skill: u32, value: u32);
+  /// The player learned talent rank `rank` of the talent spell `spell`.
+  on-talents-change: func(p: borrow<player>, spell: u32, rank: u32);
+  /// The player reset their talents (`cost` copper charged, 0 for a free wipe).
+  on-talents-reset: func(p: borrow<player>, cost: u32);
+  /// The player's carried money changed; `amount` is the new total copper.
+  on-money-change: func(p: borrow<player>, amount: u32);
+  /// The player spoke a `kind` (say/yell/emote) line `message`. Return `false` to suppress the core fan-out to nearby players.
+  on-chat: func(p: borrow<player>, kind: chat-kind, message: string) -> bool;
+  /// The player sent mail to the character named `receiver`, attaching `money` copper (0 if none). Fired after the send is validated and posted.
+  on-send-mail: func(p: borrow<player>, receiver: string, money: u32);
+  /// The player opened a trade with `partner` (a trade window opened on both sides).
+  on-trade-init: func(p: borrow<player>, partner: u64);
+  /// The player clicked Accept on its open trade with `partner`.
+  on-trade-accept: func(p: borrow<player>, partner: u64);
+  /// A creature this plugin registered (by entry) died. `guid` is the creature, `killer` the unit that landed the blow (0 if none).
+  on-creature-death: func(guid: u64, killer: u64);
+  /// A creature this plugin registered (by entry) entered combat. `guid` is the creature, `target` the unit it engaged (0 if undetermined).
+  on-creature-enter-combat: func(guid: u64, target: u64);
+  /// A creature this plugin registered (by entry) left combat. `guid` is the creature.
+  on-creature-leave-combat: func(guid: u64);
+  /// A creature this plugin registered (by entry) was spawned or respawned onto the map. `guid` is the creature.
+  on-creature-spawn: func(guid: u64);
+  /// A creature this plugin registered (by entry) had its combat target die. `guid` is the creature, `victim` the unit that died.
+  on-creature-target-died: func(guid: u64, victim: u64);
+  /// A creature this plugin registered (by entry) reset its AI: on a fresh spawn/respawn and when it leaves combat and returns home (evade). `guid` is the creature.
+  on-creature-reset: func(guid: u64);
+  /// A creature this plugin registered (by entry) reached its home position after evading. The server commits the home position synchronously during evade (it does not track the home-run spline), so this fires as the creature leaves combat, ahead of the client's run-home animation. `guid` is the creature.
+  on-creature-reach-home: func(guid: u64);
+  /// A creature this plugin registered (by entry, the SUMMONER) summoned another creature. `summon` is the summoned creature's guid, `summon_entry` its template entry. Fires only when the summoner is a creature.
+  on-creature-just-summoned: func(summon: u64, summon-entry: u32);
+  /// A creature this plugin registered (by entry, the SUMMONER) had one of its summoned creatures despawn (timer, replacement, or guardian removal). `summon` is the summoned creature's guid, `summon_entry` its template entry.
+  on-creature-summoned-despawn: func(summon: u64, summon-entry: u32);
+  /// A creature this plugin registered (by entry, the SUMMONER) had one of its summoned creatures die. `summon` is the summoned creature's guid, `summon_entry` its template entry.
+  on-creature-summoned-died: func(summon: u64, summon-entry: u32);
+  /// A creature this plugin registered (by entry) reached a waypoint on its native movement path. `guid` is the creature, `point` the 0-based waypoint index in the path (the node order). upstream Eluna: CREATURE_EVENT_ON_WAYPOINT_REACHED (WaypointMovementGenerator::OnArrived).
+  on-creature-reach-wp: func(guid: u64, point: u32);
+  /// A creature this plugin registered (by entry) received a targeted text-emote from a player (e.g. a /wave aimed at it). `guid` is the creature, `player` the emoting player, `text_emote` the TextEmotes.dbc id.
+  on-creature-receive-emote: func(guid: u64, player: u64, text-emote: u32);
+  /// A player accepted `quest` from a creature questgiver this plugin registered (by entry). `guid` is the questgiver creature, `player` the accepting player.
+  on-creature-quest-accept: func(guid: u64, player: u64, quest: u32);
+  /// A player turned in `quest` for its reward at a creature questgiver this plugin registered (by entry). `guid` is the questgiver creature, `player` the player.
+  on-creature-quest-reward: func(guid: u64, player: u64, quest: u32);
+  /// A creature this plugin registered (by entry) took damage. `guid` is the creature, `attacker` the dealing unit, `damage` the post-absorb amount applied.
+  on-creature-damage-taken: func(guid: u64, attacker: u64, damage: u32);
+  /// A creature this plugin registered (by entry) had its corpse removed from the map (decay before respawn). `guid` is the creature.
+  on-creature-corpse-removed: func(guid: u64);
+  /// A creature this plugin registered (by entry, the CASTER) landed a spell on a target. `guid` is the casting creature, `target` the struck unit, `spell` the spell id. Fires once per struck target.
+  on-creature-spell-hit-target: func(guid: u64, target: u64, spell: u32);
+  /// A creature this plugin registered (by entry, the VICTIM) was hit by a spell. `guid` is the struck creature, `caster` the casting unit, `spell` the spell id.
+  on-creature-hit-by-spell: func(guid: u64, caster: u64, spell: u32);
+  /// A `SPELL_EFFECT_DUMMY` / `SPELL_EFFECT_SCRIPT_EFFECT` was applied to a creature this plugin registered (by entry). `guid` is the target creature, `caster` the casting unit, `spell` the spell id, `effect_index` the 0-based effect slot.
+  on-creature-dummy-effect: func(guid: u64, caster: u64, spell: u32, effect-index: u32);
+  /// A creature this plugin registered (by entry) was summoned onto the map. `guid` is the summoned creature, `summoner` the unit that summoned it (a creature or a player). Fires from the summon's own perspective (cf. on-creature-just-summoned, which fires on the summoner).
+  on-creature-summoned: func(guid: u64, summoner: u64);
+  /// A player queried the questgiver floating-icon status of a creature this plugin registered (by entry). `guid` is the creature, `player` the querying player, `status` the computed QuestGiverStatus byte.
+  on-creature-dialog-status: func(guid: u64, player: u64, status: u8);
+  /// A creature this plugin registered (by entry) was removed from the world while alive (a scripted despawn or a temp-summon removal — death uses on-creature-death and on-creature-corpse-removed instead). `guid` is the creature.
+  on-creature-remove: func(guid: u64);
+  /// A per-tick AI update for a creature this plugin registered (by entry). `guid` is the creature, `diff` the milliseconds since the last tick. Fires every map tick for each live creature of a registered entry; gated at the source to the registered entries so unregistered creatures cost nothing. upstream Eluna: CREATURE_EVENT_ON_AIUPDATE.
+  on-creature-ai-update: func(guid: u64, diff: u32);
+  /// A gameobject this plugin registered (by entry) was used by a player. `guid` is the gameobject, `user` the player using it.
+  on-gameobject-use: func(guid: u64, user: u64);
+  /// A gameobject this plugin registered (by entry) was spawned onto the map. `guid` is the gameobject.
+  on-gameobject-spawn: func(guid: u64);
+  /// A player accepted `quest` from a gameobject questgiver this plugin registered (by entry). `guid` is the gameobject, `player` the accepting player.
+  on-gameobject-quest-accept: func(guid: u64, player: u64, quest: u32);
+  /// A player queried the questgiver status of a gameobject this plugin registered (by entry). `guid` is the gameobject, `player` the querying player, `status` the computed QuestGiverStatus byte.
+  on-gameobject-dialog-status: func(guid: u64, player: u64, status: u8);
+  /// An item this plugin registered (by entry) was used by a player. `item` is the item guid, `user` the player using it.
+  on-item-use: func(item: u64, user: u64);
+  /// An item this plugin registered (by entry) was equipped (moved into an equipment slot). `item` is the item guid, `player` the wearer, `slot` the equipment slot it landed in.
+  on-item-equip: func(item: u64, player: u64, slot: u32);
+  /// An item this plugin registered (by entry) was unequipped (moved out of an equipment slot). `item` is the item guid, `player` the wearer, `slot` the equipment slot it left.
+  on-item-unequip: func(item: u64, player: u64, slot: u32);
+  /// A time-limited item this plugin registered (by entry) reached its duration and was destroyed. `item` is the item guid, `owner` the player who held it.
+  on-item-expire: func(item: u64, owner: u64);
+  /// An item this plugin registered (by entry) was removed from a player's bags (a full destroy — a player `CMSG_DESTROYITEM`, a duration expiry, or any other full removal through the destroy chokepoint). `item` is the item guid, `owner` the player it was removed from.
+  on-item-remove: func(item: u64, owner: u64);
+  /// A spell this plugin registered (by spell id) was cast. `caster` is the casting unit, `spell` the spell id. upstream Eluna: `SPELL_EVENT_ON_CAST` (keyed by spell id; distinct from the player-event `on-spell-cast`).
+  on-cast-spell: func(caster: u64, spell: u32);
+  /// A spell this plugin registered (by spell id) landed on a target. `caster` is the casting unit, `target` the struck unit, `spell` the spell id. upstream Eluna: `SPELL_EVENT_ON_HIT`.
+  on-hit-spell: func(caster: u64, target: u64, spell: u32);
+  /// An aura from a spell this plugin registered (by spell id) was applied to a target. `caster` is the applying unit, `target` the unit gaining the aura, `spell` the spell id. upstream Eluna: `SPELL_EVENT_ON_AURA_APPLICATION`.
+  on-aura-application-spell: func(caster: u64, target: u64, spell: u32);
+  /// A periodic aura from a spell this plugin registered (by spell id) ticked. `holder` is the unit carrying the aura, `caster` the aura's caster, `spell` the spell id. upstream Eluna: `SPELL_EVENT_ON_PERIODIC_TICK`.
+  on-periodic-tick-spell: func(holder: u64, caster: u64, spell: u32);
+  /// A proc aura from a spell this plugin registered (by spell id) fired. `proccer` is the unit carrying the proc aura, `target` the counterparty, `spell` the proc aura's spell id. upstream Eluna: `SPELL_EVENT_ON_PROC`.
+  on-proc-spell: func(proccer: u64, target: u64, spell: u32);
+  /// One effect of a spell this plugin registered (by spell id) was applied to a target. `caster` is the caster, `target` the struck unit, `spell` the spell id, `effect_index` the 0-based effect slot. Fires once per applied effect (the no-op/silent effect arms are skipped). upstream Eluna: `SPELL_EVENT_ON_EFFECT_HIT_TARGET`.
+  on-effect-hit-target-spell: func(caster: u64, target: u64, spell: u32, effect-index: u32);
+  /// The player started casting spell `spell` (any cast: instant, timed, or item).
+  on-spell-cast: func(p: borrow<player>, spell: u32);
+  /// The player is about to be awarded `amount` experience from `source`. Return the amount to grant — return `amount` unchanged for no effect. Several subscribed plugins CHAIN in load order: each sees the previous plugin's result. `amount` already carries the server's Rate.XP.*; the rested bonus is drawn from the returned value and a hunter pet's share derives from it, so both scale with a change made here.
+  on-give-xp: func(p: borrow<player>, amount: u32, source: xp-source) -> u32;
+  /// The player is about to be paid `amount` copper by `source`. Return the amount to pay; chains in load order. Charges and transfers of money the player already had are never routed here — see `money-source`.
+  on-modify-money: func(p: borrow<player>, amount: u32, source: money-source) -> u32;
+  /// A skill-up for `skill` succeeded and is worth `gain` points. Return the points to apply — `0` swallows the skill-up, and the core still clamps the result to the skill's current maximum. Fires only on a successful roll: a plugin cannot change the chance of one from here.
+  on-modify-skill-gain: func(p: borrow<player>, skill: u32, gain: u32, source: skill-source) -> u32;
+  /// `delta` standing is about to be applied to `faction`, before spillover to related factions. Return the delta to apply; chains in load order. Distinct from on-reputation-change, which reports the new total after the fact.
+  on-modify-reputation: func(p: borrow<player>, faction: u32, delta: s32, source: reputation-source) -> s32;
+  /// `honor` contribution points are about to be awarded. Return the amount to award; chains in load order.
+  on-modify-honor: func(p: borrow<player>, honor: f32, source: honor-source) -> f32;
+  /// The player died. `killer` is the unit that landed the blow (0 for an environmental death) and `killer-name` its name (empty if unknown). Fires once per death, on the live-to-dead transition only — a corpse taking further damage raises nothing. The player is dead but has not released their spirit yet.
+  on-death: func(p: borrow<player>, killer: u64, killer-name: string, cause: death-cause);
+  /// Gate on a trade between `p` and `partner`. Fired for BOTH participants — once per side at `initiate`, and again on the Accept click — so a plugin refusing for one character blocks the trade whichever side opened it. Return `false` to refuse.
+  on-can-trade: func(p: borrow<player>, partner: u64, stage: trade-stage) -> bool;
+  /// Gate before a mail is validated and posted. `receiver-guid` is the resolved recipient (0 if no such character), `money` the attached copper and `item` the attached item's entry (0 if none) — enough to refuse by either party's state. Return `false` to refuse. Fires BEFORE the point of no return; on-send-mail is the after-the-fact notice and cannot refuse.
+  on-can-send-mail: func(p: borrow<player>, receiver: string, receiver-guid: u64, money: u32, item: u32) -> bool;
+  /// Gate before the player takes an attachment out of a mail. `sender-guid` is who sent it (0 if unknown, e.g. server mail) and `item` the attachment's entry. Return `false` to leave it in the mailbox. The companion to on-can-send-mail: gating only the send would let anyone hand an item to a character whose ruleset forbids receiving one.
+  on-can-take-mail-item: func(p: borrow<player>, sender-guid: u64, item: u32) -> bool;
+  /// Gate on an auction-house interaction. Return `false` to refuse `action`; the player is answered with the house's own generic failure. Gating `open` alone is not enough — a modified client can send a sell or bid without ever asking for the window, so every action is gated separately.
+  on-can-auction: func(p: borrow<player>, action: auction-action) -> bool;
+  /// Gate before the player returns to life by `method`. Return `false` to leave them dead. Every path is routed through one core chokepoint, so a refusal holds for the spirit healer, corpse reclaim, another player's Resurrection, a soulstone, a battleground spirit guide, a dungeon portal and a GM's `.revive` alike.
+  on-can-resurrect: func(p: borrow<player>, method: resurrect-method) -> bool;
+  /// The player's client sent an addon frame: `prefix` and `body` are the two halves of the client's "PREFIX\tBODY", split on the first tab. Return `false` to consume it, so the core does not also route it as ordinary chat. Only frames on the addon language reach this hook.
+  on-addon-message: func(p: borrow<player>, prefix: string, body: string, channel: addon-channel) -> bool;
+  /// The player died to environmental damage (fall, lava, slime, drowning, …).
+  on-environmental-death: func(p: borrow<player>);
+  /// The map ticked: `diff` is the elapsed milliseconds since the last tick. A broadcast server event with no subject entity (fires once per map per tick).
+  on-world-update: func(diff: u32);
+  /// A map task started: `map` is the map id, `instance` the instance id (0 for a continent). A broadcast server event with no subject entity (fires once, after the map's spawns load, before its first tick).
+  on-map-create: func(%map: u32, instance: u32);
+  /// A map task is shutting down (all player/world handles dropped): `map` is the map id, `instance` the instance id. A broadcast server event with no subject entity (fires once, after the final tick).
+  on-map-destroy: func(%map: u32, instance: u32);
+  /// A battleground match went live (the start-delay warmup ended and the doors opened). `map` is the battleground map id (its type), `instance` the match instance. A map-scoped server event fired from the battleground map task.
+  on-bg-start: func(%map: u32, instance: u32);
+  /// A battleground match ended. `map` is the battleground map id, `instance` the match instance, `winner` the winning team (0 = Alliance, 1 = Horde). A map-scoped server event fired from the battleground map task.
+  on-bg-end: func(%map: u32, instance: u32, winner: u8);
+  /// A guild was created. `guild` is its id, `leader` the founder's guid, `name` the guild name. A world-scoped server event from the world plugin host.
+  on-guild-create: func(guild: u32, leader: u64, name: string);
+  /// A player joined a guild. `guild` is the guild id, `player` the new member. A world-scoped server event from the world plugin host.
+  on-guild-add-member: func(guild: u32, player: u64);
+  /// A player left or was removed from a guild. `guild` is the guild id, `player` the member. A world-scoped server event from the world plugin host.
+  on-guild-remove-member: func(guild: u32, player: u64);
+  /// A guild was disbanded. `guild` is the (now gone) guild id. A world-scoped server event from the world plugin host.
+  on-guild-disband: func(guild: u32);
+  /// A group (party/raid) was formed. `group` is its id, `leader` the leader's guid. A world-scoped server event from the world plugin host.
+  on-group-create: func(group: u32, leader: u64);
+  /// A player joined a group. `group` is the group id, `player` the new member. A world-scoped server event from the world plugin host.
+  on-group-member-add: func(group: u32, player: u64);
+  /// A player left or was removed from a group. `group` is the group id, `player` the member. A world-scoped server event from the world plugin host.
+  on-group-member-remove: func(group: u32, player: u64);
+  /// A group was disbanded (it dropped below two members). `group` is the (now gone) group id. A world-scoped server event from the world plugin host.
+  on-group-disband: func(group: u32);
+  /// The weather in a zone changed. `zone` is the area id, `weather_type` the kind (0 fine, 1 rain, 2 snow, 3 storm), `grade` the intensity (0.0–1.0). A map-scoped server event fired from the owning map task.
+  on-weather-change: func(zone: u32, weather-type: u32, grade: f32);
+  /// A game event was activated. `event` is the game-event id. A map-scoped server event fired from each map as the event is applied.
+  on-game-event-start: func(event: u32);
+  /// A game event was deactivated. `event` is the game-event id. A map-scoped server event fired from each map as the event is unapplied.
+  on-game-event-stop: func(event: u32);
+  /// A player entered an area-trigger volume. `player` is the player guid, `trigger` the AreaTrigger.dbc id. A map-scoped server event fired from the owning map task. upstream Eluna: `SERVER_EVENT_ON_EVENT` / the area-trigger hook.
+  on-area-trigger: func(player: u64, trigger: u32);
+  /// A new character was created at the character-select screen. `guid` is the new character's guid, `account` the owning account id, `name` the character name, and `race`/`class`/`gender` its appearance basics. A world-scoped server event (no map, no live player) — fires from the dedicated world plugin host.
+  on-character-create: func(guid: u64, account: u32, name: string, race: u8, class: u8, gender: u8);
+  /// A character was deleted at the character-select screen. `guid` is the deleted character's guid, `account` the owning account id. A world-scoped server event (no map, no live player) — fires from the dedicated world plugin host.
+  on-character-delete: func(guid: u64, account: u32);
+  /// The server configuration was loaded. `reload` is `false` for the initial startup load (this server has no runtime config reload, so it always fires once with `false`). A world-scoped server event from the world plugin host.
+  on-config-load: func(reload: bool);
+  /// The world is up and accepting connections (fires once, right after the world registry spawns). A world-scoped server event from the world plugin host.
+  on-world-startup: func();
+  /// The server is shutting down (fires once, when the shutdown signal trips, before the listeners drain). Best-effort: the process may exit before a slow plugin finishes. A world-scoped server event from the world plugin host.
+  on-world-shutdown: func();
+  /// A new auction was listed. `auction` is the auction id, `owner` the seller's guid, `item` the listed item's template entry, `start_bid`/`buyout` the prices (buyout 0 = none). A world-scoped server event from the world plugin host.
+  on-auction-add: func(auction: u32, owner: u64, item: u32, start-bid: u32, buyout: u32);
+  /// An auction was cancelled by its owner. `auction` is the auction id, `owner` the seller's guid, `item` the listed item's entry. A world-scoped server event from the world plugin host.
+  on-auction-remove: func(auction: u32, owner: u64, item: u32);
+  /// An auction sold (a buyout, or a winning bid resolved at expiry). `auction` is the id, `owner` the seller, `bidder` the winner, `item` the item entry, `price` the winning amount. A world-scoped server event from the world plugin host.
+  on-auction-successful: func(auction: u32, owner: u64, bidder: u64, item: u32, price: u32);
+  /// An auction expired with no buyer (the item returns to the owner). `auction` is the id, `owner` the seller, `item` the item entry. A world-scoped server event from the world plugin host.
+  on-auction-expire: func(auction: u32, owner: u64, item: u32);
+  /// One export for all registered commands; the host routes by the registered verb and passes the argument tail.
+  on-command: func(p: borrow<player>, verb: string, args: string) -> bool;
+  on-learn-spell: func(p: borrow<player>, spell: u32) -> bool;
+  on-gossip-hello: func(p: borrow<player>, source: gossip-source);
+  on-gossip-select: func(p: borrow<player>, source: gossip-source, sender: u32, action: u32, code: option<string>);
+}
+
+world plugin {
+  import game-types;
+  import lifecycle;
+  import host;
+  export events;
+}

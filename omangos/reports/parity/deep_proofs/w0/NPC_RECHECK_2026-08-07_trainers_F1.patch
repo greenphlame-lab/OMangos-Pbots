@@ -1,0 +1,169 @@
+diff --git a/crates/world-core/src/entities.rs b/crates/world-core/src/entities.rs
+index 27b95c43..e3a74d60 100644
+--- a/crates/world-core/src/entities.rs
++++ b/crates/world-core/src/entities.rs
+@@ -1391,6 +1391,9 @@ pub struct Creature {
+     pub trainer_race: u8,
+     /// `npc_trainer_template` id (`creature_template.trainertemplateid`; 0 = none).
+     pub trainer_template: u32,
++    /// Spell a profession (`trainer_type` 2) trainer requires its pupil to know
++    /// (`creature_template.TrainerSpell`; 0 = none). upstream: `CreatureInfo::TrainerSpell`.
++    pub trainer_spell: u32,
+     /// `npc_vendor_template` id (`creature_template.vendortemplateid`; 0 = none).
+     pub vendor_template: u32,
+     /// `creature_template.pickpocketlootid` — rogue pickpocket loot (0 = empty pockets).
+@@ -1615,6 +1618,7 @@ impl Creature {
+             trainer_class: 0,
+             trainer_race: 0,
+             trainer_template: 0,
++            trainer_spell: 0,
+             vendor_template: 0,
+             pickpocket_loot_id: 0,
+             skinning_loot_id: 0,
+diff --git a/crates/world-core/src/entities/creature_stats.rs b/crates/world-core/src/entities/creature_stats.rs
+index 0df39520..62fd1279 100644
+--- a/crates/world-core/src/entities/creature_stats.rs
++++ b/crates/world-core/src/entities/creature_stats.rs
+@@ -1261,6 +1261,7 @@ async fn load_template_creature(
+         trainer_class: u8::try_from(row.trainerclass).unwrap_or(0),
+         trainer_race: u8::try_from(row.trainerrace).unwrap_or(0),
+         trainer_template: row.trainertemplateid.unsigned_abs(),
++        trainer_spell: 0,
+         vendor_template: row.vendortemplateid.unsigned_abs(),
+         pickpocket_loot_id: row.pickpocketlootid.unsigned_abs(),
+         skinning_loot_id: row.skinninglootid.unsigned_abs(),
+@@ -1621,6 +1622,7 @@ mod tests {
+             trainer_class: 0,
+             trainer_race: 0,
+             trainer_template: 0,
++            trainer_spell: 0,
+             vendor_template: 0,
+             pickpocket_loot_id: 0,
+             skinning_loot_id: 0,
+diff --git a/crates/world-core/src/entities/world_load.rs b/crates/world-core/src/entities/world_load.rs
+index a80f4e04..709e2b86 100644
+--- a/crates/world-core/src/entities/world_load.rs
++++ b/crates/world-core/src/entities/world_load.rs
+@@ -448,6 +448,7 @@ fn build_spawn_creature(row: &SpawnRow, ctx: &SpawnContext<'_>) -> Result<Creatu
+         trainer_class: u8::try_from(row.trainerclass).unwrap_or(0),
+         trainer_race: u8::try_from(row.trainerrace).unwrap_or(0),
+         trainer_template: row.trainertemplateid.unsigned_abs(),
++        trainer_spell: 0,
+         vendor_template: row.vendortemplateid.unsigned_abs(),
+         pickpocket_loot_id: row.pickpocketlootid.unsigned_abs(),
+         skinning_loot_id: row.skinninglootid.unsigned_abs(),
+@@ -887,6 +888,7 @@ pub async fn load_event_creature_variants(
+                     trainer_class: u8::try_from(row.trainerclass).unwrap_or(0),
+                     trainer_race: u8::try_from(row.trainerrace).unwrap_or(0),
+                     trainer_template: row.trainertemplateid.unsigned_abs(),
++                    trainer_spell: 0,
+                     vendor_template: row.vendortemplateid.unsigned_abs(),
+                     pickpocket_loot_id: row.pickpocketlootid.unsigned_abs(),
+                     skinning_loot_id: row.skinninglootid.unsigned_abs(),
+diff --git a/crates/world-core/src/update.rs b/crates/world-core/src/update.rs
+index 54a6963d..2fc11e5e 100644
+--- a/crates/world-core/src/update.rs
++++ b/crates/world-core/src/update.rs
+@@ -891,6 +891,7 @@ mod tests {
+             trainer_class: 0,
+             trainer_race: 0,
+             trainer_template: 0,
++            trainer_spell: 0,
+             vendor_template: 0,
+             pickpocket_loot_id: 0,
+             skinning_loot_id: 0,
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..58efd1ec 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -20073,6 +20073,8 @@ fn trainer_mismatch_text(creature: &Creature) -> Option<u32> {
+             11 => Some(4913), // druid
+             _ => None,
+         },
++        // TRAINER_TYPE_TRADESKILLS: the pupil lacks the trainer's `TrainerSpell`.
++        2 if creature.trainer_spell != 0 => Some(11031),
+         // TRAINER_TYPE_PETS.
+         3 => Some(3620),
+         _ => None,
+@@ -126316,6 +126318,66 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// A profession trainer whose `creature_template.TrainerSpell` is set (the Weaponsmith,
++    /// Armorsmith, Gnomish and Goblin specialisation trainers) teaches only a player who already
++    /// knows that spell. Everyone else is turned away with `npc_text` 11031 and no trainer list.
++    ///
++    /// upstream: classic/src/game/Entities/Creature.cpp `Creature::IsTrainerOf` (:1016-1026),
++    /// the `TRAINER_TYPE_TRADESKILLS` arm
++    #[tokio::test]
++    async fn a_specialization_trainer_turns_away_a_player_without_its_trainer_spell() {
++        /// Ironforge's weaponsmith trainer.
++        const TRAINER_ENTRY: u32 = 11_146;
++        /// Weaponsmith, the specialisation this trainer requires.
++        const WEAPONSMITH: u32 = 9_787;
++        /// The `npc_text` upstream sends in place of the list.
++        const NOT_MY_SPECIALIZATION: u32 = 11_031;
++
++        // Arrange
++        let mut fixture = TestMap::new().with_trainer_spells([(
++            TRAINER_ENTRY,
++            vec![crate::npc::TrainerSpellRow {
++                spell: 10_003,
++                spell_cost: 10,
++                req_skill: 0,
++                req_skill_value: 0,
++                req_level: 0,
++                req_abilities: [0; 3],
++                condition_id: 0,
++            }],
++        )]);
++        let player = fixture.spawn_player(|_| {});
++        let trainer = fixture.spawn_creature(|creature| {
++            creature.entry = TRAINER_ENTRY;
++            creature.npc_flags = npcflag::TRAINER;
++            creature.trainer_type = 2;
++            creature.trainer_spell = WEAPONSMITH;
++        });
++        let _ = fixture.drain_packets(player);
++
++        // Act
++        trainer_ops::send_trainer_list(fixture.map(), player, trainer);
++
++        // Assert
++        let sent = fixture.drain_packets(player);
++        assert!(
++            !sent.iter().any(|out| matches!(out,
++                Outgoing::Packet { opcode, .. } if *opcode == wire::SMSG_TRAINER_LIST)),
++            "a player without the trainer's TrainerSpell gets no trainer list"
++        );
++        let gossip_text = sent.iter().find_map(|out| match out {
++            Outgoing::Packet { opcode, body } if *opcode == wire::SMSG_GOSSIP_MESSAGE => body
++                .get(8..12)
++                .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
++                .map(u32::from_le_bytes),
++            _ => None,
++        });
++        assert_eq!(
++            gossip_text,
++            Some(NOT_MY_SPECIALIZATION),
++            "upstream explains the refusal with npc_text 11031"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to
+diff --git a/crates/world-core/src/world/trainer_ops.rs b/crates/world-core/src/world/trainer_ops.rs
+index b7f8f394..204f00eb 100644
+--- a/crates/world-core/src/world/trainer_ops.rs
++++ b/crates/world-core/src/world/trainer_ops.rs
+@@ -321,6 +321,10 @@ pub(crate) fn trainer_fits(world: &MapState, player: &Player, creature: &Creatur
+                 faction != 0 && conditions::reputation_rank(base + earned) == REP_EXALTED
+             }
+         }
++        // TRAINER_TYPE_TRADESKILLS: a specialisation trainer (Weaponsmith, Gnomish, …) teaches
++        // only a player who already knows its `TrainerSpell`. upstream: `Creature::IsTrainerOf`
++        // (Creature.cpp:1016-1026).
++        2 => creature.trainer_spell == 0 || player.spells.contains(&creature.trainer_spell),
+         // TRAINER_TYPE_PETS: hunters only.
+         3 => player.class == 3,
+         // TRAINER_TYPE_TRADESKILLS and anything else.

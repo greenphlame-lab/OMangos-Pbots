@@ -1,0 +1,19 @@
+# OOM-forensics soak (NOT production): a flat 300-bot population held for hours under the
+# mem-capped wrapper (`scratchpad/run-world-memcapped.sh`) with jemalloc heap profiling active —
+# the local reproduction of the prod 300-bot crash shape. min == max pins the population (the
+# random manager re-rolls its target in [min, max], so equal bounds mean a constant 300). Reuses
+# the `scalebot` account pool (auto_create tops up idempotently); all continents, like prod.
+
+[playerbots]
+enabled = true
+
+[playerbots.random_bots]
+autologin       = true
+auto_create     = true
+min_random_bots = 300
+max_random_bots = 300
+update_interval = 1000
+
+[playerbots.behavior]
+account_prefix = "scalebot"
+account_count  = 300

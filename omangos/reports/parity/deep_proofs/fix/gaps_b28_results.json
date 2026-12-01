@@ -1,0 +1,157 @@
+[
+ {
+  "branch": "fix/deep-gap28-filters",
+  "head": "8a55a054",
+  "fixed": [
+   {
+    "id": "GAP-area_gather_ignores_los misses EX2_IGNORE_LINE_OF_SIGHT",
+    "test": "world::area_sweep_filter_tests::a_line_of_sight_ignoring_spell_sweeps_behind_a_wall",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/area_sweep_filter_tests.rs",
+    "summary": "Commit 9a443763. area_gather_ignores_los now ends on select_attacking::is_ignore_los_spell, which checks the three by-id spells and then SPELL_ATTR_EX2_IGNORE_LINE_OF_SIGHT. Before this, only the three ids skipped the line-of-sight test."
+   },
+   {
+    "id": "GAP-script AoE 7/8 and script cone 60 filtering",
+    "test": "world::area_sweep_filter_tests::{a_script_aoe_without_rows_sweeps_every_unit_in_its_radius, a_script_aoe_keeps_what_its_rows_name_dead_or_sighted_or_not, a_script_aoe_at_dest_sweeps_the_ground_point, a_script_cone_keeps_corpses_and_units_out_of_sight, a_script_sweep_takes_the_creatures_of_every_string_id_row}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/area_sweep_filter_tests.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 9a443763. Removed spell_script_aoe_targets. Modes 7 (SCRIPT_AOE_AT_SRC) and 8 (SCRIPT_AOE_AT_DEST, which had no arm and fell back on the explicit unit) are now SPELL_TARGETS_ALL spheres in area_gather_at, next to the script cone 60. With no rows, a script sweep keeps every unit in its radius, players and the caster included. Script sweeps never run a line-of-sight test and keep dead units. CheckSpellScriptTargets is ported in full in script_rows_admit: the first usable row decides, inverseEffectMask is honoured, only creatures match, a guid row matches dead or alive, and a string-id row matches whoever carries the tag. Upstream's first string-id row decides for every creature; that is fixed here and logged as U?? 'A second string-id script target is never reached'."
+   },
+   {
+    "id": "GAP-grid sweep IsAOEImmune / IsTaxiFlying skips",
+    "test": "world::area_sweep_filter_tests::{a_hostile_sweep_passes_an_aoe_immune_totem_by, a_sweep_passes_a_taxi_flying_unit_by}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 9a443763. The notifier's own skips are added: a taxi-flying unit is skipped for every sweep, and a totem (IsAOEImmune) for an AOE_ATTACKABLE sweep. Both were confirmed by mutation. The mode-29 sub-point was not a divergence: upstream SetTargetMap has no case for TARGET_ENUM_UNITS_FRIEND_AOE_AT_DYNOBJ_LOC, so it gathers nothing in both."
+   },
+   {
+    "id": "GAP-grid sweep drops dead units for every caster",
+    "test": "world::area_sweep_filter_tests::{a_script_cone_keeps_corpses_and_units_out_of_sight, the_target_cap_counts_only_the_units_check_target_kept}; updated world::tests::a_friendly_gather_keeps_a_corpse_only_when_the_spell_allows_dead_targets",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/unit_target_lists.rs",
+    "summary": "Commit 9a443763. The sweep no longer drops dead units itself. CanAttackSpell still refuses them for hostile sweeps, and check_target (CheckTarget) decides the rest. The MaxAffectedTargets cap (cap_area_targets) now runs after check_targets per side, in FillUnitTargets order (cap_swept), so a corpse cannot take a capped place; a mutation check confirmed this. The existing corpse test pinned the raw sweep and now asserts on the list after CheckTarget."
+   },
+   {
+    "id": "GAP-UNIT_DEST special case in effect_sides",
+    "test": "world::unit_target_list_tests::a_unit_dest_effect_with_no_unit_mode_fills_from_the_target_flags",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world/unit_target_lists.rs, crates/world-core/src/world/unit_target_list_tests.rs",
+    "summary": "Commit 933b82a9. A UNIT_DEST effect where neither mode is a TARGET_TYPE_UNIT row now also fills its A side from the Targets flags, with no CanEffectBeFilledWithMask gate (new spells::is_unit_type_target). Only three 1.12 spells reach this: 23460, 25139 and 29295, each TELEPORT_UNITS on a lone mode 17 with UNIT_ALLY. The fill is checked against the A mode's row, and a pure TARGET_FLAG_UNIT fill counts as neutralFlagFill."
+   },
+   {
+    "id": "GAP-legacy caster entries not held to CheckTarget",
+    "test": "world::unit_target_list_tests::a_gameobject_effect_naming_the_caster_lists_no_caster",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/unit_target_lists.rs",
+    "summary": "Commit 8a55a054. The only effects that reached the legacy Entry::Caster(bit) push were GAMEOBJECT/LOCK/ITEM effects naming TARGET_UNIT_CASTER. Upstream never hands those to FillUnitTargets, so the push is removed. The DB has no 1.12 row of effect 33/53/54/59/86/99/101/127 with A=1, so the test uses a constructed spell."
+   },
+   {
+    "id": "GAP-Object slots gather the explicit unit / SPELL_GO lists units instead of GOs",
+    "test": "world::unit_target_list_tests::a_gameobject_effect_lists_its_object_and_no_unit",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/unit_target_lists.rs",
+    "summary": "Commit 8a55a054. Object effects now gather no unit list; SlotSource::Object is renamed NoUnits and maps to Empty. MapState::gameobject_effect_targets (m_UniqueGOTargetInfo) is factored out of execute_gameobject_effects, and SMSG_SPELL_GO appends those objects after the units, always as hits. The stale module and fill docs are rewritten."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "party_area_targets.rs filter_party_line_of_sight still runs a line-of-sight test for mode 20 (TARGET_ENUM_UNITS_PARTY_WITHIN_CASTER_RANGE). Upstream IsIgnoreLosSpellEffect returns true for any effect whose A mode is 20, 37, 45 or 61, before any other check.",
+   "teleport_units (world.rs ~71954) teleports the cast's explicit target no matter what the unit lists hold. Upstream EffectTeleportUnits needs a unitTarget that came through FillUnitTargets/CheckTarget, so a Teleport to Molten Core whose UNIT_ALLY fill fails CheckTarget (for example out of line of sight) would not teleport upstream.",
+   "finish_all_missed_cast (cast_state.rs): when a spell has unit effects and gameobject effects and every unit misses, the cast ends early. Its SMSG_SPELL_GO leaves out the gameobject targets and the gameobject effects never run; upstream still processes m_UniqueGOTargetInfo.",
+   "The PUSH_SRC_CENTER spheres (modes 7, 15, 30) move onto cast.dests (the destination) when the cast carries one (dest_recentres = true). Upstream centres them on the source location, which the port does not keep separately."
+  ],
+  "checks": "All green at 8a55a054: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy (playerbot/playerbot-host/playerbot-world/world-core/vanilla-world), cargo nextest run --workspace (7997 passed), the bot-debug nextest (5757 passed), cargo test --workspace --doc, typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors, 0 warnings), docgen --check. All three commits are SSH-signed and the signatures verify. Scratch backups are in /scratch/omangos-agent-1/."
+ },
+ {
+  "branch": "fix/deep-gap28-traps",
+  "head": "597c3292",
+  "fixed": [
+   {
+    "id": "GAP-hunter-traps-never-fire-on-creatures",
+    "test": "world::hunter_trap_tests::{a_hunters_freezing_trap_springs_on_a_creature_and_stuns_it_as_the_hunter, a_hunters_freezing_trap_springs_on_an_enemy_player_as_the_hunter, a_hunters_trap_ignores_units_out_of_reach_or_not_attackable}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (process_traps rewritten to walk traps near players/active objects; new update_trap / use_trap; gameobject_owner; owner delegation in spell_attack_admits/spell_assist_admits), crates/world-core/src/world/hunter_trap_tests.rs",
+    "summary": "Commit 0405b525. Ported GameObject::Update's GO_READY trap arm. Each trap near a player or active object now springs on the first unit that is alive, not a totem, attackable (an owned GO asks its OWNER, per GameObject::CanAttackSpell), within IsWithinDistInMap and in LoS. This covers creatures as well as players, and lockId 12 uses the diameter as the radius. A cast that fails neither starts the trap cooldown nor spends a charge. The Rune of the Defiler re-arm was 5000 SECONDS (a ms constant passed to a seconds parameter) and is now Use's 4 s default."
+   },
+   {
+    "id": "GAP-trap-spells-cast-by-victim-on-itself",
+    "test": "world::hunter_trap_tests::{immolation_trap_burns_the_creature_as_the_hunter, explosive_trap_blasts_around_the_trap_and_burns_the_ground_where_it_sprang, frost_trap_lays_its_ice_where_it_sprang_owned_by_the_hunter, an_ownerless_trap_blasts_around_itself_through_the_unit_that_sprang_it}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs (CastingObject, CastState::casting_object, execute_cast_reporting -> bool, hides the casting object from nested casts), crates/world-core/src/world.rs (casting_object(); area_gather_sighted Caster LoS and caster-centred sweeps read the GO; cast_trap_spell; trigger_linked_trap and spring_trap_object route through it)",
+    "summary": "Commit 0405b525. Ported the true-caster / unit-caster split (GameObject::CastSpell + SetFakeCaster). The owner, or the user for an ownerless trap, is the unit caster, so level, bonuses, hit roll, threat, procs and the aura caster are the hunter's. The trap GO is GetCastingObject(): the TARGET_LOCATION_CASTER_SRC sweep is centred on it, TARGET_LOS_CASTER LoS is drawn from it, and a caster-centred sweep does not recentre on the dest. A TARGET_FLAG_DEST_LOCATION spell gets the victim's position as its dest, so Explosive and Frost Trap ground auras land where the trap sprang and are owned by the hunter. Spells 6636 and 8733 are cast by the object alone. A linked trap checks its cooldown only when it has a template cooldown, as Use does."
+   },
+   {
+    "id": "GAP-PROC_FLAG_ON_TRAP_ACTIVATION-never-set",
+    "test": "world::hunter_trap_tests::{hunter_trap_effects_raise_the_trap_activation_proc_flag, entrapment_procs_off_a_trap_springing_and_roots_its_victim}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (prepare_masks_for_proc_system trap arm; deleted roll_trap_activation_entrapment / trap_activation_entrapment_owner and their unit test), crates/world-core/src/spells.rs (PROC_FLAG_ON_TRAP_ACTIVATION), crates/world-core/src/world/proc_gate.rs (always-trigger set includes TRAP; trap activation bypasses the CanProcFrom damage test), docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 6ed59f98. Hunter family mask 0x000020000000001C now raises the trap-activation bit, and the collapsed Entrapment lane is deleted. The Frost Trap 18350 pulse lane is kept. proc_trigger_check's always-trigger set also lacked ON_TRAP_ACTIVATION, which upstream lists (SpellMgr.cpp:853). Upstream itself never lets Entrapment proc off a trap: the cast is triggered, so IsTriggeredAtSpellProcEvent drops it, and CanProcFrom refuses damage-free hits. This is documented as '## U?? \u2014 Entrapment never procs off a sprung trap' and fixed here. The old test only_an_owned_hunter_traps_activation_reaches_the_entrapment_roll pinned the deleted lane and was removed."
+   },
+   {
+    "id": "GAP-trap-triggerOn-and-startDelay",
+    "test": "world::hunter_trap_tests::{a_campfire_springs_on_a_friend_by_the_fire, a_campfire_does_not_spring_on_a_hostile_creature, an_any_unit_trap_springs_on_anyone_selectable, a_trap_laid_in_combat_waits_out_its_start_delay}; entities::player::items::tests::the_gameobject_trap_trigger_on_query_decodes_against_the_live_schema (ignored, run against the local DB: pass)",
+    "red_seen": true,
+    "files": "crates/world-core/src/entities/player/items.rs (load_trap_trigger_on), entities.rs + entities/player.rs re-exports, world/harness.rs, world.rs (trap_trigger_on field + load, update_trap search by triggerOn, startDelay arming in finish_temp_object)",
+    "summary": "Commit 597c3292. This finishes the Update trap arm. It became necessary because owner delegation would otherwise make a player's Basic Campfire (31442, triggerOn 1) buff hostile mobs. triggerOn 1 searches for assistable units, 2 for any unit, and the default for attackable ones; a triggerOn trap passes unselectable units by. A trap laid while its owner is in combat stays unarmed for data7 seconds. Each test was mutation-checked red."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Battleground buff objects (TRAP with data2=0, data5=3: Speed/Berserk/Restoration Buff, 33 templates) never fire. Two pieces are unported: GameObject::Update's radius=trap.cooldown branch and BattleGround::HandleTriggerBuff (despawn and respawn). I left the radius branch out on purpose: without HandleTriggerBuff the buffs would re-trigger every 3 s.",
+   "Proximity-sprung and linked-trap uses skip GameObject::Use's common head: sScriptDevAIMgr.OnGameObjectUse (player users), the SCRIPT_TYPE_GAMEOBJECT_TEMPLATE dbscripts, AI()->OnUse and sWorldState.HandleGameObjectUse. Only the TRAP arm runs.",
+   "go_summoner treats the spawner as the owner. Upstream EffectSummonObjectWild only calls SetSpawnerGuid (no owner), while EffectSummonObject and EffectTransmitted set OBJECT_FIELD_CREATED_BY. The port records go_summoner for wild summons too, so a wild-summoned TRAP is treated as owned: for threat (threat_state.rs:572), for CanAttackSpell/CanAssistSpell delegation, and for the trap fake caster.",
+   "spring_trap_object_as_area (EffectActivateObject -> Use) still casts with the trap object itself as the caster. Upstream casts through owner ? owner : user as the fake caster (the activating spell's caster), like the other trap paths.",
+   "spring_trap_object (the scripted ACTIVATE_OBJECT / self-use path) arms its cooldown before the cast and also when the cast fails. Upstream arms it only after SPELL_CAST_OK.",
+   "Aura caster of a trap spell: upstream CreateSpellAuraHolder(m_trueCaster) records the GO guid as caster, so SpellAuraHolder::GetCaster() returns nullptr for every tick. The port records the unit caster (the hunter) instead. This deviation should be decided and possibly documented as an upstream defect.",
+   "The port raises no PROC_FLAG_HEARTBEAT (0x1) proc event at all. Upstream lists it among the always-trigger flags (SpellMgr.cpp:853)."
+  ],
+  "checks": "Whole workspace, all rc=0: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; bot-debug clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world); cargo nextest run --workspace (7997 passed); bot-debug nextest (5757 passed); cargo test --workspace --doc; typos; ast-grep scan; check_upstream_bug_refs.py (0 mismatches); parity drift (0 errors, 0 warnings); docgen --check. All 3 commits are SSH-signed (verified good signature). Logs are in /scratch/omangos-agent-0/gate.log."
+ },
+ {
+  "branch": "fix/deep-gap28-misc",
+  "head": "55b80ce5",
+  "fixed": [
+   {
+    "id": "GAP-go-cast-quest-credit-beneficiary-gate",
+    "test": "world::cast_quest_credit_tests (7 tests: a_pets_cast_on_a_quest_creature_credits_its_player, a_cast_on_a_pet_of_the_quest_entry_credits_nothing, an_auto_repeat_or_next_swing_landing_credits_nothing, a_creature_the_cast_missed_is_still_credited, a_channel_credits_its_creature_when_it_completes, a_cast_on_a_quest_object_credits_it_once, object_credit_follows_the_beneficiary_and_the_channel)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_quest_credit_tests.rs (new), aura_state.rs/eventai_tests.rs/pvp_parity_tests.rs (SpellChannel literal field)",
+    "summary": "Commit 22b95626. Gap confirmed and wider than reported: the creature arm credited only a player caster, ungated, pets included, struck targets only; the GO target was credited TWICE (apply_world_effects + land_gameobject_effects); and the channel-completion credit walk (Spell::update :3674-3706) was never ported, so a channel never credited. Now: shared cast_credit_beneficiary (GetBeneficiaryPlayer via controlling_player, !auto-repeat/!next-swing/!IsChannelActive, with CastState::channel_opening because upstream opens the channel before handle_immediate), reward_cast_on_creatures (non-pet creatures, struck and avoided entries, via finish_avoiders), single GO credit measured from the pre-effect position, and SpellChannel::quest_targets + credit_completed_channel on natural expiry only."
+   },
+   {
+    "id": "GAP-check-caster-auras-charmed-client-cast",
+    "test": "cast_pipeline_tests::a_charmed_players_own_cast_is_refused_and_a_server_cast_is_not; world::tests::a_player_under_a_charm_aura_still_casts_for_its_charmer",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit cd8d4908. begin_cast now refuses a client cast (not next_server_cast, not a bot: PlayerbotAI::CastSpell never sets m_clientCast) by a caster that has a charmer while a MOD_CHARM/AOE_CHARM/MOD_POSSESS aura it cannot purge holds it. It answers PREVENTED_BY_MECHANIC + the aura's mechanic, or CHARMED when the aura has no mechanic. The check sits after the stun/silence/etc. refusals, which override it upstream too. The charmed-player AI (charmed_player_execute_spells = DoCastSpellIfCan) now marks its casts as server casts so the charm does not silence it. The second test was mutation-checked against that flag. begin_cast's signature is unchanged."
+   },
+   {
+    "id": "GAP-server-side-triggered-none-casts",
+    "test": "cast_pipeline_tests::{a_scripts_foreign_creature_cast_runs_the_cast_bar, the_gm_cast_command_is_untriggered_unless_told_triggered, a_meeting_stone_summon_is_the_users_untriggered_cast_at_themselves, the_map_players_reward_cast_is_triggered}; content cast_flag_tests in wetlands, scholomance, dire_maul, molten_core; all red against the old routing (mutation-checked)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, commands.rs, scripts.rs, world/generic_effects.rs, world/cast_pipeline_tests.rs, docs/gm-commands.md (regenerated), crates/content/src/eastern_kingdoms/{wetlands,scholomance,molten_core,sunken_temple}.rs, kalimdor/dire_maul.rs",
+    "summary": "Commit 1891e3bd. cast_untriggered (+ new cast_untriggered_at with a ground point) now sends a creature caster through begin_creature_cast, a player through begin_cast as a server cast, and a GO caster to execute_cast as before. Each call site was checked against its upstream flag. Now untriggered: ScriptCtx::creature_cast, EventCtx::player_cast, MapEffect::CreatureCastSpell, the meeting stone (23598, now aimed at the USER as GameObject::Use aims it), .start, CMSG_SELF_RES, generic_effects::untriggered, and the GM .cast/back/dist/self/target without `triggered` (.cast gained the `triggered` literal). Callers whose upstream flag is TRIGGERED were corrected: Slim's Stealth (also gained the !HasAura gate), Jandice's Spread Illusions, the Dire Maul demons' Teleport, Summon Avatar (now CreatureCastSpellTriggered), the Sons of Flame (new creature_cast_with_flags: CAST_TRIGGERED|CAST_AURA_NOT_PRESENT), and the Stratholme RewardMapPlayers cast. Updated tests: the GM cast-back test spell gained a 30-yd range, the sunken temple avatar test, and the commands parse test."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-arcane-cloaking-naxx-flag-verify",
+    "reason": "Verify item: confirmed, so no code change; the U180 evidence was extended in commit 55b80ce5. Classic 547c55eb9 never grants quest 9378. 9121-9123 have RewSpellCast 28006 and no CompleteScript. There are no dbscripts_on_quest_end, dbscripts_on_spell or areatrigger_involvedrelation rows for 9121-9123, 9378, 28006, 29294 or 29296. 9378 is completed only by 29294's QUEST_COMPLETE, which only 29296 triggers. The only other caster of 29296 is the GM NPC Johnny McWeaksauce (dbscripts_on_gossip 733600). DUMMY has no default target (SpellTargets.cpp:104), so 28006 runs targetless and GetUnitTarget() is null. vMaNGOS does grant the flag: SetTargetMap(TARGET_LOCATION_CASTER_DEST)'s DUMMY default arm pushes m_targets.getUnitTarget(). That is the reading the port's fix uses. The existing test arcane_cloaking_flags_the_player_who_turned_the_quest_in pins it."
+   },
+   {
+    "id": "GAP-server-side-triggered-none-casts (pet action casts)",
+    "reason": "pet_ops.rs:205 and :552 (CMSG_PET_ACTION spell and CMSG_PET_CAST_SPELL) still call execute_cast(.., false). Upstream builds Spell(petUnit, TRIGGERED_PET_CAST [| TRIGGERED_NORMAL_COMBAT_CAST]), which needs a pet cast pipeline the port lacks: CheckPetCast with SMSG_PET_CAST_FAILED reporting, the spell-opener move-into-range (charmInfo->SetSpellOpener), and CheckLearning plus SendPetAIReaction/SendPetTalk only on SPELL_CAST_OK. Rerouting through begin_creature_cast would refuse silently and break the opener, so it needs its own port in pet_ops.rs."
+   },
+   {
+    "id": "GAP-server-side-triggered-none-casts (gameobject casters)",
+    "reason": "ScriptCtx::cast_spell for a GO caster (world.rs) and MapEffect::GameObjectCastSpell still land at once through execute_cast(.., false). The port has no GO-caster Spell::Prepare/CheckCast pipeline, and these verbs serve the trap/fissure/ritual objects, which this task is told to stay out of. cast_untriggered keeps that behaviour for a non-unit caster."
+   }
+  ],
+  "new_gaps": [
+   "cast_state.rs begin_cast: the CheckCasterAuras refusals run in the order stun, confuse, fear, silence, pacify, and always send STUNNED/CONFUSED/FLEEING. Upstream's precedence is stunned, silenced, pacified, fleeing, confused (Spell.cpp:6083-6092), and it returns SPELL_FAILED_PREVENTED_BY_MECHANIC + param1 whenever the CC aura carries a mechanic (:6098-6099).",
+   "finish_all_missed_cast never opens a channel. Upstream opens a channeled spell's channel whenever its own target was not IMMUNE2/RESIST/REFLECT, even when every target avoided it (e.g. EVADE/DODGE). The port only opens channels in the hit path.",
+   "creature_cast_check / begin_creature_cast refuse silently. A creature's untriggered cast from a pet command needs TRIGGERED_PET_CAST failure reporting (SMSG_PET_CAST_FAILED), and none exists."
+  ],
+  "checks": "All passed at 55b80ce5: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world), cargo nextest run --workspace (8002 passed, 219 skipped), the bot-debug nextest (5758 passed, 145 skipped), typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors, 0 warnings), docgen --check (regenerated). All 4 commits are SSH-signed. Scratch files are in /scratch/omangos-agent-2."
+ }
+]

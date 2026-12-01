@@ -1,0 +1,77 @@
+diff --git a/crates/world-core/src/spells.rs b/crates/world-core/src/spells.rs
+index 51bd9f04..4ff61ead 100644
+--- a/crates/world-core/src/spells.rs
++++ b/crates/world-core/src/spells.rs
+@@ -4668,11 +4668,6 @@ fn is_positive_effect(spell: &SpellTemplate, i: usize) -> bool {
+         // Kodo Kombobulator's dummy is explicitly positive.
+         EFFECT_DUMMY if spell.id == 18153 => return true,
+         EFFECT_APPLY_AURA | EFFECT_APPLY_AREA_AURA_FRIEND | EFFECT_PERSISTENT_AREA_AURA => {
+-            // An aura the data explicitly flags a debuff is negative regardless of its target mode
+-            // (the IsPositiveAuraEffect signal). upstream: `SPELL_ATTR_AURA_IS_DEBUFF`.
+-            if spell.attributes & SPELL_ATTR_AURA_IS_DEBUFF != 0 {
+-                return false;
+-            }
+             // net-o-matic's dummy aura is explicitly negative.
+             if spell.apply_aura.get(i).copied().unwrap_or(0) == AURA_DUMMY && spell.id == 13139 {
+                 return false;
+@@ -7272,27 +7267,57 @@ mod tests {
+         curse.implicit_target_a = [6, 0, 0];
+         assert!(!is_positive_spell(&curse), "enemy-target aura is a debuff");
+ 
+-        // An explicitly debuff-flagged aura is negative even on a neutral target.
++        // An explicitly debuff-flagged aura is a debuff HOLDER, but IsPositiveSpell ignores the flag.
+         let mut flagged = sample_spell();
+         flagged.effect = [6, 0, 0];
+         flagged.implicit_target_a = [25, 0, 0]; // TARGET_UNIT (neutral)
+         flagged.attributes = SPELL_ATTR_AURA_IS_DEBUFF;
+         assert!(
+-            !is_positive_spell(&flagged),
+-            "AURA_IS_DEBUFF marks a debuff"
++            !is_positive_aura_holder(&flagged),
++            "AURA_IS_DEBUFF marks a debuff holder"
+         );
+ 
+         // A passive aura on a harmful target stays positive (the ice-block-strips-passives guard).
+         let mut passive = sample_spell();
+         passive.effect = [6, 0, 0];
+         passive.implicit_target_a = [6, 0, 0];
+         passive.attributes = SPELL_ATTR_PASSIVE;
+         assert!(
+             is_positive_spell(&passive),
+             "passive negative-target aura stays positive"
+         );
+     }
+ 
++    /// `IsPositiveSpell` → `IsPositiveEffect` has NO `SPELL_ATTR_AURA_IS_DEBUFF` arm: that flag is
++    /// read only by `IsPositiveAuraEffect` (the holder polarity). Weakened Soul 6788 — attr
++    /// `0x4000000`, APPLY_AURA(77) on the neutral `TARGET_UNIT` (25) — is therefore a POSITIVE
++    /// spell upstream, which is what lets it land on a totem (`Totem::IsImmuneToSpellEffect`
++    /// strips only non-positive aura effects).
++    ///
++    /// upstream: classic/src/game/Spells/SpellMgr.h `IsPositiveEffect` (:1156-1209),
++    /// `IsPositiveAuraEffect` (:1211-1215), `IsPositiveSpell` (:1257-1266)
++    #[test]
++    fn is_positive_spell_ignores_aura_is_debuff_like_upstream() {
++        // Arrange: the Weakened Soul 6788 shape.
++        let mut weakened_soul = sample_spell();
++        weakened_soul.id = 6788;
++        weakened_soul.attributes = SPELL_ATTR_AURA_IS_DEBUFF;
++        weakened_soul.effect = [6, 0, 0]; // APPLY_AURA
++        weakened_soul.apply_aura = [77, 0, 0]; // MECHANIC_IMMUNITY
++        weakened_soul.implicit_target_a = [25, 0, 0]; // TARGET_UNIT (neutral)
++        weakened_soul.implicit_target_b = [0, 0, 0];
++
++        // Act / Assert: the spell-wide rule is positive; the holder rule still says debuff.
++        assert!(
++            is_positive_spell(&weakened_soul),
++            "IsPositiveSpell does not read SPELL_ATTR_AURA_IS_DEBUFF"
++        );
++        assert!(
++            !is_positive_aura_holder(&weakened_soul),
++            "IsPositiveAuraEffect does — the debuff row is unchanged"
++        );
++    }
++
+     #[test]
+     fn single_target_spell_flags_player_crowd_control() {
+         // Fear is always single-target (no family flags needed).

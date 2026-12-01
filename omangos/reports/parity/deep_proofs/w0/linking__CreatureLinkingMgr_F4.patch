@@ -1,0 +1,110 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..327836f1 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -27000,13 +27000,29 @@ impl MapState {
+             if !matches!(self.sim.map.get(guid), Some(Entity::Creature(_))) {
+                 continue;
+             }
+-            let master_alive = self
++            // upstream: `IsRespawnReady(masterDBGuid)` — the master's respawn readiness, whether
++            // or not its grid is resident.
++            let master_resident = self
+                 .sim
+                 .spawns
+                 .creature_guids
+                 .get(&link.other)
+-                .and_then(|&master| self.sim.map.get(master))
+-                .is_some_and(|entity| matches!(entity, Entity::Creature(c) if c.health > 0));
++                .and_then(|&master| self.sim.map.get(master).map(|entity| (master, entity)));
++            let master_alive = match master_resident {
++                Some((_, Entity::Creature(c))) if c.health > 0 => true,
++                Some((master, _)) => self
++                    .sim
++                    .respawn
++                    .respawns
++                    .get(&master)
++                    .is_none_or(|&at| at <= now),
++                None => self
++                    .sim
++                    .respawn
++                    .persisted_creature_respawns
++                    .get(&link.other)
++                    .is_none_or(|&at| at <= now),
++            };
+             let barred = (link.flag & linking::flag::CANT_SPAWN_IF_BOSS_DEAD != 0 && !master_alive)
+                 || (link.flag & linking::flag::CANT_SPAWN_IF_BOSS_ALIVE != 0 && master_alive);
+             if barred {
+@@ -123062,6 +123078,72 @@ mod tests {
+         );
+     }
+ 
++    /// A `CANT_SPAWN_IF_BOSS_DEAD` slave whose grid loads before its master's comes up ALIVE when
++    /// the master has no pending respawn: upstream asks the master's persisted respawn readiness,
++    /// not whether the master entity is resident.
++    ///
++    /// upstream: classic/src/game/Entities/CreatureLinkingMgr.cpp `CreatureLinkingHolder::CanSpawn`
++    /// (:716-728 → `IsRespawnReady(masterDBGuid, _map)`, :663-675)
++    #[tokio::test]
++    async fn a_boss_dead_slave_loads_alive_while_its_unloaded_master_is_respawn_ready() {
++        let mut fixture = TestMap::new();
++        let slave_at = Position {
++            map: 0,
++            zone: 0,
++            x: -2400.0,
++            y: 3100.0,
++            z: 12.0,
++            orientation: 0.0,
++        };
++        // The master stands two grids away, its grid never visited.
++        let master_at = Position {
++            x: -2400.0 + 2.0 * 533.34,
++            ..slave_at
++        };
++        let master = pending_creature(&mut fixture, master_at);
++        let (master_guid, master_counter) = (master.guid, master.guid.counter());
++        let master_pair = grid::grid_of(master_at.x, master_at.y);
++        fixture.map().sim.spawns.pend_creature(master_pair, master);
++        fixture
++            .map()
++            .sim
++            .spawns
++            .creature_guids
++            .insert(master_counter, master_guid);
++        let slave = pending_creature(&mut fixture, slave_at);
++        let (slave_guid, slave_counter) = (slave.guid, slave.guid.counter());
++        let slave_pair = grid::grid_of(slave_at.x, slave_at.y);
++        assert_ne!(
++            slave_pair, master_pair,
++            "arrange: the two spawns sit in different grids"
++        );
++        fixture.map().sim.spawns.pend_creature(slave_pair, slave);
++        fixture
++            .map()
++            .sim
++            .spawns
++            .creature_guids
++            .insert(slave_counter, slave_guid);
++        fixture.map().sim.links.store.push_link(
++            master_counter,
++            slave_counter,
++            linking::flag::CANT_SPAWN_IF_BOSS_DEAD,
++        );
++
++        // Act: only the slave's grid loads.
++        fixture.map().ensure_grid_loaded(slave_pair, Instant::now());
++
++        // Assert: the master's respawn is ready (no persisted timer), so the slave may spawn.
++        let Some(Entity::Creature(loaded)) = fixture.map().sim.map.get(slave_guid) else {
++            panic!("the grid load created the slave");
++        };
++        assert!(
++            loaded.health > 0,
++            "a respawn-ready master does not bar its BOSS_DEAD slave"
++        );
++        assert!(!fixture.map().sim.respawn.respawns.contains_key(&slave_guid));
++    }
++
+     /// A spawn whose gate shut while it was still waiting for its grid is parked dormant, not left
+     /// pending — otherwise the grid load would hand it to the world and quietly undo the
+     /// deactivation. This is how a battleground event's inactive creatures stay off the field.

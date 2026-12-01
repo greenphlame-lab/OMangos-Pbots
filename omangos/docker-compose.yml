@@ -1,0 +1,121 @@
+# The OMaNGOS stack: realmd (auth) + vanilla-world (game) + portal (web), all against one
+# Postgres. `mariadb` holds the cmangos world DB used as the source for `dbtool import`.
+#
+# One-time prerequisites before the servers are useful (Postgres is published on :5432):
+#   1. Extract client data → ./data (dbc/maps/nav)  — `cargo run -p extractor -- all`
+#   2. Load world content into vanilla.*            — `dbtool import` (transpiles from mariadb)
+#   3. Bootstrap realm #1 + an account              — `dbtool bootstrap --username <u> --password <p>`
+# The servers auto-run their schema migrations on boot; the content/realm/account data above is not.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: mangos
+      POSTGRES_USER: mangos
+      POSTGRES_PASSWORD: mangos
+    ports:
+      - "5432:5432"
+    volumes:
+      # postgres:18 stores data under a major-version subdirectory; mount the parent, not /data.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mangos -d mangos"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mariadb:
+    image: docker.io/library/mariadb
+    environment:
+      MYSQL_ROOT_PASSWORD: toor
+      MYSQL_USER: mangos
+      MYSQL_PASSWORD: mangos
+      MYSQL_DATABASE: mangos
+    restart: unless-stopped
+    labels:
+      - com.centurylinklabs.watchtower.enable=false
+    volumes:
+      - mariadata:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: "/usr/bin/mariadb --user=root --password=$$MYSQL_ROOT_PASSWORD --execute \"SHOW DATABASES;\""
+      interval: 5s
+      timeout: 10s
+      retries: 40
+
+  realmd:
+    build:
+      context: .
+      dockerfile: bin/realmd/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RUST_LOG: info
+      # The image defaults LOG_FORMAT=json (structured logs for Loki/Grafana). Set `LOG_FORMAT: ""`
+      # here to get the human-readable text format instead.
+      # Full Postgres URL; only the host differs from the built-in default in the compose network.
+      REALMD_DATABASE__URL: postgres://mangos:mangos@postgres:5432/mangos
+      # The admin gRPC binds loopback by default. To drive it with `mangos-admin` from elsewhere,
+      # bind it on the compose network (UNAUTHENTICATED — keep it off public networks):
+      REALMD_GRPC_BIND: 0.0.0.0:50051
+    ports:
+      - "3724:3724"
+      - "50051:50051"   # only if REALMD_GRPC_BIND is set to 0.0.0.0 above
+    restart: unless-stopped
+
+  vanilla:
+    build:
+      context: .
+      dockerfile: bin/vanilla-world/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      realmd:
+        condition: service_started
+    environment:
+      RUST_LOG: info
+      WORLD_PLUGINS__DIR: /data/plugins
+      WORLD_PLAYERBOTS__ENABLED: true
+      WORLD_DATABASE__URL: postgres://mangos:mangos@postgres:5432/mangos
+      WORLD_DATA_DIR: /data
+      # The numeric id of the realm this server serves (must match a realm.list row — see prereq 3).
+      WORLD_REALM_ID: "1"
+      WORLD_GRPC_BIND: 0.0.0.0:50052   # see the realmd note above (unauthenticated)
+      # RLIMIT_AS ceiling (GiB): a runaway allocation aborts with a core + "memory allocation of N
+      # bytes failed" instead of a silent kernel OOM-kill. Docker can't set this (`--ulimit` has no
+      # `as`), so the server applies it at startup. Healthy virtual is ~50 GiB (nav mmaps).
+      WORLD_ADDRESS_SPACE_CAP_GIB: "96"
+    volumes:
+      # Extracted client data (dbc/maps/nav). Point MANGOS_DATA_DIR at it, or drop it in ./data.
+      - ${MANGOS_DATA_DIR:-./data}:/data:ro
+    ports:
+      - "8085:8085"
+      - "50052:50052"
+    restart: unless-stopped
+
+  portal:
+    build:
+      context: .
+      dockerfile: bin/portal/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      realmd:
+        condition: service_started
+    environment:
+      RUST_LOG: info
+      DATABASE_URL: postgres://mangos:mangos@postgres:5432/mangos
+      # Branding overrides (optional; defaults brand it "MaNGOS RS"):
+      PORTAL_SITE_NAME: "Your Realm"
+      #PORTAL_LOGO_URL: "https://example.com/logo.png"  # custom logo URL; default is the bundled logo
+      PORTAL_ACCOUNT_SERVER: "127.0.0.1:3724"
+      # PORTAL_HIRE_A_BOT: "true"  # enable the player "Hire a Bot" page + API (default off)
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  mariadata:

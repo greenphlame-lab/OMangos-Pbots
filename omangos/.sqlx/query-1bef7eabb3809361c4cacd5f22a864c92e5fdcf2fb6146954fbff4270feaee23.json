@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.character_instance WHERE character_guid = $1 AND instance_id = $2 AND NOT permanent",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1bef7eabb3809361c4cacd5f22a864c92e5fdcf2fb6146954fbff4270feaee23"
+}

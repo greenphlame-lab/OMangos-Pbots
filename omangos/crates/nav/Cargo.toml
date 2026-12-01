@@ -1,0 +1,33 @@
+[package]
+name        = "nav"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Facade over navigation data: navmesh paths, line of sight, and mesh heights, backed by the all-Rust nav stack (nav-geom + nav-build + nav-query)."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# `Mat4`, for the world->model transform a placed WMO liquid volume carries.
+glam        = { workspace = true }
+nav-build   = { workspace = true }
+nav-geom    = { workspace = true }
+nav-query   = { workspace = true }
+parking_lot = { workspace = true }
+# The random-position generators draw the reference's two `rand_norm_f()` samples per call.
+rand      = { workspace = true }
+rayon     = { workspace = true }
+thiserror = { workspace = true }
+tracing   = { workspace = true }
+
+[dev-dependencies]
+# For the real-data validation (tests/ab_path.rs, --ignored): extract + generate a tile and compare
+# navmesh heights against the terrain ground truth.
+nav-geom  = { workspace = true }
+nav-query = { workspace = true }
+terrain   = { workspace = true }
+# For the resident-view path test: hand-build a one-polygon navtile fixture (rerecast poly/detail mesh
+# → nav_build::NavmeshTile → nav_query navtile bytes) without paying a full extraction.
+rerecast = { workspace = true }

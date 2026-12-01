@@ -1,0 +1,10 @@
+101a87e2a [z2836] Rework CLS formulae
+f8ce5c311 [z2835] Refactor PetAI
+978993034 Tweak conditional compilation and linking for MinGW compatibility
+4fec0191b Revert some changes of previous commit. Remove spaces between parenthesis.
+77c7d7db2 Remove compilation warnings. Type mismatch and global namespace bind placeholders
+62a4459ac SpawnGroup: Mark spawn group linking aggro ass no call assistance
+58691a9c2 SpawnGroup: Fix no reaction on hellfire channelers
+86811e7ba SpawnGroup: Only mark as eligible guids in dungeon for non-squad on first pick case
+075438014 Implement silithus areatrigger with fetchable spawn group by string id
+b080fb69b [z2831] Implement wmogroupid generation alongside zone/area

@@ -1,0 +1,18 @@
+[package]
+name        = "admin-proto"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "gRPC admin control-plane contract (proto + generated tonic stubs), shared by realmd, the world server, and the admin client."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+prost       = { workspace = true }
+tonic       = { workspace = true }
+tonic-prost = { workspace = true }
+
+[build-dependencies]
+tonic-prost-build = { workspace = true }

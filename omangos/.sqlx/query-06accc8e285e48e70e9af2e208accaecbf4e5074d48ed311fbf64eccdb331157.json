@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ec.guid, ec.event\n               FROM vanilla.game_event_creature ec\n               JOIN vanilla.creature c ON c.guid = ec.guid\n               WHERE c.map = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event_creature",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event_creature",
+            "name": "event"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "06accc8e285e48e70e9af2e208accaecbf4e5074d48ed311fbf64eccdb331157"
+}

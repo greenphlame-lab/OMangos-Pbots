@@ -1,0 +1,82 @@
+[
+ {
+  "branch": "fix/deep-gap19-misc",
+  "head": "5307e783",
+  "fixed": [
+   {
+    "id": "GAP-cast-triggered-literal-prefix",
+    "test": "world-core commands::tests::the_cast_triggered_flag_accepts_any_prefix_of_the_literal",
+    "red_seen": true,
+    "files": "crates/world-core/src/commands.rs",
+    "summary": "Commits 94ab5ec1 (fix) and 5307e783 (test moved to its own fn to satisfy clippy::too_many_lines). Confirmed against Chat.cpp ExtractLiteralArg: `if (largs < l) l = largs; strncmp(head, lit, l)`, then a refusal when `head[l]` is not whitespace. So any non-empty prefix of `triggered` counts (case-sensitive), and a longer word such as `triggeredx` is refused. triggered_suffix now accepts `!word.is_empty() && \"triggered\".starts_with(word)`. Red before the fix: `t` returned a Usage error. The test covers t, trig and trigger on `.cast self`, `tr` on `.cast dist`, and refusal of triggeredx, x and Trig."
+   },
+   {
+    "id": "GAP-parity-reports-still-say-replicated",
+    "test": "cargo run -p parity -- drift (0 errors / 0 warnings before and after)",
+    "red_seen": false,
+    "files": "reports/parity/{handlers__MiscHandler,DELTA_new_content_aqu_hint_scourge,maps__Map_object_management,bg__BattleGroundWS,spells__Spell_cast_pipeline,DELTA_eventai_fill,channels__Channel,world_state__WorldState,DUNGEON_AUDIT_scholo_strat,taxi__Taxi,DISPATCH_COVERAGE_OPCODES,quests__Quest_reward_math,DISPATCH_COVERAGE_AURAS,auras__SpellAuras_handlers,gameobject__types}.md",
+    "summary": "Commit 4d1b17a6. Added 21 '- Resolution:' bullets, one under each finding that described a site fixed in gap follow-ups 17 and 18 as a replicated or mirrored upstream bug. Each bullet cites its UPSTREAM_BUGS number and fixing commit: U128 MiscHandler#F1; U130, U124 (twice) and U142 in DELTA_new_content F2/F4/F8/F12; U131 plus the not-a-bug max_z in maps F1; U123 in maps F4; U135 WS#F6; U113 Spell_cast_pipeline#F3; U115 eventai#F12; U120 Channel#F5; U121 WorldState#F2; U136 OPCODES#F25; U138 Quest_reward_math#F4; U139, U140 and the not-a-bug Mana Shield in AURAS F30/F60/F21; U141 SpellAuras_handlers#F2; U137 gameobject__types#F1. The not-a-bug sites also include SS-7 (Gauntlet flag) and taxi F1; their bullets cite the commit that reworded the comment. Bullets were added only to findings the BURNDOWN ledger already holds as FIXED or REFUTED, so no report-ahead-of-ledger warning appears. Where the bug prose sat in a separate '# Suspected upstream bug' section (MiscHandler, Channel, WorldState), the bullet went on the finding that ported the site (F1, F5, F2) so it would not overwrite another finding's evidence. No file was moved, renamed or deleted. drift stays at 0/0."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "crates/world-core/src/commands.rs `.channel list [max] [static]` (around line 3985): upstream reads the flag with `ExtractLiteralArg(&args, \"static\")`, which accepts any prefix (`s`, `st`, ...), but the port tests `== Some(\"static\")`, so `.channel list 10 st` does not filter to static channels. This is the same class as the `.cast triggered` gap; I did not fix it because it was not on my list.",
+   "Report preambles still say the bugs are replicated, but I could not add Resolution bullets there because the preamble is not a finding: maps__Map_object_management.md:33-34 ('Three upstream bugs found and replicated'), DISPATCH_COVERAGE_OPCODES.md:42-43 (F25 'replicated bug-for-bug'), and the '# Suspected upstream bug' sections of handlers__MiscHandler.md, channels__Channel.md and world_state__WorldState.md. A report refresh could reword them.",
+   "DELTA_new_content_aqu_hint_scourge.md#F8 still records the Barrens Gallywix/Lookout family-mask overlap (Ambush 0x800200 vs Eviscerate 0x820000 share bit 0x800000) as a replicated upstream bug. It has no UPSTREAM_BUGS entry and is still mirrored in crates/content/src/kalimdor/the_barrens.rs.",
+   "Other report findings still say they replicate an upstream bug, and none of the gap 17/18 fixes touched them: entities__Pet.md#F4 (GivePetLevel), AURA_STACKING_SWEEP.md#F8 (IsSimilarExistingAuraStronger), DISPATCH_COVERAGE_AURAS.md F52-area (line ~1998, signed `1 << (mechanic - 1)`) and line ~2508 (HasMechanicMask shift), DISPATCH_COVERAGE_OPCODES.md#F24 (HandleQuestPushResult unvalidated relay), DELTA_split_damage.md#F2, bg__BattleGround_base.md#F2 (offline queue pop), entities__Player_repop_graveyard.md (GetClosestGraveYard), handlers__SpellHandler.md:427, DEEP_W9_social_economy.md:28 (AHbot refund), DUNGEON_AUDIT_low_kalimdor.md LK-7. Each needs the mirrored-bug sweep (fix plus UPSTREAM_BUGS entry), or a not-a-bug ruling."
+  ],
+  "checks": "All run at HEAD 5307e783 with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-1 SQLX_OFFLINE=true:\n- cargo fmt --check: clean\n- typos: clean\n- ast-grep scan: clean\n- cargo clippy --workspace --all-targets -- -D warnings: clean\n- cargo clippy -p world-core --no-default-features --all-targets -- -D warnings: clean\n- cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -- -D warnings: clean\n- cargo nextest run --workspace: 7715 passed, 0 failed\n- nextest with the bot-debug feature set: 5522 passed, 0 failed\n- cargo run -p docgen -- --check: no output, so no generated-doc drift\n- cargo run -p parity -- drift: 0 errors, 0 warnings across 263 reports and 1663 ledger rows\n- All three commits (94ab5ec1, 4d1b17a6, 5307e783) are SSH-signed; git log shows %G? = G for each."
+ },
+ {
+  "branch": "fix/deep-gap19-engine",
+  "head": "ebcb0b17",
+  "fixed": [
+   {
+    "id": "GAP-environmental_damage log broadcast + net damage",
+    "test": "world::tests::the_environmental_log_reaches_observers_and_logs_damage_net_of_absorb",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 849e5cb4. Upstream Player::EnvironmentalDamage takes absorb and resist off the damage before it calls SendEnvironmentalDamageLog, and that function sends to the whole set (SendMessageToSet(data, true)). The port logged the pre-absorb damage and sent it only to the victim. It now logs damage minus absorbed and uses broadcast_near_raw, which includes the victim. Before the fix the test got [(1000,200)] where [(800,200)] was expected."
+   },
+   {
+    "id": "GAP-reflect_damage_shields dealt as Direct",
+    "test": "world::tests::a_damage_shield_bite_neither_pushes_a_cast_back_nor_arms_combat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 98eea99a. Added DamageKind::Shield (SPELL_DAMAGE_SHIELD), and reflect_damage_shields now deals the bite with it. In deal_damage the bite still stands the victim up (it is non-DOT). It no longer arms combat (Unit.cpp:1215), no longer runs spell_pushback (InterruptOrDelaySpell returns at :1273), and skips the aura-interrupt/channel-break block, because the shield passes cleanDamage=nullptr and that block is gated on cleanDamage (:919). The leash refresh was already Direct-only. Before the fix the test failed on the cast pushback. A mutation check confirmed the combat-timer assertion fails on its own when only the combat gate is removed."
+   },
+   {
+    "id": "GAP-AuraScript on_apply/on_remove per Aura with effect index",
+    "test": "world::aura_state::tests::an_aura_script_hears_each_aura_of_its_holder_by_effect_index; spells::paladin::tests::seal_of_the_crusader_pushes_one_reduction_for_its_three_auras",
+    "red_seen": true,
+    "files": "crates/world-core/src/scripts.rs, crates/world-core/src/spells.rs (aura_effect_indices), crates/world-core/src/world/aura_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs (mainhand_damage_pcts), crates/world-core/src/world/persistent_area_cast_tests.rs, crates/content/src/** (all ~45 impls)",
+    "summary": "Commit d0c8660a. AuraScript::on_apply/on_remove now take eff_index: usize. apply_spell_auras dispatches once per aura-bearing slot of the cast's effect mask. dispatch_aura_script_apply takes the added slot. dispatch_aura_script_removal takes the departing holder's effect_mask (or the single slot bit) and dispatches once per aura slot, and all 10 removal callers pass aura.effect_mask. Content scripts whose upstream filters on GetEffIndex now filter too: SealOfTheCrusader (1), PossessRazorgore (0), UnarmedWoodcutter (0), MutateBug (0, apply), ViscidusFreeze (1, remove). Upstream C'Thun's 26332 filter has no port script. I checked every multi-aura scripted spell in the DB: TrueFulfillment 785, TamingPetRod 19597-19686, Ashbringer 28282, Bloodrage 29131 and ThaddiusCharge 28059/28084 do not filter upstream either, and their repeated calls are idempotent. The plugin WIT's on-aura-application is an Eluna per-holder hook and was left unchanged. Before the fix the engine test got [(true,0)] where [(true,0),(true,1)] was expected. A mutation check showed the SotC test pushes 3 reductions without its filter."
+   },
+   {
+    "id": "GAP-force_periodicity per Aura",
+    "test": "auras::tests::force_periodicity_retimes_only_the_named_effect_slot",
+    "red_seen": true,
+    "files": "crates/world-core/src/auras.rs, crates/world-core/src/world.rs, crates/content/src/world_scripts/spell_scripts.rs",
+    "summary": "Commit 8f765579. AuraBook::force_periodicity(holder, &template, eff_index, tick_ms, now) now retimes or stops only the periodic entries of that slot, found with split_holder_by_slot/periodic_offset. A slot with no periodic entry of its own is made periodic from its own kind/amount/misc. Before, it was made periodic from modifiers.first(). A later force of the same slot finds that forced entry again by kind. ScriptCtx::force_aura_periodicity and MapState::force_aura_periodicity take eff_index. GreaterInvisibilityMob passes its hook's eff_index, and the HandleAuraDummy arms (7054/7057/21094/23487/6946) pass the spell's DUMMY slot. I renamed the old every-slot test to force_periodicity_retimes_the_named_slot_and_rearms. Before the fix the test got [1s,1s] where [3s,1s] was expected."
+   },
+   {
+    "id": "GAP-template SchoolImmuneMask drops target before hit roll",
+    "test": "world::cast_pipeline_tests::a_template_school_immune_creature_is_listed_immune_and_still_engages",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit ebcb0b17. The gap is real but described slightly wrong. The target was not dropped from the cast: it rode the SPELL_GO HIT list, and land_spell's creature_immune_to_spell then dropped all its effects. Upstream SpellHitResult calls Creature::IsImmuneToSpell (template SchoolImmuneMask, Creature.cpp:1993) and answers SPELL_MISS_IMMUNE. spell_hit_roll_masked now asks creature_immune_to_spell_cast(target, spell, castOnSelf) as well: in the positive arm unconditionally, and in the negative arm under !SPELL_ATTR_NO_IMMUNITIES. The creature is now an IMMUNE (7) miss, takes nothing, and still engages the caster. Before the fix the creature was listed as a hit with no misses."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Passive aura holders never dispatch AuraScript on_apply. apply_spell_auras' spells::is_passive branch (crates/world-core/src/world/aura_state.rs, apply_passive_masked then return) skips the script dispatch. Upstream runs OnApply for passive holders too, for example Ashbringer 28282, an item passive.",
+   "DOT damage still arms the combat timer. deal_damage calls arm_combat_for_attack for every DamageKind except Shield, but upstream HandleDamageDealt (Unit.cpp:1215) also leaves DOT out of SetInCombatWith/TriggerCombatTimer.",
+   "DealDamage's aura-interrupt/channel-break block is gated on cleanDamage != nullptr (Unit.cpp:919), so environmental SELF_DAMAGE (EnvironmentalDamage passes nullptr) breaks no Drink/channel upstream. The port runs interrupt_auras for every non-shield hit. CleanDamage::None also covers white swings, which build their own CleanDamage upstream, so it cannot be keyed on as is.",
+   "Unit::DealSpellDamage passes SPELL_DAMAGE_SHIELD instead of SPELL_DIRECT_DAMAGE when resetLeash is false (Unit.cpp:1866). The port always deals spell damage as Direct.",
+   "C'Thun's CThunMouthTentacle aura script (26332, EFFECT_INDEX_0 removal casts 26220 Digestive Acid Teleport) is not ported. The swallow is driven from CthunBodyAi instead (crates/content/src/kalimdor/temple_of_ahnqiraj.rs:2510).",
+   "MutateBug's port casts Virulent Poison unconditionally and never calls AttackClosestEnemy. Upstream uses CAST_AURA_NOT_PRESENT and AI()->AttackClosestEnemy() (boss_twinemperors.cpp:409-418).",
+   "spell_immunity_verdict answers SPELL_MISS_IMMUNE2 for an aura school immunity in the hit roll. Upstream SpellHitResult returns SPELL_MISS_IMMUNE there, and IMMUNE2 only comes from WriteSpellGoTargets when effectHitMask == 0, which school immunity does not cause (AddUnitTarget's notImmunedMask is effect-level only). This needs re-verifying."
+  ],
+  "checks": "All passed at ebcb0b17: cargo fmt --check; taplo fmt --check; typos; ast-grep scan; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings; cargo nextest run --workspace (7720 passed); nextest of the bot-debug package set (5526 passed); cargo test --workspace --doc; cargo run -p docgen -- --check. All 5 commits are SSH-signed via /home/cg/.ssh/agent/s.DJazck0stC.local.1819.rlWmofsWwN. The sshd socket hung in ssh-add -l."
+ }
+]

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT player_guid FROM vanilla.petition_sign WHERE petition_guid = $1 ORDER BY player_guid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "player_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.petition_sign",
+            "name": "player_guid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c9a241e3b1ca041384b7d115267d59a69fdc70a221431bae74eb988f788d9667"
+}

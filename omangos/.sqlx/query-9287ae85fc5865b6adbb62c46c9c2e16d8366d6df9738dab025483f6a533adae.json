@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guid, map, position_x::real AS \"x!\", position_y::real AS \"y!\",\n                      position_z::real AS \"z!\"\n               FROM vanilla.creature WHERE guid >= $1 ORDER BY guid LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "x!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "y!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "z!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9287ae85fc5865b6adbb62c46c9c2e16d8366d6df9738dab025483f6a533adae"
+}

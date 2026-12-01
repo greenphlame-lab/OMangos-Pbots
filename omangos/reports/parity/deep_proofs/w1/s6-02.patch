@@ -1,0 +1,86 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..90f5014f 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -65187,8 +65187,15 @@ impl MapState {
+         }
+         // Multiple quests, no stored greeting: the reference falls back to the npc_text body;
+         // the client substitutes $N itself.
++        // upstream: only `GetAnyTypeCreature(guid)` consults a gossip text; a gameobject giver
++        // sends an empty title and a 0/0 emote.
++        let title = if giver.is_game_object() {
++            ""
++        } else {
++            "Greetings, $N."
++        };
+         let (opcode, body) =
+-            wire::server::quest_giver::quest_list(giver.raw(), "Greetings, $N.", 0, 0, &quests);
++            wire::server::quest_giver::quest_list(giver.raw(), title, 0, 0, &quests);
+         self.send_raw(player_guid, opcode, body);
+     }
+ 
+@@ -126453,3 +126460,64 @@ mod convert_item_cap_tests {
+         assert_eq!(carried(&mut map, who), vec![UNIQUE_PRODUCT]);
+     }
+ }
++
++#[cfg(test)]
++mod parity_s6_02_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// A gameobject questgiver with two quests and no `questgiver_greeting` row takes
++    /// `Player::SendPreparedQuest`'s multi-entry branch (mangos-classic Player.cpp:12137-12180):
++    /// `qe = {0, 0}`, `title` empty, and `GetMap()->GetAnyTypeCreature(guid)` FAILS for a
++    /// gameobject guid, so neither the gossip text nor its emote is consulted.
++    /// `SendQuestGiverQuestList` (GossipDef.cpp:302-305) then writes
++    /// `guid8, "" (00), uint32 delay 0, uint32 emote 0, uint8 count 2`.
++    #[tokio::test]
++    async fn s6_02_gameobject_quest_list_header_has_an_empty_title() {
++        const GO_ENTRY: u32 = 1_234;
++        let quest = |entry: u32| quests::QuestTemplate {
++            entry,
++            method: 2,
++            max_level: 255,
++            title: format!("Quest {entry}"),
++            ..quests::QuestTemplate::default()
++        };
++        let store = quests::QuestStore::with_gameobject_relations(
++            [quest(201), quest(202)],
++            [(GO_ENTRY, vec![201, 202])],
++            [],
++        );
++        let mut fixture = TestMap::new().with_quest_store(store);
++        let player = fixture.spawn_player(|_| {});
++        let giver = fixture.spawn_gameobject(|object| {
++            object.entry = GO_ENTRY;
++            object.go_type = 2; // GAMEOBJECT_TYPE_QUESTGIVER, no data3 gossip menu
++        });
++
++        fixture.map().send_prepared_quest(player, giver);
++
++        let list = fixture
++            .drain_packets(player)
++            .into_iter()
++            .find_map(|packet| match packet {
++                Outgoing::Packet { opcode, body }
++                    if opcode == wire::opcodes::SMSG_QUESTGIVER_QUEST_LIST =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .expect("a two-quest giver sends the greeting frame");
++        let mut header = Vec::new();
++        header.extend_from_slice(&giver.raw().to_le_bytes());
++        header.push(0); // empty Title
++        header.extend_from_slice(&0_u32.to_le_bytes()); // eEmote._Delay
++        header.extend_from_slice(&0_u32.to_le_bytes()); // eEmote._Emote
++        header.push(2); // MenuItemCount
++        assert_eq!(
++            list.get(..header.len()),
++            Some(&header[..]),
++            "a gameobject giver's quest list header carries an empty title and a 0/0 emote"
++        );
++    }
++}

@@ -1,0 +1,72 @@
+diff --git a/crates/world-core/src/world/cast_state.rs b/crates/world-core/src/world/cast_state.rs
+index 4057f610..00354588 100644
+--- a/crates/world-core/src/world/cast_state.rs
++++ b/crates/world-core/src/world/cast_state.rs
+@@ -1453,7 +1453,14 @@ pub(crate) fn begin_cast(
+                 .map(|item| item.count)
+                 .sum();
+             if held < count {
+-                return fail(world, Reason::REAGENTS);
++                // The failure names the missing reagent: `m_param1 = itemid`, written by the
++                // reference's `case SPELL_FAILED_REAGENTS: data << param1;`.
++                // upstream: Spell.cpp `Spell::CheckItems` (:6591-6593) + `SendCastResult`
++                // (:3883-3885).
++                let (opcode, body) =
++                    update::cast_result_fail(spell_id, Reason::REAGENTS, &[entry]);
++                world.send_raw(caster, opcode, body);
++                return false;
+             }
+         }
+     }
+@@ -5645,4 +5652,51 @@ mod charged_spellmod_tests {
+             "a proc-triggered cast is free anyway and leaves the buff for a real one"
+         );
+     }
++
++    /// A missing reagent is named on the wire: `SPELL_FAILED_REAGENTS` carries the item id.
++    ///
++    /// Derivation from the reference, by hand:
++    /// - `Spell::CheckItems` (Spell.cpp:6589-6593): `!p_caster->HasItemCount(itemid, itemcount)`
++    ///   → `m_param1 = itemid; return SPELL_FAILED_REAGENTS;`
++    /// - `Spell::SendCastResult` (Spell.cpp:3846-3897): `uint32(spellInfo->Id)`, `uint8(2)`,
++    ///   `uint8(SPELL_FAILED_REAGENTS = 0x5C)`, then `case SPELL_FAILED_REAGENTS: data << param1;`
++    ///   (:3883-3885), a whole `uint32`.
++    ///
++    /// Spell 2149 with reagent 2318 x1, none in the bags:
++    /// `65 08 00 00 | 02 | 5C | 0E 09 00 00` — ten bytes.
++    ///
++    /// upstream: classic/src/game/Spells/Spell.cpp `Spell::SendCastResult` (:3883-3885)
++    #[tokio::test]
++    async fn a_missing_reagent_names_its_item_on_the_wire() {
++        const SPELL: u32 = 2149;
++        const REAGENT: u32 = 2318;
++        let mut spell = SpellTemplate::test_zeroed();
++        spell.id = SPELL;
++        spell.effect = [24, 0, 0];
++        spell.reagents[0] = (REAGENT, 1);
++        let mut fixture = TestMap::new().with_spells([spell]);
++        let crafter = fixture.spawn_player(|player| player.spells.push(SPELL));
++        let _ = fixture.drain_packets(crafter);
++
++        let _ = begin_cast(fixture.map(), crafter, SPELL, None, None, None, None);
++
++        let body = fixture
++            .drain_packets(crafter)
++            .into_iter()
++            .find_map(|packet| match packet {
++                crate::world::Outgoing::Packet { opcode, body }
++                    if opcode == crate::update::SMSG_CAST_RESULT =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            });
++        assert_eq!(
++            body,
++            Some(vec![
++                0x65, 0x08, 0x00, 0x00, 0x02, 0x5C, 0x0E, 0x09, 0x00, 0x00
++            ]),
++            "SPELL_FAILED_REAGENTS carries param1, the missing reagent's item id"
++        );
++    }
+ }

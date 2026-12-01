@@ -1,0 +1,21 @@
+diff --git a/crates/world-core/src/commands.rs b/crates/world-core/src/commands.rs
+index 98409426..a7e5f519 100644
+--- a/crates/world-core/src/commands.rs
++++ b/crates/world-core/src/commands.rs
+@@ -6856,6 +6856,16 @@ mod tests {
+         assert!(matches!(parse("lookup event"), Err(ParseError::Usage(_))));
+     }
+ 
++    /// `.lookup player email <email>` is a command (its result line names the account and id, no
++    /// email column — 8b02461a1).
++    ///
++    /// upstream: classic/src/game/Chat/Level2.cpp `ChatHandler::HandleLookupPlayerEmailCommand`
++    #[test]
++    fn lookup_player_email_parses() {
++        let parsed = parse("lookup player email foo@bar");
++        assert!(parsed.is_ok(), "`.lookup player email` must parse, got {parsed:?}");
++    }
++
+     #[test]
+     fn go_next_seeds_the_cursor_only_with_both_args() {
+         // Act / Assert — bare form continues from the stored cursor…

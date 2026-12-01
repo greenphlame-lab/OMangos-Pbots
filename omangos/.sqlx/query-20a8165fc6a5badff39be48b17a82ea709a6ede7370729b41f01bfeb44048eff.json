@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET watched_faction = $1 WHERE guid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "20a8165fc6a5badff39be48b17a82ea709a6ede7370729b41f01bfeb44048eff"
+}

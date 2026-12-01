@@ -1,0 +1,326 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, flags, variable_0, variable_1, variable_2, variable_3, variable_4, variable_5, variable_6, variable_7, op_0, op_1, op_2, op_3, op_4, op_5, op_6, op_7, value_0, value_1, value_2, value_3, value_4, value_5, value_6, value_7 FROM vanilla.unit_condition",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "flags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "flags"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "variable_0",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "variable_0"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "variable_1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "variable_1"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "variable_2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "variable_2"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "variable_3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "variable_3"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "variable_4",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "variable_4"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "variable_5",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "variable_5"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "variable_6",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "variable_6"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "variable_7",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "variable_7"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "op_0",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "op_0"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "op_1",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "op_1"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "op_2",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "op_2"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "op_3",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "op_3"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "op_4",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "op_4"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "op_5",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "op_5"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "op_6",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "op_6"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "op_7",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "op_7"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "value_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "value_0"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "value_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "value_1"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "value_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "value_2"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "value_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "value_3"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "value_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "value_4"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "value_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "value_5"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "value_6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "value_6"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "value_7",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.unit_condition",
+            "name": "value_7"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2d2b844ad4f62ca88a8f13b078f2751087d3753db28d1d61712bccadb2efba0b"
+}

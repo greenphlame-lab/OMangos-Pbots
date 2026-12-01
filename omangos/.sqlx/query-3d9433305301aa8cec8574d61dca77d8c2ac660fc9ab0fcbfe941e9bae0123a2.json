@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.auction SET current_bid = $2, bidder_guid = $3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3d9433305301aa8cec8574d61dca77d8c2ac660fc9ab0fcbfe941e9bae0123a2"
+}

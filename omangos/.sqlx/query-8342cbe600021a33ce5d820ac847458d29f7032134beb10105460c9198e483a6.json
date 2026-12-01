@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guid, entryalliance, entryhorde FROM vanilla.creature_conditional_spawn",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_conditional_spawn",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "entryalliance",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_conditional_spawn",
+            "name": "entryalliance"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "entryhorde",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_conditional_spawn",
+            "name": "entryhorde"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8342cbe600021a33ce5d820ac847458d29f7032134beb10105460c9198e483a6"
+}

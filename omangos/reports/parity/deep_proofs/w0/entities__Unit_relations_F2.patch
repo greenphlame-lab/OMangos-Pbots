@@ -1,0 +1,58 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..af4be642 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -39820,7 +39820,9 @@ impl MapState {
+             return false;
+         }
+         let attacker_flags = self.sim.map.get(attacker).map_or(0, Entity::unit_flags);
+-        if matches!(target_entity, Entity::Player(_)) {
++        // Keyed on the target being player-CONTROLLED (a pet/totem too). upstream:
++        // Relations.cpp:379-385 `unitPlayerControlled`.
++        if self.controlling_player(target).is_player() {
+             if attacker_flags & UNIT_FLAG_IMMUNE_TO_PLAYER != 0 {
+                 return false;
+             }
+@@ -94494,6 +94496,42 @@ mod tests {
+     ///
+     /// upstream: classic/src/game/Entities/Unit.cpp `Unit::CanCrit` (:3448-3452) over
+     /// classic/src/game/Entities/Unit.h `Unit::IsPlayerControlled` (:1421)
++    /// The reverse immune cross-check keys on the target being PLAYER-CONTROLLED: a player carrying
++    /// `UNIT_FLAG_IMMUNE_TO_PLAYER` cannot start a swing at a PvP-flagged enemy's totem, because the
++    /// totem's side tests the attacker's immune-to-PLAYER bit, not immune-to-NPC.
++    ///
++    /// upstream: classic/src/game/Entities/Relations.cpp `Unit::CanAttack` (:379-385)
++    #[tokio::test]
++    async fn an_immune_to_player_attacker_cannot_swing_at_a_player_controlled_totem() {
++        /// `UNIT_FLAG_IMMUNE_TO_PLAYER`.
++        const UNIT_FLAG_IMMUNE_TO_PLAYER: u32 = 0x0000_0100;
++        // Arrange: a PvP-flagged owner, so the PvP arm itself would admit the swing.
++        let mut fixture = TestMap::new();
++        let attacker = fixture.spawn_player(|player| {
++            player.race = 1;
++            player.unit_flags |= UNIT_FLAG_IMMUNE_TO_PLAYER;
++        });
++        let owner = fixture.spawn_player(|player| {
++            player.race = 2;
++            player.unit_flags |= entities::UNIT_FLAG_PVP;
++        });
++        let totem = fixture.spawn_creature(|unit| {
++            unit.health = 100;
++            unit.unit_flags |= entities::UNIT_FLAG_PLAYER_CONTROLLED;
++        });
++        fixture.map().sim.totem_owner.insert(totem, owner);
++        assert!(
++            !fixture.map().can_player_attack(attacker, owner),
++            "control: the immune attacker is refused the owner himself"
++        );
++
++        // Act / Assert
++        assert!(
++            !fixture.map().can_player_attack(attacker, totem),
++            "the totem is player-controlled, so the attacker's IMMUNE_TO_PLAYER refuses it too"
++        );
++    }
++
+     #[tokio::test]
+     async fn a_player_controlled_totem_crits_with_its_spell_and_an_npcs_does_not() {
+         /// `SPELL_EFFECT_SCHOOL_DAMAGE` — a crit-capable effect.

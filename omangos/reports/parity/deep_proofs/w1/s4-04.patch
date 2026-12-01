@@ -1,0 +1,206 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..1431b230 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -47535,39 +47535,75 @@ impl MapState {
+         }
+         // Middle four (action bar slots 3..7): the pet's known spells — autocast-on shows ACT_ENABLED,
+         // a known-but-manual spell ACT_DISABLED (castable, no autocast); empty slots disabled.
+-        let mut spells = Vec::new();
++        let spell_state = |spell: u32| {
++            if pet.autocast.contains(&spell) {
++                ACT_ENABLED
++            } else {
++                ACT_DISABLED
++            }
++        };
+         for (offset, slot) in bars.iter_mut().take(7).skip(3).enumerate() {
+             if let Some(&spell) = pet.spells.get(offset) {
+-                let state = if pet.autocast.contains(&spell) {
+-                    ACT_ENABLED
+-                } else {
+-                    ACT_DISABLED
+-                };
+-                *slot = button(spell, state);
+-                spells.push(button(spell, state));
++                *slot = button(spell, spell_state(spell));
+             } else {
+                 *slot = button(0, ACT_DISABLED);
+             }
+         }
+         // Last three: aggressive, defensive, passive. upstream: COMMAND_ATTACK − i.
+         for (i, slot) in bars.iter_mut().skip(7).enumerate() {
+             *slot = button(2 - u32::try_from(i).unwrap_or(0), ACT_REACTION);
+         }
+         // react/command are the raw `ReactStates`/`CommandStates` bytes the reference writes
+         // (`uint8(reactState) << uint8(commandState) << uint16(0)`) — no enum, and no fourth
+         // "bar enabled" byte: cmangos's trailing `uint16(0)` covers exactly the same four bytes
+         // vmangos spells out as an explicit `pet->IsEnabled() ? 0x0 : 0x8` ternary. A LIVE, usable
+         // bar therefore sends 0x0. A typed `PetEnabled` enum used to sit on top of this word with
+         // its variants named backwards (`Enabled` encoded `0x8`, the DISABLED wire value), which
+         // put every hunter/warlock pet bar's disabled bit on. There is no enum here now: the bytes
+         // are written where they are read.
++        // Every known spell, not only the four on the bar: the client's pet spellbook is built
++        // from this list. upstream: Player.cpp `Player::PetSpellInitialize` (:16669-16685).
++        let spells: Vec<u32> = pet
++            .spells
++            .iter()
++            .map(|&spell| button(spell, spell_state(spell)))
++            .collect();
++        // The pet's running cooldowns. upstream: Unit.cpp `Unit::CharmCooldownInitialize`
++        // (:12522-12556).
++        let now = tokio::time::Instant::now();
++        let remaining_ms = |ready_at: Option<&tokio::time::Instant>| {
++            ready_at.map_or(0, |&t| {
++                u32::try_from(t.saturating_duration_since(now).as_millis()).unwrap_or(u32::MAX)
++            })
++        };
++        let cooldowns: Vec<wire::server::pet::PetSpellCooldown> = pet
++            .spells
++            .iter()
++            .filter_map(|&spell| {
++                let category = self.sim.spell_store.get(spell).map_or(0, |s| s.category);
++                let spell_cd_ms = remaining_ms(self.sim.cooldown_state.spell.get(&(pet_guid, spell)));
++                let category_cd_ms = if category == 0 {
++                    0
++                } else {
++                    remaining_ms(self.sim.cooldown_state.category.get(&(pet_guid, category)))
++                };
++                (spell_cd_ms != 0 || category_cd_ms != 0).then(|| {
++                    wire::server::pet::PetSpellCooldown {
++                        spell_id: u16::try_from(spell).unwrap_or(u16::MAX),
++                        category: u16::try_from(category).unwrap_or(u16::MAX),
++                        spell_cd_ms,
++                        category_cd_ms,
++                    }
++                })
++            })
++            .collect();
+         let (opcode, body) = wire::server::pet::pet_spells(
+             pet_guid.raw(),
+             pet.react,
+             u8::from(pet.command != 0), // Stay (0) or Follow (1)
+             bars,
+             &spells,
+-            &[],
++            &cooldowns,
+         );
+         self.send_raw(owner, opcode, body);
+     }
+@@ -108515,6 +108551,116 @@ mod tests {
+         );
+     }
+ 
++    /// `SMSG_PET_SPELLS` lists EVERY spell the pet knows, then its running cooldowns.
++    ///
++    /// Derivation from the reference, by hand (`Player::PetSpellInitialize`, Player.cpp:16646-16687):
++    /// - prefix: `guid u64 | uint32(0) | uint8 react | uint8 command | uint16(0)` then
++    ///   `BuildActionBar` (10 × u32) — 8 + 4 + 4 + 40 = 56 bytes, which this test skips;
++    /// - `uint8 addlist`, backpatched to the number of non-removed `pet->m_spells` entries, each
++    ///   one `uint32(MAKE_UNIT_ACTION_BUTTON(id, active))` = `id | active << 24`; a known,
++    ///   non-autocast spell is `ACT_DISABLED` (0x81);
++    /// - `CharmCooldownInitialize` (Unit.cpp:12522-12556): `uint8 cdCount`, then per running
++    ///   cooldown `uint16 spell | uint16 category | uint32 spellCD ms | uint32 catCD ms`.
++    ///
++    /// Five known spells, Dash (23099, category 7) cooling down for 20 s with no category
++    /// cooldown: `05 | 5 × <id> 00 00 81 | 01 | 3B 5A | 07 00 | <~20000 ms> | 00 00 00 00`.
++    /// Today: `04 | 4 buttons | 00`.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::PetSpellInitialize` (:16669-16685)
++    #[tokio::test]
++    async fn the_pet_spell_list_carries_every_known_spell_and_the_running_cooldowns() {
++        const DASH: u32 = 23099;
++        const DASH_CATEGORY: u32 = 7;
++        const KNOWN: [u32; 5] = [2649, 17253, 16827, 1742, DASH];
++        let mut dash = spells::SpellTemplate::test_zeroed();
++        dash.id = DASH;
++        dash.category = DASH_CATEGORY;
++        let mut fixture = TestMap::new().with_spells([dash]);
++        let owner = fixture.spawn_player(|_| {});
++        let pet = fixture.spawn_creature(|creature| creature.level = 40);
++        let now = tokio::time::Instant::now();
++        fixture.map().sim.controlled.insert(
++            pet,
++            pets::Controlled {
++                owner,
++                command: pets::COMMAND_FOLLOW,
++                react: pets::REACT_DEFENSIVE,
++                spells: KNOWN.to_vec(),
++                autocast: Vec::new(),
++                teach: Vec::new(),
++                spells_disabled_until: now,
++                next_follow_at: now,
++                next_happiness_at: now,
++                next_loyalty_at: now,
++                next_focus_at: now,
++                last_attack_command_at: None,
++                stay_pos: None,
++                mode_flags: pets::mode::DEFAULT,
++                name_timestamp: 0,
++                aspect: pets::Aspect::HunterPet(pets::HunterPet {
++                    pet_number: 1,
++                    name: "Wolf".to_owned(),
++                    level: 40,
++                    experience: 0,
++                    loyalty_level: 1,
++                    loyalty_points: 0,
++                    xp_for_next_loyalty: 0,
++                    training_points: 0,
++                    happiness: 0,
++                    created_by_spell: 0,
++                    renamed: false,
++                    focus: 0,
++                }),
++            },
++        );
++        fixture
++            .map()
++            .sim
++            .cooldown_state
++            .spell
++            .insert((pet, DASH), now + std::time::Duration::from_secs(20));
++        let _ = fixture.drain_packets(owner);
++
++        fixture.map().send_pet_bar(owner);
++
++        let body = fixture
++            .drain_packets(owner)
++            .into_iter()
++            .find_map(|packet| match packet {
++                Outgoing::Packet { opcode, body } if opcode == wire::opcodes::SMSG_PET_SPELLS => {
++                    Some(body)
++                }
++                _ => None,
++            })
++            .expect("the pet bar is sent");
++        let tail = body.get(56..).expect("the 56-byte prefix is present");
++        let mut want = vec![5_u8];
++        for id in KNOWN {
++            want.extend_from_slice(&(id | (0x81 << 24)).to_le_bytes());
++        }
++        want.push(1);
++        want.extend_from_slice(&u16::try_from(DASH).expect("fits").to_le_bytes());
++        want.extend_from_slice(&u16::try_from(DASH_CATEGORY).expect("fits").to_le_bytes());
++        assert_eq!(
++            tail.get(..want.len()),
++            Some(&want[..]),
++            "every known spell, then one cooldown row for Dash"
++        );
++        let spell_cd = tail
++            .get(want.len()..want.len() + 4)
++            .and_then(|b| b.try_into().ok())
++            .map(u32::from_le_bytes);
++        assert!(
++            spell_cd.is_some_and(|ms| (19_000..=20_000).contains(&ms)),
++            "Dash's remaining cooldown in ms, got {spell_cd:?}"
++        );
++        assert_eq!(
++            tail.get(want.len() + 4..),
++            Some(&[0_u8, 0, 0, 0][..]),
++            "no category cooldown runs, and nothing follows the row"
++        );
++    }
++
+     /// An interrupt's school lockout is now VISIBLE: the locked-out player is sent one
+     /// `SMSG_SPELL_COOLDOWN` naming every spell of that school that just greyed out.
+     ///

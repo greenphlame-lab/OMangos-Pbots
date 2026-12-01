@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ide.id, ide.mapid, ide.encounterindex, ie.credittype, ie.creditentry FROM vanilla.instance_encounters ie JOIN vanilla.instance_dungeon_encounters ide ON ide.id = ie.entry",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_dungeon_encounters",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mapid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_dungeon_encounters",
+            "name": "mapid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "encounterindex",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_dungeon_encounters",
+            "name": "encounterindex"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "credittype",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_encounters",
+            "name": "credittype"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "creditentry",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_encounters",
+            "name": "creditentry"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "419e54b4cf86fbd0c024b657cc9d775d0e18080b1a582ea644bc9d9c46892490"
+}

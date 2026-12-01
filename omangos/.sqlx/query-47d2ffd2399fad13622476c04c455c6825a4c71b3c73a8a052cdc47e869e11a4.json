@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.gameobject SET position_x = $2::real, position_y = $3::real, position_z = $4::real, orientation = $5::real WHERE guid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Float4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "47d2ffd2399fad13622476c04c455c6825a4c71b3c73a8a052cdc47e869e11a4"
+}

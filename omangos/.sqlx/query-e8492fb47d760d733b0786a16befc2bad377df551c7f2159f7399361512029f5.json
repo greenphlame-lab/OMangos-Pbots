@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT group_id, player_guid, player_name, subgroup, assistant FROM vanilla.player_group_member",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "group_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_group_member",
+            "name": "group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "player_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_group_member",
+            "name": "player_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "player_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_group_member",
+            "name": "player_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subgroup",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_group_member",
+            "name": "subgroup"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "assistant",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "vanilla.player_group_member",
+            "name": "assistant"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e8492fb47d760d733b0786a16befc2bad377df551c7f2159f7399361512029f5"
+}

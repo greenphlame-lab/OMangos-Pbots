@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT slots FROM vanilla.character_stable WHERE owner_guid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "slots",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_stable",
+            "name": "slots"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "93783670b8ce4cfea028fa3e6c255241517ef0edd7e7050eccbec652977c24b2"
+}

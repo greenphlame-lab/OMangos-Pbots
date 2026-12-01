@@ -1,0 +1,253 @@
+[
+ {
+  "branch": "fix/deep-gap34-contenta",
+  "head": "c9c58582",
+  "fixed": [
+   {
+    "id": "GAP-selfmark-content-A (naxxramas.rs)",
+    "test": "crates/content/src/eastern_kingdoms/naxxramas/encounter_tests.rs: anubrekhan_names_nothing_for_double_attack_and_himself_for_his_aura, widows_embrace_starts_its_cooldown_naming_nothing, mutating_injection_names_the_injected_raider, maexxna_names_nothing_and_her_web_wrap_names_itself, gluth_names_nothing_for_double_attack, sapphiron_names_nothing_for_his_aura_and_the_raider_for_ice_and_blizzard, polarity_shift_names_the_raider_and_the_charge_pulse_names_nothing, kelthuzads_alcove_trigger_raises_his_add_naming_nothing, a_living_poison_bursts_naming_itself",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (ScriptCtx::creature_cast_triggered_at_self/_untargeted, creature_cast_triggered_for_at_self/_untargeted), crates/content/src/eastern_kingdoms/naxxramas.rs, crates/content/src/eastern_kingdoms/naxxramas/encounter_tests.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit a7b2091b. I read all 82 naxxramas.rs rows against their ScriptDevAI calls. 68 are converted to the untargeted or at-self variants and 14 that name another unit are unchanged. The tsv heuristic was wrong on several rows, including Grobbulus's clouds and Heigan's eruptions, where the holder is the script's own unit. Upstream bug, fixed here and recorded as 'U?? \u2014 Thaddius's polarity charges never pulse their damage': upstream's periodic trigger names the holder, and the pulse spells 28062 and 28085 carry SPELL_ATTR_EX_EXCLUDE_CASTER, so CheckCast refuses every pulse. The port now casts the pulse untargeted. Each test uses two probes (an exclude-caster self aura and a TARGET_UNIT aura); all were red on the old unmarked code, and the 10 selected tests (9 new plus one pre-existing match) are green after the fix."
+   },
+   {
+    "id": "GAP-selfmark-content-A (temple_of_ahnqiraj.rs)",
+    "test": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs raid_parity_tests: fankriss_entangle_spawns_hatchlings_naming_nothing, true_fulfillment_names_the_charmed_raider, viscidus_names_nothing_for_his_membrane_and_himself_for_his_slow, veknilash_names_nothing_for_double_attack, ouro_names_nothing_for_double_attack_and_ruptures_under_his_victim, the_eye_names_nothing_and_a_swallowed_raider_names_himself, the_anubisath_name_themselves_for_their_reflects_and_abilities",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs, reports/parity/deep_proofs/fix/selfmark_verdicts_a.tsv",
+    "summary": "Commit c9c58582. I read all 65 temple_of_ahnqiraj.rs rows and converted them, including the C'Thun test fixtures. Ouro's surfacing Ground Rupture was cast at Ouro himself; it is an enemy-target spell (A=6), so it was always refused. It now follows HandleSpawnDelay: attack_closest_enemy, then the rupture at his victim. All 7 tests were red on the old code (the Ouro test failed on its first assertion, so its Ground Rupture check was never confirmed red on its own) and are green after the fix. Per-row verdicts for all 147 rows are in selfmark_verdicts_a.tsv; selfmark_content_sites.tsv is untouched."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GATE-incomplete",
+    "reason": "The full workspace gate was still running when I had to report. Only cargo fmt --check and taplo fmt --check have finished, both passing. Still running in the background: workspace clippy, the world-core --no-default-features clippy, the bot-debug clippy, workspace nextest, bot-debug nextest, doc tests, typos, ast-grep, docgen and parity drift. Results go to /scratch/omangos-agent-0/a/gate.out, with per-step logs g_*.log in the same directory. Rerun it with sh /scratch/omangos-agent-0/a/gate.sh. Delete /scratch/omangos-agent-0 once the gate is read."
+   }
+  ],
+  "new_gaps": [
+   "The C++ casts these sites as non-triggered (TRIGGERED_NONE, or DoCastSpellIfCan without CAST_TRIGGERED, sometimes with a CAST_OK gate), but Rust casts them triggered. Naxx: Hateful Strike (patchwerk:138), Noth Cripple (:207), Four Horsemen Shield Wall (CAST_OK gate), Guardian of Icecrown passive (kelthuzad:480), Heigan Teleport Self (CAST_OK gate) and Plague Cloud. AQ: Skeram teleports and Birth, Ouro Submerge Visual (CAST_OK gate), Eye of C'Thun stealth detection, C'Thun Vulnerable (CAST_INTERRUPT_PREVIOUS) and Transform (CAST_OK gate), bug trio death ability, Ouro Ground Rupture.",
+   "Many CAST_AURA_NOT_PRESENT casts at Reset/Aggro are not gated on the aura being absent in Rust: Anub, Gluth, Maexxna and Sapphiron Double Attack, Thaddius spawn, Viscidus membrane and slows.",
+   "naxxramas.rs PolarityShift picks a random charge for every target. Upstream alternates by spell->GetScriptValue(): first random, second the opposite, then random.",
+   "temple_of_ahnqiraj.rs Anubisath SharePowers: upstream's caster is the dying sentinel casting at the buddy (mob_anubisath_sentinel.cpp:236-237). Rust has the buddy cast on itself.",
+   "temple_of_ahnqiraj.rs DirtMoundAi casts Dream Fog (24780), which has no ScriptDevAI cast; boss_ouro.cpp only declares it in an enum. Its upstream source (spell list, DB or EventAI) needs to be found.",
+   "naxxramas.rs AnubRekhanAura (29105 from SpellAuras.cpp:1432) and Grobbulus's clouds pass triggeredByAura upstream (CastSpell(..., nullptr, this/aura)); the Rust casts carry no triggering aura.",
+   "Gothik's periodic summon starts and C'Thun's Birth/portal casts use TRIGGERED_IGNORE_CURRENT_CASTED_SPELL only, not a full triggered cast; Rust casts them fully triggered."
+  ],
+  "checks": "Passed: cargo fmt --check and taplo fmt --check. Passed: cargo clippy -p content --all-targets -D warnings. Passed: cargo nextest -p content, 900/900 after the conversions plus the 16 new tests (I did not rerun the whole content suite after adding them). Passed: typos on the changed files and the verdict tsv, and check_upstream_bug_refs.py (0 mismatches). Not finished when I reported: the full gate at /scratch/omangos-agent-0/a/gate.sh (workspace and feature-gated clippy, workspace and bot-debug nextest, doc tests, typos, ast-grep, parity drift, docgen); results go to /scratch/omangos-agent-0/a/gate.out. Both commits are SSH-signed."
+ },
+ {
+  "branch": "fix/deep-gap34-objects",
+  "head": "d715e41b",
+  "fixed": [
+   {
+    "id": "GAP-totem-spawn-anim",
+    "test": "world::tests::a_landing_totem_animates_in_and_a_plain_summon_does_not",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit f2d2e905 from an earlier run, re-checked: the test still passes. finish_temp_summon now broadcasts SMSG_GAMEOBJECT_SPAWN_ANIM_OBSOLETE (0x214) for a totem once its create has gone out (Totem::Summon, Totem.cpp:105-107)."
+   },
+   {
+    "id": "GAP-summon-object-prior-slot-aura",
+    "test": "world::tests::replacing_a_slot_object_by_another_spell_strips_the_old_spells_aura",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/aura_state.rs",
+    "summary": "Commit f1eb4ee5 from an earlier run, re-checked: the test still passes. The new unlink_owned_gameobject ports Unit::RemoveGameObject's spell arm (strip the owner's auras of that spell when the spells differ, plus the cooldown-on-event start for a player owner). summon_object_slot runs it before it despawns the prior object."
+   },
+   {
+    "id": "GAP-duel-flag-fields",
+    "test": "world::duel_ops::tests::the_duel_flag_wears_its_challengers_faction_and_stands_a_level_above",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/duel_ops.rs, crates/world-core/src/world/summon_state.rs, crates/world-core/src/world.rs",
+    "summary": "Commit d5962a74. request_duel now plants the flag through summon_object_at: the caster is the owner, its lifetime is the spell duration instead of a fixed 1 h, it records go_spell, and it lands with level = caster + 1 and faction = caster faction (new pending map object_faction). duel_complete now goes through the initiator's unlink_owned_gameobject plus remove_temp_object (Player::DuelComplete -> RemoveGameObject(obj, true)), which also drops the flag's go_spell and go_summoner rows."
+   },
+   {
+    "id": "GAP-EffectTransDoor-tags",
+    "test": "none (doc-only rename)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/fishing_state.rs, crates/world-core/src/world/hunter_trap_tests.rs, docs/porting/UPSTREAM_SYNC.md",
+    "summary": "Commit 52813f28. Every provenance tag that named Spell::EffectTransDoor now names Spell::EffectTransmitted (SpellEffects.cpp:5270). Checked that the cited line ranges fall inside that function."
+   },
+   {
+    "id": "GAP-summonstate-pending-leak",
+    "test": "world::tests::an_object_whose_template_never_loads_leaves_no_landing_state",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 05ff1e60. When the off-task template load returns Ok(None) or Err, the task now sends the new MapCommand::TempObjectFailed { guid }. abandon_temp_object then drops object_level, object_faction, object_spawn_anim, object_summon_hearer and go_spell, and frees any object slot still booked for the guid. This mirrors upstream, where a failed GameObject::Create records nothing."
+   },
+   {
+    "id": "GAP-restored-pet-passives",
+    "test": "world::tests::a_restored_pet_recasts_the_passives_in_its_saved_book",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 382b604e. The new cast_pet_book_passives casts every passive spell in the pet's book on the pet, triggered, as Pet::addSpell does (IsPassiveSpell -> CastSpell). It runs before the family passives for a fresh pet (InitPetCreateSpells order) and after the pet auras for a restored one (LoadPetFromDB -> _LoadSpells order)."
+   },
+   {
+    "id": "GAP-pet-spell-save-scope",
+    "test": "none (behaviour already matches _SaveSpells; doc-only)",
+    "red_seen": false,
+    "files": "crates/db/migrations/characters/0097_pet_spell_scope_comment.sql, crates/world-core/src/pets.rs",
+    "summary": "Commit dc929874. Behaviour was already faithful: the whole book is saved and family passives are never in it. The docs were wrong. 0045 is already applied and sqlx checksums it, so it was not edited. The new migration 0097 sets the correct scope as COMMENT ON TABLE vanilla.pet_spell (checked on the local DB inside a rolled-back transaction). The save_pet_spells and Controlled::spells docs are corrected. 0096's comment was already accurate."
+   },
+   {
+    "id": "GAP-tick-pets-no-free-move",
+    "test": "world::pet_ops::tests::a_rooted_pet_neither_heels_nor_stays",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/pet_ops.rs",
+    "summary": "Commit d715e41b. The new pet_ops::has_no_free_move covers stun, feign death, confuse, flee and ROOT|AI_ROOT (via is_movement_rooted). tick_pets' non-combat follow/stay is now gated on it (PetAI.cpp:248). Two bits of the mask have no creature-side state: TAXI_FLIGHT (no creature takes a taxi) and PROPELLED, which only MoveCharge sets, and a pet only charges in combat."
+   },
+   {
+    "id": "GAP-tick-pets-can-not-react",
+    "test": "world::pet_ops::tests::a_confused_aggressive_pet_does_not_charge_on_sight",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit d715e41b. After re-reading the C++, the real gate on the MoveInLineOfSight arm is UNIT_STAT_LOST_CONTROL in the grid visitor (CreatureVisitCreatureWorker, GridNotifiersImpl.h:90-101), not CAN_NOT_REACT. The aggressive charge-on-sight arm is now skipped for a confused, fleeing or possessed pet. The AttackedBy arm stays ungated on purpose: none of Unit::AttackedBy, PetAI::AttackedBy, AttackStart or Unit::Attack checks CAN_NOT_REACT upstream."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Unverified: Unit::AttackedBy (Unit.cpp:6242-6257) also forwards to the attacked unit's own pet (`if (Pet* pet = GetPet()) pet->AttackedBy(attacker)`). So when an owner is hit, its pet gets PetAI::AttackedBy, which starts an attack unless the pet already has a victim, is in a combat script, is retreating or is REACT_PASSIVE. There is no COMMAND_STAY or CAN_NOT_REACT gate. tick_pets' owner_foe assist path skips STAY pets and pets that cannot react, so a STAY pet does not fight back when its owner is hit (world.rs tick_pets).",
+   "Creature temp summons have the same leak this branch fixed for objects: summon_temp_creature's off-task load only logs on Ok(None)/Err, so rows keyed by the pre-minted guid (summons.pending_spell, pending_on_summon, original_summoner, pending_reactive_summons, totem_owner where pre-inserted) are never cleared (world.rs ~64057).",
+   "A doc comment was split from its function: the 'Re-derives the crowd-control unit flags...' doc of refresh_cc_state sits on top of is_movement_rooted's doc (world.rs ~103326), so is_movement_rooted carries both and refresh_cc_state has none."
+  ],
+  "checks": "Every gate step exited 0 on HEAD d715e41b: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world), typos, ast-grep scan, check_upstream_bug_refs.py, parity drift (0 errors, 0 warnings), cargo nextest run --workspace, and the bot-debug nextest. All 8 commits are SSH-signed (G). /scratch/omangos-agent-4 has been removed."
+ },
+ {
+  "branch": "fix/deep-gap34-contentb",
+  "head": "bd1d38d9",
+  "fixed": [
+   {
+    "id": "GAP-selfmark content half B (gap follow-up 33)",
+    "test": "scourge_invasion::minion_tests::{the_flameshocker_names_itself_for_its_burning_visual, the_despawner_fades_its_caster_out_at_no_unit}; scourge_invasion::necropolis_tests::a_waves_spawn_in_flash_is_the_spawners_own; bosses_emerald_dragons::cast_target_tests::{the_mark_of_nature_aura_names_the_dragon, a_slain_player_brands_itself}; blackwing_lair::tests::{possess_razorgore_names_its_caster_and_leaves_the_orb_unaimed, explode_orb_sets_off_each_struck_units_explosion}; molten_core::cast_flag_tests::{golemaggs_reset_buffs_name_no_unit, majordomos_outro_teleport_names_himself}; zulgurub::cast_target_tests::{a_soulflayers_thrash_names_the_soulflayer, the_extra_illusion_summons_name_no_unit}; ruins_of_ahnqiraj::cast_target_tests::{the_sand_trap_summon_names_the_struck_raider, ossirians_reset_buffs_name_no_unit}; silithus::cast_target_tests::solenors_crippling_clip_names_himself",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (ScriptCtx::creature_cast_triggered_at_self / creature_cast_triggered_untargeted / creature_cast_triggered_for_at_self); crates/content/src/eastern_kingdoms/{blackwing_lair,molten_core,zulgurub}.rs; crates/content/src/kalimdor/{ruins_of_ahnqiraj,silithus}.rs; crates/content/src/world_scripts/{bosses_emerald_dragons,scourge_invasion}.rs; docs/porting/UPSTREAM_BUGS.md; reports/parity/deep_proofs/fix/selfmark_verdicts_b.tsv",
+    "summary": "I checked all 135 tsv rows for the 7 files against the C++ and recorded each verdict in selfmark_verdicts_b.tsv. Where C++ casts at m_creature/this (or the vmangos Anachronos event does), the Rust now calls cast_triggered_at_self or creature_cast_triggered_at_self. Where C++ casts at nullptr, it calls cast_triggered_untargeted or creature_cast_triggered_untargeted. Casts at another unit are unchanged. The two EventCtx rows were already marked no-unit, and I confirmed their C++ is a nullptr cast. The tsv heuristic was wrong on several rows: Majordomo's Separation Anxiety is a nullptr cast, not a self cast, and all 38 UNRESOLVED rows resolved. Three rows were wrong beyond the mark. (1) For Mark of Nature 25040 and Putrid Mushroom 24904, the dragon was casting at the slain player, so the caster-targeted brand landed on the dragon and the mushroom at the dragon's feet. Upstream the victim casts each at itself on the dragon's behalf, and the Rust now does too (creature_cast_triggered_for_at_self). (2) The shard's spawn-in flash was aimed at the new minion; upstream the spawner casts it at no unit. (3) Explode Orb's struck units cast the exclude-caster Explosion 20038 at themselves, so upstream CheckCast refuses it and nothing explodes. I fixed this by casting with no unit target and documented it under '## U?? \u2014 Explode Orb's struck units cast their exclude-caster Explosion at themselves'. 12 of the 14 tests failed on their assertion before the fix. explode_orb_sets_off_each_struck_units_explosion and a_waves_spawn_in_flash_is_the_spawners_own already passed before the fix and only guard against a regression. Existing content tests needed no changes."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Wrong trigger flag (outside the self-mark scope). These Rust sites cast triggered, but their C++ cast is untriggered (TRIGGERED_NONE, or DoCastSpellIfCan with no CAST_TRIGGERED): Chromaggus SPELL_BREATH_SELECTION (boss_chromaggus.cpp:60); Victor Nefarius SPELL_TUNNEL_SELECTION (boss_victor_nefarius.cpp:84); Majordomo SPELL_TELEPORT_SELF and SPELL_SUMMON_RAGNAROS (boss_majordomo_executus.cpp:283, :312); Ragnaros SPELL_RAGNA_EMERGE (boss_ragnaros.cpp:264); Buru SPELL_THORNS and SPELL_BURU_TRANSFORM (boss_buru.cpp:102, :150); Razorgore's orb SPELL_EXPLODE_ORB (TRIGGERED_IGNORE_UNATTACKABLE_FLAG only, boss_razorgore.cpp:170); the scourge minion spawner's SPELL_MINION_SPAWN_IN (scourge_invasion.cpp:922); the Ossirian crystal weakness (boss_ossirian.cpp:316, EventCtx::creature_cast_triggered); the Anachronos dragons' CastSpell(.., false) in vmangos. Hakkar Power is kept triggered deliberately, per its comment.",
+   "world-core: a killer's KilledUnit hook runs after the player victim's health is 0. unit_is_dead() reads health==0 as dead, so a triggered cast the victim makes from that hook is refused CASTER_DEAD unless the spell has SPELL_ATTR_ALLOW_CAST_WHILE_DEAD. Upstream, Unit::Kill calls KilledUnit (Unit.cpp:1127) before SetDeathState(JUST_DIED) (:1168), so IsAlive() is still true. Emeriss's Putrid Mushroom (24904, which lacks ALLOW_CAST_WHILE_DEAD) cast by the slain player is likely refused live; Mark of Nature 25040 is unaffected because it has the attribute. Not live-verified.",
+   "Lethon's Spirit Shade visual (24809) upstream passes the drained player as original caster (pTarget->GetObjectGuid(), bosses_emerald_dragons.cpp:278). The Rust shade is summoned by Lethon and casts the visual with no original caster. Sand Trap's 25648 likewise drops m_caster (Kurinnaxx) as original caster.",
+   "silithus Anachronos event: vmangos applies Hover 17131 with AddAura (silithus.cpp:1703/1754/1809), not a cast. The Rust casts it triggered (now named-self), which sends a SPELL_GO for its visual. ScriptCtx has no general unit AddAura wrapper; add_player_aura works for any unit but is named for players.",
+   "zulgurub DelusionsOfJindo: the Rust fires the 24308 summon from SpellScript::on_cast, while upstream fires it from OnHit (zulgurubScripts.cpp:161)."
+  ],
+  "checks": "All passed at bd1d38d9 with CARGO_TARGET_DIR=/scratch/omangos-fix-1 and SQLX_OFFLINE=true: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy for the bot-debug packages (-D warnings); cargo nextest run --workspace (8269 passed); cargo nextest run for the bot-debug packages (6009 passed); cargo test --workspace --doc; typos; ast-grep scan; python3 docs/porting/check_upstream_bug_refs.py (0 mismatches); cargo run -p parity -- drift (0 errors, 0 warnings); cargo run -p docgen -- --check. The commit is SSH-signed (G). /scratch/omangos-agent-1 has been removed."
+ },
+ {
+  "branch": "fix/deep-gap34-contentc",
+  "head": "04a8d883",
+  "fixed": [
+   {
+    "id": "GAP-selfmark content half C",
+    "test": "14 tests in new `self_cast_target_tests` modules (one in boss_kazzak's new `tests` module): kazzak capture_soul_names_kazzak_himself; stratholme malekis_frost_armor_names_no_unit_and_waits_for_the_aura_to_lapse + the_postbox_opener_names_himself; item_scripts the_dragon_gun_periodic_names_no_unit; warrior bloodthirsts_buff_names_the_warrior; paladin a_self_shield_forbearance_names_the_paladin; warlock shadow_trance_names_the_corruptions_victim; eastern_plaguelands the_priest_blesses_himself; npc_professions the_player_casts_his_own_specialization; boss_azuregos a_slain_raider_marks_himself_for_azuregos; npcs_special_vmangos shahrams_debuff_names_himself_not_his_victim; spell_item_vmangos a_targetless_candle_names_no_unit; npcs_special the_dummys_suicide_names_the_dummy; the_barrens gallywixs_decimate_names_no_unit",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs, 45 content files under crates/content/src/{eastern_kingdoms,kalimdor,spells,world_scripts}, reports/parity/deep_proofs/fix/selfmark_verdicts_c.tsv",
+    "summary": "Checked all 140 tsv rows in this half's files against their C++ (ScriptDevAI, class scripts, SpellEffects/proc handler, or vmangos for the vmangos-ported scripts). Each row's verdict is in selfmark_verdicts_c.tsv. Self casts that name the unit now use cast_triggered_at_self / creature_cast_triggered_at_self. Casts that name no unit (nullptr) now use the _untargeted variants. Where the C++ target can be the caster (Holy Shock, Forbearance, Weakened Soul, Warrior's Wrath, Blessing of the Claw, Goblin Bomb, Arcane Cloaking, Elune's Candle), the code branches on target==caster. Fixed five wrong-caster/wrong-target sites: the blacksmith learn spell, Blessing of Nordrassil and Mark of Frost are now player self-casts (Mark of Frost keeps Azuregos as original caster; HasSpell guard on the learn spell added). Shahram's debuff is now cast at himself, and Nightfall now names pVictim. AURA_NOT_PRESENT DoCastSpellIfCan sites with no aura guard now go through cast_with_flags. New world-core wrappers: ScriptCtx::creature_cast_triggered_at_self/_untargeted/_for_at_self, EventCtx::creature_cast_triggered_at_self/player_cast_triggered_at_self, plus testkit ScriptHarness::spell_go_targets. Changed one existing test: the Arcane Cloaking test now stands in for the quest reward with creature_cast_triggered_at_self. Commits 9efb56ae (wrappers) and 04a8d883 (content)."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-selfmark rows left unchanged (subset of the item)",
+    "reason": "All 140 rows were checked. 3 GoSpawnCtx/EventCtx rows were already marked untargeted and the C++ confirms CastSpell(nullptr) (go_scripts:47/:66). Many rows really do cast at another unit (e.g. sunken_temple Hex, Gyth Chromatic Chaos, Flamelash spirit, Mage Blizzard chill, Retaliation, Pyroclasm, Taming the Beast, desolace kodo player buff, Gandling's Shadow Portal). The naxxramas/encounter_tests.rs self rows (373, 574, 597, 1004-1019, 1059, 1071) stand in for engine-driven periodic triggers, not script CastSpell calls, and their spells' target modes never reach the unit block, so they stay unchanged. Every row's verdict is recorded in selfmark_verdicts_c.tsv."
+   }
+  ],
+  "new_gaps": [
+   "Triggered-ness mismatches: these C++ calls are TRIGGERED_NONE or non-triggered DoCastSpellIfCan, but the Rust still casts them triggered. Cannibalize 20578 (SpellEffects.cpp:788); Melodious Rapture visual; Black Qiraji tank 25863/26655; Kodo Kombo despawn buff; Plucky human/chicken; dustwallow teleport visual (583); npcs_special Quest Self Healing, Advanced Target Dummy spawn effect and SUICIDE; Gyth Rend Mounts; Archaedas freeze anim; Razorfen idol shutdown/room shake; Arugal shadow-port (untriggered first, then a triggered retry); vmangos drone/patroller DoCastSpellIfCan(m_creature, spellId); vmangos target dummy spawn effect (CastSpell(.., false)).",
+   "cast_triggered_for's original caster never becomes the aura's caster (upstream Spell::GetAffectiveCaster owns the SpellAuraHolder). Mark of Frost, now cast by the raider on himself, is owned by the raider instead of Azuregos. Other cast_triggered_for callers (Kel'Thuzad/Sapphiron) have the same problem. Fixing it needs a world-core cast pipeline change.",
+   "Casts aimed at a creature summoned a moment earlier are silently dropped. summon_at / temp_summon_creature is asynchronous, so the returned guid is not on the map yet: dustwallow_marsh SentryPoint Tervosh's teleport visual (EventCtx) and the outro actor's teleport visual (line ~623). Upstream acts on the creature right after SummonCreature; this needs a cast on landing (notify).",
+   "Holy Nova's triggered heal 23455 should start with the original cast's SpellCastTargets (Spell::CastTriggerSpells passes &m_targets). It is approximated as untargeted, which is right for the client's self-mask cast but not general.",
+   "Warlock InfernoSummon's creature_cast(summon, summon, 22703/22764) mirrors CastSpell(nullptr, .., TRIGGERED_NONE). It goes through cast_untriggered with an unmarked target==caster, so it still reads as a unit-named cast in SMSG_SPELL_GO."
+  ],
+  "checks": "All green on the final tree: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, clippy -p world-core --no-default-features, clippy of the bot-debug set (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world, --features bot-debug), cargo nextest run --workspace (8269 passed), nextest of the bot-debug set (6009 passed), cargo test --workspace --doc, typos, ast-grep scan, check_upstream_bug_refs.py, parity drift, docgen --check. Each new test failed on its assertion before the fix. The Shahram test was then made deterministic and mutation-checked: it fails when the old victim-targeted cast is restored. Both commits are SSH-signed. /scratch/omangos-agent-2 has been removed."
+ },
+ {
+  "branch": "fix/deep-gap34-cast",
+  "head": "cf43e452",
+  "fixed": [
+   {
+    "id": "GAP-begin_creature_cast target mask",
+    "test": "world::cast_pipeline_tests::an_untriggered_no_unit_creature_cast_names_no_unit",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/summon_check.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit a3cbc28a, from an earlier run. I re-checked it: the test is green. An untriggered DoCastSpellIfCan(nullptr) now writes a zero mask with no unit, and CheckCast's target block is skipped unless the cast is selfTargeting. The gate later caught a clippy struct_excessive_bools error that this commit introduced; cf43e452 adds the #[expect] for it."
+   },
+   {
+    "id": "GAP-CheckCast TARGET_FLAG_SELF retarget",
+    "test": "world::cast_pipeline_tests::a_player_self_cast_with_an_enemy_effect_one_retargets_at_the_selection",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/check_cast_triggered.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 6d5ebe24. Ports Spell.cpp:4876-4891 to both paths: the untriggered begin_cast (a server cast, which gets no HasMissingTargetFromClient fill) and the triggered CheckCast for a cast marked CastSpell(nullptr). A player's selfTargeting cast whose effect 1 is TARGET_UNIT_ENEMY is re-aimed at his selection, or refused with BAD_TARGETS when nothing is selected. From then on the cast names the selection, while the rest of the target block still treats it as the m_caster==target branch (no creature-type check, no peaceful-target check, no aura bounce)."
+   },
+   {
+    "id": "GAP-spell-list cast flags",
+    "test": "world::tests::a_non_blocking_spell_list_cast_is_untriggered",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 2de1eca9. The gap's premise was wrong: UpdateSpellLists passes no cast flags (castFlags = 0), not the row's flags. The real defect was that non-blocking rows ran as triggered casts. Both blocking and non-blocking rows now go through execute_spell_list_spell, which calls do_cast_spell_if_can(..., 0). The recast cooldown, OnSpellCast and the row's relay script (ScriptsStart RELAY scriptId, previously never started) now follow only a cast that went off. A NONE-target row names no unit. The relay-script start has no test of its own."
+   },
+   {
+    "id": "GAP-hostile_chain_targets chain immunity",
+    "test": "world::area_sweep_filter_tests::a_hostile_chain_never_jumps_to_a_chain_immune_critter",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/area_sweep_filter_tests.rs",
+    "summary": "Commit 7391c666. The SPELL_TARGETS_CHAIN_ATTACKABLE candidates now skip is_chain_immune units (totems and critters)."
+   },
+   {
+    "id": "GAP-near-caster mask clear",
+    "test": "world::cast_pipeline_tests::a_near_caster_fill_clears_the_spell_go_target_mask",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 6a62413b. When a non-empty effect names mode 2, 3 or 4, spell_go_targets now drops the block's start mask, its item flag and its points; a point survives only if a later target slot follows. AddUnitTarget and AddGOTarget still flag themselves back on, and a re-flagged unit writes the unit the block named. SPELL_START and CheckCast's range masks run before FillTargetMap upstream too, so they are unchanged."
+   },
+   {
+    "id": "GAP-UPSTREAM_SYNC reflect note",
+    "test": "(docs)",
+    "red_seen": false,
+    "files": "docs/porting/UPSTREAM_SYNC.md",
+    "summary": "Commit add6a80d. The note now describes the reflect as rolled inside the original cast (since 442c739e): the reflector casts nothing, and a caster that reflects it again gets IMMUNE ('full circle')."
+   },
+   {
+    "id": "GAP-reflected_spell_bounces_to_the_caster e2e",
+    "test": "vanilla-world e2e::reflected_spell_bounces_to_the_caster (ignored; run with --run-ignored only against local Postgres + MANGOS_DATA_DIR)",
+    "red_seen": true,
+    "files": "bin/vanilla-world/src/e2e.rs",
+    "summary": "Commit add6a80d. The old test could not have passed: two humans may not fight, so B's Fireball at A was refused. It now starts a duel first (Duel 7266, then CMSG_DUEL_ACCEPTED, then the countdown). It then asserts B's own SMSG_SPELL_GO lists A as a SPELL_MISS_REFLECT miss and fails on any Fireball cast by A. It fails on the old assertion and passes now."
+   },
+   {
+    "id": "GAP-aura GetAffectiveCaster for relayed casts",
+    "test": "world::dbscript_cast_tests::a_relayed_aura_is_calculated_by_its_original_caster",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/dbscript_cast_tests.rs",
+    "summary": "Commit 1b4bfbbf. aura_value_caster now reads sim.cast.original_caster: the unit original caster calculates the aura (scripted value, value spellmods, SPELLMOD_ACTIVATION_TIME) while it is on the map, and nobody does once it has left."
+   },
+   {
+    "id": "GAP-ritual final summon flags",
+    "test": "world::tests::a_completed_ritual_casts_at_the_owners_selected_player_or_at_nothing",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 7575d6e0. The ritual now records the raw selection (SetActionTarget(GetSelectionGuid())) and finishes the channels before the cast. The owner (for an ownerless altar, the first user) then casts through the new cast_triggered_from_object_at, with the GO as casting object and the GO's owner as m_originalCaster. The target is the selection when it is a player (the owner himself included); otherwise the cast names nothing. Previously an owner who selected himself summoned nobody, and a selected creature was named as the target."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-pre-cast item (CastPreCastSpells m_CastItem)",
+    "reason": "No observable divergence. In Spell::cast, TakeCastItem (Spell.cpp:3470) runs before HandleImmediateEffectExecution reaches DoAllEffectOnTarget, which calls CastPreCastSpells (:1413). Every GENERIC MECHANIC_BANDAGE item in vanilla.item_template (24 rows, all bandages) has spellcharges -1, so TakeCastItem destroys the item and ClearCastItem sets m_CastItem to null before the Recently Bandaged pre-cast runs. Upstream therefore passes nullptr there, exactly as the port's land_spell does."
+   },
+   {
+    "id": "GAP-dreadsteed GameObjectCastSpell mapping",
+    "reason": "Already fixed before this HEAD. Since 5dedb33d (refined in f61dbb2e), dire_maul.rs pushes MapEffect::GameObjectCastSpellAs (temporary caster, no victim) for the bell, wheel and candle. Only Blackwing Lair's Suppression Devices still use GameObjectCastSpell. I only corrected the stale upstream comment in world.rs (commit bc664c89); no content files were changed."
+   },
+   {
+    "id": "GAP-PickTargetsForSpellTrigger null GetTarget",
+    "reason": "No observable divergence with 1.12 data. With a null triggerTarget, upstream's CheckCast(true) refuses an effect-0 TARGET_UNIT_ENEMY or TARGET_UNIT trigger with BAD_TARGETS (`if (!target)` in the check-targets loop) unless the spell is selfTargeting. A DB query found no periodic-trigger spell with A0 in (6, 25) that also has a TARGET_UNIT_CASTER effect, so every such tick fails. SendCastResult stays silent because m_triggeredByAuraSpell is set, and OnPeriodicTrigger and the per-aura overrides (Mortal Strike 9347) still run before the skip in the port. Skipping the tick matches what players see."
+   }
+  ],
+  "new_gaps": [
+   "UnitAI::UpdateSpellLists' blocking do-while retries further eligible spells when the rolled one fails (and, as written, keeps executing the remaining entries once spellRoll goes negative). tick_spell_lists picks one blocking spell via pick_blocking and never retries.",
+   "resolve_spell_list_target still returns None for the dispellable-friendly hardcoded selector and the non-random ATTACK selectors (its doc says 'later ADR 0009 slice'). Rows using them never cast.",
+   "Upstream's TriggerSummoningRitual skips the caster when finishing channels, so an ownerless altar's first user keeps channeling. finish_ritual_if_ready stops every participant's channel, the first user's included.",
+   "Relayed-cast original_caster entries are inserted only around execute_cast in cast_triggered_for. A projectile aura that lands later (TravelingLanding) may lose its affective original caster. Not verified."
+  ],
+  "checks": "Full gate run on the worktree. These passed: cargo fmt --check, taplo fmt --check, cargo nextest run --workspace, nextest -p playerbot/playerbot-host/playerbot-world/world-core/vanilla-world --features bot-debug, cargo test --workspace --doc, typos, ast-grep scan, check_upstream_bug_refs.py, parity drift and docgen --check. The three clippy runs (workspace, world-core --no-default-features, bot-debug set) first failed with clippy::struct_excessive_bools on HeldCreatureCast, from the earlier commit a3cbc28a. After the #[expect] fix in cf43e452, all three passed with -D warnings. The ignored e2e reflected_spell_bounces_to_the_caster passes against the local Postgres and the data root. Every commit is SSH-signed. /scratch/omangos-agent-3 has been deleted; the build target dir /scratch/omangos-fix-3 is left in place for the merge."
+ }
+]

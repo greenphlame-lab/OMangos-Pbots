@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.item_instance SET perm_enchant_id = $1 WHERE item_guid IN ( SELECT inv.item_guid FROM vanilla.character_inventory inv JOIN vanilla.character c ON c.guid = inv.owner_guid WHERE c.name = $2 AND inv.bag = 255 AND inv.slot <= 18 ORDER BY inv.slot LIMIT $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5ad2bf61f41d3ea00d6fb73d52b94291277b7de4d68febae6a3691bbea3bcb6e"
+}

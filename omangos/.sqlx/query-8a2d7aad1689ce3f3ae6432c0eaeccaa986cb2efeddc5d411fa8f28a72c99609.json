@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character_quest SET rewarded = true, status = 1 WHERE character_guid = $1 AND quest = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8a2d7aad1689ce3f3ae6432c0eaeccaa986cb2efeddc5d411fa8f28a72c99609"
+}

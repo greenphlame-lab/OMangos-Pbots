@@ -1,0 +1,22 @@
+[package]
+name        = "dbtool"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Offline database tooling: transpile cmangos MySQL schemas to Postgres migrations."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow             = { workspace = true }
+auth               = { path = "../../crates/auth" }
+clap               = { workspace = true }
+db                 = { path = "../../crates/db" }
+flate2             = { workspace = true }
+sqlparser          = { workspace = true }
+sqlx               = { workspace = true }
+tokio              = { workspace = true }
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }

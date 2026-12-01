@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT map, zone, position_x::real AS \"position_x!\", position_y::real AS \"position_y!\",\n                  position_z::real AS \"position_z!\", orientation::real AS \"orientation!\"\n           FROM vanilla.playercreateinfo WHERE race = $1 AND class = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.playercreateinfo",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "zone",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.playercreateinfo",
+            "name": "zone"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position_x!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.playercreateinfo",
+            "name": "position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "position_y!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.playercreateinfo",
+            "name": "position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "position_z!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.playercreateinfo",
+            "name": "position_z"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "orientation!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.playercreateinfo",
+            "name": "orientation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9013ea09a8893b8e034faea60e73aa0c4db52633da0b778f6c0e82223cdf82a3"
+}

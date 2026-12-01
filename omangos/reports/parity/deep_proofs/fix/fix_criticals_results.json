@@ -1,0 +1,214 @@
+{
+ "fix:world-content": {
+  "branch": "fix/deep-crit-world-content",
+  "head": "02bc6ea61298084fd88ee368d3eae9697c29567e",
+  "fixed": [
+   {
+    "id": "quest-01",
+    "test": "world-core world::questgiver_ops::tests::a_repeatable_turn_in_opens_its_successor_and_stays_retakable",
+    "red_seen": true,
+    "files": "crates/world-core/src/entities.rs, crates/world-core/src/entities/player.rs, crates/world-core/src/entities/player/load.rs, crates/world-core/src/entities/player/quests.rs, crates/world-core/src/quests.rs, crates/world-core/src/world/questgiver_ops.rs, crates/world-core/src/world/bot_ops.rs, crates/world-core/src/maps.rs, crates/world-core/src/session.rs, crates/world-core/src/update.rs",
+    "summary": "New Player::rewarded_repeatable_quests holds the C++ m_rewarded bit for repeatables (completed_quests keeps GetQuestRewardStatus semantics). previous_quest_blocked counts either set. A repeatable turn-in is persisted as rewarded at status NONE (new reward_repeatable_quest) instead of the row being deleted. Load sorts rewarded rows by the repeatable flag; before this, a rewarded repeatable row landed in completed_quests and blocked the retake. Abandoning a re-taken repeatable keeps the rewarded row at status NONE. The bot quest reset clears the new set, and learnQuestRewardedSpells includes it. The new SQL uses runtime sqlx::query, so .sqlx is untouched. Commit a30fca6c."
+   },
+   {
+    "id": "loot-06",
+    "test": "world-core world::map_data_reads::quest_source_item_need_tests::a_source_item_with_no_count_is_needed_until_a_full_stack (+ ::a_raid_member_does_not_need_a_non_raid_quest_source_item)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/map_data_reads.rs",
+    "summary": "player_quest_needs now ports HasQuestForItem's ReqSource arms: an item is needed while the player holds fewer than its MaxCount, fewer than ReqSourceCount, or (when ReqSourceCount is 0) fewer than its Stackable. Also ports the same function's raid gate: in a raid group, outside a battleground, quests not allowed in raid are skipped. Commit 0a2d7d54."
+   },
+   {
+    "id": "pool-01",
+    "test": "world-core world::tests::a_gathered_pooled_node_is_replaced_after_one_respawn_delay",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/pools.rs",
+    "summary": "A pooled gameobject now rolls its pool in despawn_gameobject, as C++ GO_JUST_DEACTIVATED does. If it wins, it is queued for its own delay; if it loses, it is parked dormant and the winning sibling is scheduled through schedule_gameobject_arrival. The respawn loop no longer rolls pooled objects: it activates them through the dormant set, so a cold grid still parks them. Added the cfg(test) seam PoolStore::with_gameobject_pool. The test repeats the random scenario 32 times. Commit 2bdc932a."
+   },
+   {
+    "id": "zone-01",
+    "test": "world-core world::tests::an_escort_runs_the_movement_script_of_the_node_it_reaches",
+    "red_seen": true,
+    "files": "crates/world-core/src/entities/world_load.rs, crates/world-core/src/world.rs",
+    "summary": "EscortWaypoint gains script_id, and both escort loaders (script_waypoint, waypoint_path) now select scriptid; these became runtime queries read by column name. On arrival, advance_escort runs start_dbscript(CreatureMovement, script_id, escort, escort) before WaypointReached, as WaypointMovementGenerator::OnArrived does. Commit 48ba1abc."
+   },
+   {
+    "id": "zone-02",
+    "test": "world-core world::tests::an_escort_waits_out_its_last_nodes_waittime_before_despawning",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "The last node now enters the same Waiting phase (wait_ms) as every other node. The Waiting arm's existing 'no next node' despawn then finishes the path, matching Stop(delay) followed by FINISHED_LAST -> ForcedDespawn. A pause at the last node holds the escort; resuming ends the path instead of firing WaypointReached for that node again. No existing test pinned the old behaviour. Commit 48ba1abc (plus doc lint fix 02bc6ea6)."
+   }
+  ],
+  "not_fixed": [],
+  "checks": "Commands run with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-2 SQLX_OFFLINE=true. `cargo fmt --check`: exit 0. `cargo clippy -p world-core -p content --all-targets -- -D warnings`: clean (the only output is the binrw future-incompat notice). `cargo nextest run -p world-core -p content --no-fail-fast`: 3297 tests run, 3297 passed, 64 skipped. Extra: `cargo check --workspace --all-targets`: clean. Each new test was confirmed RED on its assertion before its fix; for quest-01, the RED was re-confirmed by temporarily reverting the previous_quest_blocked change. Note: the old .sqlx cache entries for the replaced query! calls (delete_quest and the two escort loaders) are now orphaned. I left them because the Justfile warns that `cargo sqlx prepare` prunes tracked entries."
+ },
+ "fix:class-engine": {
+  "branch": "fix/deep-crit-class-engine",
+  "head": "3c9ec6a9fb04e173c7a09833a1d8c8952e2869ef",
+  "fixed": [
+   {
+    "id": "honor-01",
+    "test": "world-core honor::tests::weekly_rank_points_counts_the_earning_once",
+    "red_seen": true,
+    "files": "crates/world-core/src/honor.rs, crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Weekly RP update moved into honor::weekly_rank_points and now stores calculate_rp_decay(earning, stored_rp) only (U49 fixed, not mirrored). Before the fix the test got 13500 for a 6750 earning from 0 RP. U49's 'What this port does' paragraph is updated. Commits ce6c905c, plus 2be92f57 (rustfmt of that test)."
+   },
+   {
+    "id": "a08-01",
+    "test": "world-core spells::tests::a_higher_rank_inherits_its_first_ranks_spell_affect_mask",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs",
+    "summary": "affect_mask now looks up the slot's spell_affect row on first_spell_in_chain(spell), so a row on the first rank reaches every higher rank and a row on any other rank is ignored. This propagates at lookup time (like proc_event), which also covers the talent chains that augment_chains folds in after load. The loader now applies upstream's row validation: APPLY_AURA of dummy, flat or pct spellmod, target-trigger or class-script, and a row equal to EffectItemType is skipped as redundant. Added the insert_spell_affect seam. Before the fix the test got rank-2 mask 0. Commit e5aa30fb."
+   },
+   {
+    "id": "a06-02",
+    "test": "world-core world::party_area_targets::tests::a_totems_party_aura_reaches_its_owner_and_the_owners_party (+ a_pets_party_aura_reaches_its_owner_and_the_owners_party)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/party_area_targets.rs",
+    "summary": "The APPLY_AREA_AURA_PARTY arm now anchors the roster on the caster's master through party_beneficiary (the existing GetBeneficiary port, now pub(super)). It follows AreaAura::Update: every live member of the owner's party (owner included) and each live member's pet, all within range of the caster, then 'add owner' and the caster's pet, deduped. Before the fix both tests failed because the owner got nothing. Commit 310eeff2. That commit left a closure argument named `e`, which clippy rejects; commit 3c9ec6a9 renames it."
+   },
+   {
+    "id": "a02a03-01",
+    "test": "world-core spells::tests::the_cast_gate_reads_the_spells_own_power_pool (+ world::tests::a_cat_form_cast_is_paid_from_energy_not_mana, a_bear_form_maul_is_paid_from_rage_not_mana, ferocious_bite_spends_the_cats_energy_not_its_mana)",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/entities.rs",
+    "summary": "These paths now use the pool the spell's powerType names (new spell_power_id helper with the existing power_of, spend_power and add_power accessors) instead of the class pool: the plan() gate (CheckPower), power_cost's USE_ALL_MANA and percent terms (CalculatePowerCost), pay_cast_cost (TakePower), the on-next-swing check and payment (Maul and Heroic Strike), and the discount-on-miss refund. Ferocious Bite reads and empties POWER_ENERGY by name. A cat can now cast it, and before this change it would have drained the druid's mana. Two existing tests (use_all_mana_drains_the_whole_pool, use_all_mana_ignores_the_cost_auras) used a warrior fixture whose 'mana' was really its rage pool. They now use a paladin, and the commit message says so. Commit 3c9ec6a9."
+   },
+   {
+    "id": "a10-01",
+    "test": "world-core world::tests::a_bear_form_druid_is_paid_rage_for_damage_dealt_and_taken (+ a_feral_druids_form_pools_regenerate_beside_its_mana)",
+    "red_seen": true,
+    "files": "crates/world-core/src/entities.rs, crates/world-core/src/world.rs",
+    "summary": "Added Player::power_type() (GetPowerType: cat gives energy, bear and dire bear give rage, anything else the class pool). reward_rage now gates on power_type() == rage and credits the rage pool. The same root also covered regeneration: regenerate_power now ticks energy for every player and decays rage out of combat whatever the class (Player::RegenerateAll), and sends a power update for each pool that changed. Without this a cat's energy never refills. Commit 3c9ec6a9."
+   },
+   {
+    "id": "a13-03",
+    "test": "world-core world::tests::a_feral_form_swings_at_the_form_speed_for_the_feral_damage",
+    "red_seen": true,
+    "files": "crates/world-core/src/entities.rs, crates/world-core/src/world.rs, crates/world-core/src/update/field_updates.rs, crates/world-core/src/update/player_create.rs",
+    "summary": "Added entities::form_attack_time_ms (cat 1000 ms, bear and dire bear 2500 ms) and feral_weapon_damage (level capped at 60). swing_interval uses the form time and ignores disarm, as HandleAuraModDisarm's IsNoWeaponShapeShift does. roll_damage_hand uses the new feral_swing_range: lvl*0.85*speed to lvl*1.25*speed, a normalized ability takes the held weapon's normalized speed, and weapon enchants are dropped. The paperdoll fields (weapon_stats_update and the create block) show the same values, and the shapeshift handler re-sends them, matching InitDataForForm's SetAttackTime. Before the fix the test got a 2.9 s swing where 1 s was expected. Commit 3c9ec6a9."
+   }
+  ],
+  "not_fixed": [],
+  "checks": "Every command was run with CARGO_TARGET_DIR=$HOME/.cache/omangos-fix-0 SQLX_OFFLINE=true, on the final tree at HEAD 3c9ec6a9.\n- `cargo fmt --check`: clean.\n- `cargo clippy -p world-core -p content --all-targets -- -D warnings`: 0 errors.\n- `cargo nextest run -p world-core -p content --no-fail-fast`: 3302 tests run, 3302 passed, 64 skipped.\n\nEach new test was run on its own before its fix and failed on its assertion, then passed after the fix.\n\nNot run: the workspace-wide gate (the other crates, doc tests, ast-grep, typos, docgen), which this task did not ask for.\n\nSome gaps remain open and were not changed in this branch:\n- AreaAura's creature-owner branch (an NPC's party is same-faction creatures nearby) is still not ported.\n- The party-aura gather still has no CanAssistSpell check.\n- Bot brains (bot_ops.rs:628) still judge feral abilities against the class pool.\n- unit_power / set_unit_power (used by drain, leech and execute) still model one class pool per unit."
+ },
+ "fix:economy": {
+  "branch": "fix/deep-crit-economy",
+  "head": "583e7c73c618283f715484b39cd0c2459f67bc76",
+  "fixed": [
+   {
+    "id": "eco-01",
+    "test": "world-core world::trade_ops::tests::a_traded_stack_merges_onto_a_partial_stack_inside_a_bag (plus world::trade_ops::tests::two_incoming_stacks_share_one_partial_stacks_room, which a mutation check showed RED without the fix)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/trade_ops.rs, crates/world-core/src/loot.rs, crates/world-core/src/world/harness.rs",
+    "summary": "store_traded_item now merges onto partial stacks across the same space the check counts, in upstream's order: the backpack first, then the contents of each equipped bag by bag slot (Player::_CanStoreItem's merge pass). The item push now names the bag the merged stack is in. carry_slots_fit now keeps one running total of merge room across all incoming items (like CanStoreItems' count table), so two same-entry stacks can no longer both claim the same room. Added a with_stackable_items seam to LootStore and TestMap, because every existing seam set stack_size to 1. Commit a7b49a90."
+   },
+   {
+    "id": "eco-02",
+    "test": "world-core world::trade_ops::tests::an_enchant_on_the_nontraded_slot_is_held_until_the_trade_completes (plus a_trade_slot_cast_off_the_nontraded_slot_or_outside_a_trade_is_refused, which was also RED, and a_held_spell_whose_reagents_are_gone_stops_the_trade)",
+    "red_seen": true,
+    "files": "bin/vanilla-world/src/server.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/trade_ops.rs, crates/dbc/src/lib.rs",
+    "summary": "CMSG_CAST_SPELL now carries the TARGET_FLAG_TRADE_ITEM bit (MapCommand::CastSpell.trade_item). The new cast_state::client_cast resolves the slot number against the partner's offer (SpellCastTargets::Update). begin_cast (now begin_cast_with_trade_slot) runs the trade-target arms of CheckItems: ITEM_GONE, LOWLEVEL, NOT_TRADEABLE for own-item-only spells or soulbound enchants, and CANT_BE_DISENCHANTED. Last, it runs CheckCast's trade arm: ITEM_NOT_READY for any other slot, NOT_TRADING outside a trade, otherwise set_trade_spell holds the spell with no cast and no cost. complete_trade re-checks each held spell first (reagents present, target still in the slot) and stops the trade on failure. After the swap it casts the spell through execute_cast, triggered with forced costs, at the partner's item. ENCHANT_ITEM and ENCHANT_ITEM_TEMPORARY now find the item's owner through item_target_owner, write GM.LogTrade enchant lines, and no longer give a skill-up when there is no item. try_trade_enchant is removed. Added Dbc::enchant_flags and a push_spell_item_enchantment seam. Commit e599f3f5."
+   },
+   {
+    "id": "eco-03",
+    "test": "world-core world::auction_state::tests::a_bid_overtaken_in_the_await_window_moves_no_money, a_buyout_beaten_by_another_maps_buyout_moves_no_money, a_cancel_overtaken_by_a_bid_charges_the_cut_on_that_bid (all three RED before the fix)",
+    "red_seen": true,
+    "files": "crates/world-core/src/auction_house.rs, crates/world-core/src/world/auction_state.rs, crates/playerbot-host/src/random_mgr_world.rs",
+    "summary": "Bids and cancels now pass the actor the bid state they were validated against (ListingBid). The actor applies the request only if the listing still has exactly that state; otherwise it answers BidOutcome::Stale or RemoveResult::Stale and changes nothing, and the handler re-reads and re-validates, which gives upstream's serial result. No money, refund or mail moves until the actor has accepted, and settlement uses the actor's answer: the refund and the raise-own-bid difference use the bid the actor displaced. BidOutcome::Bought now reports the bid a buyout displaced, which is refunded as in UpdateBid. A listing that has vanished now answers AUCTION_ERR_BID_OWN, as upstream's `!auction` check does. remove returns RemoveResult. The AHbot passes None and behaves as before. Added TestAuctionSink::serve, a stand-in actor that lets a test land another map's request inside a handler's await window. The existing pure AuctionHouses tests were changed only for the new bid/remove signatures, the new Bought fields and RemoveResult; none of them pinned the race behaviour. Commit 583e7c73."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "eco-02-adjacent (not one of my findings, reported for dispatch)",
+    "reason": "Two related gaps are outside this finding. (1) CMSG_USE_ITEM (server.rs UseItem \u2192 map.use_item) drops the item target entirely, so an item use aimed at the trade slot (TARGET_FLAG_TRADE_ITEM through an item's spell) is still not routed. It needs a trade_item flag and an item_target on MapCommand::UseItem, plus a TradeData spell-cast-item field (upstream m_spellCastItem). (2) Pick Lock on a lockbox in the will-not-be-traded slot is still held and cast at completion, but open_lock has no item-target arm: world.rs open_lock's own doc says the OPEN_LOCK item branch was never ported. So a rogue unlocking through the trade window does nothing, before this change and after it. Also, the ITEM_GONE and LOWLEVEL CheckItems arms for ENCHANT_ITEM now run only for trade-slot casts. Own-item enchant casts still skip them, which is a pre-existing gap."
+   }
+  ],
+  "checks": "cargo fmt --check \u2192 exit 0. CARGO_TARGET_DIR=$HOME/.cache/omangos-fix-3 SQLX_OFFLINE=true cargo clippy -p world-core -p vanilla-world --all-targets -- -D warnings \u2192 clean (also clean with -p dbc -p playerbot-host added). cargo nextest run -p world-core -p vanilla-world \u2192 2784 passed, 0 failed, 122 skipped. cargo nextest run -p world-core -p vanilla-world -p playerbot-host -p dbc \u2192 2845 passed, 0 failed. cargo check --workspace --all-targets \u2192 no errors. Each finding's new tests were run RED before the fix (they failed on the money, reagent or stack-count assertions) and GREEN after. ast-grep, typos and docgen were not run."
+ },
+ "fix:encounters": {
+  "branch": "fix/deep-crit-encounters",
+  "head": "ddb2212c5cef7009bca7bce6720e92968d522b30",
+  "fixed": [
+   {
+    "id": "DEEP_W3_dungeons sunken_temple-01",
+    "test": "content tests::the_avatar_ritual_is_bound_to_the_soulflayer_event_not_the_rfd_gong",
+    "red_seen": true,
+    "files": "crates/content/src/lib.rs, crates/content/src/eastern_kingdoms/sunken_temple.rs",
+    "summary": "AvatarOfHakkarEvent rebound from 3130 (the RFD Tuten'kash gong) to 8502 (spell 12346 Awaken the Soulflayer SEND_EVENT); doc comments corrected. Commit 7f9b1311."
+   },
+   {
+    "id": "DEEP_W3_dungeons sunken_temple-02",
+    "test": "world-core world::tests::a_morphed_creature_reports_its_current_entry_to_the_instance_hooks",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "New MapState::live_creature_entry (the live template entry, falling back to guid.entry()). Used at the evade, enter-combat and death hooks, and for kill credit, AV kills, death dbscripts and SummonedCreatureJustDied. A morphed creature (Shade->Avatar, Balnazzar) now reports the entry it currently has, as upstream GetEntry() does after UpdateEntry. Commit bdc495bf."
+   },
+   {
+    "id": "DEEP_W3_dungeons stratholme-01",
+    "test": "content eastern_kingdoms::stratholme::instance_tests::the_last_abomination_looses_ramstein",
+    "red_seen": true,
+    "files": "crates/world-core/src/scripts.rs, crates/world-core/src/world.rs, crates/world-core/src/world/motion_state.rs, crates/content/src/eastern_kingdoms/stratholme.rs",
+    "summary": "New MapEffect::SummonCreatureMovePoint: a dead-despawn summon that gets an exact point move on arrival, reusing the scatter pending-move plumbing. Ramstein now uses it to walk to the square centre (stratholmeLocation[5]). The existing test only checked that some SummonCreatureAt existed; it now pins the summon point and the destination. Red was shown by a mutant whose destination equals the spawn point (stand still)."
+   },
+   {
+    "id": "DEEP_W4_raids MC-01",
+    "test": "content eastern_kingdoms::molten_core::tests::every_boss_releases_its_slot_when_it_reaches_home_after_a_wipe",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/molten_core.rs (plus testkit infra: crates/world-core/Cargo.toml, crates/content/Cargo.toml, Cargo.lock, crates/world-core/src/world/testkit.rs, crates/world-core/src/world/harness.rs, crates/world-core/src/world.rs, entities.rs, spells.rs, mangos_strings.rs)",
+    "summary": "just_reached_home added to all 9 bosses. Lucifron, Gehennas, Garr, Golemagg and Sulfuron set FAIL, and so does Majordomo unless his slot is DONE. Magmadar, Geddon and Shazzrah set NOT_STARTED. The 'Deferred' module note is removed. New infrastructure: the world-core `testkit` feature (world::testkit::ScriptHarness), enabled only from content's dev-dependencies. It drives content creature scripts through a real ScriptCtx: spawn_scripted, spawn_summoned, engage, update, evade, reach_home, kill, dispatch, plus readers for map data, creature records, spell lists and damage immunity. Commits e5211124 and 62d3a1b4."
+   },
+   {
+    "id": "DEEP_W4_raids AQ40-01",
+    "test": "content kalimdor::temple_of_ahnqiraj::tests::huhuran_sartura_and_fankriss_fail_their_slot_on_reaching_home",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs",
+    "summary": "HuhuranAi, SarturaAi and FankrissAi now implement just_reached_home -> FAIL. Commit 7b1d367c."
+   },
+   {
+    "id": "DEEP_W4_raids AQ40-02",
+    "test": "world-core world::tests::a_summons_first_reset_already_knows_its_summoner; content kalimdor::temple_of_ahnqiraj::tests::a_summoned_skeram_is_an_image_from_its_first_reset",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs, crates/content/src/kalimdor/temple_of_ahnqiraj.rs",
+    "summary": "Engine primitive fix: finish_temp_summon records summons.temp before place_creature, so the spawn-time Reset already sees ctx.summoner(), as upstream SetSpawnerGuid runs before AIM_Initialize. This fixes Skeram's is_image and also Jeklik's Bat Riders. The summoner()/owner() docs are updated. Commit 1f692402."
+   },
+   {
+    "id": "DEEP_W4_raids NAXX-01",
+    "test": "content eastern_kingdoms::naxxramas::tests::loathebs_soft_enrage_counts_from_the_pull_not_from_spawn",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/naxxramas.rs",
+    "summary": "LoathebAi::update now returns early without a victim, so the soft-enrage timer is a combat action as upstream (AddCombatAction under CombatAI's SelectHostileTarget gate). Commit b8afdeb8."
+   },
+   {
+    "id": "DEEP_W4_raids BWL-01",
+    "test": "content eastern_kingdoms::blackwing_lair::tests::victor_nefarius_resets_with_his_gossip_open (plus guard the_stadium_nefarius_offers_no_gossip)",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/blackwing_lair.rs, crates/world-core/src/world.rs",
+    "summary": "On the BWL map only (new ScriptCtx::map_id; the UBRS stadium copy bails as upstream), VictorNefariusAi::reset sets UNIT_NPC_FLAG_GOSSIP, clears UNINTERACTIBLE and drops the barrier stand-in. Gossip page 3 removes the gossip flag as upstream. Commit db63a2cc."
+   },
+   {
+    "id": "DEEP_W4_raids BWL-02",
+    "test": "content eastern_kingdoms::blackwing_lair::tests::nefarian_is_attackable_once_he_engages",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/blackwing_lair.rs",
+    "summary": "The NefarianAi attack start clears UNIT_FLAG_UNINTERACTIBLE (upstream HandleAttackStart). Commit db63a2cc."
+   },
+   {
+    "id": "DEEP_W4_raids BWL-04",
+    "test": "content eastern_kingdoms::blackwing_lair::tests::a_phase_one_wipe_gives_nefarius_back_his_faction_and_gossip",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/blackwing_lair.rs, crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "New primitive ScriptCtx::set_faction_temporary(faction, flags); the TEMPFACTION_RESTORE_* constants are now public. Before this, the existing primitive was only reachable with RESTORE_RESPAWN. Phase 1 now uses SetFactionTemporary(103, REACH_HOME|RESPAWN), drops IMMUNE_TO_PLAYER and sets UNINTERACTIBLE as upstream. Reset restores the gossip flag and clears the damage-immunity barrier. a_phase_one_wipe_leaves_the_live_nefarius_standing still holds (upstream also does not respawn him) and was left unchanged. Commit db63a2cc."
+   },
+   {
+    "id": "DEEP_W4_raids AQ20-01",
+    "test": "world-core world::tests::a_creature_cannot_cast_what_it_cannot_pay_for_and_pays_what_it_casts; content kalimdor::ruins_of_ahnqiraj::aq20_instance_tests::moam_erupts_only_once_he_has_the_mana",
+    "red_seen": true,
+    "files": "crates/world-core/src/spells.rs, crates/world-core/src/world.rs, crates/content/src/kalimdor/ruins_of_ahnqiraj.rs",
+    "summary": "Engine primitive: creature casts now check power and pay it. spells::power_cost_for and power_cost_multiplied_for are the caster-agnostic CalculatePowerCost; the player functions delegate to them. begin_creature_cast prices the spell against creature health or mana, refuses with NO_POWER, carries the cost into execute_cast/PendingCast, and pay_cast_cost now spends it from creatures. EventAI CAST with the CAST_TRIGGERED flag ignores costs (upstream m_ignoreCosts). ScriptCtx::cast now returns whether the cast actually started. MoamAi::reset sets mana to 0, and the 'Deferred' note is removed. Rage, focus and energy costs are not gated for creatures because the port gives creatures only a mana pool (same model as unit_power). Commit ddb2212c."
+   }
+  ],
+  "not_fixed": [],
+  "checks": "Commands run from the worktree with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-1 and SQLX_OFFLINE=true:\n- `cargo fmt --check`: clean (FMT_OK).\n- `cargo clippy -p content -p world-core --all-targets -- -D warnings`: clean. The first run flagged doc_markdown backticks in the new doc comments. These were fixed in 28735187, and in ddb2212c for two world-core test docs. The only remaining output is the binrw future-incompat note.\n- `cargo nextest run -p content -p world-core --no-fail-fast` on HEAD ddb2212c: 3304 run, 3304 passed, 64 skipped.\n- `cargo check --workspace`: Finished, no errors.\n- `taplo fmt --check` on the two edited Cargo.toml files: no diffs reported (INFO lines only).\nFor every finding, its new test was run before the fix and failed on its assertion. The Ramstein test (new MapEffect variant) and the AQ20/AQ40-02 world-core and content tests were shown red with temporary mutants (stand-still destination, cost gate disabled, summon-insert order reverted), each restored from a scratchpad backup before commit."
+ }
+}

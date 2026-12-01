@@ -1,0 +1,65 @@
+diff --git a/crates/world-core/src/loot.rs b/crates/world-core/src/loot.rs
+index b8468829..25397f13 100644
+--- a/crates/world-core/src/loot.rs
++++ b/crates/world-core/src/loot.rs
+@@ -2570,7 +2570,14 @@ pub fn viewer_slot_type(rules: Option<SharedLootRules>, item: ViewerItem) -> Opt
+     if item.needs_quest && !item.viewer_needs_quest {
+         return None;
+     }
+-    if item.condition != 0 && !item.viewer_satisfies_condition {
++    let master_for_conditional_over_threshold = !item.under_threshold
++        && item.condition != 0
++        && !item.needs_quest
++        && rules.is_some_and(|r| r.method == LootMethod::Master && r.viewer == r.master);
++    if item.condition != 0
++        && !item.viewer_satisfies_condition
++        && !master_for_conditional_over_threshold
++    {
+         return None;
+     }
+     // A drop that starts a quest the viewer has already accepted/completed is hidden from them —
+@@ -3123,6 +3130,44 @@ mod tests {
+         assert_eq!(viewer_slot_type(None, conditional(false)), None);
+     }
+ 
++    /// The master looter sees an over-threshold CONDITIONAL item he does not satisfy himself, as a
++    /// MASTER slot, so he can assign it to an eligible member.
++    ///
++    /// upstream: classic/src/game/Loot/LootMgr.cpp `LootItem::GetSlotTypeForSharedLoot`'s
++    /// `isMasterForConditionalOverThreshold` bypass of `IsAllowed` (4fb9b180a).
++    #[test]
++    fn viewer_slot_type_shows_an_over_threshold_conditional_item_to_the_master_looter() {
++        // Arrange
++        let master = ObjectGuid::from_raw(2);
++        let rules = SharedLootRules {
++            method: crate::groups::LootMethod::Master,
++            viewer: master,
++            current_looter: master,
++            master,
++            show_all_in_master_loot: false,
++        };
++        let item = ViewerItem {
++            is_owner: true,
++            under_threshold: false,
++            blocked: false,
++            released: false,
++            needs_quest: false,
++            viewer_needs_quest: false,
++            condition: 5,
++            viewer_satisfies_condition: false,
++            free_for_all: false,
++            viewer_took_ffa: false,
++            starts_taken_quest: false,
++        };
++
++        // Act + Assert
++        assert_eq!(
++            viewer_slot_type(Some(rules), item),
++            Some(slot_type::MASTER),
++            "the master looter must see the conditional item to distribute it"
++        );
++    }
++
+     #[test]
+     fn viewer_slot_type_pays_a_free_for_all_item_once_per_viewer() {
+         let ffa = |took| ViewerItem {

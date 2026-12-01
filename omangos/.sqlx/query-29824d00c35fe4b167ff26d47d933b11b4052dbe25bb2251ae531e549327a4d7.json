@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT quest, event FROM vanilla.game_event_quest",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quest",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event_quest",
+            "name": "quest"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_event_quest",
+            "name": "event"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "29824d00c35fe4b167ff26d47d933b11b4052dbe25bb2251ae531e549327a4d7"
+}

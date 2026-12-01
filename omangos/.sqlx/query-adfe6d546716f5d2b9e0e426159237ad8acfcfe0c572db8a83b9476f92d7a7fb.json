@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_run_day FROM vanilla.honor_maintenance WHERE id = 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_run_day",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.honor_maintenance",
+            "name": "last_run_day"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "adfe6d546716f5d2b9e0e426159237ad8acfcfe0c572db8a83b9476f92d7a7fb"
+}

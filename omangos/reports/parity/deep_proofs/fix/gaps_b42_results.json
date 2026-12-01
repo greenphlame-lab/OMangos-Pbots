@@ -1,0 +1,97 @@
+[
+ {
+  "branch": "fix/deep-gap42-combatreaders",
+  "head": "ed0eb3be946c96e6359c66a2afda6fbd5e0dbebd",
+  "fixed": [
+   {
+    "id": "GAP-regenerate_creature_power-combat-set",
+    "test": "world::tests::a_creature_a_player_only_aimed_at_regenerates_power_out_of_combat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "regenerate_creature_power dropped its melee-attackers-AND-targets `fighting` set. It now reads MapData::unit_in_combat (Unit::IsInCombat) for both the IsRegeneratingPower flag pick and the combat_or_controlled term, as the health half already does. upstream Creature.cpp:1816 IsRegeneratingPower. Commit ed0eb3be."
+   },
+   {
+    "id": "GAP-pet_enters_combat_with-already_in_combat",
+    "test": "world::tests::a_pet_only_aimed_at_still_drags_its_owner_into_combat_on_launch",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "already_in_combat is now self.sim.unit_in_combat(pet), matching upstream's notInCombat = !HasFlag(UNIT_FLAG_IN_COMBAT) (Unit::SetInCombatState :7915). It no longer counts the 'some unit is aimed at the pet' arm, so a pet that is only being swung at still drags its controller in. Commit ed0eb3be."
+   },
+   {
+    "id": "GAP-begin_attack-is_ai_melee-possessed-creature",
+    "test": "world::tests::a_possessors_swing_intent_engages_nobody",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "is_ai_melee now excludes a creature whose control record is Charmed{possess:true}, the same way it excludes a possessed player. begin_attack's attacker_enters_combat, which raises Aggro, zero threat and aggro-linking, is now also gated on is_ai_melee. A possessor's CMSG_ATTACKSWING (mover->Attack) now engages nobody: no combat arm, no victim combat, no threat, no controller propagation and no server chase push. This matches HandleAttackSwingOpcode -> Unit::Attack. Commit ed0eb3be."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "MapData::unit_in_combat (map_data_reads.rs, owned by BOT-BEHAVE) counts a creature's own melee.state entry as combat. A possessed creature whose possessor only pressed attack therefore still reads as in combat there, while upstream's Unit::Attack sets no UNIT_FLAG_IN_COMBAT on the attacker either. This is the attacker-side twin of the batch-41 target-side fix and needs the reader to drop melee.state for a possessed (client-driven) creature.",
+   "resolve_combat's swing-error and facing gates (`attacker.is_player() && !is_ai_melee`) still skip a possessed creature. Upstream UpdateMeleeAttackingState requires HasInArc facing and sends the not-in-range/bad-facing swing errors to the controlling player for a possessed mover too. In the port, a possessed creature swings without a facing check and its possessor gets no swing errors."
+  ],
+  "checks": "All green at ed0eb3be: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, clippy -p world-core --no-default-features, clippy bot-debug set (playerbot/-host/-world/world-core/vanilla-world), cargo nextest run --workspace (8503 passed), nextest bot-debug set (6126 passed), typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors, 0 warnings). Commit is SSH-signed (gpgsig present)."
+ },
+ {
+  "branch": "fix/deep-gap42-castcheck",
+  "head": "9a65dc36",
+  "fixed": [
+   {
+    "id": "GAP-capture-spirit-7914",
+    "test": "capture_spirit_takes_only_the_listed_spirits (crates/world-core/src/world/cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/on_check_cast.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 2a13b0dc. Spell::OnCheckCast now has a case 7914 arm. It refuses a unit target whose guid entry is not 4663-4668, 4705 or 13019 with BAD_TARGETS, on the strict and the non-strict pass. A cast that names no unit passes."
+   },
+   {
+    "id": "GAP-creature-path-oncheckcast",
+    "test": "a_creatures_cast_asks_its_scripts_check_cast_strict_and_not (cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (start_creature_cast_at), crates/world-core/src/world/cast_state.rs (completion_refusal, new non_player_completion_refusal, stop_pet_cast now pub(super)), crates/world-core/src/world/gameobject_cast.rs",
+    "summary": "Commit eadd2eff. start_creature_cast_at now asks OnCheckCast(true) after the effect switch. Its instant arm asks OnCheckCast(false) before execute_cast. A refusal there goes through stop_cast or stop_pet_cast and the function still returns Ok, as Prepare does. completion_refusal's non-player arm now ends on OnCheckCast(false), which also covers gameobject timed casts. A gameobject's instant cast asks it too."
+   },
+   {
+    "id": "GAP-life-tap-refusal",
+    "test": "life_tap_fizzles_at_the_cast_gate_when_health_cannot_pay (cast_state.rs, existing; pins the fix)",
+    "red_seen": false,
+    "files": "docs/porting/UPSTREAM_BUGS.md (new '## U?? \u2014 Life Tap's health check prices the tap at nothing and lets it spend the last hit point'), crates/world-core/src/world.rs (life_tap_refusal doc), crates/world-core/src/world/cast_state.rs (test doc)",
+    "summary": "Commit c8044291. Kept as a fix-here and documented. Upstream's CheckPower runs its POWER_HEALTH arm against the DBC cost of 0 (manacost 0, powertype -2, confirmed in the DB), before LifeTap::OnCheckCast sets the real cost. So it never refuses, and an equal tap's TakePower calls ModifyHealth, which runs SetHealth(0) with no death handling and leaves the warlock alive at 0 health. No code change, so there was no red run; the existing test already pins the behaviour."
+   },
+   {
+    "id": "GAP-addcooldown-prototype-overrides",
+    "test": "an_item_casts_cooldowns_come_from_the_prototypes_first_slot_naming_the_spell (world.rs tests)",
+    "red_seen": true,
+    "files": "crates/world-core/src/items.rs (ItemSlotCooldowns, slot_cooldowns), crates/world-core/src/world.rs (start_cast_cooldowns), crates/world-core/src/world/cast_state.rs (ItemCast), plus ItemCast constructors in trade_ops.rs, generic_effects.rs, generic_effects_tests.rs, aura_state.rs, cast_pipeline_tests.rs",
+    "summary": "Commit 93c3f582. The item store now keeps each slot's spell, cooldown, category and category cooldown. start_cast_cooldowns takes the overrides (and the record's item entry) from the prototype's first slot naming the spell, whatever its trigger, as pickCooldowns does. ItemCast loses recovery_override_ms and category_recovery_override_ms, which nothing reads any more. Its category_override stays for IsSpellReady."
+   },
+   {
+    "id": "GAP-gm-mountup-full-mount",
+    "test": "gm_mountup_purges_the_mounting_interrupt_auras (world.rs tests)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (new mount_custom, GmMountUp arm)",
+    "summary": "Commit 08f7350a. GmMountUp now goes through mount_custom, the port of Unit::Mount(displayid, nullptr). A zero display mounts nothing; otherwise auras flagged AURA_INTERRUPT_FLAG_MOUNTING are purged, then the custom model is written. Classic's Unit::Mount sets no unit flag, so there was none to port."
+   },
+   {
+    "id": "GAP-delayed-cast-finish-timing",
+    "test": "a_projectiles_finish_waits_for_its_last_landing (cast_pipeline_tests.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs (DelayedFinish, CastState::delayed_finishes, finish_successful_cast), crates/world-core/src/world.rs (finish_landed_casts, airborne_flights, flight_airborne, forget_landed_flights)",
+    "summary": "Commits 2dc06844 and 9a65dc36 (clippy rename). While any landing of a cast's flight is still in the air, execute_cast now holds a DelayedFinish instead of running the finish tail; the script value stays in the flight's cell. land_traveling_spells runs it once the flight has landed, with the flight's value in scope. The tail is the discount-on-miss refund, OnSuccessfulFinish, the auto-attack stop and the encounter credit. A caster that left the world drops it."
+   },
+   {
+    "id": "REQUEST-spell_ready_core-split",
+    "test": "the_item_free_core_reads_every_cooldown_arm_as_the_full_check_does (crates/world-core/src/world/spell_ready.rs)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/spell_ready.rs (new, impl MapData), crates/world-core/src/world.rs",
+    "summary": "Commit 0ee3226b. Refactor with no behaviour change, so no red run. Final signature as requested: MapData::spell_ready_core(&self, unit: ObjectGuid, spell: &spells::SpellTemplate, now: Instant) -> bool. It and MapState::spell_ready share one body, MapData::spell_ready_as(unit, spell, item_entry: Option<u32>, category, now). MapState::spell_ready calls the core for an item-free cast and otherwise passes in the item arms (item_entry_of, slot category). school_locked_out moved to MapData. The passive exemption stays with the callers' !is_passive gates, as upstream keeps it in CheckCast: the core does not exempt passives, so BOT-BEHAVE's bot_pet_cast_ready must keep its own passive gate."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "MapState::spell_ready still reads the item's category from ItemCast.category_override (the slot the client chose). Upstream's IsSpellReady reads the prototype's first slot naming the spell, the same divergence just fixed in AddCooldown. The fix is to use ItemUseStore::slot_cooldowns there too (keeping the U204 rule) and drop ItemCast.category_override. Test an_item_slot_naming_no_category_keeps_the_spells_category_cooldown would need an item_store fixture.",
+   "GmCommand::Mount (`.mount <display>`, world.rs) and creature_mount (the scripted creature mount) still write the model through set_custom_mount without Unit::Mount's AURA_INTERRUPT_FLAG_MOUNTING purge or its zero-display guard. mount_custom now exists for them. HandleMountCommand does not exist in classic's Chat/*.cpp, so the provenance of `.mount` should be checked too.",
+   "A delayed cast whose targets all missed queues no flying landings in the port, so it still finishes at launch. Upstream also processes missed TargetInfos in handle_delayed after their flight time, so its finish and the miss-side procs come a flight later."
+  ],
+  "checks": "Gate run after the last code change. All passed: cargo fmt --check, taplo fmt --check, cargo nextest run --workspace, the bot-debug nextest, cargo test --workspace --doc, typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), parity drift and docgen --check. The three clippy runs (workspace, world-core --no-default-features, bot-debug) first failed on one clippy::similar_names lint (misses/missed). After the rename in 9a65dc36, cargo fmt --check and all three clippy runs passed again. The nextest and doc runs were not repeated after that rename, which is a local-variable change only. All 8 commits are SSH-signed (G). The scratch directory /scratch/omangos-agent-1 has been removed."
+ }
+]

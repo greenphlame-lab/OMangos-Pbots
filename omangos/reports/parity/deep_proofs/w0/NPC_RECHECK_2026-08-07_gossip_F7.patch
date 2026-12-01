@@ -1,0 +1,122 @@
+diff --git a/crates/world-core/src/npc.rs b/crates/world-core/src/npc.rs
+index a20bfc2d..49a5d5ed 100644
+--- a/crates/world-core/src/npc.rs
++++ b/crates/world-core/src/npc.rs
+@@ -105,6 +105,9 @@ pub struct GossipOption {
+     pub action_poi_id: u32,
+     /// Gating `conditions` entry (`0` = always shown).
+     pub condition_id: u32,
++    /// `gossip_menu_option.option_broadcast_text`: a `broadcast_text` id whose text replaces
++    /// `text` when set (`0` = none). upstream: `GossipMenuItems::option_broadcast_text`.
++    pub option_broadcast_text: u32,
+ }
+ 
+ /// A map marker a gossip option places ("show me the bank").
+@@ -283,7 +286,7 @@ impl NpcStore {
+         let options = sqlx::query(
+             "SELECT menu_id, id, option_icon, option_text, option_id, npc_option_npcflag, \
+                     action_menu_id, action_script_id, action_poi_id, box_coded, box_text, \
+-                    condition_id \
++                    condition_id, option_broadcast_text \
+              FROM vanilla.gossip_menu_option \
+              ORDER BY menu_id, id",
+         )
+@@ -313,6 +316,9 @@ impl NpcStore {
+                     action_poi_id: row.try_get::<i32, _>("action_poi_id")?.unsigned_abs(),
+                     box_coded: box_coded != 0,
+                     condition_id: row.try_get::<i32, _>("condition_id")?.unsigned_abs(),
++                    option_broadcast_text: row
++                        .try_get::<i32, _>("option_broadcast_text")?
++                        .unsigned_abs(),
+                 });
+         }
+ 
+diff --git a/crates/world-core/src/world/gossip_state.rs b/crates/world-core/src/world/gossip_state.rs
+index 79954ba3..1c8b6198 100644
+--- a/crates/world-core/src/world/gossip_state.rs
++++ b/crates/world-core/src/world/gossip_state.rs
+@@ -849,7 +849,11 @@ pub(crate) fn build_gossip(
+         // upstream: PrepareGossipMenu — `strOptionText = gossipMenu.option_text` then the
+         // `GetGossipMenuItemsLocale(MAKE_PAIR32(menuId, id))` override at
+         // `GetSession()->GetSessionDbLocaleIndex()`.
+-        let text = row.text.get(player.locale);
++        // upstream: PrepareGossipMenu prefers the option's BroadcastText (locale table skipped).
++        let text = match world.sim.ai_store.text(row.option_broadcast_text) {
++            Some(line) if row.option_broadcast_text != 0 => line.text.get(player.locale),
++            _ => row.text.get(player.locale),
++        };
+         let message = if condition_failed {
+             format!("{text} (GM ON)")
+         } else {
+@@ -972,7 +976,11 @@ pub(crate) fn build_go_gossip(
+         }
+         // Same locale resolution as the creature path: PrepareGossipMenu localises the option text
+         // before AddMenuItem regardless of whether the source is a unit or a gameobject.
+-        let text = row.text.get(player.locale);
++        // upstream: PrepareGossipMenu prefers the option's BroadcastText (locale table skipped).
++        let text = match world.sim.ai_store.text(row.option_broadcast_text) {
++            Some(line) if row.option_broadcast_text != 0 => line.text.get(player.locale),
++            _ => row.text.get(player.locale),
++        };
+         let message = if condition_failed {
+             format!("{text} (GM ON)")
+         } else {
+@@ -1719,4 +1727,58 @@ mod tests {
+             "the conversation-ending row credits the speak-to objective"
+         );
+     }
++
++    /// `row` with its `gossip_menu_option.option_broadcast_text` column set to `broadcast_text`.
++    fn with_option_broadcast_text(
++        row: crate::npc::GossipOption,
++        broadcast_text: u32,
++    ) -> crate::npc::GossipOption {
++        crate::npc::GossipOption {
++            option_broadcast_text: broadcast_text,
++            ..row
++        }
++    }
++
++    /// PROVER (NPC_RECHECK gossip#F7): an option row with `option_broadcast_text` set reads its text
++    /// from that `broadcast_text` row, not from `option_text` (menu 7208: "Friendly" vs the
++    /// BroadcastText "Friendly.").
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::PrepareGossipMenu` (:11672-11688)
++    /// `if (gossipMenu.option_broadcast_text) { ... strOptionText = bct->GetText(loc_idx, gender); }`
++    #[tokio::test]
++    async fn prover_gossip_f7_an_option_with_a_broadcast_text_reads_that_text() {
++        const MENU_ID: u32 = 7208;
++        const BROADCAST_TEXT: u32 = 9_731;
++        let row = with_option_broadcast_text(
++            crate::npc::GossipOption {
++                id: 0,
++                text: crate::locales::LocaleText::new("Friendly".to_owned()),
++                option_id: crate::npc::option::GOSSIP,
++                npc_flag: crate::world::npcflag::GOSSIP,
++                ..crate::npc::GossipOption::default()
++            },
++            BROADCAST_TEXT,
++        );
++        let mut fixture = TestMap::new().with_gossip_menu_options([(MENU_ID, vec![row])]);
++        fixture.map().sim.ai_store = std::sync::Arc::new(crate::ai::AiStore::with_texts([(
++            BROADCAST_TEXT,
++            crate::ai::AiText {
++                text: crate::locales::LocaleText::new("Friendly.".to_owned()),
++                chat_type: 0,
++                language: 0,
++            },
++        )]));
++        let player = fixture.spawn_player(|_| {});
++        let npc = fixture.spawn_creature(|creature| {
++            creature.npc_flags = crate::world::npcflag::GOSSIP;
++            creature.gossip_menu_id = MENU_ID;
++        });
++
++        super::prepare_gossip(fixture.map(), player, npc, MENU_ID, false);
++        assert_eq!(
++            gossip_options_sent(&mut fixture, player),
++            vec!["Friendly."],
++            "the option's broadcast_text row supplies its text"
++        );
++    }
+ }

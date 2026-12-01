@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.mail SET sender_guid = $2, receiver_guid = $3, cod = 0, deliver_time = $4, expire_time = $5, checked = $6, message_type = $7 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int4",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f60e47c66ba708361a66c9d9facf6e9633e3daf30fc96d49ca18c418b7011f0d"
+}

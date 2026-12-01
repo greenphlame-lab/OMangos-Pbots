@@ -1,0 +1,832 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.name AS \"name!\", t.minlevel AS \"minlevel!\", t.maxlevel AS \"maxlevel!\", t.minlevelhealth AS \"minlevelhealth!\", t.minlevelmana AS \"minlevelmana!\", t.faction AS \"faction!\", t.family AS \"family!\",\n                  t.displayid1 AS \"displayid1!\", t.displayid2 AS \"displayid2!\", t.displayid3 AS \"displayid3!\", t.displayid4 AS \"displayid4!\",\n                  t.displayidprobability1 AS \"displayidprobability1!\", t.displayidprobability2 AS \"displayidprobability2!\", t.displayidprobability3 AS \"displayidprobability3!\", t.displayidprobability4 AS \"displayidprobability4!\",\n                  t.healthmultiplier::real AS \"healthmultiplier!\",\n                  t.powermultiplier::real AS \"powermultiplier!\",\n                  t.scale AS \"scale!\", t.minmeleedmg::real AS \"minmeleedmg!\",\n                  t.minrangeddmg::real AS \"minrangeddmg!\", t.maxrangeddmg::real AS \"maxrangeddmg!\",\n                  t.maxmeleedmg::real AS \"maxmeleedmg!\",\n                  t.meleebaseattacktime AS \"meleebaseattacktime!\", t.rangedbaseattacktime AS \"rangedbaseattacktime!\", t.unitclass AS \"unitclass!\", t.npcflags AS \"npcflags!\", t.scriptname AS \"scriptname!\",\n                  t.spelllist AS \"spelllist!\",\n                  t.unitflags AS \"unitflags!\", t.dynamicflags AS \"dynamicflags!\", t.armor AS \"armor!\", t.rank AS \"rank!\", t.pursuit AS \"pursuit!\", t.leash AS \"leash!\",\n                  t.resistanceholy AS \"resistanceholy!\", t.resistancefire AS \"resistancefire!\", t.resistancenature AS \"resistancenature!\",\n                  t.resistancefrost AS \"resistancefrost!\", t.resistanceshadow AS \"resistanceshadow!\", t.resistancearcane AS \"resistancearcane!\",\n                  t.damageschool AS \"damageschool!\",\n                  t.lootid AS \"lootid!\", t.minlootgold AS \"minlootgold!\", t.maxlootgold AS \"maxlootgold!\", t.extraflags AS \"extraflags!\", t.civilian AS \"civilian!\", t.racialleader AS \"racialleader!\", t.regeneratestats AS \"regeneratestats!\",\n                  t.creaturetypeflags AS \"creaturetypeflags!\",\n                  t.creaturetype AS \"creaturetype!\", t.experiencemultiplier::real AS \"experiencemultiplier!\",\n                  t.staticflags1 AS \"staticflags1!\", t.staticflags2 AS \"staticflags2!\", t.staticflags3 AS \"staticflags3!\", t.staticflags4 AS \"staticflags4!\",\n                  t.gossipmenuid AS \"gossipmenuid!\", t.trainertype AS \"trainertype!\", t.trainerclass AS \"trainerclass!\", t.trainerrace AS \"trainerrace!\",\n                  t.trainertemplateid AS \"trainertemplateid!\", t.trainerspell AS \"trainerspell!\", t.vendortemplateid AS \"vendortemplateid!\", t.pickpocketlootid AS \"pickpocketlootid!\", t.skinninglootid AS \"skinninglootid!\",\n                  t.damagemultiplier::real AS \"damagemultiplier!\",\n                  t.damagevariance::real AS \"damagevariance!\",\n                  t.armormultiplier::real AS \"armormultiplier!\",\n                  t.strengthmultiplier::real AS \"strengthmultiplier!\"\n           FROM plugins.creature_template_all t\n           WHERE t.entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Bpchar",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "minlevel!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "minlevel"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "maxlevel!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "maxlevel"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "minlevelhealth!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "minlevelhealth"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "minlevelmana!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "minlevelmana"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "faction!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "faction"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "family!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "family"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "displayid1!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid1"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "displayid2!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid2"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "displayid3!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid3"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "displayid4!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid4"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "displayidprobability1!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayidprobability1"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "displayidprobability2!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayidprobability2"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "displayidprobability3!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayidprobability3"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "displayidprobability4!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayidprobability4"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "healthmultiplier!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "healthmultiplier"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "powermultiplier!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "powermultiplier"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "scale!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "scale"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "minmeleedmg!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "minmeleedmg"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "minrangeddmg!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "minrangeddmg"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "maxrangeddmg!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "maxrangeddmg"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "maxmeleedmg!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "maxmeleedmg"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "meleebaseattacktime!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "meleebaseattacktime"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "rangedbaseattacktime!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "rangedbaseattacktime"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "unitclass!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "unitclass"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "npcflags!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "npcflags"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "scriptname!",
+        "type_info": "Bpchar",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "scriptname"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "spelllist!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "spelllist"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "unitflags!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "unitflags"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "dynamicflags!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "dynamicflags"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "armor!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "armor"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "rank!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "pursuit!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "pursuit"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "leash!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "leash"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "resistanceholy!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "resistanceholy"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "resistancefire!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "resistancefire"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "resistancenature!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "resistancenature"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "resistancefrost!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "resistancefrost"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "resistanceshadow!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "resistanceshadow"
+          }
+        }
+      },
+      {
+        "ordinal": 39,
+        "name": "resistancearcane!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "resistancearcane"
+          }
+        }
+      },
+      {
+        "ordinal": 40,
+        "name": "damageschool!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "damageschool"
+          }
+        }
+      },
+      {
+        "ordinal": 41,
+        "name": "lootid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "lootid"
+          }
+        }
+      },
+      {
+        "ordinal": 42,
+        "name": "minlootgold!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "minlootgold"
+          }
+        }
+      },
+      {
+        "ordinal": 43,
+        "name": "maxlootgold!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "maxlootgold"
+          }
+        }
+      },
+      {
+        "ordinal": 44,
+        "name": "extraflags!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "extraflags"
+          }
+        }
+      },
+      {
+        "ordinal": 45,
+        "name": "civilian!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "civilian"
+          }
+        }
+      },
+      {
+        "ordinal": 46,
+        "name": "racialleader!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "racialleader"
+          }
+        }
+      },
+      {
+        "ordinal": 47,
+        "name": "regeneratestats!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "regeneratestats"
+          }
+        }
+      },
+      {
+        "ordinal": 48,
+        "name": "creaturetypeflags!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "creaturetypeflags"
+          }
+        }
+      },
+      {
+        "ordinal": 49,
+        "name": "creaturetype!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "creaturetype"
+          }
+        }
+      },
+      {
+        "ordinal": 50,
+        "name": "experiencemultiplier!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "experiencemultiplier"
+          }
+        }
+      },
+      {
+        "ordinal": 51,
+        "name": "staticflags1!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "staticflags1"
+          }
+        }
+      },
+      {
+        "ordinal": 52,
+        "name": "staticflags2!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "staticflags2"
+          }
+        }
+      },
+      {
+        "ordinal": 53,
+        "name": "staticflags3!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "staticflags3"
+          }
+        }
+      },
+      {
+        "ordinal": 54,
+        "name": "staticflags4!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "staticflags4"
+          }
+        }
+      },
+      {
+        "ordinal": 55,
+        "name": "gossipmenuid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "gossipmenuid"
+          }
+        }
+      },
+      {
+        "ordinal": 56,
+        "name": "trainertype!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "trainertype"
+          }
+        }
+      },
+      {
+        "ordinal": 57,
+        "name": "trainerclass!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "trainerclass"
+          }
+        }
+      },
+      {
+        "ordinal": 58,
+        "name": "trainerrace!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "trainerrace"
+          }
+        }
+      },
+      {
+        "ordinal": 59,
+        "name": "trainertemplateid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "trainertemplateid"
+          }
+        }
+      },
+      {
+        "ordinal": 60,
+        "name": "trainerspell!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "trainerspell"
+          }
+        }
+      },
+      {
+        "ordinal": 61,
+        "name": "vendortemplateid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "vendortemplateid"
+          }
+        }
+      },
+      {
+        "ordinal": 62,
+        "name": "pickpocketlootid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "pickpocketlootid"
+          }
+        }
+      },
+      {
+        "ordinal": 63,
+        "name": "skinninglootid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "skinninglootid"
+          }
+        }
+      },
+      {
+        "ordinal": 64,
+        "name": "damagemultiplier!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "damagemultiplier"
+          }
+        }
+      },
+      {
+        "ordinal": 65,
+        "name": "damagevariance!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "damagevariance"
+          }
+        }
+      },
+      {
+        "ordinal": 66,
+        "name": "armormultiplier!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "armormultiplier"
+          }
+        }
+      },
+      {
+        "ordinal": 67,
+        "name": "strengthmultiplier!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "strengthmultiplier"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "11b3b170ff579ecb061803910b651c1db081d5a3436efd51127ef995a7bd250a"
+}

@@ -1,0 +1,94 @@
+[
+ {
+  "branch": "fix/deep-gap53-cast",
+  "head": "2d7488ad7ef2bfe63231189fa78334c3cb9edb90",
+  "fixed": [
+   {
+    "id": "GAP-timed-channel-readers (gap follow-up 52)",
+    "test": "world::cast_pipeline_tests::{a_school_lockout_reaches_a_timed_channel, combat_breaks_a_timed_non_combat_channel, losing_the_item_breaks_a_timed_channel_that_needs_it, a_cast_flight_breaks_a_timed_channel_unless_it_flies_the_rider, a_silence_reaches_the_channel_slot_on_its_own_merits, the_channel_flags_reach_a_timed_channel, a_hit_pushes_a_timed_channel_back_or_cancels_it, a_timed_channel_at_a_unit_is_interrupted_with_the_rest, a_timed_channel_holds_movement_but_is_no_cast_to_the_ai, a_scripts_channel_test_sees_a_timed_channel, a_triggered_channel_takes_the_slot_from_a_timed_one, finishing_the_channel_slot_ends_a_timed_channel_unlanded}",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, world/aura_state.rs, world/battlegrounds.rs, world/taxi_state.rs, world/cast_pipeline_tests.rs (commit aa5734e6)",
+    "summary": "Real gap. New MapState::channel_slot_spell answers GetCurrentSpell(CURRENT_CHANNELED_SPELL), and channel_slot_interrupt_flags gives its flags. Reached now: school lockout, non-combat break, item requirement, cast flight, CMSG_CANCEL_AURA, InterruptSpellsWithChannelFlags, unit conditions IS_CHANNELING and IS_INTERRUPTIBLE, ScriptCtx::is_channeling, the pet's excluded channel, the spirit healer timer, InterruptSpellsCastedOnMe, the forMovement read, FinishSpell, and the damage sweep (cancel, Delayed, DAMAGE break). The silence arm now walks the slots, so a silenced bar no longer takes a channel the silence does not prevent. A resisted pushback no longer returns past the channel arm. A triggered channel takes the slot from a timed one. Left unchanged on purpose: Spell::update's MOVING channel flag and IsChannelActive readers (CHANNELING state only), and IsNonMeleeSpellCasted readers (a flagged channel does not count). The last two finish tests were added after the fix and were not seen red."
+   },
+   {
+    "id": "GAP-ai-slot-taking (gap follow-up 52)",
+    "test": "world::cast_pipeline_tests::an_ai_cast_takes_its_slot_from_a_channel_it_is_not_held_by, a_channelling_creature_is_held_from_combat_actions",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, world/cast_pipeline_tests.rs (commit 779020c4)",
+    "summary": "Real gap. start_creature_cast's SetCurrentCastedSpell break now runs for every cast past the checks. DoCastSpellIfCan, ScriptCtx::cast, CanExecuteCombatAction and the totem pulse now ask is_non_melee_spell_casted, so a plain channel holds the AI while a triggered or flagged one does not. CAST_INTERRUPT_PREVIOUS uses InterruptNonMeleeSpells. Only the first test failed before the fix; a_channelling_creature_is_held_from_combat_actions already passed, and it is a regression pin for the plain-channel case. The totem gate change has no test of its own."
+   },
+   {
+    "id": "GAP-creature-melee-and-autorepeat-slots (gap follow-up 52)",
+    "test": "world::cast_pipeline_tests::a_creatures_on_next_swing_spell_waits_for_the_swing_and_takes_its_place, the_melee_slot_empties_as_a_cast_slot_does, a_creatures_auto_repeat_spell_takes_the_slot_and_fires_on_the_ranged_timer, a_moving_creature_holds_its_auto_repeat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, world/cast_state.rs, world/cast_pipeline_tests.rs (commit 707d9617)",
+    "summary": "Real gap, and wider than filed. Prepare's condition is the slot, not the timer, so the fix also changes INSTANT creature on-next-swing spells, not only timed ones. Live data: the creature AI tables name 112 instant and 2 timed such spells, and no auto-repeat spell; script-cast spells were not counted. Those 112 used to land at once with the white swing beside them; now each waits for the next swing and replaces it. New CastState::melee_slot holds the spell and the main-hand swing runs its Spell::cast in the swing's place; a refused cast lets the swing run. The slot is emptied by a new melee spell, the next DoCastSpellIfCan, MeleeAttackStop, a silence, or a lost target. Creature auto-repeat arms melee.auto_repeat, breaks by the running spell's flag, and holds fire while moving. No existing test pinned the instant behaviour. Not live-verified."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "A timed channel in CastState::pending (a plain channel waiting out its cast time) is read as a generic cast. The damage sweep's channel arm and the channel flags do not reach it, casting_holds_movement reads its InterruptFlags where upstream's channel arm does not, and a new flagged channel does not break it, though upstream's same-slot InterruptSpell would.",
+   "A triggered channel with a cast time waits in cast.delayed_triggered, where upstream's Spell::Prepare (:3090-3092) puts it in the channel slot at once. No channel-slot reader reaches it.",
+   "A player's next_swing_spell is removed only by the swing and the item check. Unit::MeleeAttackStop's InterruptSpell(CURRENT_MELEE_SPELL) (:6403) and HandleAuraModSilence's melee arm have no player port, so a queued Heroic Strike survives stopping the attack.",
+   "begin_cast cancels a running auto-repeat by the NEW spell's SPELL_ATTR_EX3_CASTING_CANCELS_AUTOREPEAT. Upstream reads the RUNNING spell's flag (Unit.cpp:4245, :4265). The creature path now reads it correctly (cast_slot_breaks_auto_repeat); the player path does not.",
+   "update_auto_repeat holds a shot only for CastState::pending. Upstream's IsNonMeleeSpellCasted(false, false, true) also counts a running untriggered channel, and the forAutoIgnore re-check is not ported.",
+   "HandleAuraModSilence's walk also covers CURRENT_AUTOREPEAT_SPELL; the port's silence arm does not, for player or creature.",
+   "unit_is_casting (world.rs), SELECT_FLAG_CASTING (select_attacking.rs:308) and EVENT_T_TARGET_CASTING read channels.contains_key, so triggered and flagged channels count as casting where upstream's IsNonMeleeSpellCasted does not. non_melee_spell_casted (world.rs, the duplicate near :105163) also ignores the triggered flag.",
+   "Out of bounds for this task: map_data_reads.rs:321, :2696, :2708 and bot_ops.rs:3308, :3410 read cast.channels directly and do not see a timed channel beside the bar. They belong to the peer session.",
+   "The dbscript cast (world.rs, begin_creature_cast_timed_at in the SCRIPT_COMMAND_CAST_SPELL arm) and possessed_cast are raw upstream (Unit::CastSpell, new Spell) but do not set next_raw_cast, so a running bar refuses them with SPELL_IN_PROGRESS where upstream takes the slot.",
+   "Charm's charmed->InterruptSpell(CURRENT_MELEE_SPELL) (Unit.cpp:11617-11618) has no arm for CastState::melee_slot. MeleeAttackStop covers a creature that was attacking; a charmed creature holding a melee spell but not attacking keeps it. Charm code was out of bounds.",
+   "fire_auto_shot runs execute_cast(triggered = true), so an auto-repeat spell with a cast time lands after that cast time. Upstream's TRIGGERED_AUTOREPEAT Spell::update never casts one with m_timer > 0. This affects any auto-repeat spell with a cast time, for players as well as creatures; the creature AI tables name no auto-repeat spell."
+  ],
+  "checks": "All green on the code at HEAD 2d7488ad (working tree staged-identical, then committed): cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy, cargo nextest run --workspace (8755 passed, 227 skipped), the bot-debug nextest (6365 passed, 148 skipped), typos, ast-grep scan, check_upstream_bug_refs.py, parity drift (0 errors, 0 warnings), docgen --check. No ignored tests were run. Not run: cargo test --workspace --doc and cargo check --workspace (not on this task's list). Four commits are signed (G). Nothing is live-verified. No UPSTREAM_BUGS.md entry was needed. /scratch/omangos-agent-1 was deleted; the target dir /scratch/omangos-fix-1 was kept."
+ },
+ {
+  "branch": "fix/deep-gap53-formation",
+  "head": "7cb96e70",
+  "fixed": [
+   {
+    "id": "GAP-idle-formation-followers-no-generator",
+    "test": "the_followers_of_an_idle_formation_trail_its_master, a_follower_placed_late_takes_its_idle_formation_slot, the_followers_of_an_idle_formation_trail_a_promoted_master, a_fighting_follower_keeps_its_chase_over_its_idle_formation_slot, a_charmed_follower_stays_on_its_charmer (red only by mutation: drop the has_master guard), a_formation_follow_waits_under_what_is_pushed_over_the_default, a_moved_formation_slot_is_walked_to_with_the_master_standing_still",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/motion/motion_master.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 09d574fc. Followers of a movement-type-0 formation now take a follow off the master at their slot on refresh_group_formation and when any member is placed. respace_formation moves that slot and walks to it (FollowGenerator recompute flag = GetRecomputePosition). Upstream's Clear(false,true) in SetFollowersMaster stops a fighting follower and pulls a charmed one off its charmer, so that is documented, not mirrored: new entry U?? 'A formation event takes a follower out of its fight or its charm'. set_formation_follow replaces the default under any transient. Updated a_spawned_master_of_an_idle_formation_stands_idle and a_promoted_master_of_an_idle_formation_stands_idle, which pinned followers on their own wander."
+   },
+   {
+    "id": "GAP-formation-switch-restarts-patrol",
+    "test": "a_new_formation_shape_does_not_restart_the_patrol, a_new_shape_reaches_wandering_and_idle_followers",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/wander_state.rs",
+    "summary": "Commit 02fe7301. SCRIPT_COMMAND_SPAWN_GROUP 100/101, .npc formation switch and also .npc formation reset (same SwitchFormation path, not on the original list) now call respace_formation instead of refresh_group_formation, so a patrol keeps its cursor and followers' offset paths move under them. The re-space also carries the random-shape turn to a wanderer's followers (WanderFormation::set_shape)."
+   },
+   {
+    "id": "GAP-script-formation-slot-not-left-at-uncharm",
+    "test": "a_freed_script_follower_leaves_its_ring, a_freed_script_leader_hands_its_ring_on, a_script_lead_passed_on_mid_fight_leaves_the_new_leader_on_its_chase",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/motion/motion_master.rs",
+    "summary": "Commit 80832208. leave_formation_after_charm now handles script slots: a member leaves the ring, and a leader hands it to its first living member, who keeps no follow (TrySetNewMaster on a dynamic formation starts no master movement). Others and charmed players retarget from their held slots. Deliberate difference: the handover is immediate rather than deferred home as OnDeath defers it. No master movement starts, and a fight runs on over the follows, so nothing observable differs. The doc comment says so."
+   },
+   {
+    "id": "GAP-formation-remove-initialize-kept-ai",
+    "test": "leaving_a_formation_at_the_uncharm_rebuilds_a_kept_ai_creatures_motion, leaving_a_formation_at_the_uncharm_keeps_the_crowd_control_motion",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 80832208. uncharm now frees the slot first and runs rebuild_uncharmed_motion for any creature that left a formation, including a kept-AI or possessed one, which is FormationData::Remove's Initialize. Upstream's Initialize also wipes the crowd control Uncharm just rebuilt, so that is documented, not mirrored: new entry U?? 'A creature leaving a formation at the uncharm loses its crowd-control motion'. Only the kept-AI (non-possess) path has a test; the possess branch of the condition is untested."
+   },
+   {
+    "id": "GAP-combat-exit-dead-master",
+    "test": "a_player_with_a_dead_charmer_runs_the_combat_exit_check_himself",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit c777623a. combat_exit_check now returns only for a living master on the map (master_of / has_living_master = Unit::GetMaster plus CombatManager.cpp's !master || !IsAlive() exception)."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "A script formation leader that DIES still dissolves its ring (script_leave_creature_group, world.rs: 'Removing the leader dissolves the whole group'). Upstream's FormationData::OnDeath promotes via TrySetNewMaster, deferred home in combat. leave_script_formation_after_charm now does this for the uncharm path only; the death path could share it.",
+   "A waypoint formation (type 2/4) whose path is missing or too short still leaves its followers with no formation motion: refresh_group_formation and respace_formation return at formation_cycle None, while upstream's SetFollowersMaster seats them regardless of the master's motion.",
+   "A formation follower freed from a PetAI charm by a charmer with no slot keeps its slot but goes to default motion (no patrol path, wander slot or follow) until the next formation pass. Not confirmed against upstream's motion stack across the charm; checked only by reading Initialize.",
+   "Patrol and wander followers walk offset copies, so a script that walks a type-2/4 master off its path leaves them on the copies. Upstream's generator trails the live master. This is the existing port design, noted in rebuild_uncharmed_motion's comment; only type-0 followers now trail the live master.",
+   "Grid-activated patrol formations: load-time refresh_group_formation only sees members already on the map, and place_creature's late seat covers only idle formations. I did not check whether a patrol formation whose members arrive through grid activation ever starts its followers."
+  ],
+  "checks": "All requested checks passed at HEAD 7cb96e70:\n- cargo fmt --check, taplo fmt --check\n- clippy --workspace --all-targets\n- clippy -p world-core --no-default-features\n- clippy with the bot-debug feature across the five crates\n- nextest --workspace: 8752 passed, 227 skipped\n- nextest with bot-debug: 6362 passed, 148 skipped\n- typos, ast-grep scan\n- check_upstream_bug_refs.py: 102 refs, 0 mismatches\n- parity drift: 0 errors, 0 warnings\n- docgen --check (extra)\n\nNot run: cargo test --workspace --doc. No ignored tests were run.\n\nAll five commits are SSH-signed (G). The agent socket already in the shell environment was live, so no socket search was needed. Each new test was seen failing on its assertion before its fix, except a_charmed_follower_stays_on_its_charmer, which passed before the fix and was confirmed by mutation (dropping the has_master guard turns it red), and the two MotionMaster unit tests, written with the fix and never run red. Nothing was live-verified on a running server. /scratch/omangos-agent-0 is deleted; the shared target dir /scratch/omangos-fix-0 is left in place. Two new '## U??' entries were added to docs/porting/UPSTREAM_BUGS.md, to be numbered at merge."
+ }
+]

@@ -1,0 +1,121 @@
+diff --git a/crates/world-core/src/world/gossip_state.rs b/crates/world-core/src/world/gossip_state.rs
+index 79954ba3..b2e7a877 100644
+--- a/crates/world-core/src/world/gossip_state.rs
++++ b/crates/world-core/src/world/gossip_state.rs
+@@ -1159,13 +1159,12 @@ pub(crate) fn gossip_select(
+         npc::option::GOSSIP => {
+             // Positive action menus open a submenu, negative ones close, zero stays.
+             if option.action_menu_id > 0 {
+-                prepare_gossip(
+-                    world,
+-                    player_guid,
+-                    giver,
+-                    option.action_menu_id.unsigned_abs(),
+-                    false,
+-                );
++                // upstream: PrepareGossipMenu's `canSeeQuests = menuId ==
++                // GetDefaultGossipMenuForSource(pSource)` — a row leading back to the giver's
++                // own default menu rebuilds it as the top level.
++                let menu = option.action_menu_id.unsigned_abs();
++                let top_level = menu == world.default_gossip_menu_of(giver);
++                prepare_gossip(world, player_guid, giver, menu, top_level);
+             } else if option.action_menu_id < 0 {
+                 close_gossip(world, player_guid);
+                 // A dead-end dialog line is the "speak to" half of a kill-or-speak objective: the
+@@ -1719,4 +1718,96 @@ mod tests {
+             "the conversation-ending row credits the speak-to objective"
+         );
+     }
++
++    /// A friendly-faction fixture: the player's race template and the NPC template coincide, so
++    /// `can_interact`'s reaction test passes.
++    fn friendly_fixture(fixture: TestMap) -> TestMap {
++        fixture.with_dbc(|dbc| {
++            dbc.push_race(1, 49, 50, 1);
++            dbc.push_faction_template(1, 10, 0b01, 0b01, 0);
++        })
++    }
++
++    /// `(options, quests)` of the last `SMSG_GOSSIP_MESSAGE` sent to `who`, if any.
++    fn last_gossip(
++        fixture: &mut TestMap,
++        who: ObjectGuid,
++    ) -> Option<(
++        Vec<wire::messages::GossipOption>,
++        Vec<wire::messages::QuestOption>,
++    )> {
++        fixture
++            .drain_packets(who)
++            .into_iter()
++            .filter_map(|out| match out {
++                Outgoing::Packet { opcode, body } if opcode == wire::SMSG_GOSSIP_MESSAGE => {
++                    match wire::messages::parse_server(opcode.get(), &body) {
++                        Ok(wire::messages::ServerPacket::GossipMessage {
++                            options, quests, ..
++                        }) => Some((options, quests)),
++                        _ => None,
++                    }
++                }
++                _ => None,
++            })
++            .next_back()
++    }
++
++    /// PROVER (NPC_RECHECK gossip#F10): a GOSSIP submenu row that leads back to the giver's own
++    /// default menu rebuilds it as the top-level menu, quest list included.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::PrepareGossipMenu` (:11527)
++    /// `canSeeQuests = menuId == GetDefaultGossipMenuForSource(pSource)`; the GOSSIP select arm
++    /// (:11826-11830) calls `PrepareGossipMenu(pSource, m_gAction_menu)`.
++    #[tokio::test]
++    async fn prover_gossip_f10_a_back_row_to_the_default_menu_keeps_the_quest_list() {
++        const ROOT: u32 = 1323;
++        const SUB: u32 = 1324;
++        const GIVER: u32 = 900;
++        const QUEST: u32 = 77;
++        const FLAGS: u32 = 0x0001 | 0x0002;
++        let row = |action_menu_id: i32| crate::npc::GossipOption {
++            id: 0,
++            text: crate::locales::LocaleText::new("More.".to_owned()),
++            option_id: crate::npc::option::GOSSIP,
++            npc_flag: 0x0001,
++            action_menu_id,
++            ..crate::npc::GossipOption::default()
++        };
++        let fixture = TestMap::new()
++            .with_gossip_menu_options([
++                (ROOT, vec![row(i32::try_from(SUB).unwrap_or(0))]),
++                (SUB, vec![row(i32::try_from(ROOT).unwrap_or(0))]),
++            ])
++            .with_creature_quests(
++                [crate::quests::QuestTemplate {
++                    entry: QUEST,
++                    title: "Q".to_owned(),
++                    max_level: 255,
++                    ..crate::quests::QuestTemplate::default()
++                }],
++                [(GIVER, vec![QUEST])],
++            );
++        let mut fixture = friendly_fixture(fixture);
++        let player = fixture.spawn_player(|player| player.race = 1);
++        let giver = fixture.spawn_creature(|creature| {
++            creature.entry = GIVER;
++            creature.faction = 1;
++            creature.npc_flags = FLAGS;
++            creature.gossip_menu_id = ROOT;
++        });
++
++        super::gossip_hello(fixture.map(), player, giver);
++        let (_, root_quests) = last_gossip(&mut fixture, player).expect("root menu sent");
++        assert_eq!(root_quests.len(), 1, "precondition: the root lists the quest");
++        super::gossip_select(fixture.map(), player, giver, 0);
++        let _ = last_gossip(&mut fixture, player).expect("submenu sent");
++        super::gossip_select(fixture.map(), player, giver, 0);
++        let (_, back_quests) = last_gossip(&mut fixture, player).expect("root re-sent");
++        assert_eq!(
++            back_quests.len(),
++            1,
++            "the default menu reached through a back row lists the giver's quests again"
++        );
++    }
+ }

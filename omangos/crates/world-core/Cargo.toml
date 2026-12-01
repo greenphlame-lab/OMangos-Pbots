@@ -1,0 +1,70 @@
+[package]
+name        = "world-core"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "The vanilla gameplay core: entities, maps, and the in-world session graph."
+publish     = false
+
+[lints]
+workspace = true
+
+[features]
+# `playerbots` (default-on) gates the server-side bot integration: the `bot_host` seam here and the
+# in-map tick hook. `plugins` (off by default — a tool/test pays nothing; the world server enables
+# it) gates the WASM plugin dispatch seam + the `run_map` event hook; the host runtime itself lives
+# in the separate `wasm-host` crate. Build without bots via `--no-default-features`.
+default = ["playerbots"]
+# `inspect` (off by default here — the world server enables it in its own `default`) gates the
+# read-only inspection DTOs (`inspect` module): the neutral, dependency-free vocabulary the bot host
+# and the proto/admin layer both project through. A build without it drops the inspection surface.
+inspect = []
+# `bot-debug` (off by default — dev builds opt in through `vanilla-world`'s `bot-debug`) compiles in
+# the bot-brain half of the inspection surface: the `BotHost` brain methods (`list_bots` /
+# `snapshot_bot` / `set_trace_enabled`), the per-map brain-stream subscribers, the `ListBots` /
+# `InspectBot` / `WatchBot` routes, and the spatial-overlay seam reads (`MapAccess::unit_move_path`
+# / `bot_travel_route`). The non-bot inspection (maps, entities, bot counts) stays on `inspect`.
+bot-debug = ["inspect", "playerbots"]
+# `metrics` (off by default — the world server's opt-in `metrics` feature enables it) compiles in the
+# Prometheus instrumentation: tick histograms, login/logout + gameplay counters, and the session
+# atomic the binary's sampler publishes as a gauge. Only the lightweight `metrics` facade is added;
+# the exporter lives in `observability`, behind the binary. See docs/design/metrics-prometheus.md.
+metrics    = ["dep:metrics"]
+playerbots = []
+plugins    = []
+# `testkit` (test-only; `content` enables it from its dev-dependencies) exposes `world::testkit`, a
+# database-free in-memory map that drives native creature scripts through a real `ScriptCtx`, so a
+# content script's hooks can be tested end to end. Never enabled by a shipped binary.
+testkit = []
+
+[dependencies]
+db           = { path = "../db" }
+dbc          = { path = "../dbc" }
+foldhash     = { workspace = true }
+hdrhistogram = { workspace = true }
+jiff         = { workspace = true }
+metrics      = { workspace = true, optional = true }
+nav          = { path = "../nav" }
+nav-geom     = { workspace = true }
+parking_lot  = { workspace = true }
+rand         = { workspace = true }
+serde        = { workspace = true }
+serde_json   = { workspace = true }
+shared       = { path = "../shared" }
+sqlx         = { workspace = true }
+terrain      = { workspace = true }
+thiserror    = { workspace = true }
+tokio        = { workspace = true, features = ["rt", "sync", "time"] }
+tokio-util   = { workspace = true }
+tracing      = { workspace = true }
+wire         = { workspace = true }
+wow_dbc      = { workspace = true }
+
+[dev-dependencies]
+anyhow = { workspace = true }
+# `Vec3`, to anchor a fixture WMO liquid grid in the liquid-lookup tests.
+glam = { workspace = true }
+# `test-util` for the paused clock: the shutdown-countdown tests walk a ten-minute cadence, which
+# only stays a unit test if time is virtual.
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+toml  = { workspace = true }

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT gb.guid AS \"guid!\", gb.event1 AS \"event1!\", gb.event2 AS \"event2!\"\n               FROM vanilla.gameobject_battleground gb\n               JOIN vanilla.gameobject g ON g.guid = gb.guid\n               WHERE g.map = $1 AND (gb.event1 < 15 OR gb.event1 = 63 OR gb.event1 = 64)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_battleground",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event1!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_battleground",
+            "name": "event1"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "event2!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_battleground",
+            "name": "event2"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b62517febcf05e143ea44956a0750d1be6ca1c535d29ac67b6df03f2999faa76"
+}

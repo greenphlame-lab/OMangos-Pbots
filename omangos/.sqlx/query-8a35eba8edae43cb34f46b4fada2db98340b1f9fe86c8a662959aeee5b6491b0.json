@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT won AS \"won!\", COALESCE(SUM(bid), 0) AS \"total!\"\n                   FROM vanilla.ai_playerbot_ahbot_history\n                   WHERE auction_house = $1 AND won IN (1, 2)\n                   GROUP BY won",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "won!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.ai_playerbot_ahbot_history",
+            "name": "won"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "8a35eba8edae43cb34f46b4fada2db98340b1f9fe86c8a662959aeee5b6491b0"
+}

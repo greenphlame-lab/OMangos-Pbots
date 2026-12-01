@@ -1,0 +1,28 @@
+diff --git a/crates/content/src/lib.rs b/crates/content/src/lib.rs
+index 3fdf916a..9b70b338 100644
+--- a/crates/content/src/lib.rs
++++ b/crates/content/src/lib.rs
+@@ -2062,6 +2062,23 @@ mod spell_script_bindings {
+         }
+     }
+ 
++    /// Upstream cf284a158 unbinds 27978 from `spell_shroud_of_death`: the Tanaris/Dungeon Set 2
++    /// ghost NPCs (addon auras `27614 27978`) are hidden by 27614's type-5 invisibility, which the
++    /// Ghost Revealer detects, not by the alive-invisible flag. The script stays registered by
++    /// name only.
++    #[test]
++    fn shroud_of_death_27978_carries_no_alive_invisible_script() {
++        let registry = crate::registry();
++        assert!(
++            registry.aura_script_by_name("spell_shroud_of_death").is_some(),
++            "the InvisibleForAlive script itself stays registered by name"
++        );
++        assert!(
++            registry.aura_script(27_978).is_none(),
++            "27978 must not bind InvisibleForAlive: upstream relies on 27614's invisibility instead"
++        );
++    }
++
+     #[test]
+     fn fire_blossom_spell_scripts_row_binds_the_native_aura_script() {
+         // Arrange — migration 0011 mirrors the current upstream spell.sql row.

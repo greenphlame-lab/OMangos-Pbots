@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET name = $1, at_login_flags = at_login_flags & ~$2 WHERE guid = $3 AND account_id = $4 AND (at_login_flags & $2) = $2 AND NOT EXISTS (SELECT 1 FROM vanilla.character WHERE lower(name) = lower($1))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "995a567adda9f1c0b6b040299e898071eb047519b017c76e7ced1f7260ee9e6f"
+}

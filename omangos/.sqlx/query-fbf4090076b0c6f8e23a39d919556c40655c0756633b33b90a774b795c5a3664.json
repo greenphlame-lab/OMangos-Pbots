@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, bg_template FROM vanilla.battlemaster_entry",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.battlemaster_entry",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bg_template",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.battlemaster_entry",
+            "name": "bg_template"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "fbf4090076b0c6f8e23a39d919556c40655c0756633b33b90a774b795c5a3664"
+}

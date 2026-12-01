@@ -1,0 +1,533 @@
+{
+ "find:a20": {
+  "findings": [
+   {
+    "id": "a20-01",
+    "title": "Charged proc auras of every 'plain' aura kind never lose charges: Shield Block, Redoubt, Improved Shadow Bolt, Stormstrike, Enrage and Hemorrhage last their full duration",
+    "severity": "major",
+    "claim": "In C++, any aura kind not listed in AuraProcHandler[] is &Unit::HandleNULLProc, which returns SPELL_AURA_PROC_OK. The generic ProcDamageAndSpellFor walk then drops one charge from every charged holder whose proc check passed. The Rust walk only looks at aura kinds 42/43 (proc_trigger_auras), 4 (dummy_aura_procs), 138/22 (charge_only_aura_procs) and auras with a registered AuraScript. A charged aura of any other kind never spends a charge on a proc, so it lasts its whole duration.",
+    "cpp": "UnitAuraProcHandler.cpp:31-226 (AuraProcHandler[] has HandleNULLProc for 171 aura kinds). Unit.h:2204 HandleNULLProc returns SPELL_AURA_PROC_OK. UnitAuraProcHandler.cpp ProcDamageAndSpellFor (~:452-509): procResult = AuraProcHandler[m_auraname](execData); on OK, `if (useCharges && procSuccess && anyAuraProc) triggeredByHolder->DropAuraCharge() -> RemoveSpellAuraHolder`.",
+    "rust": "crates/world-core/src/auras.rs:1172 proc_trigger_auras keeps only AURA_PROC_TRIGGER_SPELL/AURA_PROC_TRIGGER_DAMAGE and returns None for everything else. world.rs trigger_procs iterates only that list plus seal/scripted procs. charge_only_aura_procs (world.rs ~54150) filters on `kind == MOD_MELEE_HASTE || kind == MOD_RESISTANCE` only. dummy_aura_procs filters on AURA_DUMMY. scripted_proc_auras needs a registered aura_script. auras.rs:725 initial_charges stores proc_charges, but nothing on the proc path decrements them for other kinds.",
+    "example": "Warrior Shield Block 2565: aura 51 MOD_BLOCK_PERCENT +75, proccharges 1. Its spell_proc_event row has procEx 64 (PROC_EX_BLOCK). C++: the first blocked attack passes the proc check and HandleNULLProc returns OK, so the charge drops and the +75% block is gone after one block. Rust: the +75% stays for the full 5 s and blocks every swing in that time. The same happens with Redoubt 20128-20134 (5 blocks), Improved Shadow Bolt's Shadow Vulnerability 17794/17797-17800 (aura 87, +20% shadow taken, 4 charges, so it buffs every shadow hit for 12 s), Stormstrike 17364 (aura 87 nature, 2 charges, spell_proc_event schoolmask 8), warrior Enrage 12880/14201-14204 (aura 79, 12 charges, procEx 65536), Hemorrhage 16511/17347/17348 (30 charges) and hunter pet Furious Howl 24597-24605 (1 charge).",
+    "reachability": "SQL: spell_template where proccharges>0 AND procflags<>0, with an aura effect (6/27/35/119), and no effect aura in the special-handler set {4,7,18,22,26,42,43,60,65,72,73,74,77,85,96,107,108,112,117,138,149}. Result: about 80 rows. Trainer and talent spells among them: Shield Block 2565, Redoubt x5, Shadow Vulnerability x5, Stormstrike 17364, Enrage x5, Hemorrhage x3, Furious Howl x4, plus creature and item auras (Mark of Flames 15128/25050, Elemental Vulnerability 28772, Primal Instinct 24353, Prowl 24450-24453). spell_proc_event rows: 2565/12169/20128 procex 64, 12880 procex 65536, 17364 schoolmask 8.",
+    "refutation_attempt": "Every consume_charge caller (rg) is accounted for: add-target-trigger 38475, try_reflect 42811 (kind 28 only), the spellmod ledger 43473/43571 (107/108 only), the dispel/charge script path 45394, the trigger walk 53814-54101 (42/43/scripted), charge_only_aura_procs 54226 (138/22), the dummy arms 54747/54958. rg finds none of 2565/17794/17364/12880/16511/20128/24597 in crates/content or crates/world-core/src (only playerbot data and SQL migrations). initial_charges sets charges from proc_charges. The aura 87/51/79 readers (aura_state.rs:249, spell_math block_chance) never touch charges. Not in BURNDOWN: the OPEN rows F42/F66/F67 cover the outcome gate, Fear Ward and Sweeping Strikes only. Nothing in DIVERGENCE_REGISTER, M4I_AUDIT intentional divergences, UPSTREAM_BUGS or docs/adr."
+   },
+   {
+    "id": "a20-02",
+    "title": "Robes of Insight (Insight 18820, aura 73) never spends its charge: -501 mana on every spell for 10 s instead of on the next one",
+    "severity": "minor",
+    "claim": "In C++, AuraProcHandler[73] is HandleModPowerCostSchoolAuraProc. When the holder casts a spell that has a mana cost and a matching school, it returns OK and the generic walk drops Insight's single charge, which removes the aura. Rust prices costs from aura 73 but never consumes the charge, so the reduction applies to every spell cast during the aura's duration.",
+    "cpp": "UnitAuraProcHandler.cpp:105-106 rows 72/73 point at HandleModPowerCostSchoolAuraProc. It returns OK when spellInfo is non-null, the spell has a cost, and (m_miscvalue & schoolMask) != 0. ProcDamageAndSpellFor then calls DropAuraCharge.",
+    "rust": "crates/world-core/src/spells.rs:4367 power_cost sums modifier_total_masked(AURA_MOD_POWER_COST_SCHOOL) on every cast. cast_state.rs:1534 calls it for each cast. No proc walk collects kind 72/73 (see a20-01), and nothing else decrements the charge.",
+    "example": "Item 940 Robes of Insight (use spell 18820 Insight: aura 73, basepoints -501, misc 126, proccharges 1, procflags 0x54000, durationindex 1). A mage uses it and casts three 400-mana spells in 10 s. C++: only the first is discounted, then the aura is gone. Rust: all three cost 0, and the aura stays until it expires.",
+    "reachability": "spell_template 18820: proccharges=1, procflags=344064, effectapplyauraname1=73. item_template 940 (Robes of Insight, quality 4, required level 42) has spellid_1=18820 with spelltrigger 0 (on use). It is the only charged aura-72/73 spell carrying procflags in the DB.",
+    "refutation_attempt": "I checked spells.rs power_cost/power_cost_multiplied (no charge handling), the spellmod charge ledger (spend_spell_mod_charges, which covers only 107/108 spellmods), every consume_charge caller, and rg for 18820 in crates (found only in doc comments and tests in spells.rs). No AuraScript exists for it. Not in BURNDOWN, DIVERGENCE_REGISTER or UPSTREAM_BUGS."
+   },
+   {
+    "id": "a20-03",
+    "title": "Dreamwalker Raiment 2-piece (28716, override-class-script 4533) never restores mana, rage or energy from Rejuvenation ticks",
+    "severity": "minor",
+    "claim": "In C++, AuraProcHandler[112] is HandleOverrideClassScriptAuraProc. Its case 4533 rolls 50% and casts 28722, 28723 or 28724 on the healed unit depending on that unit's power type. The Rust proc walk never collects aura kind 112, and no AuraScript is registered for 28716, so the set bonus does nothing.",
+    "cpp": "UnitAuraProcHandler.cpp:145 (row 112). In HandleOverrideClassScriptAuraProc, `case 4533: if (!roll_chance_i(50)) return FAILED; switch (pVictim->GetPowerType()) { MANA: 28722; RAGE: 28723; ENERGY: 28724 }`, then TriggerProccedSpell.",
+    "rust": "auras.rs:1172 proc_trigger_auras returns None for kind 112. dummy_aura_procs only takes AURA_DUMMY, charge_only_aura_procs only takes 138/22, and scripted_proc_auras needs a registry aura_script (none for 28716). Periodic heal ticks do dispatch trigger_procs with PROC_FLAG_DEAL_HARMFUL_PERIODIC (aura_state.rs:1975), so the event reaches the walk and is dropped there.",
+    "example": "A druid wearing 2 pieces of Dreamwalker Raiment (ItemSet 521: thresholds 2/4/6/8 map to spells 28716/28743/28744/28719) casts Rejuvenation on a warrior. C++: each tick has a 50% chance to cast 28723 and give the warrior 2 rage (or 60 mana via 28722, or 8 energy via 28724). Rust: nothing ever happens.",
+    "reachability": "spell_template 28716: aura 112 misc 4533, procflags 0. spell_proc_event 28716: spellfamilyname 7, familymask 16 (Rejuvenation), procflags 294912. ItemSet.dbc row 521 'Dreamwalker Raiment' lists 28716 at the 2-piece threshold (Naxxramas T3, druid only).",
+    "refutation_attempt": "rg for 28716, 28722, 28723, 28724 and 4533 in crates/content and crates/world-core/src finds nothing. The only 4533 hit is a coordinate in triage.rs, and world.rs:54596 covers just the 4-piece 28719. druid.rs only handles script 4537 (Regrowth/Blessing of the Claw). Nightfall (4309) has a warlock AuraScript and Corrupted Healing (3656) is already OPEN as DEEP_W2_partial#F104, so I report only the 4533 arm. Not in BURNDOWN or DIVERGENCE_REGISTER."
+   }
+  ],
+  "checked_faithful": [
+   "Effect dispatch (SpellEffects.cpp:1-189): each effect id with real C++ behaviour reaches a Rust handler. Most go through World::apply_world_effects (world.rs ~33680-34825). Damage, heal, energize, weapon and leech go through spells::execute (spells.rs:4787-4816). Instakill goes through try_instakill, resurrect 18/113 through resurrect_ops.rs:604, and ATTACK_ME 114 through the threat code (combat_math.rs:531). The C++ no-op ids (Empty/Unused/NULL/EffectPull 70) fall through to the log or the SILENT list, which is harmless.",
+   "Aura handler table (SpellAuras.cpp:30-333): every aura kind with a real handler has a Rust reader or applier. Spot-checked 100/120/151 (world.rs:80689-80702), 161/116 (world.rs:30541), 86, 94, 110, 123, 124, 141, 170, 174 and 175 by constant. Presence coverage was closed by the DISPATCH_COVERAGE_AURAS F1-F64 burndown rows, all FIXED.",
+   "SpellTargetInfoTable filter column (SpellTargets.cpp:33-97) against spells.rs:4552 TARGET_FILTER: all 64 rows match (HELPFUL/HARMFUL/NEUTRAL/SCRIPT, with PARTY/GROUP/location rows mapped to OTHER).",
+   "Proc table rows 42/43 (trigger_procs / proc_trigger_damage), 4 (dummy_aura_procs), 138 Flurry and 22 Inner Fire (charge_only_aura_procs, including the Inner Fire !damage gate and the Flurry main-target/extra-attack guard).",
+   "Proc rows 107/108 HandleSpellModProc (CANT_TRIGGER): spellmod charges are spent via the spellmod ledger (remove_spell_mods / spend_spell_mod_charges), which matches the comment that C++ removes them outside the proc system.",
+   "Proc row 28/74 reflect: try_reflect consumes the reflect aura's charge (world.rs:42811).",
+   "Already OPEN, not re-reported: 7/26/60 HandleRemoveByDamageChanceProc (F61), 77 Fear Ward charge (F66), 65 casting-speed including Focus 18803 (F49), 3656 Corrupted Healing (F104)."
+  ],
+  "not_covered": [
+   "SpellDefines.cpp (whole file), the Spell.cpp:1-137 header/statics and the Unit.cpp:1-219 header/statics were not compared line by line.",
+   "Proc row 96 HandleMagnetAuraProc (Grounding Totem 8178 charge drop on PROC_EX_MAGNET): Rust redirects to the totem but I did not trace whether the C++ charge drop removes anything observable beyond the totem dying. Left unreported.",
+   "Proc row 18 HandleInvisibilityAuraProc: no invisibility spell in spell_template has procflags. I did not check spell_proc_event for added flags beyond the spells queried.",
+   "Effect 40 DUAL_WIELD / 22 PARRY / 23 BLOCK on creatures: Rust derives player capability from known spells. The creature SetCanDualWield path was not traced.",
+   "The per-branch semantics of every aura handler's apply/remove side effects (packets, flags) were not re-audited. Only dispatch presence was checked, relying on the FIXED DISPATCH_COVERAGE_AURAS rows."
+  ]
+ },
+ "find:a18a19": {
+  "findings": [
+   {
+    "id": "a18a19-01",
+    "title": "Equipping an on-use trinket or item never starts the 30 s equip cooldown (ApplyEquipCooldown not ported)",
+    "severity": "major",
+    "claim": "Upstream gives every ON_USE spell of a newly equipped item a forced 30 s cooldown and sends SMSG_ITEM_COOLDOWN, unless the item has ITEM_FLAG_NO_EQUIPCOOLDOWN (0x80). The port has no counterpart, so a trinket or other on-use item can be used the moment it is equipped. Trinket swapping, for example equipping a second Insignia of the Alliance or Diamond Flask mid-fight and using it at once, has no penalty.",
+    "cpp": "Player.cpp:18235-18262 Player::ApplyEquipCooldown: `if (Flags & ITEM_FLAG_NO_EQUIPCOOLDOWN) return;` then, for each Spells[] entry with SpellTrigger == ITEM_SPELLTRIGGER_ON_USE: `AddCooldown(*spellentry, nullptr, false, 30 * IN_MILLISECONDS)` + SMSG_ITEM_COOLDOWN(item guid, spell id). It is called from Player::EquipItem on both arms (Player.cpp:10117 and :10147).",
+    "rust": "crates/world-core/src/world.rs:63617 move_item (the single equip funnel for auto-equip and swap) -> refresh_after_move (:64056) -> refresh_gear: it refreshes fields, aura modifiers, reconcile_equip_auras and item_set::reconcile, but starts no cooldown. The only cooldown writers are start_cast_cooldowns (world.rs:80594, cast path), aura_state.rs:2572 (cooldown-on-event), world.rs:52466/59664 (login and transfer restore) and cast_state.rs:2310. world.rs:80662 even names ApplyEquipCooldown only to explain why SMSG_ITEM_COOLDOWN is not sent on a cast.",
+    "example": "A player equips Diamond Flask (20130, spell 24427, trigger 0, flags 0) and right-clicks it at once. Upstream refuses the use (not ready) for 30 s and the client shows a 30 s sweep. The port casts Diamond Flask immediately.",
+    "reachability": "vanilla.item_template: 267 equippable items (inventorytype<>0) have an ON_USE spell (spelltrigger_n=0) and lack flag 0x80; 169 of them are trinkets (inventorytype 12), e.g. 11819 Second Wind, 18854 Insignia of the Alliance (flags 32768, no 0x80), 19341 Lifegiving Gem, 19950 Zandalarian Hero Charm, 20130 Diamond Flask.",
+    "refutation_attempt": "I grepped crates/ for ApplyEquipCooldown, NO_EQUIPCOOLDOWN, equip_cooldown, 30_000/from_secs(30) and SMSG_ITEM_COOLDOWN: the only hits are the wire parser, a test-only reader and the explanatory comment at world.rs:80662. I listed every cooldown_state mutation site; none is on an equip path. I read move_item, auto_equip_item (world.rs:64136), refresh_after_move and refresh_gear in full. Nothing about an equip cooldown appears in DIVERGENCE_REGISTER, M4I_AUDIT, UPSTREAM_BUGS, docs/adr or BURNDOWN."
+   },
+   {
+    "id": "a18a19-02",
+    "title": "CMSG_ATTACKSWING is never routed to the possessed unit: during Mind Control the possessed creature never melees and the priest attacks instead",
+    "severity": "major",
+    "claim": "Upstream applies the attack-swing request to the player's mover, which is the possessed unit during a possess. The port always starts the attack on the player. A Mind-Controlled creature (and the Razorgore orb possess, Eyes of the Beast) therefore never auto-attacks when the possessor right-clicks or presses Attack. If the channeling priest is in range, the priest enters melee instead.",
+    "cpp": "CombatHandler.cpp:26-57 HandleAttackSwingOpcode: `Unit* mover = _player->GetMover(); if (!mover->CanAttackNow(enemy)) { mover->SendMeleeAttackStop(*enemy); return; } mover->Attack(enemy, true);`",
+    "rust": "bin/vanilla-world/src/server.rs:2919 `wire::ClientPacket::AttackSwing { victim } => map.attack(player_guid, victim)` -> world.rs:22295 MapCommand::Attack -> begin_player_attack(attacker = player) at world.rs:39716, with no mover or possess lookup. Compare CastSpell at world.rs:22310, which does redirect through possessed_creature_of(caster). A possessed creature is stored with controlled.insert, not insert_active_pet (take_charm_of, world.rs:~57620), so tick_pets (world.rs:48732) never drives it, and drive_charmed_players (:48469) handles only charmed PLAYERS.",
+    "example": "A priest casts Mind Control (605, aura 2 = MOD_POSSESS) on a humanoid and right-clicks an enemy. Upstream: the controlled creature walks over and auto-attacks. Port: the creature stands idle. begin_attack is started on the priest, and with F78 (players swing while channeling) the priest melees if adjacent.",
+    "reachability": "spell_template 605/10911/10912 (Mind Control r1-3) all have effectapplyauraname1 = 2 (SPELL_AURA_MOD_POSSESS) and are trained by every priest from level 30. MOD_POSSESS_PET (128) Eyes of the Beast is trained by hunters.",
+    "refutation_attempt": "I followed begin_player_attack in full: mount gate, can_player_attack, target switch, begin_attack(attacker); there is no mover branch. I grepped world.rs and world/ for active_mover, possessed_creature_of, charm.possess and possess; the only redirect is the CastSpell arm. I checked tick_pets (active_pets only) and drive_charmed_players (players only) for any AI that would make the possessed creature attack anyway; there is none. This is not covered by DEEP_W2 F100 (that one is about CMSG_CAST_SPELL while possessing) or handlers__CombatHandler F1/F2."
+   },
+   {
+    "id": "a18a19-03",
+    "title": "Creature pursuit/radius leash runs inside dungeons and raids, and keeps counting while the creature is crowd-controlled",
+    "severity": "major",
+    "claim": "Upstream's leash-radius evade (combat timer expired, victim farther than LeashRadius from the last refresh position) is disabled on dungeon and raid maps, which keep only the creature_template.Leash cap. The port applies the radius rule on every map. In an instance, a creature chasing a player who has not taken direct damage from it for 15 s evades home, runs its script Reset and heals, once that player is more than 30 yd from where the creature was last hit. Upstream also freezes the combat timer while a non-player-controlled creature is crowd-controlled. The port's pursuit_until is an absolute Instant, so a mob that wakes from a long Polymorph or Fear can leash immediately. The radius rule also tests `victim is Player`, where upstream tests any UNIT_FLAG_PLAYER_CONTROLLED victim, so a creature chasing a pet never radius-leashes.",
+    "cpp": "CombatManager.cpp:61-71: m_combatTimer decrements only `if (m_owner->IsPlayerControlled() || !m_owner->IsCrowdControlled())`. :82 `if (!m_owner->GetMap()->IsDungeon() || m_owner->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PLAYER_CONTROLLED))` gates the whole radius block. :101 `m_owner->GetVictim()->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PLAYER_CONTROLLED)` then `GetDistance2d(m_lastRefreshPos) > CONFIG_FLOAT_LEASH_RADIUS` -> HandleExitCombat. The Leash cap (:116-124) is the only rule that applies in dungeons.",
+    "rust": "crates/world-core/src/world.rs:32355-32378 resolve_combat: `pursuit_lost = now >= leash.pursuit_until && matches!(target, Entity::Player(_)) && horizontal_distance(target_pos, refresh_pos) > leash_radius` -> self.evade. There is no map_is_dungeon() gate (the comment itself says 'Upstream disables the radius rule inside dungeons; instanced maps await their slice') and no crowd-control pause. pursuit_until is set at engage (world.rs:39930) and refreshed only on direct damage (world.rs:55726).",
+    "example": "In a 5-man, a pulled mob chases the priest. The tank fails to land a hit for 15 s and the priest kites more than 30 yd from where the mob was last struck. Upstream keeps chasing because it is a dungeon. Port: the mob evades home and resets mid-pull, and a boss's Reset() re-runs.",
+    "reachability": "vanilla.creature_template.pursuit = 15000 for all 10,384 templates. LeashRadius defaults to 30.0 in both (World.cpp:703 / config.rs:1199). It applies to every creature spawned on a dungeon or raid map.",
+    "refutation_attempt": "I grepped world.rs and world/ for IsDungeon, map_is_dungeon and is_dungeon near the leash code: there is none (map_is_dungeon is used only for mounts, spawn groups and raid reset). I listed every pursuit_until write (3 sites, none for CC). I checked sweep_crowd_controlled_evades and sweep_unreachable_victim_evades; they handle the CC-evade and unreachable timers, not the leash pause. Checked M4I_AUDIT (beat-granularity entry only), DIVERGENCE_REGISTER and BURNDOWN ('leash' hits are only RA-14/RA-18 Onyxia and ai__CreatureAI_base#F4, all unrelated)."
+   },
+   {
+    "id": "a18a19-04",
+    "title": "Weapon chance-on-hit procs ignore the proc spell's cooldown: Dragon's Call, Fire Sword of Crippling, Halberd of Smiting and similar fire on every lucky swing",
+    "severity": "minor",
+    "claim": "Upstream stops the item chance-on-hit loop when the proc spell is on cooldown (`!IsSpellReady(*spellInfo, proto)`) or on GCD (`HasGCD`), so a proc spell with a recovery or category time fires at most once per cooldown. The port rolls every swing without consulting the cooldown, even though the triggered cast does start one (start_cast_cooldowns runs for triggered casts at cast_state.rs:2312).",
+    "cpp": "Player.cpp:7391-7392 CastItemCombatSpell: `if (HasGCD(spellInfo) || !IsSpellReady(*spellInfo, proto)) return;` before the roll. Spell::SendSpellCooldown (Spell.cpp:3516) AddCooldown is then applied for the triggered cast with m_CastItem.",
+    "rust": "crates/world-core/src/world.rs:53322-53381 cast_item_combat_spells: for each combat_spell it computes the chance, rolls, and calls cast_state::execute_cast(..., triggered=true). It never reads sim.cooldown_state and has no GCD check. execute_cast (cast_state.rs:1959-2060) has no cooldown gate either. The enchant arm (cast_weapon_enchant_procs) is unaffected because upstream has no readiness check there.",
+    "example": "Dragon's Call (10847) procs 13049 (Summon Emerald Whelps), category 23 with a 60 s category recovery. Upstream allows at most one set of whelps per 60 s. The port can summon on consecutive swings. Halberd of Smiting (19874, spell 25669, 5 s recovery) can likewise chain-proc.",
+    "reachability": "Of the item_template chance-on-hit (spelltrigger=2) spells, these have an effective cooldown (recoverytime>0, or category>0 with categoryrecoverytime>0): 997 Fire Sword of Crippling (89, 30 s), 10847 Dragon's Call (13049, cat 23, 60 s), 19874 Halberd of Smiting (25669, 5 s), 9639 The Hand of Antu'sul (13532, cat 49, 4 s), 9467 Gahz'rilla Fang (3742, cat 21, 10 s), 23051 Glaive of the Defender (871, cat 132, 30 min). A further 72 proc spells have startrecoverycategory 133, so they also fall under the HasGCD gate.",
+    "refutation_attempt": "I read cast_item_combat_spells and its caller (world.rs:53249) and checked execute_cast/execute_cast_inner for any cooldown_state read before landing (there is none; the only `!triggered` block is the spellmod cost spend). I grepped cooldown_state reads in the melee path. None of DEEP_W2 F62/F63/F70/F99 (ability procs, equipment requirement, PPM speed) covers proc cooldown readiness."
+   },
+   {
+    "id": "a18a19-05",
+    "title": "Unequipping a shield does not remove Shield Wall / Shield Block (RemoveItemDependentAurasAndCasts not ported)",
+    "severity": "minor",
+    "claim": "Upstream removes the player's own non-passive auras (and interrupts current casts) whose spell requires an equipped item class, when no other equipped item still satisfies the requirement. The port never re-checks, so a warrior can Shield Wall and then swap to a two-hander while keeping 75% damage reduction for the full duration.",
+    "cpp": "Player.cpp:18712-18745 RemoveItemDependentAurasAndCasts: for each holder that is non-passive and self-cast, `if (!HasItemFitToSpellReqirements(spellInfo, pItem)) RemoveAurasDueToSpell(id)`, and it interrupts any current spell that fails the same check. HasItemFitToSpellReqirements (:18643-18701) scans the other equipped slots, including the off-hand for shields.",
+    "rust": "crates/world-core/src/world.rs:63617 move_item -> refresh_after_move -> refresh_gear (world.rs:~64075): refresh_aura_modifiers + reconcile_equip_auras (item ON_EQUIP and enchant spells only) + item_set::reconcile. Nothing removes cast auras by equipped_item_class. item_helpers::item_fits_spell_requirements exists but is used only for Rockbiter/enchant targeting.",
+    "example": "A warrior in Defensive Stance with a shield casts Shield Wall (871, EquippedItemClass 4, subclass mask 64 = shield, aura 87 MOD_DAMAGE_PERCENT_TAKEN), then equips a two-handed weapon (the shield is unequipped). Upstream drops Shield Wall at once. Port: it stays for 10 s.",
+    "reachability": "spell_template 871/15062 Shield Wall and 2565/12169 Shield Block: equippeditemclass 4, subclass masks 64/96, effect 6 (APPLY_AURA), not passive. Both are trained by all warriors.",
+    "refutation_attempt": "I grepped world.rs and world/ for equipped_item_class: the hits are proficiency, combat_math weapon-neutral aura filters (passive damage/crit mods), weapon_skill tests and map_data_reads. I grepped for item-dependent, RemoveItemDependent and fit_to_spell: only the enchant helper. I read refresh_gear and reconcile_equip_auras in full."
+   },
+   {
+    "id": "a18a19-06",
+    "title": "Non-hunter ranged-slot spells (Throw, Shoot Bow/Gun/Crossbow) get no weapon-speed cooldown server-side",
+    "severity": "minor",
+    "claim": "For a USES_RANGED_SLOT spell without SPELL_ATTR_EX2_DO_NOT_RESET_COMBAT_TIMERS, upstream adds the ranged weapon's attack time to the spell's recovery time. That makes Throw and Shoot Bow/Gun/Crossbow (recoverytime 0 in Spell.dbc) cool down for one weapon swing. The port's cooldown starter uses only the DBC and item values, so the server accepts back-to-back throws or shots limited only by the cast bar. A bot or any server-driven caster can fire faster than the weapon speed.",
+    "cpp": "Player.cpp:20250-20256 AddCooldown: `if (forcedDuration) ... else if (spellEntry.HasAttribute(SPELL_ATTR_USES_RANGED_SLOT) && !spellEntry.HasAttribute(SPELL_ATTR_EX2_DO_NOT_RESET_COMBAT_TIMERS)) recTime += GetFloatValue(UNIT_FIELD_RANGEDATTACKTIME);`",
+    "rust": "crates/world-core/src/world.rs:80594-80650 start_cast_cooldowns: recovery_ms = spell.recovery_time (or the item override), then SPELLMOD_COOLDOWN; there is no ranged-attack-time term. A grep of world.rs/world/ for USES_RANGED_SLOT finds only GCD (combat_math.rs:189), weapon-skill and range uses.",
+    "example": "A rogue with a 2.0 s thrown weapon casts Throw (2764, attributes 4259858 has bit 0x2, attributesex2 0, recoverytime 0). Upstream refuses a re-cast for 2.0 s. The port accepts the next Throw as soon as the previous one lands.",
+    "reachability": "spell_template: 2764 Throw, 2480 Shoot Bow, 7918 Shoot Gun, 7919 Shoot Crossbow all carry attributes bit 0x2, attributesex2 0 (no 0x20000) and recoverytime 0. They are the warrior/rogue ranged pull spells (and the playerbot pull path). Hunter shots carry 0x20000 and are correctly excluded either way.",
+    "refutation_attempt": "I read start_cast_cooldowns and the callers at cast_state.rs:2312/2426. I checked ranged_swing_interval (world.rs:87525), which only drives the auto-repeat timer (update_auto_repeat) that these non-autorepeat spells never enter. Client-side display may still grey the button, so the observable effect is mostly on server-driven casters, hence minor."
+   }
+  ],
+  "checked_faithful": [
+   "Player::RewardRage: conversion constants 0.0091107836/3.225598133/4.2652911, 7.5x/2.5x, Berserker Rage 18499 x1.3, rate, x10 (combat_math.rs:429 rage_from_damage + world.rs:87457)",
+   "Player::GetSpellCritFromIntellect: per-class base/rate0/rate1 table matches, incl. 0/0/10 fallback for warrior/hunter/rogue (combat.rs:226)",
+   "Player::resetTalentsCost: 1/5/10 g ladder, monthly 5 g decay floored at 10 g, +5 g capped at 50 g (world/talent.rs:91)",
+   "Player::resetTalents: class-mask sweep, free/no-talent no-cost, money gate, UpdateFreeTalentPoints(false), cost/time save (pet dismissal and buy error are already OPEN NPC_RECHECK trainers F4/F5)",
+   "Player::UpdateFreeTalentPoints / CalculateTalentsPoints (fixed entities__Player_talents#F3)",
+   "Player::LearnTalent: free points, rank cap, class mask, current max rank, point budget, DependsOn/DependsOnRank, DependsOnSpell, row*5 tree gate, already-known (world.rs:44215)",
+   "Player::CastItemCombatSpell enchant arm: PPM from spell_proc_item_enchant on proto->Delay, else amount, else hand-scaled GetWeaponProcChance, then SPELLMOD_CHANCE_OF_SUCCESS (world.rs:53392-53500)",
+   "Player::UpdateRangedWeaponDependantAmmoHasteAura: highest positive weapon-restricted aura 141 (combat_math ranged_ammo_haste, previously fixed)",
+   "Player::LockOutSpells: COOLDOWN_ON_EVENT skip, longer-cooldown skip, per-school lockout store, SMSG_SPELL_COOLDOWN (world.rs lock_out_school/send_school_lockout)",
+   "Player::GetTrainerSpellState: gray/known, class-race filter (resolve_trainer_spell), GM-ignore level/skill, chain prev/req, reqSkill, reqAbility (trainer_ops.rs:154)",
+   "HostileRefManager::threatTemporaryFade: Fade aura 103 ported (threat_state.rs:235)",
+   "Player::_SaveAuras holder gate IsSaveToDbHolder: passive/channeled/single-target/LEAVE_WORLD/Echoes ids (aura_state.rs:347)",
+   "WorldSession::HandleSetSheathedOpcode (fixed social__Misc_who_inspect#F4)",
+   "WorldSession::HandleAttackStopOpcode client-initiated AttackStop (world.rs:40073)"
+  ],
+  "not_covered": [
+   "Player::addSpell / removeSpell / learnSpell full branch walk (prior spellbook audits exist; not re-walked)",
+   "Player::_LoadSpellCooldowns / _SaveSpellCooldowns, _LoadSpells / _SaveSpells, _LoadAuras detail (area-aura and persistent-aura per-effect IsSaveToDbAura: party area auras applied to members are saved by apply_spell_auras, a consequence of open DEEP_W2 F36's model, so not filed separately)",
+   "Player::SendInitialSpells, PetSpellInitialize, PossessSpellInitialize, CharmSpellInitialize wire bodies (DEEP_W1 F3/F25 open)",
+   "SpellMod family (IsAffectedBySpellmod, AddSpellMod, SendAllSpellMods, RemoveSpellMods, ResetSpellModsDueToCanceledSpell, SetSpellModSpell), several already OPEN in DEEP_W2",
+   "Player::Regenerate / RegenerateHealth / RegenerateAll (prior entities__Player_regen audit, not re-walked)",
+   "PetAI::* (covered by DEEP_W0 F3/F4 and ai__TotemAI_PetAI fixes; not re-walked branch by branch)",
+   "HostileRefManager::threatAssist/addThreatPercent/deleteReferencesForFaction/HandleSuppressed/online-offline state (taxi and feign-death offline paths not traced)",
+   "CombatManager::StopEvade/SetEvadeState propagation to controlled units; TriggerCombatTimer pvp 5000 arm",
+   "Player::learnClassLevelSpells, LearnDefaultSkills, UpdateSkillTrainedSpells, UpdateSpellTrainedSkills, learnQuestRewardedSpells, learnDefaultSpells",
+   "Player::IsImmuneToSpellEffect, InitDataForForm (DEEP_W2 F4 open), UpdateEquipSpellsAtFormChange, ApplyItemEquipSpell/ApplyEquipSpell, CastItemUseSpell multi-spell triggered flag",
+   "TradeData::SetSpell/GetSpellCastItem, ProcessDelayedOperations, GetResurrectionSpellId (previously REFUTED), UpdateZone/AreaDependentAuras, SendComboPoints, RemoveAllCooldowns/RemoveSpellCategoryCooldown/RemoveSpellLockout, LookupHighestLearnedRank, UpdateClientAuras"
+  ]
+ },
+ "find:a02a03": {
+  "findings": [
+   {
+    "id": "a02a03-01",
+    "title": "CheckPower/TakePower use the class pool, not the spell's powerType: a druid in Cat or Bear form cannot cast any energy or rage ability",
+    "severity": "critical",
+    "claim": "Spell::CheckPower checks `m_caster->GetPower(Powers(m_spellInfo->powerType))`, and TakePower spends from that same pool. The Rust cast gate instead requires the spell's power type to equal the CLASS pool (`power_kind(player.class)`). A druid's class pool is always Mana, so every positive-cost rage spell (Maul, Swipe, Demoralizing Roar, Bash) and every energy spell (Claw, Shred, Rake, Rip, Ferocious Bite, Pounce, Ravage) is refused with SPELL_FAILED_NO_POWER. The druid's rage and energy live in `off_power[0]` and `off_power[1]`, which neither the gate nor the payment reads. pay_cast_cost would also take the cost out of `player.power` (mana).",
+    "cpp": "Spell.cpp:6373-6403 CheckPower: `Powers powerType = Powers(m_spellInfo->powerType); if (m_caster->GetPower(powerType) < m_powerCost) return SPELL_FAILED_NO_POWER;` Spell.cpp:4379-4404 TakePower: `m_caster->ModifyPower(powerType, -(int32)m_powerCost)`.",
+    "rust": "crates/world-core/src/spells.rs:4469-4479 plan(): `let power_matches = matches!((power_kind(player.class), spell.power_type), (Mana,0)|(Rage,1)|(Energy,3)); if cost > 0 && (!power_matches || player.power < cost) { return Err(CastFail::NoPower); }`. crates/world-core/src/entities.rs:2205 power_kind maps class 11 (druid) to Mana. crates/world-core/src/world.rs:43108-43131 pay_cast_cost: `player.power = player.power.saturating_sub(cost)`. crates/world-core/src/world.rs:43064-43076 credit_refunded_power likewise writes `player.power`. The correct per-pool accessors already exist, unused here: entities.rs:810-840 spend_power/power_of.",
+    "example": "A druid shifts to Cat Form (form 1; off_power[1] holds energy) and casts Claw (1082: powertype 3, manacost 45). begin_cast reaches plan(). power_kind(11) is Mana, so (Mana, 3) does not match, cost 45 > 0, and the cast returns NO_POWER. Upstream checks GetPower(POWER_ENERGY) >= 45 and casts. Bear Form with Maul (6807: powertype 1, cost 150) fails the same way.",
+    "reachability": "spell_template: Maul 6807 powertype=1 manacost=150; Swipe 779 powertype=1 manacost=200; Claw 1082 powertype=3 manacost=45; Shred 5221 powertype=3 manacost=60; Pounce 9005 powertype=3 manacost=50. This covers every druid feral ability rank, and any druid player or druid bot that shifts form meets it.",
+    "refutation_attempt": "I read begin_cast in full (cast_state.rs:930-1806). The only power gate is `spells::plan` at :1535, with no druid or shapeshift arm before it. The cost comes from spells::power_cost (spells.rs:4368), which has no pool selection. The shapeshift handler (world.rs:81787-81815) changes only the power-type BYTE and zeroes off_power; it never moves the form pool into `player.power`. execute_cast_inner (cast_state.rs:2048-2067) re-prices for spellmods and handles only POWER_FOCUS for hunter pets. No test casts a positive-cost feral spell: the Maul form test (cast_state.rs:2981) uses a zero-cost SpellTemplate. BURNDOWN DEEP_W2_partial#F3 (bears get no rage from damage) is a different root cause, in rage generation. Even with rage fixed, this gate refuses the cast, and F3 does not cover energy at all."
+   },
+   {
+    "id": "a02a03-02",
+    "title": "A timed cast is never re-checked at completion: a dead, out-of-range or line-of-sight-broken target still takes the spell and the mana is spent",
+    "severity": "major",
+    "claim": "Upstream Spell::update cancels a casting spell whose unit target dies (unless IsAllowingDeadTarget). When the bar finishes, Spell::cast re-runs CheckCast(false): range, line of sight, power, caster auras and the item checks. On failure it sends the cast result, stops the cast and takes no power or reagents. The port runs its gate chain only in begin_cast. finish_casts executes the stored cast unconditionally: no liveness, range, LoS or power recheck, and no cancel while the bar is up.",
+    "cpp": "Spell.cpp:3555-3561 (update, SPELL_STATE_CASTING): `if (m_targets.getUnitTarget() && !m_IsTriggeredSpell && !IsAllowingDeadTarget(m_spellInfo) && !m_targets.getUnitTarget()->IsAlive()) { cancel(); return; }`. Spell.cpp:3197-3206 (cast): `if (!skipCheck) { castResult = CheckCast(false); if (castResult != SPELL_CAST_OK) { StopCast(castResult); return castResult; } }`. That re-check reaches CheckRange(false) at :5141, LOS at :4865, CheckPower at :5150 and CheckItems at :5115.",
+    "rust": "crates/world-core/src/world/cast_state.rs:1809-1838 finish_casts removes the PendingCast and calls execute_cast(\u2026, false) directly. execute_cast_inner (:2027-2357) re-prices spellmods, then takes reagents (:2167) and pays the cost (:2173) with no range, LoS, alive or power test. world.rs:42824 spell_hit_result has no dead-target arm. The only path that cancels casts aimed at a unit, interrupt_spells_casted_on_me (world.rs:57982), is called only from Feign Death (world.rs:57842).",
+    "example": "A mage starts a 3.5 s Frostbolt on a mob. At 2 s a party member kills the mob. Upstream: the next Spell::update cancels the cast, so no mana is spent and the GCD and spellmods are reset. Port: at 3.5 s the cast completes on the corpse, mana is taken and SPELL_GO goes out. In the same way, a PvP target who runs behind a pillar or past 30 yd before the bar ends is still hit in the port; upstream answers LINE_OF_SIGHT or OUT_OF_RANGE.",
+    "reachability": "Every non-instant player cast with a unit target (Frostbolt, Shadow Bolt, Greater Heal, Polymorph and the rest). Targets dying mid-cast in group play and LoS juking in PvP are both everyday events.",
+    "refutation_attempt": "I grepped every `cast.pending` access in world-core. Removals happen only on CMSG_CANCEL_CAST, interrupt_cast (CC application, interrupt effects, bot ops, loot and movement), damage-cancel pushback, and finish_casts. None of them test target death, range or LoS. land_spell (world.rs:37060) has no liveness gate before damage or heal. BURNDOWN DEEP_W2_partial#F6 covers only DELAYED (projectile) spells at impact (handle_delayed), not the cast-completion CheckCast(false) or the CASTING-state dead-target cancel."
+   },
+   {
+    "id": "a02a03-03",
+    "title": "Spell.TargetCreatureType is never loaded or enforced: Polymorph, Banish, Hibernate, Shackle, Enslave Demon and Mind Control work on any creature type, and Holy Wrath and Exorcism hit everything",
+    "severity": "major",
+    "claim": "Upstream rejects an explicit target whose creature type is outside the spell's TargetCreatureType mask (CheckCast returns BAD_TARGETS, or TARGET_IS_PLAYER for a player), and its per-target CheckTarget drops such units from area and chain lists. The port's SpellTemplate has no TargetCreatureType field, and no code path tests creature type against a spell.",
+    "cpp": "Spell.cpp:4908-4918 (CheckCast): `if (!CheckTargetCreatureType(target, m_spellInfo)) { if (target->GetTypeId() == TYPEID_PLAYER) return SPELL_FAILED_TARGET_IS_PLAYER; return SPELL_FAILED_BAD_TARGETS; }`. Spell.cpp:6939-6943 (CheckTarget): `if (\u2026 EffectImplicitTargetA[eff] != TARGET_UNIT_CASTER) if (!CheckTargetCreatureType(target, m_spellInfo)) return false;`. Spell.cpp:6908-6923 CheckTargetCreatureType: `return !TargetCreatureType || (spellCreatureTargetMask & TargetCreatureType)`.",
+    "rust": "crates/world-core/src/spells.rs:590-760 SpellTemplate has no targetcreaturetype field. The loader (spells.rs:2946-3100) never reads the column; `rg -i targetcreaturetype crates` finds nothing outside a doc comment at spells.rs:43, which claims it is 'enforced at targeting'. begin_cast (cast_state.rs:1249-1291) validates only alive and LoS. spell_area_targets (world.rs:36718) and filter_script_targets apply no type filter.",
+    "example": "A paladin casts Holy Wrath (2812: targetcreaturetype 36 = demon|undead, implicit target 22/15 AoE) in a room of humanoid Defias. Upstream: CheckTarget drops every humanoid, so only undead and demons are hit. Port: every hostile in the radius takes Holy damage. A playerbot or scripted cast of Enslave Demon (1098, mask 4) on a beast charms the beast. Polymorph (118, mask 193) on an undead or elemental sheeps it.",
+    "reachability": "127 spell_template rows have targetcreaturetype <> 0, 8 of them area or chain casts (e.g. Holy Wrath 2812/10318 mask 36). Class spells include Polymorph 118 (193), Banish 710 (12), Hibernate 2637 (3), Shackle Undead 9484 (32), Turn Undead 5627 (32), Exorcism 879 (36), Mind Control 605 (64), Enslave Demon 1098 (4), Sap 6770 (64), Repentance 20066 (64), Scare Beast 1513 (1), Soothe Animal 2908 (1). The 1.12 client pre-checks the explicit target, but area spells, playerbots (which call begin_cast directly) and creature casts reach the server unfiltered.",
+    "refutation_attempt": "I searched crates/world-core and crates/content for target_creature_type, CREATURE_TYPE_ and 'creature type'. The only hits are the *_VERSUS damage-aura masks in spell_math.rs (attacker bonus math, not target eligibility). The content scripts for Polymorph, Banish, Sap and Enslave have no check_cast type test (crates/content/src/spells/*.rs). creature_immune_to_spell (world.rs land_spell :37086) uses the creature_immunities rows, which are mechanic and school based, not type based."
+   },
+   {
+    "id": "a02a03-04",
+    "title": "Recently Bandaged (11196) is never applied, so First Aid can be re-bandaged back to back",
+    "severity": "major",
+    "claim": "Spell::cast pre-casts Recently Bandaged 11196 on the target of every MECHANIC_BANDAGE spell. That aura is a 60 s MECHANIC_IMMUNITY (misc 16 = bandage), and it is the only thing that limits bandaging. The port has no AddPrecastSpell engine and no content binding for 11196, unlike Weakened Soul and Forbearance, which were moved into content scripts.",
+    "cpp": "Spell.cpp:3213-3217 (cast): `case SPELLFAMILY_GENERIC: if (m_spellInfo->Mechanic == MECHANIC_BANDAGE) AddPrecastSpell(11196); // Recently Bandaged`.",
+    "rust": "`rg '11196|11_196'` over crates/world-core/src and crates/content/src finds only a stack-count unit test in world/spell_math.rs:1820-1833. crates/content/src/spells/priest.rs:195-200 binds the 6788 precast and paladin.rs:285-287 the 25771 one, but nothing binds a precast for mechanic 16. execute_cast_inner (cast_state.rs:2027-2357) has no precast step.",
+    "example": "A player channels Heavy Runecloth Bandage (18610) on himself. Upstream: when the cast lands he gains 11196 (60 s, MECHANIC_IMMUNITY bandage), so a second bandage within a minute is refused with TARGET_AURASTATE (positive spell on an immune target, Spell.cpp:4925-4927). Port: no 11196 is applied, so he can bandage again the moment the 8 s channel ends, healing about 2000 HP every 8 s.",
+    "reachability": "18 First Aid spells carry mechanic=16 (746, 1159, 3267, 3268, 7926, 7927, 10838, 10839, 18608, 18610, 23567-23569, 23696, 24412-24414, 30020). They have recoverytime=0 and categoryrecoverytime=0, and the items (1251, 14530) have spellcooldown_1=0, so 11196 (effect 6, aura 77, misc 16, durationindex 3 = 60 s) is the sole limiter. No spell_scripts or dbscripts_on_spell rows exist for these ids.",
+    "refutation_attempt": "I checked spell_template for a second effect or trigger on the bandage spells (effect2/effect3 are 0). I checked item_template spellid_2 (0) and the spell_scripts and dbscripts_on_spell tables (0 rows). In code I looked at the content precast bindings (priest.rs, paladin.rs) and grepped bandage, MECHANIC_BANDAGE and 'Recently Bandaged' across both crates."
+   },
+   {
+    "id": "a02a03-05",
+    "title": "Spell totem-item requirements (Spell.Totem1/2) are never checked: shaman totems, blacksmithing, mining and skinning tools are not required",
+    "severity": "major",
+    "claim": "CheckItems refuses with SPELL_FAILED_TOTEMS unless the caster carries every item named in Spell.Totem[0..1]. The port loads `totem` only into the playerbot SpellInfo conversion; the engine's SpellTemplate has no such field and begin_cast checks only reagents.",
+    "cpp": "Spell.cpp:6596-6614 (CheckItems): `uint32 totems = MAX_SPELL_TOTEMS; for (auto i : m_spellInfo->Totem) { if (i != 0) { if (p_caster->HasItemCount(i, 1)) totems -= 1; } else totems -= 1; } if (totems != 0) return SPELL_FAILED_TOTEMS;`",
+    "rust": "crates/world-core/src/spells.rs:2920 reads `totem: [row.totem1, row.totem2]` only into the bot row (spells.rs:2784, bot_spell_info). SpellTemplate (spells.rs:590-760) has no totem field. The begin_cast item block (cast_state.rs:1445-1476) checks reagents and spell focus only. A grep for TOTEMS shows the reason constant is never emitted (cast_result.rs only).",
+    "example": "A level 4 shaman who never did the Earth Totem quest (no item 5175) casts Stoneskin or Strength of Earth Totem (8075: totem1=5175). Upstream: SPELL_FAILED_TOTEMS. Port: the totem is summoned. Likewise a blacksmith with no Blacksmith Hammer (5956) can craft any of the 337 recipes that name it.",
+    "reachability": "684 spell_template rows have totem1 or totem2 <> 0, 85 of them shaman (spellfamilyname 11). Top required items: 5956 Blacksmith Hammer (337 spells), 5176 Fire Totem (63), 11145 (48), 16207 (33), 11130 (24), 6218 (23), 6339 (21), 5175 Earth Totem (20), 5177 Water Totem (19), 5178 Air Totem (17). Mining 2575 needs 2901 Mining Pick and Skinning 8613 needs 7005 Skinning Knife.",
+    "refutation_attempt": "I grepped `.totem`, `totem[`, TOTEMS and 'required tool' across world-core and content. The only reader is the bot SpellInfo conversion (spells.rs:2784). There is no check in begin_cast, execute_cast_inner or the crafting and gather paths. Decision docs (DIVERGENCE_REGISTER, M4I_AUDIT intentional divergences, UPSTREAM_BUGS) say nothing about totem items."
+   },
+   {
+    "id": "a02a03-06",
+    "title": "Item-use casts are charged the spell's power cost (CalculatePowerCost returns 0 for a cast item)",
+    "severity": "major",
+    "claim": "Upstream prices any spell cast from an item at 0 power: CalculatePowerCost returns early on castItem, and CheckPower and TakePower skip item casts. The port prices item casts like spellbook casts. A mana-user is charged the spell's mana. A warrior or rogue is refused NO_POWER outright, because the spell's mana power type does not match their class pool.",
+    "cpp": "Spell.cpp:6313-6315 `// item cast not used power if (castItem) return 0;`. Spell.cpp:6375-6377 CheckPower: `if (m_CastItem || !m_caster) return SPELL_CAST_OK;`. Spell.cpp:4381-4382 TakePower: `if (m_CastItem || m_triggeredByAuraSpell || !m_caster) return;`",
+    "rust": "crates/world-core/src/world/cast_state.rs:1532-1538: `let base_cost = spells::power_cost(player, spell, &world.sim.aura.book); \u2026 spells::plan(&world.sim.dbc, player, spell, cost)` runs regardless of `item`. power_cost (spells.rs:4368) has no item parameter. execute_cast_inner pays `cost` via pay_cast_cost (cast_state.rs:2173) for item casts too.",
+    "example": "A warrior uses Magic Dust (item spell 1090 Sleep, manacost 90, powertype 0) or drinks an Elixir of Detect Lesser Invisibility (6512, manacost 45). Upstream: the cast goes through for free. Port: plan() sees (Rage, 0), which does not match, so cost 90 > 0 and the cast is refused NO_POWER. A mage using Blazing Emblem (13744, manacost 195) loses 195 mana.",
+    "reachability": "43 spell ids used by on-use (spelltrigger 0) item_template spells have manacost or manacostpercentage > 0, e.g. Flash Bundle 2120 (195), Magic Candle 133 (30), Glowing Wax Stick 13424 (55), Ankh of Life 14053 (95), Magic Dust 1090 (90), Blazing Emblem 13744 (195), Slumber Sand 700 (60), Elixir of Detect Lesser Invisibility 6512 (45), Black Husk Shield 14253 (100), Light of Elune 6724 (30).",
+    "refutation_attempt": "I followed the item-use entry into begin_cast (item: Some(ItemCast)). There is no `item.is_some()` short-circuit before or inside power_cost or plan, and ItemCast carries no cost override (only category_override). The SPELLMOD_COST re-price in execute_cast_inner (cast_state.rs:2048-2056) also ignores the item."
+   },
+   {
+    "id": "a02a03-07",
+    "title": "Crafting or conjuring with full bags consumes the reagents and mana and creates nothing",
+    "severity": "major",
+    "claim": "CheckItems' SPELL_EFFECT_CREATE_ITEM arm runs at cast completion (state != TARGETING), from the CheckCast(false) inside Spell::cast. If CanStoreNewItem fails it sends the equip error and returns DONT_REPORT, so TakePower and TakeReagents never run. The port takes the reagents and pays the cost first, then lets give_item fail in the effect handler, so the materials are lost.",
+    "cpp": "Spell.cpp:6642-6662: `case SPELL_EFFECT_CREATE_ITEM: if (m_spellState == SPELL_STATE_TARGETING) break; if (!m_IsTriggeredSpell && EffectItemType[i]) { \u2026 InventoryResult msg = playerTarget->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, EffectItemType[i], count); if (msg != EQUIP_ERR_OK) { p_caster->SendEquipError(msg, \u2026); return SPELL_FAILED_DONT_REPORT; } }`. This is reached from Spell::cast's CheckCast(false) (:3197-3206), before TakePower and TakeReagents (:3277-3279).",
+    "rust": "crates/world-core/src/world/cast_state.rs:2167-2173 takes the reagents (`world.take_item`) and pays the cost unconditionally. Only later does world.rs:34198-34234 CREATE_ITEM call `self.give_item(target, entry, count)`, and on Err it just sends inventory_fail. Nothing restores the reagents.",
+    "example": "A tailor with every bag full crafts Bolt of Runecloth (4 Runecloth -> 1 bolt). Upstream: 'Inventory is full', the cast stops and the 4 Runecloth stay. Port: the 4 Runecloth are destroyed, the bolt is not created, and the client gets only the inventory-full error. A mage conjuring water with full bags loses the mana the same way.",
+    "reachability": "Every SPELL_EFFECT_CREATE_ITEM (24) cast by a player, i.e. all crafting professions and the mage and warlock conjures, whenever the bags cannot hold the product.",
+    "refutation_attempt": "I read begin_cast (no CREATE_ITEM storage pre-check) and execute_cast_inner (reagents taken at :2167 before apply_landings at :2257). I also read the CREATE_ITEM arm (world.rs:34198-34234), which has no rollback. This is not covered by BURNDOWN DEEP_W2_partial or the inventory rows (inventory__Player_storage#F4 is about bag families)."
+   },
+   {
+    "id": "a02a03-08",
+    "title": "Reagents are counted and consumed from the bank",
+    "severity": "major",
+    "claim": "CheckItems tests reagents with HasItemCount(itemid, count), and TakeReagents destroys them with DestroyItemCount. Both default to inBankAlso = false. The port sums and takes reagents over `player.items`, which holds every character_inventory row, bank slots and bank bags included. A reagent sitting in the bank therefore satisfies the cast and is pulled out of the bank from anywhere in the world.",
+    "cpp": "Spell.cpp:6585-6589 `if (!p_caster->HasItemCount(itemid, itemcount)) { m_param1 = itemid; return SPELL_FAILED_REAGENTS; }`. Spell.cpp:4484 `p_caster->DestroyItemCount(itemid, itemcount, true);`. Player.h:1090 `bool HasItemCount(uint32 item, uint32 count, bool inBankAlso = false) const;` Player.h:1156 `void DestroyItemCount(uint32 item, uint32 count, bool update, bool unequip_check = false, bool inBankAlso = false);`",
+    "rust": "crates/world-core/src/world/cast_state.rs:1447-1458: `let held: u32 = player.items.iter().filter(|item| item.entry == entry).map(|item| item.count).sum(); if held < count { return fail(world, Reason::REAGENTS); }`. crates/world-core/src/world.rs:79597-79620 take_item removes the first matching entry in `player.items`, with no bank filter. crates/world-core/src/entities/player/items.rs:194-212 load_items loads every character_inventory row into `items`, and inventory.rs:100-107 places bank slots 39-62 and bank bags 63-68 in the same container numbering.",
+    "example": "A mage keeps 20 Arcane Powder (17020) in the bank and none in the bags, then casts Arcane Brilliance in a dungeon. Upstream: SPELL_FAILED_REAGENTS. Port: the cast succeeds and one powder disappears from the bank. Crafters can likewise craft straight from banked mats away from a bank.",
+    "reachability": "Any spell_template row with Reagent1..8 > 0 (all crafting, plus class reagent spells: Arcane Brilliance, Prayer of Fortitude, Gift of the Wild, Ankh reincarnation, Soulstones, portals and teleports). Any player who banks reagents meets it.",
+    "refutation_attempt": "I looked for a bank-excluding helper (has_item_count, item_count, count_item in world.rs:2866/3736 and entities.rs:982). All of them sum `player.items` without a slot filter, and begin_cast does not use any of them anyway. The ledger's only bank row, NPC_RECHECK vendors#F2, is about repair-all and does not cover reagents."
+   },
+   {
+    "id": "a02a03-09",
+    "title": "SPELL_ATTR_EX_ONLY_PEACEFUL_TARGETS is ignored: Sap and Distract land on targets that are already in combat",
+    "severity": "major",
+    "claim": "CheckCast refuses a non-caster target in combat with SPELL_FAILED_TARGET_AFFECTING_COMBAT when the spell carries ONLY_PEACEFUL_TARGETS (0x100), and CheckTarget drops such units. The port never tests the attribute, and TARGET_AFFECTING_COMBAT is never emitted.",
+    "cpp": "Spell.cpp:4946-4948 (CheckCast): `if (non_caster_target && m_spellInfo->HasAttribute(SPELL_ATTR_EX_ONLY_PEACEFUL_TARGETS) && target->IsInCombat()) return SPELL_FAILED_TARGET_AFFECTING_COMBAT;`. Spell.cpp:7064-7065 (CheckTarget): `if (m_spellInfo->HasAttribute(SPELL_ATTR_EX_ONLY_PEACEFUL_TARGETS) && target->IsInCombat()) return false;`. SpellDefines.h:74 `SPELL_ATTR_EX_ONLY_PEACEFUL_TARGETS = 0x00000100`.",
+    "rust": "`rg 'ONLY_PEACEFUL_TARGETS|TARGET_AFFECTING_COMBAT'` over crates/world-core/src and crates/content/src finds only the reason constant at crates/world-core/src/spells/cast_result.rs:249. begin_cast (cast_state.rs:1249-1341) has no in-combat target test. The Sap script (crates/content/src/spells/rogue.rs:71-81) only strips the target's stealth on hit.",
+    "example": "A rogue in Stealth Saps (6770, attributesex 0x08040100) a mob that is already fighting his tank. Upstream: SPELL_FAILED_TARGET_AFFECTING_COMBAT and no cost. Port: the mob is incapacitated mid-fight. In PvP, an engaged player can be Sapped.",
+    "reachability": "spell_template class rows with attributesex & 256: Sap 2070/6770/11297, Distract 1725, and the Invisibility spells 66/885/3680/10228/11392/16380 (self-target, which C++ exempts as caster target). Sap is a core rogue ability.",
+    "refutation_attempt": "I grepped the attribute constant and the reason code across both crates and found no consumer. I checked whether spell_hit_result (world.rs:42824) or land_spell (world.rs:37060) reject in-combat targets: neither does. Playerbots bypass any client-side check by calling begin_cast directly (bot_ops.rs:377/389)."
+   },
+   {
+    "id": "a02a03-10",
+    "title": "Consumables are not refused at full health or full power, so the potion and its cooldown are wasted",
+    "severity": "minor",
+    "claim": "For an ITEM_CLASS_CONSUMABLE cast item, CheckItems returns SPELL_FAILED_ALREADY_AT_FULL_HEALTH when every HEAL effect targets a unit at full health, and ALREADY_AT_FULL_POWER when every ENERGIZE effect targets a full pool, so the item is kept. The port has no such arm.",
+    "cpp": "Spell.cpp:6468-6510 (CheckItems, consumable arm): `if (m_spellInfo->Effect[i] == SPELL_EFFECT_HEAL) { if (target->GetHealth() == target->GetMaxHealth()) { failReason = SPELL_FAILED_ALREADY_AT_FULL_HEALTH; continue; } \u2026 }` and the ENERGIZE twin returning SPELL_FAILED_ALREADY_AT_FULL_POWER.",
+    "rust": "crates/world-core/src/spells/cast_result.rs:48-51 defines ALREADY_AT_FULL_HEALTH and ALREADY_AT_FULL_POWER, and no code emits them. begin_cast (cast_state.rs:1445-1476) has no cast-item consumable check. execute_cast_inner then consumes the charge (take_cast_item, :2333-2338) and starts the item cooldown (:2312).",
+    "example": "A player at 100% health uses a Major Healing Potion (spell effect HEAL). Upstream: 'You are already at full Health', and the potion and its 2-minute shared cooldown are kept. Port: the potion is consumed and the potion cooldown starts.",
+    "reachability": "Every consumable whose on-use spell has SPELL_EFFECT_HEAL (10) or SPELL_EFFECT_ENERGIZE (30): healing and mana potions, Thistle Tea, rage potions, healthstones and similar.",
+    "refutation_attempt": "I grepped ALREADY_AT_FULL across world-core and content and found only the constants. I also checked the item-use path into begin_cast; ItemCast carries no item class or consumable gate."
+   },
+   {
+    "id": "a02a03-11",
+    "title": "Polymorph, Mind Control and Enslave Demon may be cast on a creature tapped by someone else (SPELL_ATTR_EX2_CANNOT_CAST_ON_TAPPED)",
+    "severity": "minor",
+    "claim": "For a player caster, CheckCast refuses a creature target that has a loot recipient the caster is not tapped to (SPELL_FAILED_CANT_CAST_ON_TAPPED), and CheckTarget drops it. The port never reads the attribute.",
+    "cpp": "Spell.cpp:4885-4889 (CheckCast): `if (m_spellInfo->HasAttribute(SPELL_ATTR_EX2_CANNOT_CAST_ON_TAPPED)) if (Creature const* targetCreature = dynamic_cast<Creature*>(target)) if ((!targetCreature->GetLootRecipientGuid().IsEmpty()) && !targetCreature->IsTappedBy(static_cast<Player*>(m_trueCaster))) return SPELL_FAILED_CANT_CAST_ON_TAPPED;`. The same test is at Spell.cpp:6982-6987 (CheckTarget). SpellDefines.h:108 value 0x40.",
+    "rust": "`rg CANNOT_CAST_ON_TAPPED|CANT_CAST_ON_TAPPED` finds only the reason constant at crates/world-core/src/spells/cast_result.rs:72-73. begin_cast (cast_state.rs:1262-1341) has no tap test.",
+    "example": "Player A tags a mob. Player B (not grouped) casts Polymorph (118, attributesex2 = 64) on it. Upstream: CANT_CAST_ON_TAPPED. Port: the mob is sheeped, so B can grief A's kill.",
+    "reachability": "14 class rows with attributesex2 & 64: Polymorph (all ranks plus Cow, Pig, Turtle), Mind Control, Enslave Demon.",
+    "refutation_attempt": "I grepped the attribute and the reason across both crates and checked the target-validation block in begin_cast and the hit path. No tap-recipient comparison exists for spells (tapping is tracked for loot only)."
+   },
+   {
+    "id": "a02a03-12",
+    "title": "MaxTargetLevel is never loaded: Mind Soothe and Soothe Animal work on targets above their level cap",
+    "severity": "minor",
+    "claim": "CheckCast returns SPELL_FAILED_HIGHLEVEL, and CheckTarget drops the unit, when `target->GetLevel() > m_spellInfo->MaxTargetLevel`. The port's SpellTemplate has no MaxTargetLevel field.",
+    "cpp": "Spell.cpp:5030-5031 (CheckCast): `if (m_spellInfo->MaxTargetLevel && target->GetLevel() > m_spellInfo->MaxTargetLevel) return SPELL_FAILED_HIGHLEVEL;`. Spell.cpp:7074-7075 (CheckTarget): `if (m_spellInfo->MaxTargetLevel && target->GetLevel() > m_spellInfo->MaxTargetLevel) return false;`",
+    "rust": "crates/world-core/src/spells.rs:590-760 SpellTemplate has no max-target-level field, and the loader (spells.rs:2946-3100) does not read maxtargetlevel. The HIGHLEVEL uses in cast_state.rs and hunter.rs are the Tame Beast and pet-level arms, not this column.",
+    "example": "A priest casts Mind Soothe rank 1 (453, maxtargetlevel 40) on a level 50 elite. Upstream: SPELL_FAILED_HIGHLEVEL. Port: the aggro radius is reduced anyway.",
+    "reachability": "Class rows with maxtargetlevel <> 0: Mind Soothe 453 (40), 8192 (55), 10953 (70); Soothe Animal 2908 (40), 8955 (55), 9901 (70). Creature-only rows add more.",
+    "refutation_attempt": "I grepped maxtargetlevel and max_target_level over crates/ (no hits) and checked HIGHLEVEL emitters (cast_state.rs tame and learn-pet-spell arms, content hunter.rs). None read the spell's MaxTargetLevel."
+   },
+   {
+    "id": "a02a03-13",
+    "title": "No SPELL_FAILED_MOVING: food, drink and Auto Shot can be started while moving",
+    "severity": "minor",
+    "claim": "For a player caster who is moving, CheckCast refuses auto-repeat spells and spells whose AuraInterruptFlags carry STANDING_CANCELS (food and drink) with SPELL_FAILED_MOVING. The port has no moving gate at cast start. Food is consumed, the sit-down aura applies, and the next movement packet strips it.",
+    "cpp": "Spell.cpp:4740-4747 (CheckCast): `if (m_caster->IsMoving()) { if ((!m_caster->m_movementInfo.HasMovementFlag(MOVEFLAG_FALLINGFAR) || m_spellInfo->Effect[EFFECT_INDEX_0] != SPELL_EFFECT_STUCK) && (IsAutoRepeat() || (m_spellInfo->AuraInterruptFlags & AURA_INTERRUPT_FLAG_STANDING_CANCELS) != 0)) return SPELL_FAILED_MOVING; }`",
+    "rust": "`rg 'Reason::MOVING|CastFailure::MOVING'` returns nothing in world-core or content. begin_cast (cast_state.rs:930-1806) reads no movement state. Auto-repeat is armed unconditionally at cast_state.rs:1649-1662.",
+    "example": "A player running across a zone uses Conjured Crystal Water. Upstream: 'Can't do that while moving' and the water is kept. Port: the water is consumed, and the drink aura (STANDING_CANCELS, MOVING interrupt) is broken by the next movement update.",
+    "reachability": "Every food and drink spell (AuraInterruptFlags include 0x40000) and every auto-repeat spell (Auto Shot 75, Shoot) started while the player is moving.",
+    "refutation_attempt": "I checked begin_cast and the auto-repeat arm, and grepped the MOVING reason. Movement-time handling (world.rs:89005-89030) only interrupts after the fact, through interrupt_auras and interrupt_auto_repeat_on_move, so the consumable is already spent."
+   }
+  ],
+  "checked_faithful": [
+   "Spell::CheckCast cooldown/category/school-lockout/GCD ordering ahead of CASTER_DEAD (cast_state.rs:1040-1079)",
+   "Spell::CheckCast CASTER_DEAD / NOT_STANDING / AFFECTING_COMBAT gates and their order",
+   "Spell::CheckCast ONLY_OUTDOORS / ONLY_INDOORS (GM exempt, fail-open without nav)",
+   "Spell::CheckCast GetErrorAtShapeshiftedCast + ONLY_STEALTHED",
+   "Spell::CheckCast Loatheb/Nefarian override-class-script arms (3654/3655/4327 incl. druid fallthrough)",
+   "Spell::CheckCast NeedsComboPoints (warrior CASTER_AURASTATE vs NO_COMBO_POINTS)",
+   "Spell::CheckCast LOWLEVEL auto-downrank gate (item/ALLOW_LOW_LEVEL_BUFF exemptions)",
+   "Spell::CheckCast positive-spell immune -> TARGET_AURASTATE",
+   "Spell::CheckCast NOT_BEHIND (INITIATE_COMBAT_POST_CAST pair with Pounce exclusion, SS_FACING_BACK)",
+   "Spell::CheckCast GetSpellAllowedInLocationError placement",
+   "Spell::CheckCast NOT_MOUNTED and SPELL_AURA_MOUNTED arm (water/transport/AQ40 ids/mountallowed/area 35/forms)",
+   "Spell::CheckCast RequiresSpellFocus (with u32 param)",
+   "Spell::CheckRange order (too-far before too-close, facing for spell_facing rows)",
+   "Spell::CalculatePowerCost USE_ALL_MANA early return, percent bases (create health/mana, max power), flat school mod -> SPELLMOD_COST -> pct multiplier order",
+   "Spell::CheckPower POWER_HEALTH (Life Tap) arm",
+   "Spell::Delayed pushback (DAMAGE_PUSHBACK flag, resist roll SPELLMOD_NOT_LOSE_CASTING_TIME + RESIST_PUSHBACK - 100, clamp to full cast)",
+   "Spell::DelayedChannel timer loss + resist roll + channel update",
+   "Spell::cast cast-chain fuse (SPELL_FAILED_ERROR), CAST_END proc on full-miss path",
+   "Spell::cast precasts Weakened Soul 6788 / Forbearance 25771 / Holy Nova triggers (content scripts)",
+   "Spell::finish DISCOUNT_POWER_ON_MISS refund (warrior rage), OnSuccessfulFinish, CANCELS_AUTO_ATTACK_COMBAT stop",
+   "Spell::cancel channel arm (SendInterrupted, no CAST_RESULT, no GCD reset) and cast arm (GCD + spellmod reset)",
+   "CheckCasterAuras stun/confuse/fear with CheckSpellCancels* exemption; silence/pacify by PreventionType",
+   "CheckItems reagent presence (bags), spell focus; TakeCastItem charge spend",
+   "IsNeedSendToClient gating of SMSG_SPELL_GO"
+  ],
+  "not_covered": [
+   "Spell::FilterTargetMap and FillRaidOrPartyTargets only skimmed (party_area_targets.rs). Earlier waves own them and BURNDOWN F35/F36/F108 already track them.",
+   "Spell::SendChannelStart / SendChannelUpdate / WriteAmmoToPacket / WriteSpellGoTargets wire layouts. These belong to the DEEP_W1 wire audit and were not re-diffed.",
+   "Spell::HandleThreatSpells. It is already OPEN as spells__Spell_cast_pipeline/Spell_cast_cost#F3 and W2 F10/F24/F50/F59.",
+   "SpellEvent::Execute / Abort, the handle_delayed internals, ProcSpellAuraTriggers and ProcReflectProcs. W2 F6/F7/F8 already track delayed and reflect behaviour.",
+   "CheckCasterAuras PREVENTED_BY_MECHANIC + mechanic param1 reason byte, silence-cancel exemption, and the CHARMED arm. These are minor wire or reason-code differences that were not reported.",
+   "CheckCast per-effect TARGET_HARMFUL/HELPFUL CanAttackSpell/CanAssistSpell BAD_TARGETS, TARGET_NOT_DEAD, EXCLUDE_CASTER, UNTARGETABLE, taxi-flying target, NOT_ON_TAXI and BG WAIT_LEAVE. The gates were seen to be missing, but the 1.12 client pre-validates these, so they were not proven player-observable and are not reported.",
+   "CheckCast AURA_BOUNCED (stronger existing aura) and NOTHING_TO_DISPEL generic arms. Both are missing at cast time: the aura engine refuses the weaker aura at apply, but mana and GCD are still spent. Not reported pending a severity call.",
+   "The rest of CheckCast's per-effect switch (charge, summon, resurrect, open lock, learn spell, skinning/gather, duel, mind vision and similar) beyond FEED_PET, TAMECREATURE, SUMMON_PET and LEARN_PET_SPELL.",
+   "Spell::update channel arms: SPECIAL_TAMING_FLAG lost-attention cancel and the TRACK_TARGET_IN_CHANNEL orientation update.",
+   "GetSpellRangeAndRadius, GetCone and FillFromTargetFlags."
+  ]
+ },
+ "find:a15a17": {
+  "findings": [
+   {
+    "id": "a15a17-01",
+    "title": "A player's death never unsummons the pet, so no soul shard comes back",
+    "severity": "major",
+    "claim": "Upstream unsummons the active pet the moment its owner dies. Pet::Unsummon(PET_SAVE_REAGENTS) then returns the summon reagent (the Soul Shard) outside battlegrounds, clears the pet bar and saves the pet NOT_IN_SLOT. The same unsummon runs on spirit release and on a talent reset. In the port, death and release never touch the pet: it stays in the world beside the owner's corpse and ghost, and no shard is refunded.",
+    "cpp": "Player.cpp:1667-1671 `petAlive = pet->IsAlive(); RemovePet(petAlive ? PET_SAVE_REAGENTS : PET_SAVE_AS_CURRENT);` (death). MiscHandler.cpp:66 `RemovePet(PET_SAVE_REAGENTS)` (release). Player.cpp:3803 (talent reset). Pet.cpp:1029-1046 Pet::Unsummon: `if (mode == PET_SAVE_REAGENTS && !p_owner->InBattleGround())` stores spellInfo->Reagent[i] back into the owner's bags. Pet.cpp:1024 SetBGPetSpell for the BG auto-resummon.",
+    "rust": "crates/world-core/src/world.rs:56169 kill_player calls dismiss_guardians (:56317) but no dismiss_pet or save. crates/world-core/src/world/resurrect_ops.rs:24 repop has no pet handling. A search for PET_SAVE_REAGENTS, reagent refund or SetBGPetSpell finds nothing in crates/world-core. tick_pets (world.rs:48729) never checks whether the owner is alive.",
+    "example": "A level-30 warlock with a Voidwalker (summoned with 697, 1 Soul Shard) dies to a mob in Stranglethorn. Upstream: the Voidwalker vanishes and a Soul Shard is put back in her bags. Port: the Voidwalker keeps standing (and fighting) beside her corpse, and she gets no shard back.",
+    "reachability": "Every warlock or hunter death with a live pet out. All four warlock demon summons (688/697/712/691) carry Reagent 6265 (Soul Shard) except the Imp.",
+    "refutation_attempt": "I read kill_player in full (the list of calls at world.rs:56169-56330), resurrect_ops::repop, is_pet_need_be_temporary_unsummoned (called only from the restore paths at world.rs:46575/46906) and unsummon_pet_temporary_if_any (called only from taxi_state.rs:358 and the mount arm). I also searched for RemovePet and SetDeathState ports, for dismiss_pet callers (none on any death path), and for owner-dead checks in tick_pets. None of them removes the pet on owner death."
+   },
+   {
+    "id": "a15a17-02",
+    "title": "Pets and guardians heal one third of their max health every 5 s out of combat",
+    "severity": "major",
+    "claim": "Pet overrides both regen entry points. Upstream runs Pet::RegenerateAll on a 4000 ms beat. Pet::RegenerateHealth heals a hunter pet or warlock demon by OCTRegenHPPerSpirit()*Rate.Health*4, a guardian by maxHealth/20 and a mini-pet by maxHealth/3. The port sends every pet and guardian through the generic Creature::RegenerateHealth arm instead: maxHealth/3 every 5 s, about 8-10x faster than upstream.",
+    "cpp": "Pet.cpp:698-707 `m_regenTimer >= 4000 \u2026 if (!IsInCombat()) RegenerateHealth();`. Pet.cpp:2234-2275 Pet::RegenerateHealth: `case SUMMON_PET: case HUNTER_PET: addvalue = OCTRegenHPPerSpirit() * HealthIncreaseRate * 4;` / `case GUARDIAN_PET: addvalue = maxValue / 20;`. Unit.cpp:11884 OCTRegenHPPerSpirit.",
+    "rust": "world.rs:30620 regenerate_creatures, run every CREATURE_REGEN_EVERY_TICKS=10 (5 s, world.rs:453/29423). It collects every Entity::Creature with regenerates_health and heals creature_health_regen(), which is max_health/3 (world.rs:30687-30704). The doc comment at :30671 says pets never reach this arm upstream, yet no filter excludes pets or guardians. The pet templates' regenerates_health comes from creature_stats.rs:1247.",
+    "example": "A level-30 Voidwalker (pet_levelstats 1860/30: hp 1215, spi 51, unitclass 2) out of combat at half health. Upstream: 51*0.25*4 = 51 HP per 4 s (~13 HP/s). Port: 1215/3 = 405 HP per 5 s (81 HP/s), so it is back to full in 10 s.",
+    "reachability": "creature_template rows 416/417/1860/1863/89 have regeneratestats=14 (REGEN_FLAG_HEALTH 0x2 set). All 598 tameable beasts (creaturetypeflags&1) have the 0x2 bit set.",
+    "refutation_attempt": "I looked for a pet-specific health regen: searching Pet::RegenerateHealth, RegenerateAll and OCTRegenHPPerSpirit finds only doc comments plus health_per_spirit (math.rs:28), which only the player path uses. tick_pets (world.rs:48729-48898) regenerates focus and happiness only. creature_health_regen's player_controlled flag is false for pets (the doc at :30671 says so). The mana half (regenerate_creature_power) computes is_pet but does not exclude pets either."
+   },
+   {
+    "id": "a15a17-03",
+    "title": "Hunter pet focus regenerates on a 5 s beat instead of 4 s (20% too slow)",
+    "severity": "major",
+    "claim": "In upstream, a pet's power regen runs from Pet::RegenerateAll every 4000 ms, and the focus arm adds 24*Rate.Focus per beat (6 focus/s). The port puts focus regen on the generic creature 5000 ms beat (4.8 focus/s), so hunter pets can fire about 20% fewer focus abilities.",
+    "cpp": "Pet.cpp:701-708 `if (m_regenTimer >= 4000) { \u2026 RegeneratePower(4.f); m_regenTimer -= 4000; }`. Creature.cpp:836-838 `case POWER_FOCUS: addValue = 24 * sWorld.getConfig(CONFIG_FLOAT_RATE_POWER_FOCUS);`. Pet.h:209 overrides Creature::RegenerateAll (virtual, Creature.h:617).",
+    "rust": "crates/world-core/src/pets.rs:1345-1348 `FOCUS_REGEN_PER_BEAT: u32 = 24; FOCUS_REGEN_MS: u32 = 5_000` (doc: \"upstream: REGEN_TIME_FULL_UNIT (5 s)\"). world.rs tick_pet_focus re-arms `next_focus_at = now + FOCUS_REGEN_MS`.",
+    "example": "A hunter pet spamming Claw (rank 1, 25 focus) from empty: upstream 24 focus every 4 s, so 1 Claw per ~4.2 s. Port: 24 every 5 s, so 1 Claw per ~5.2 s.",
+    "reachability": "Every hunter pet, always (no data gate).",
+    "refutation_attempt": "I checked whether Pet::RegenerateAll is reached: Creature::Update calls the virtual RegenerateAll (Creature.cpp:776), and Pet overrides it. I checked the Rust tick (tick_pets world.rs:48894 \u2192 tick_pet_focus) and the constant's history (introduced in 65b4c8c9 citing REGEN_TIME_FULL_UNIT). No other focus regen path exists. The BURNDOWN focus rows (PET_FORMULAS_SWEEP#F7, entities__Pet#F3) cover power type and existence, not the cadence."
+   },
+   {
+    "id": "a15a17-04",
+    "title": "A pet's or creature's max health and mana never respond to stat or health auras",
+    "severity": "major",
+    "claim": "Upstream recomputes a pet's or creature's max health and power whenever a stat or health modifier changes. Pet::UpdateStats(STAMINA) \u2192 Pet::UpdateMaxHealth adds the stamina above the create stat, plus the UNIT_MOD_HEALTH TOTAL_VALUE and TOTAL_PCT slots. Pet::UpdateMaxPower does the same for intellect. Guardians and creatures use Creature::UpdateMaxHealth. In the port both recompute entry points return immediately for any non-player. Fortitude, Mark of the Wild, Blood Pact, stamina scrolls, and MOD_INCREASE_HEALTH(_PERCENT) auras on a pet or creature therefore never change its max health or mana.",
+    "cpp": "StatSystem.cpp:833-855 Pet::UpdateStats \u2192 UpdateMaxHealth / UpdateMaxPower. StatSystem.cpp:856-875 Pet::UpdateMaxHealth `stamina = GetStat(STA) - GetCreateStat(STA); addedStaminaBonus = max((stamina-20)*10,0) + min(20,stamina)` plus TOTAL_VALUE/TOTAL_PCT. StatSystem.cpp:876-895 Pet::UpdateMaxPower. StatSystem.cpp:808-819 Creature::UpdateMaxHealth.",
+    "rust": "crates/world-core/src/world/aura_state.rs:1350-1355 refresh_aura_modifiers: `let Some(Entity::Player(player)) = \u2026 else { return; // creature modifier recomputation arrives with creature buffs };`. world.rs:38790-38806 recompute_max_vitals: `let Some(Entity::Player(player)) = self.sim.map.get(unit) else { return; };`. The only runtime creature max_health writers are scripted set_creature_max_health (world.rs:50630) and relevel_pet (world.rs:59384).",
+    "example": "A priest casts Power Word: Fortitude rank 6 (+54 stamina) on a level-60 hunter pet. Upstream: the pet's max health rises by (54-20)*10+20 = 360. Port: unchanged. Likewise an Imp's own Blood Pact (aura 29 on itself) or a Rallying Cry adds nothing to a pet's pool.",
+    "reachability": "Blood Pact 6307/7804/7805/11766/11767 (effect 35, aura 29 MOD_STAT, implicit target 1 so the caster pet gets it). Every MOD_STAT stamina buff castable on a party pet. Every creature casting a MOD_INCREASE_HEALTH buff.",
+    "refutation_attempt": "I listed every `.max_health =` writer outside tests (creature_stats.rs:651 apply_pet_scaling at spawn/relevel, world.rs:50637 scripted, :38847 player only, :59496/67559 player). I looked for a Creature/Pet UpdateMaxHealth port (only doc mentions in creature_stats.rs). DISPATCH_COVERAGE_AURAS#F9 (aura 34) is FIXED for players only. DEEP_W0#F8 is the creature attack-power counterpart, a different field. entities__Pet#F8 covered the spawn-time bonus, not runtime aura changes."
+   },
+   {
+    "id": "a15a17-05",
+    "title": "A hunter pet that dies loses no happiness",
+    "severity": "major",
+    "claim": "When a non-summon pet reaches CORPSE outside a battleground, upstream takes one whole happiness band (333000) off it. A hunter pet that dies is therefore at least one mood level lower after Revive Pet (Happy\u2192Content, Content\u2192Unhappy), with the matching damage factor and loyalty drift. The port's pet death path never touches happiness.",
+    "cpp": "Pet.cpp:604-619 Pet::SetDeathState: `if (getPetType() != SUMMON_PET) { MapEntry const* mapEntry = \u2026; if (!mapEntry || mapEntry->map_type != MAP_BATTLEGROUND) ModifyPower(POWER_HAPPINESS, -HAPPINESS_LEVEL_SIZE); }`",
+    "rust": "world.rs:58627-58660 (creature death path) keeps a hunter pet's registration and returns. The only happiness writers are the 7.5 s decay (world.rs:48873-48884), feeding (world.rs:49291-49298), the bot top-up (bot_ops.rs:1685/4384) and arrival seeding. None of them runs on death.",
+    "example": "A Content hunter pet (happiness 500000) dies in the open world and is revived. Upstream: happiness 167000 = Unhappy, so 75% damage and -20 loyalty per 12 s tick. Port: still 500000, Content, 100% damage.",
+    "reachability": "Every hunter pet death outside a battleground.",
+    "refutation_attempt": "I searched world.rs and world/*.rs for every happiness mutation (rg 'happiness' list above) and for HAPPINESS_LEVEL_SIZE outside pets.rs (only tests and the MAX constant). revive_pet (world.rs:49320) does not subtract either. No DB script or spell route applies a happiness loss on death."
+   },
+   {
+    "id": "a15a17-06",
+    "title": "A freshly tamed beast keeps its creature name instead of the CreatureFamily name",
+    "severity": "minor",
+    "claim": "Pet::CreateBaseAtCreature names a new tame after its CreatureFamily.dbc entry (\"Wolf\", \"Cat\", \"Bear\"), falling back to the creature name only when the family is missing. The port deliberately keeps the template name (\"Mangy Wolf\", \"Elder Shadowmaw Panther\") on a fresh tame. Its justification cites EffectSummonPet's hunter arm, but taming goes through EffectTameCreature \u2192 CreateBaseAtCreature.",
+    "cpp": "Pet.cpp:1173-1176 `if (CreatureFamilyEntry const* cFamily = sCreatureFamilyStore.LookupEntry(cInfo->Family)) SetName(cFamily->Name[...]); else SetName(creature->GetNameForLocaleIdx(...));`. SpellEffects.cpp:3160 EffectTameCreature \u2192 CreateBaseAtCreature, with no later SetName.",
+    "rust": "world.rs:47000-47012 finish_pet_arrival: `} else if !hunter { \u2026generate_pet_name / pet_family_name\u2026 }`. A fresh hunter tame (restore None, hunter true) keeps creature.name, the template name. tame_creature (world.rs:48364) \u2192 summon_player_pet(hunter, entry, true).",
+    "example": "A hunter tames a Mangy Wolf (family 1). Upstream: the pet frame and nameplate say \"Wolf\" until it is renamed. Port: \"Mangy Wolf\".",
+    "reachability": "Every tame of a creature with a CreatureFamily entry (every tameable beast).",
+    "refutation_attempt": "I checked pet_family_name (the helper already exists, used only for the warlock fallback). I checked whether the rename flow or the save path rewrites the name (it does not: HunterPet.name is seeded from creature.name). DEEP_W2_partial#F31 covers the tamed level and health, not the name."
+   },
+   {
+    "id": "a15a17-07",
+    "title": "A loaded pet comes back with full mana or focus instead of its saved power",
+    "severity": "minor",
+    "claim": "LoadPetFromDB restores curmana (the pet's power: mana for demons, focus for hunter pets), clamped to max. Revive Pet loads it as 0. The port saves cur_mana but never reads it back. HunterPet.focus is always POWER_FOCUS_DEFAULT on arrival, and a demon always arrives at full mana. Dismiss + Call Pet (or a relog or zone change) therefore refills a hunter pet's focus, and a teleport refills a demon's mana.",
+    "cpp": "Pet.cpp:283 `uint32 savedpower = fields[14]`. Pet.cpp:355-371 `savedpower = savedpower > GetMaxPower(powerType) ? GetMaxPower(powerType) : savedpower; \u2026 if (HUNTER_PET && healthPercentage) savedpower = 0; \u2026 SetPower(powerType, savedpower);`",
+    "rust": "pets.rs:1510 Aspect::from_row: `focus: POWER_FOCUS_DEFAULT` (the field doc at pets.rs:1335 says \"Transient \u2014 full on summon, not persisted\"). world.rs:46590-46599 restore_saved_pet_at passes only health_override=row.cur_health. apply_pet_scaling sets creature.mana = max_mana. cur_mana is written by pets.rs:715 but read by no restore path.",
+    "example": "A hunter's pet is at 10 focus mid-fight. The hunter dismisses it and immediately casts Call Pet. Upstream: it returns with 10 focus. Port: it returns with 100.",
+    "reachability": "Every Call Pet, relog, stable swap or map transfer with a pet out.",
+    "refutation_attempt": "I traced cur_mana through pets.rs (load at :497/:573, save at :715) and the restore paths (restore_saved_pet_at, finish_pet_arrival, Aspect::from_row). Nothing applies it. setup_pet_focus seeds from the aspect, which is always 100."
+   },
+   {
+    "id": "a15a17-08",
+    "title": "A threat-percent change below -100 zeroes the reference instead of removing it",
+    "severity": "minor",
+    "claim": "ThreatContainer::modifyThreatPercent with threatPercent < -100 calls removeReference() and deletes the hostile reference, so the unit leaves the threat list (and can trigger evade if it was the last one). Exactly -100 only zeroes it. Every port path (modify_threat_percent_for, ScriptCtx::modify_threat_pct, modify_threat_pct_from, EventAI THREAT_SINGLE/ALL_PCT) treats < -100 as \"multiply by 0\" and keeps the unit on the list, where it can still be selected as the victim.",
+    "cpp": "ThreatManager.cpp:250-265 `if (threatPercent < -100) { ref->removeReference(); delete ref; } else ref->addThreatPercent(threatPercent);`. Also :267-286 for modifyAllThreatPercent. Callers with -101: Unit.cpp:8767, :9560, :9579, :11762.",
+    "rust": "world.rs:4720-4726 modify_threat_pct `*threat = *threat * ((100+pct).max(0))/100`. world.rs:4769-4775 modify_threat_pct_from (same). world.rs:32735-32741 modify_threat_percent_for, whose doc says \"-101 therefore lands on 0.0, which is what upstream's negative clamp gives\". world.rs:62240-62250 EventAI.",
+    "example": "The Theramore Jaina script (crates/content/src/kalimdor/dustwallow_marsh.rs:1218) calls modify_threat_pct(victim, -101) to drop a teleported victim. Upstream removes the victim from her list so she re-targets or evades. Port: the victim stays at 0 threat, and as the only entry is kept as her victim.",
+    "reachability": "No EventAI rows have param < -100 (creature_ai_scripts actions 13/14: only -100 and positive). No spell_template row has effect 125 with basepoints < -100. Reachable via the Jaina content script and the charm/possess ProcessUnattackableTargets path (Unit.cpp:9560), which F96 does not cover.",
+    "refutation_attempt": "I read all four Rust percent paths and the lone-flier site (world.rs:32591), which separately calls creature_victim_lost, so the evade still happens there. I queried the DB for EventAI and spell routes (none below -100)."
+   },
+   {
+    "id": "a15a17-09",
+    "title": "SPELL_ATTR_EX_NO_THREAT spells still create new threat references",
+    "severity": "minor",
+    "claim": "ThreatManager::addThreat passes noNew = threatSpell->HasAttribute(SPELL_ATTR_EX_NO_THREAT) (AttributesEx 0x400) into addThreatDirectly. Such a spell can raise threat on an existing reference but never creates one, so it cannot pull a creature that does not already hate the caster. The port has no notion of the attribute: add_threat always inserts a new entry.",
+    "cpp": "ThreatManager.cpp:467 `addThreatDirectly(victim, calculatedThreat, threatSpell && threatSpell->HasAttribute(SPELL_ATTR_EX_NO_THREAT));` and :477 `if (!ref && !noNew) { \u2026 new HostileReference \u2026 }`",
+    "rust": "crates/world-core/src/world/threat_state.rs:133-227 add_threat: `*list.entry(attacker).or_insert(0.0) += scaled;` takes no spell. No reference to ATTR_EX_NO_THREAT or 0x400 on attributes_ex anywhere in crates/world-core.",
+    "example": "Elune's Candle (Lunar Festival item; damage spells 26623/26624/26625/26649 carry AttributesEx 0x400) fired at a creature not yet fighting the player. Upstream: no hostile reference is created. Port: the player lands on its threat list with threat equal to the damage.",
+    "reachability": "255 spell_template rows have attributesex & 1024. Damaging ones include Elune's Candle 26623-26625/26649, Aynasha's Bow 19767, Breath of Fire 12278 and Twin Empathy 1177.",
+    "refutation_attempt": "I searched attributes_ex checks across world-core (none for 0x400 in threat or damage paths). apply_spell_threat and handle_threat_spells both funnel into add_threat without the attribute."
+   },
+   {
+    "id": "a15a17-10",
+    "title": "A pet's first hit pulls its feigning owner onto the new threat list",
+    "severity": "minor",
+    "claim": "When a pet or guardian creates a brand-new reference, upstream also adds the owner at 0 threat, but only if the owner is alive, can join in attacking, and is not UNIT_STAT_FEIGN_DEATH. The port checks only that the owner is not dead. A hunter whose Feign Death succeeded is pulled back into combat (onto the new mob's list) as soon as the pet hits a fresh target.",
+    "cpp": "ThreatManager.cpp:484-486 `Unit* victim_owner = victim->GetMaster(); if (victim_owner && victim_owner->IsAlive() && victim_owner->CanJoinInAttacking(getOwner()) && !victim_owner->hasUnitState(UNIT_STAT_FEIGN_DEATH)) addThreat(victim_owner, 0.0f);`",
+    "rust": "threat_state.rs:212-226 `if was_new { let master = world.controlling_player(attacker); if master != attacker && matches!(\u2026, Some(Entity::Player(p)) if !p.is_dead()) { \u2026or_insert(0.0) } }`. world.sim.threat_state.feigning (set by handle_feign_death, world.rs:57839) is not consulted.",
+    "example": "A hunter Feigns Death successfully while the pet is sent onto a second, untouched mob. Upstream: the hunter stays out of that mob's list and out of combat. Port: the hunter is inserted at 0 threat, which re-flags combat and blocks drinking.",
+    "reachability": "Any hunter (or warlock using a feign-capable effect) with a pet attacking a fresh target during a successful feign.",
+    "refutation_attempt": "I read add_threat in full and the feign handler (world.rs:57790-57900). The feign handler removes existing references but does not stop later inserts, and the propagation block does not consult feigning."
+   },
+   {
+    "id": "a15a17-11",
+    "title": "Character-sheet crit, dodge, parry and block percentages ignore all aura modifiers",
+    "severity": "minor",
+    "claim": "Player::UpdateDodgePercentage, UpdateParryPercentage, UpdateBlockPercentage and UpdateCritPercentage write PLAYER_*_PERCENTAGE from base + agility + GetTotalAuraModifier(MOD_DODGE/PARRY/BLOCK_PERCENT), and crit from the CRIT_PERCENTAGE base-mod group (which MOD_CRIT_PERCENT feeds), all plus the defense or weapon skill term. The port's paperdoll builder only uses agility, base and skill. Evasion, Shield Block, Deflection, Cruelty, Sword Specialization finesse and similar auras never show on the character sheet, though combat does honour the dodge/parry/block ones.",
+    "cpp": "StatSystem.cpp:397-414 (block `value += GetTotalAuraModifier(SPELL_AURA_MOD_BLOCK_PERCENT)`), :454-489 (parry, MOD_PARRY_PERCENT), :490-504 (dodge, MOD_DODGE_PERCENT), :415-453 (crit from GetTotalPercentageModValue(modGroup)).",
+    "rust": "crates/world-core/src/combat.rs:299-345 paperdoll_percentages: dodge = base + agility + skill_adj, parry/block = 5 + skill_adj, crit = agility + skill_adj. The doc at :272-274 admits \"Direct dodge/parry/block/crit-percent auras are not folded in\". Called from aura_state.rs:1466 and world.rs:86917.",
+    "example": "A rogue activates Evasion (+50% dodge, aura 49). Upstream: the character sheet's dodge jumps by 50 points. Port: unchanged. A warrior's Shield Block (+75% block) likewise does not show.",
+    "reachability": "Every player holding an aura of type 47/49/51/52 (Deflection, Evasion, Shield Block, Cruelty, Deterrence, etc.).",
+    "refutation_attempt": "I checked the live combat inputs (world.rs:85581-85590 bonus_dodge/bonus_parry/block_chance), which do use the auras, so this is display-only. I searched DIVERGENCE_REGISTER, M4I_AUDIT and BURNDOWN for paperdoll/PLAYER_*_PERCENTAGE: nothing recorded."
+   },
+   {
+    "id": "a15a17-12",
+    "title": "A dead hunter pet's corpse never despawns",
+    "severity": "minor",
+    "claim": "In Pet::Update's CORPSE arm, upstream unsummons any dead pet once its corpse expires (Unsummon(PET_SAVE_NOT_IN_SLOT)), hunter pets included. The pet bar clears, and the stored dead pet can still be brought back with Revive Pet. The port keeps a dead hunter pet's corpse and registration in the world indefinitely.",
+    "cpp": "Pet.cpp:648-657 `case CORPSE: if (IsCorpseExpired()) { Unsummon(PET_SAVE_NOT_IN_SLOT); return; }` (no pet-type gate).",
+    "rust": "world.rs:58627-58660: for a hunter aspect the death path returns without scheduling a TempSummon/DeadDespawn expiry, and only non-hunter pets get `expires_at: Some(now + corpse_linger)`. tick_pets skips `creature.health == 0` (world.rs:48758).",
+    "example": "A hunter's wolf dies and the hunter walks away without reviving it. Upstream: the corpse disappears after the corpse-decay delay. Port: the corpse stays until the hunter revives or dismisses it, or logs out.",
+    "reachability": "Every hunter pet death not followed by Revive Pet.",
+    "refutation_attempt": "I read the death branch and the TempSummon expiry machinery (summon_state.rs temp_summon_death_expiry, which hunter pets never enter) and tick_pets. No other corpse-removal path keys on pets."
+   },
+   {
+    "id": "a15a17-13",
+    "title": "Rate.Loyalty gains are rounded where upstream truncates",
+    "severity": "minor",
+    "claim": "Pet::ModifyLoyalty scales a positive gain as int32((float)addvalue * Rate.Loyalty), which truncates. The port rounds it, so any non-default Rate.Loyalty grants up to one extra point per tick or kill.",
+    "cpp": "Pet.cpp:770-771 `if (addvalue > 0) addvalue = int32((float)addvalue * sWorld.getConfig(CONFIG_FLOAT_RATE_LOYALTY));`",
+    "rust": "crates/world-core/src/pets.rs:1371-1380 `let scaled = (addvalue as f32 * loyalty_rate).round() as i32;`",
+    "example": "Rate.Loyalty = 1.5, kill bonus 15. Upstream: 22. Port: 23.",
+    "reachability": "Only with a non-default Rate.Loyalty. At 1.0 the two agree.",
+    "refutation_attempt": "I read HunterPet::modify_loyalty and its callers (tick_pet_loyalty, give_pet_xp, the GM loyalty command at world.rs:69223). All go through the same rounding."
+   }
+  ],
+  "checked_faithful": [
+   "Pet::LooseHappiness: (140>>loyalty)*125, x1.5 in combat with truncation (pets.rs happiness_loss)",
+   "Pet::TickLoyaltyChange deltas +20/+10/-20 and the 7.5 s / 12 s timers",
+   "Pet::GetMaxLoyaltyPoints / GetStartLoyaltyPoints tables (LevelUpLoyalty / LevelStartLoyalty)",
+   "Pet::ModifyLoyalty level-up/level-down/rebel branches incl. the BEST_FRIEND cap, TP +/- level, and the three urand(0,2) rebel outcomes",
+   "Pet::SetRequiredXpForNextLoyaltyLevel / UpdateRequireXpForNextLoyaltyLevel",
+   "Pet::KillLoyaltyBonus formula ((100-level)/10 + 6-loyalty)",
+   "Pet::GivePetXP: rate applied inside the level<maxlevel block, the loyalty gate charged with the same local, the level loop and TP +(loyalty-1) per level",
+   "Pet::GetDispTP / SetTP display word",
+   "Pet::GetCurrentFoodBenefitLevel and Pet::HaveInDiet",
+   "Pet::CanTakeMoreActiveSpells (ACTIVE_SPELLS_MAX 4, chain collapse, passives free)",
+   "Pet::GetTPForSpell / HasTPForSpell (incl. negative-cost refusal)",
+   "Pet::InitStatsForLevel HUNTER_PET damage formula (mDmg=(attackTime*level)/2000, min 0.75x, max 1.5x) and pet_levelstats health/armor/mana",
+   "Pet::UpdateAttackPowerAndDamage: imp STR-10 vs 2*STR-20 folded at spawn",
+   "Pet::GetConditionalTotalPhysicalDamageModifier happiness factor 0.75/1.0/1.25",
+   "Pet::SynchronizeLevelWithOwner (SUMMON_PET exact, HUNTER_PET cap down)",
+   "Player::UpdateAttackPowerAndDamage melee and ranged per-class formulas incl. the Cat Form agility bonus and Cat/Bear ranged=0",
+   "PLAYER_BASE_DODGE table and agility crit/dodge coefficients",
+   "Player::UpdateManaRegen: aura 110 on the spirit part only, MP5/5, aura 134 interrupt fraction clamp 100",
+   "Player::UpdateWeaponHitChances per-hand weapon-fit filter",
+   "Unit::GetHealthBonusFromStamina / GetManaBonusFromIntellect (20 at 1:1 then x10/x15) for players",
+   "ThreatCalcHelper::CalcThreat crit multiplier (aura 183, multiplicative, inside threatSpell)",
+   "ThreatManager::addThreat GM, self and dead gates",
+   "addThreatDirectly TriggerAggroLinkingEvent on a new reference",
+   "HostileReference::addThreat clearing evade suppression on non-zero change",
+   "ThreatManager::TauntUpdate state numbering and taunt-first ordering",
+   "ThreatContainer::selectNextVictim 1.1x melee / 1.3x ranged rule, player-over-non-player arm, hostile-state demotion",
+   "setFadeoutThreatReduction / resetFadeoutThreatReduction (Fade)",
+   "Unit::CanHaveThreatList guardian / totem / mini-pet arms"
+  ],
+  "not_covered": [
+   "Pet::_LoadAuras / _SaveAuras / _LoadSpellCooldowns / _SaveSpellCooldowns / _LoadSpells / _SaveSpells persistence details",
+   "Pet::SavePetToDB slot juggling and Pet::DeleteFromDB",
+   "Pet::addSpell rank-replacement and autocast inheritance, Pet::removeSpell / unlearnSpell / CleanupActionBar, Pet::ToggleAutocast",
+   "Pet::Unsummon StartCooldown(owner) and the m_duration expiry / owner-out-of-visibility arm of Pet::Update",
+   "Pet::CastPetAuras / CastPetAura / LearnPetPassives (only skimmed)",
+   "Pet::resetTalentsCost",
+   "Pet::InitPetCreateSpells usedtrainpoints (upstream indexes sSkillLineAbilityStore by spell id; only petcreateinfo entry 5807 has a LEARN wrapper, so I did not pursue it)",
+   "InitStatsForLevel hunter-pet CreatureFamily min/max scale by level (DBC fields loaded, no reader found; not verified in depth)",
+   "Creature::UpdateAttackPowerAndDamage / UpdateDamagePhysical runtime recompute (already OPEN as DEEP_W0#F8)",
+   "Player::CalculateMinMaxDamage feral form arm (OPEN DEEP_W2#F4) and the ammo DPS / broken-weapon arms",
+   "Player::UpdateArmor SPELL_AURA_MOD_RESISTANCE_OF_STAT_PERCENT term",
+   "Player::UpdateSpellCritChance (spell crit OPEN as combat__Unit_SpellCrit#F1)",
+   "ThreatContainer::update / selectNextVictim IsIgnoringRangedTargets (suppressRanged) arm and ThreatManager::DeleteOutOfRangeReferences (60 yd purge for immobilized open-world creatures). I found no Rust counterpart for the latter but did not finish verifying reachability",
+   "ThreatManager::FixateTarget / Unit::FixateTarget (only one C++ script caller, boss_ayamiss)",
+   "HostileReference online/offline container moves beyond the feign-death path"
+  ]
+ }
+}

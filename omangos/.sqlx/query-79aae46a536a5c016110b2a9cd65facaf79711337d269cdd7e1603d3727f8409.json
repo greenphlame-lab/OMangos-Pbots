@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT flags FROM vanilla.account_tutorial WHERE account_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "flags",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "vanilla.account_tutorial",
+            "name": "flags"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "79aae46a536a5c016110b2a9cd65facaf79711337d269cdd7e1603d3727f8409"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET reset_talents_cost = $1, reset_talents_time = $2 WHERE guid = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9832e14bc43937da1ef45cf555fcbe03fec86c9f3b4604cd53b0ed23f16994b1"
+}

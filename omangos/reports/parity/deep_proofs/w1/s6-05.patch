@@ -1,0 +1,58 @@
+diff --git a/bin/vanilla-world/src/query.rs b/bin/vanilla-world/src/query.rs
+index 0498506f..2a309d64 100644
+--- a/bin/vanilla-world/src/query.rs
++++ b/bin/vanilla-world/src/query.rs
+@@ -694,7 +694,8 @@ pub async fn quest_response(
+     let quest = wire::server::quest_query::QuestQuery {
+         quest_id,
+         method: u32::from(row.method.unsigned_abs()),
+-        level: u32::try_from(row.questlevel).unwrap_or(0),
++        // upstream: `uint32 QuestLevel` loaded via GetUInt32 — -1 rides out as 0xFFFFFFFF.
++        level: i32::from(row.questlevel).cast_unsigned(),
+         // `zoneorsort` is negative for a sort key; the reference reinterprets rather than clamps.
+         zone_or_sort: u32::from_ne_bytes(i32::from(row.zoneorsort).to_ne_bytes()),
+         quest_type: row.r#type.unsigned_abs(),
+@@ -2034,3 +2035,43 @@ mod tests {
+         assert_eq!(body, (entry | 0x8000_0000).to_le_bytes());
+     }
+ }
++
++#[cfg(test)]
++mod parity_s6_05_tests {
++    use super::*;
++
++    /// The `n`-th little-endian `u32` of a `SMSG_QUEST_QUERY_RESPONSE` body. The first fifteen
++    /// words are fixed-width (QuestHandler.cpp:260-281): 0 id, 1 method, 2 level, 3 zone/sort,
++    /// 4 type, 5 rep faction, 6 rep value, 7-8 opposite rep (0,0), 9 next quest, 10 money,
++    /// 11 money-max-level, 12 reward spell, 13 source item, 14 flags.
++    fn word(body: &[u8], n: usize) -> [u8; 4] {
++        body.get(n * 4..n * 4 + 4)
++            .and_then(|s| s.try_into().ok())
++            .expect("body long enough")
++    }
++
++    /// Quest 9321: live `questlevel = -1`. C++ QuestDef.cpp:30 loads it with `GetUInt32()`
++    /// (`static_cast<uint32>(atoll("-1"))` = 0xFFFFFFFF) into a `uint32 QuestLevel`, and
++    /// QuestHandler.cpp:262 writes `uint32(pQuest->GetQuestLevel())`, so word 2 is `FF FF FF FF`.
++    #[tokio::test]
++    #[ignore = "requires a running Postgres with imported content (docker-compose)"]
++    async fn s6_05_quest_query_level_reinterprets_a_negative_level() {
++        let pool = db::DbConfig {
++            url: "postgres://mangos:mangos@127.0.0.1:5432/mangos".to_owned(),
++            search_path: "vanilla".to_owned(),
++            ..db::DbConfig::default()
++        }
++        .connect()
++        .await
++        .expect("live content DB");
++        let (_, body) = quest_response(&pool, 9321, Locale::EnUs)
++            .await
++            .expect("query runs")
++            .expect("quest exists");
++        assert_eq!(
++            word(&body, 2),
++            [0xFF, 0xFF, 0xFF, 0xFF],
++            "QuestLevel -1 rides out as uint32 0xFFFFFFFF"
++        );
++    }
++}

@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT npc_guid, textid FROM vanilla.npc_gossip",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "npc_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_gossip",
+            "name": "npc_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "textid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_gossip",
+            "name": "textid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "db7bb13306006aed7a312284d48bc72a90426838680ee77db9690ffe07f1d334"
+}

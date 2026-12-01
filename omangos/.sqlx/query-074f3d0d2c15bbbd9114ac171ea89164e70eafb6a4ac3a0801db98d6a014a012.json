@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.guid, a.mount, a.stand_state, a.sheath_state, a.emote, a.auras\n           FROM vanilla.creature_addon a\n           JOIN vanilla.creature c ON c.guid = a.guid\n           WHERE c.map = $1 AND ($2::int8 IS NULL OR c.guid = $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_addon",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mount",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_addon",
+            "name": "mount"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "stand_state",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_addon",
+            "name": "stand_state"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sheath_state",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_addon",
+            "name": "sheath_state"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "emote",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_addon",
+            "name": "emote"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "auras",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_addon",
+            "name": "auras"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "074f3d0d2c15bbbd9114ac171ea89164e70eafb6a4ac3a0801db98d6a014a012"
+}

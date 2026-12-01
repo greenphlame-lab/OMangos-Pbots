@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET map = $1, zone = $2, position_x = $3, position_y = $4, position_z = $5, orientation = $6, aboard_transport = $7, aboard_x = $8, aboard_y = $9, aboard_z = $10, aboard_orientation = $11, instance = $13 WHERE guid = $12",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Int4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Float4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3c1de4fb2379f2adf9548677a43b9bc00c6c8c3401078cf717af4d70681eb432"
+}

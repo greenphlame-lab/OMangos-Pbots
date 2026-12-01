@@ -1,0 +1,41 @@
+# rules/gm-tier-from-table.yml
+#
+# A GM command's security tier lives in exactly one place: `GmCommand::required_level()`
+# (`crates/world-core/src/commands.rs`), which `gm__commands#F5` built by walking upstream's
+# `ChatCommand` tables leaf by leaf. Upstream has one gate too — `ChatHandler::FindCommand` reads
+# the table's security column and nothing else.
+#
+# The world-router dot-command intercept in `bin/vanilla-world` used to grade its own tiers with
+# eleven hand-written `security_level >= security::GAMEMASTER`-style literals. They drifted from the
+# table in BOTH directions and nothing caught it:
+#
+#   * `.scourge` sat at GAMEMASTER while every row of `scourgeInvasionTable` and its parent is
+#     `SEC_ADMINISTRATOR` — a privilege escalation, because the router's literal passes FIRST and the
+#     correct map-side gate is never reached;
+#   * `.guild` sat at ADMINISTRATOR while all five rows are `SEC_GAMEMASTER` — the opposite, and it
+#     failed *silently into a misleading message* rather than a refusal.
+#
+# A second gate can only ever agree with the table by accident. This rule is the missing check:
+# compare against `required_level()`, never against a tier constant.
+#
+# Scoped to the ADMITTING form (`>=` / `>`) on purpose. An OPCODE handler legitimately tests the
+# session tier directly and refuses — upstream does exactly that, e.g. `HandleWhoisOpcode`'s
+# `if (GetSecurity() < SEC_ADMINISTRATOR)` (`MiscHandler.cpp:1043`) — because an opcode has no
+# `ChatCommand` row to read a tier from. `handle_whois` mirrors it and is correctly excluded.
+# What must never happen is a second place DECIDING that a command is permitted.
+id: gm-tier-comes-from-the-leaf-table
+language: rust
+severity: error
+message: "a GM tier check must read `required_level()`, not a `security::` constant"
+note: |
+  Write `security_level >= cmd.required_level()`. The per-leaf table in
+  `crates/world-core/src/commands.rs` is the single source of truth for every
+  command's tier, and a hand-written comparison drifts from it silently — it
+  has done, in both directions, escalating one command and disabling another.
+
+  `commands.rs` itself is exempt: that is where the table assigns the tiers.
+files:
+  - "bin/**"
+rule:
+  kind: binary_expression
+  regex: '(?:>=|>)\s*(?:world_core::)?commands::security::(?:PLAYER|MODERATOR|GAMEMASTER|ADMINISTRATOR)'

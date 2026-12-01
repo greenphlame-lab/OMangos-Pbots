@@ -1,0 +1,89 @@
+diff --git a/crates/world-core/src/update.rs b/crates/world-core/src/update.rs
+index 8bc66130..372ff485 100644
+--- a/crates/world-core/src/update.rs
++++ b/crates/world-core/src/update.rs
+@@ -1868,4 +1868,49 @@ mod tests {
+             "an unremarkable creature leaves UNIT_FIELD_BYTES_1 out of its create"
+         );
+     }
++
++    /// upd-03: a creature create seen by an ordinary observer carries no PRIVATE /
++    /// OWNER_ONLY / SPECIAL_INFO unit fields.
++    ///
++    /// Derivation (mangos-classic): UpdateFields.cpp:91 `UNIT_FIELD_RANGEDATTACKTIME` 0x80 =
++    /// `UF_FLAG_PRIVATE`; :97-98 `MINDAMAGE` 0x86 / `MAXDAMAGE` 0x87 and :118 `RESISTANCES` 0x9B =
++    /// `PRIVATE + OWNER_ONLY + SPECIAL_INFO`. `GetUpdateFieldFlagsForTarget` (Object.cpp:735-761)
++    /// gives a player that is not the creature, not its master, not grouped with it, and (no
++    /// `UNIT_DYNFLAG_SPECIALINFO`) without Beast Lore only `PUBLIC | DYNAMIC`, so
++    /// `_SetCreateBits` (:824-833) leaves bits 128, 134, 135 and 155 clear however non-zero the
++    /// values are.
++    #[test]
++    fn upd_03_creature_create_hides_private_unit_fields_from_observers() {
++        let mut creature = sample_creature();
++        creature.min_damage = 10.0;
++        creature.max_damage = 15.0;
++        creature.ranged_attack_time_ms = 2000;
++        creature.armor = 500;
++        creature.dynamic_flags = 0;
++
++        let (opcode, body) = create_creature(
++            &creature,
++            None,
++            7_000,
++            creature.scale,
++            (WALK_SPEED, RUN_SPEED),
++        )
++        .expect("the create builds");
++
++        let wire::messages::ServerPacket::UpdateObject { objects } =
++            wire::messages::parse_server(opcode.get(), &body).expect("the create parses")
++        else {
++            panic!("an update object");
++        };
++        let Some(wire::messages::Object::Create { mask, .. }) = objects.first() else {
++            panic!("a create block");
++        };
++        let present: Vec<u16> = mask.raw_fields().map(|(index, _)| index).collect();
++        for hidden in [128_u16, 134, 135, 155] {
++            assert!(
++                !present.contains(&hidden),
++                "field {hidden} is not visible to a non-owner observer; present = {present:?}"
++            );
++        }
++    }
+ }
+diff --git a/crates/world-core/src/update/object_create.rs b/crates/world-core/src/update/object_create.rs
+index 5ba8837a..99c84b86 100644
+--- a/crates/world-core/src/update/object_create.rs
++++ b/crates/world-core/src/update/object_create.rs
+@@ -500,13 +500,10 @@ fn creature_create_fields(creature: &Creature, scale: f32) -> Result<Vec<(u16, u
+         ),
+         (uf::FIELD_UNIT_COMBATREACH, creature.combat_reach.to_bits()),
+         (uf::FIELD_UNIT_BASEATTACKTIME, creature.attack_time_ms),
+-        (
+-            uf::FIELD_UNIT_RANGEDATTACKTIME,
+-            creature.ranged_attack_time_ms,
+-        ),
++        // RANGEDATTACKTIME (PRIVATE), MIN/MAXDAMAGE and RESISTANCES (PRIVATE + OWNER_ONLY +
++        // SPECIAL_INFO) are not visible to an ordinary observer.
++        // upstream: UpdateFields.cpp flags + Object.cpp `_SetCreateBits`.
+         (uf::FIELD_UNIT_MOD_CAST_SPEED, 1.0_f32.to_bits()),
+-        (uf::FIELD_UNIT_MINDAMAGE, creature.min_damage.to_bits()),
+-        (uf::FIELD_UNIT_MAXDAMAGE, creature.max_damage.to_bits()),
+     ]);
+     // Only non-zero flag/stat fields enter the mask, as on a freshly created reference object.
+     // Flag columns are bitmasks: reinterpret, never clamp.
+@@ -525,13 +522,6 @@ fn creature_create_fields(creature: &Creature, scale: f32) -> Result<Vec<(u16, u
+             checked(creature.dynamic_flags, "dynamic_flags")?,
+         ));
+     }
+-    if creature.armor != 0 {
+-        // `UNIT_FIELD_RESISTANCES[0]` is armor — `Unit::SetArmor` writes the base slot.
+-        fields.push((
+-            uf::FIELD_UNIT_RESISTANCES,
+-            checked(creature.armor, "armor")?,
+-        ));
+-    }
+     if creature.max_mana != 0 {
+         fields.push((uf::FIELD_UNIT_POWER1, checked(creature.mana, "mana")?));
+         fields.push((

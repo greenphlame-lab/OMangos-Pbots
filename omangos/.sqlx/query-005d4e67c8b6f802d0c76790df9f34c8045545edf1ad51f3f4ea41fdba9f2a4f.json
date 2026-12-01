@@ -1,0 +1,890 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, name, displayid, stackable, buyprice, sellprice, buycount, maxdurability,\n                    allowableclass, allowablerace, bonding, itemlevel, quality,\n                    requiredreputationfaction, requiredreputationrank, requiredhonorrank,\n                    requiredlevel, spellid_1, spellcharges_1, foodtype,\n                    minmoneyloot, maxmoneyloot,\n                    dmg_min1::real AS \"dmg_min1!\", dmg_max1::real AS \"dmg_max1!\", delay,\n                    class, subclass, itemset, duration, inventorytype, containerslots,\n                    armor, block, maxcount, flags, bagfamily, lockid, pagetext, area, map,\n                    startquest, extraflags,\n                    requiredskill, requiredskillrank, requiredspell, randomproperty, disenchantid,\n                    stat_type1, stat_value1, stat_type2, stat_value2, stat_type3, stat_value3,\n                    stat_type4, stat_value4, stat_type5, stat_value5, stat_type6, stat_value6,\n                    stat_type7, stat_value7, stat_type8, stat_value8, stat_type9, stat_value9,\n                    stat_type10, stat_value10,\n                    holy_res, fire_res, nature_res, frost_res, shadow_res, arcane_res\n             FROM vanilla.item_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "displayid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "displayid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "stackable",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stackable"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "buyprice",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "buyprice"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sellprice",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "sellprice"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "buycount",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "buycount"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "maxdurability",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "maxdurability"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "allowableclass",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "allowableclass"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "allowablerace",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "allowablerace"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "bonding",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "bonding"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "itemlevel",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "itemlevel"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "quality",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "quality"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "requiredreputationfaction",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "requiredreputationfaction"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "requiredreputationrank",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "requiredreputationrank"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "requiredhonorrank",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "requiredhonorrank"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "requiredlevel",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "requiredlevel"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "spellid_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellid_1"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "spellcharges_1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "spellcharges_1"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "foodtype",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "foodtype"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "minmoneyloot",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "minmoneyloot"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "maxmoneyloot",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "maxmoneyloot"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "dmg_min1!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "dmg_min1"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "dmg_max1!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "dmg_max1"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "delay",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "delay"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "class",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "class"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "subclass",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "subclass"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "itemset",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "itemset"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "duration",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "duration"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "inventorytype",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "inventorytype"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "containerslots",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "containerslots"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "armor",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "armor"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "block",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "block"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "maxcount",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "maxcount"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "flags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "flags"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "bagfamily",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "bagfamily"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "lockid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "lockid"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "pagetext",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "pagetext"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "area",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "area"
+          }
+        }
+      },
+      {
+        "ordinal": 39,
+        "name": "map",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 40,
+        "name": "startquest",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "startquest"
+          }
+        }
+      },
+      {
+        "ordinal": 41,
+        "name": "extraflags",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "extraflags"
+          }
+        }
+      },
+      {
+        "ordinal": 42,
+        "name": "requiredskill",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "requiredskill"
+          }
+        }
+      },
+      {
+        "ordinal": 43,
+        "name": "requiredskillrank",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "requiredskillrank"
+          }
+        }
+      },
+      {
+        "ordinal": 44,
+        "name": "requiredspell",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "requiredspell"
+          }
+        }
+      },
+      {
+        "ordinal": 45,
+        "name": "randomproperty",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "randomproperty"
+          }
+        }
+      },
+      {
+        "ordinal": 46,
+        "name": "disenchantid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "disenchantid"
+          }
+        }
+      },
+      {
+        "ordinal": 47,
+        "name": "stat_type1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type1"
+          }
+        }
+      },
+      {
+        "ordinal": 48,
+        "name": "stat_value1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value1"
+          }
+        }
+      },
+      {
+        "ordinal": 49,
+        "name": "stat_type2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type2"
+          }
+        }
+      },
+      {
+        "ordinal": 50,
+        "name": "stat_value2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value2"
+          }
+        }
+      },
+      {
+        "ordinal": 51,
+        "name": "stat_type3",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type3"
+          }
+        }
+      },
+      {
+        "ordinal": 52,
+        "name": "stat_value3",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value3"
+          }
+        }
+      },
+      {
+        "ordinal": 53,
+        "name": "stat_type4",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type4"
+          }
+        }
+      },
+      {
+        "ordinal": 54,
+        "name": "stat_value4",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value4"
+          }
+        }
+      },
+      {
+        "ordinal": 55,
+        "name": "stat_type5",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type5"
+          }
+        }
+      },
+      {
+        "ordinal": 56,
+        "name": "stat_value5",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value5"
+          }
+        }
+      },
+      {
+        "ordinal": 57,
+        "name": "stat_type6",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type6"
+          }
+        }
+      },
+      {
+        "ordinal": 58,
+        "name": "stat_value6",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value6"
+          }
+        }
+      },
+      {
+        "ordinal": 59,
+        "name": "stat_type7",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type7"
+          }
+        }
+      },
+      {
+        "ordinal": 60,
+        "name": "stat_value7",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value7"
+          }
+        }
+      },
+      {
+        "ordinal": 61,
+        "name": "stat_type8",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type8"
+          }
+        }
+      },
+      {
+        "ordinal": 62,
+        "name": "stat_value8",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value8"
+          }
+        }
+      },
+      {
+        "ordinal": 63,
+        "name": "stat_type9",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type9"
+          }
+        }
+      },
+      {
+        "ordinal": 64,
+        "name": "stat_value9",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value9"
+          }
+        }
+      },
+      {
+        "ordinal": 65,
+        "name": "stat_type10",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_type10"
+          }
+        }
+      },
+      {
+        "ordinal": 66,
+        "name": "stat_value10",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "stat_value10"
+          }
+        }
+      },
+      {
+        "ordinal": 67,
+        "name": "holy_res",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "holy_res"
+          }
+        }
+      },
+      {
+        "ordinal": 68,
+        "name": "fire_res",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "fire_res"
+          }
+        }
+      },
+      {
+        "ordinal": 69,
+        "name": "nature_res",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "nature_res"
+          }
+        }
+      },
+      {
+        "ordinal": 70,
+        "name": "frost_res",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "frost_res"
+          }
+        }
+      },
+      {
+        "ordinal": 71,
+        "name": "shadow_res",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "shadow_res"
+          }
+        }
+      },
+      {
+        "ordinal": 72,
+        "name": "arcane_res",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_template",
+            "name": "arcane_res"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "005d4e67c8b6f802d0c76790df9f34c8045545edf1ad51f3f4ea41fdba9f2a4f"
+}

@@ -1,0 +1,102 @@
+opcode	direction	family	symbol	cpp_handler
+0x012F	inbound	cpp::Opcodes	CMSG_CANCEL_CAST	Server/Opcodes.cpp::HandleCancelCastOpcode
+0x0205	inbound	cpp::Opcodes	CMSG_GMTICKET_CREATE	Server/Opcodes.cpp::HandleGMTicketCreateOpcode
+0x0206	outbound	cpp::Opcodes	SMSG_GMTICKET_CREATE	Server/Opcodes.cpp::HandleGMTicketCreateOpcode
+0x0207	inbound	cpp::Opcodes	CMSG_GMTICKET_UPDATETEXT	Server/Opcodes.cpp::HandleGMTicketUpdateTextOpcode
+0x0208	outbound	cpp::Opcodes	SMSG_GMTICKET_UPDATETEXT	Server/Opcodes.cpp::HandleGMTicketUpdateTextOpcode
+0x0211	inbound	cpp::Opcodes	CMSG_GMTICKET_GETTICKET	Server/Opcodes.cpp::HandleGMTicketGetTicketOpcode
+0x0212	outbound	cpp::Opcodes	SMSG_GMTICKET_GETTICKET	Server/Opcodes.cpp::HandleGMTicketGetTicketOpcode
+0x0217	inbound	cpp::Opcodes	CMSG_GMTICKET_DELETETICKET	Server/Opcodes.cpp::HandleGMTicketDeleteTicketOpcode
+0x0218	outbound	cpp::Opcodes	SMSG_GMTICKET_DELETETICKET	Server/Opcodes.cpp::HandleGMTicketDeleteTicketOpcode
+0x021A	inbound	cpp::Opcodes	CMSG_GMTICKET_SYSTEMSTATUS	Server/Opcodes.cpp::HandleGMTicketSystemStatusOpcode
+0x021B	outbound	cpp::Opcodes	SMSG_GMTICKET_SYSTEMSTATUS	Server/Opcodes.cpp::HandleGMTicketSystemStatusOpcode
+0x029B	inbound	cpp::Opcodes	CMSG_CANCEL_GROWTH_AURA	Server/Opcodes.cpp::HandleCancelGrowthAuraOpcode
+0x02B3	inbound	cpp::Opcodes	CMSG_SELF_RES	Server/Opcodes.cpp::HandleSelfResOpcode
+0x02E7	inbound	cpp::Opcodes	CMSG_WARDEN_DATA	Server/Opcodes.cpp::HandleWardenDataOpcode
+0x032A	inbound	cpp::Opcodes	CMSG_GMSURVEY_SUBMIT	Server/Opcodes.cpp::HandleGMSurveySubmitOpcode
+0x005E	inbound	gameobject	CMSG_GAMEOBJECT_QUERY	Entities/QueryHandler.cpp::HandleGameObjectQueryOpcode
+0x005F	outbound	gameobject	SMSG_GAMEOBJECT_QUERY_RESPONSE	
+0x00B3	outbound	gameobject	SMSG_GAMEOBJECT_CUSTOM_ANIM	
+0x015D	inbound	gameobject	CMSG_LOOT	Loot/LootHandler.cpp::HandleLootOpcode
+0x0160	outbound	gameobject	SMSG_LOOT_RESPONSE	
+0x01C8	outbound	gameobject	SMSG_FISH_NOT_HOOKED	
+0x01C9	outbound	gameobject	SMSG_FISH_ESCAPED	
+0x0215	outbound	gameobject	SMSG_GAMEOBJECT_DESPAWN_ANIM	
+0x0108	inbound	loot	CMSG_AUTOSTORE_LOOT_ITEM	Loot/LootHandler.cpp::HandleAutostoreLootItemOpcode
+0x015E	inbound	loot	CMSG_LOOT_MONEY	Loot/LootHandler.cpp::HandleLootMoneyOpcode
+0x015F	inbound	loot	CMSG_LOOT_RELEASE	Loot/LootHandler.cpp::HandleLootReleaseOpcode
+0x0161	outbound	loot	SMSG_LOOT_RELEASE_RESPONSE	
+0x0162	outbound	loot	SMSG_LOOT_REMOVED	
+0x0163	outbound	loot	SMSG_LOOT_MONEY_NOTIFY	
+0x0165	outbound	loot	SMSG_LOOT_CLEAR_MONEY	
+0x0166	outbound	loot	SMSG_ITEM_PUSH_RESULT	
+0x029E	outbound	loot	SMSG_LOOT_ALL_PASSED	
+0x029F	outbound	loot	SMSG_LOOT_ROLL_WON	
+0x02A0	inbound	loot	CMSG_LOOT_ROLL	Loot/LootHandler.cpp::HandleLootRoll
+0x02A1	outbound	loot	SMSG_LOOT_START_ROLL	
+0x02A2	outbound	loot	SMSG_LOOT_ROLL	Loot/LootHandler.cpp::HandleLootRoll
+0x02A3	inbound	loot	CMSG_LOOT_MASTER_GIVE	Loot/LootHandler.cpp::HandleLootMasterGiveOpcode
+0x02A4	outbound	loot	SMSG_LOOT_MASTER_LIST	
+0x00DD	outbound	monster_move	SMSG_MONSTER_MOVE	
+0x005D	outbound	quest::giver	SMSG_QUEST_QUERY_RESPONSE	
+0x0183	outbound	quest::giver	SMSG_QUESTGIVER_STATUS	
+0x0185	outbound	quest::giver	SMSG_QUESTGIVER_QUEST_LIST	
+0x0186	inbound	quest::giver	CMSG_QUESTGIVER_QUERY_QUEST	Quests/QuestHandler.cpp::HandleQuestgiverQueryQuestOpcode
+0x0188	outbound	quest::giver	SMSG_QUESTGIVER_QUEST_DETAILS	
+0x018B	outbound	quest::giver	SMSG_QUESTGIVER_REQUEST_ITEMS	
+0x018C	inbound	quest::giver	CMSG_QUESTGIVER_REQUEST_REWARD	Quests/QuestHandler.cpp::HandleQuestgiverRequestRewardOpcode
+0x018D	outbound	quest::giver	SMSG_QUESTGIVER_OFFER_REWARD	
+0x018F	outbound	quest::giver	SMSG_QUESTGIVER_QUEST_INVALID	
+0x0191	outbound	quest::giver	SMSG_QUESTGIVER_QUEST_COMPLETE	
+0x0192	outbound	quest::giver	SMSG_QUESTGIVER_QUEST_FAILED	
+0x0062	inbound	social	CMSG_WHO	Entities/MiscHandler.cpp::HandleWhoOpcode
+0x0063	outbound	social	SMSG_WHO	Entities/MiscHandler.cpp::HandleWhoOpcode
+0x0066	inbound	social	CMSG_FRIEND_LIST	Entities/MiscHandler.cpp::HandleFriendListOpcode
+0x0067	outbound	social	SMSG_FRIEND_LIST	Entities/MiscHandler.cpp::HandleFriendListOpcode
+0x0068	outbound	social	SMSG_FRIEND_STATUS	
+0x0069	inbound	social	CMSG_ADD_FRIEND	Entities/MiscHandler.cpp::HandleAddFriendOpcode
+0x006A	inbound	social	CMSG_DEL_FRIEND	Entities/MiscHandler.cpp::HandleDelFriendOpcode
+0x006B	outbound	social	SMSG_IGNORE_LIST	
+0x006C	inbound	social	CMSG_ADD_IGNORE	Entities/MiscHandler.cpp::HandleAddIgnoreOpcode
+0x006D	inbound	social	CMSG_DEL_IGNORE	Entities/MiscHandler.cpp::HandleDelIgnoreOpcode
+0x012A	outbound	spellbook	SMSG_INITIAL_SPELLS	
+0x012B	outbound	spellbook	SMSG_LEARNED_SPELL	
+0x012C	outbound	spellbook	SMSG_SUPERCEDED_SPELL	
+0x0134	outbound	spellbook	SMSG_SPELL_COOLDOWN	
+0x0135	outbound	spellbook	SMSG_COOLDOWN_EVENT	
+0x01DE	outbound	spellbook	SMSG_CLEAR_COOLDOWN	
+0x0116	inbound	trade	CMSG_INITIATE_TRADE	Trade/TradeHandler.cpp::HandleInitiateTradeOpcode
+0x0117	inbound	trade	CMSG_BEGIN_TRADE	Trade/TradeHandler.cpp::HandleBeginTradeOpcode
+0x0118	inbound	trade	CMSG_BUSY_TRADE	Trade/TradeHandler.cpp::HandleBusyTradeOpcode
+0x0119	inbound	trade	CMSG_IGNORE_TRADE	Trade/TradeHandler.cpp::HandleIgnoreTradeOpcode
+0x011A	inbound	trade	CMSG_ACCEPT_TRADE	Trade/TradeHandler.cpp::HandleAcceptTradeOpcode
+0x011B	inbound	trade	CMSG_UNACCEPT_TRADE	Trade/TradeHandler.cpp::HandleUnacceptTradeOpcode
+0x011C	inbound	trade	CMSG_CANCEL_TRADE	Trade/TradeHandler.cpp::HandleCancelTradeOpcode
+0x011D	inbound	trade	CMSG_SET_TRADE_ITEM	Trade/TradeHandler.cpp::HandleSetTradeItemOpcode
+0x011E	inbound	trade	CMSG_CLEAR_TRADE_ITEM	Trade/TradeHandler.cpp::HandleClearTradeItemOpcode
+0x011F	inbound	trade	CMSG_SET_TRADE_GOLD	Trade/TradeHandler.cpp::HandleSetTradeGoldOpcode
+0x0120	outbound	trade	SMSG_TRADE_STATUS	
+0x0121	outbound	trade	SMSG_TRADE_STATUS_EXTENDED	
+0x02D3	inbound	world-core::bg	CMSG_BATTLEFIELD_STATUS	BattleGround/BattleGroundHandler.cpp::HandleBattlefieldStatusOpcode
+0x02D4	outbound	world-core::bg	SMSG_BATTLEFIELD_STATUS	BattleGround/BattleGroundHandler.cpp::HandleBattlefieldStatusOpcode
+0x02D5	inbound	world-core::bg	CMSG_BATTLEFIELD_PORT	BattleGround/BattleGroundHandler.cpp::HandleBattlefieldPortOpcode
+0x02E0	inbound	world-core::bg	MSG_PVP_LOG_DATA	BattleGround/BattleGroundHandler.cpp::HandlePVPLogDataOpcode
+0x02E0	outbound	world-core::bg	MSG_PVP_LOG_DATA	BattleGround/BattleGroundHandler.cpp::HandlePVPLogDataOpcode
+0x02E1	inbound	world-core::bg	CMSG_LEAVE_BATTLEFIELD	BattleGround/BattleGroundHandler.cpp::HandleLeaveBattlefieldOpcode
+0x02EE	inbound	world-core::bg	CMSG_BATTLEMASTER_JOIN	BattleGround/BattleGroundHandler.cpp::HandleBattlemasterJoinOpcode
+0x00FA	outbound	world-core::cinematics	SMSG_TRIGGER_CINEMATIC	
+0x00FB	inbound	world-core::cinematics	CMSG_NEXT_CINEMATIC_CAMERA	Entities/MiscHandler.cpp::HandleNextCinematicCamera
+0x00FC	inbound	world-core::cinematics	CMSG_COMPLETE_CINEMATIC	Entities/MiscHandler.cpp::HandleCompleteCinematic
+0x0286	outbound	world-core::homebind	SMSG_RAID_GROUP_ONLY	
+0x02FA	outbound	world-core::homebind	SMSG_RAID_INSTANCE_MESSAGE	
+0x00AD	inbound	world-core::item	CMSG_READ_ITEM	Entities/ItemHandler.cpp::HandleReadItemOpcode
+0x0295	outbound	world-core::lfg	SMSG_MEETINGSTONE_SETQUEUE	
+0x0297	outbound	world-core::lfg	SMSG_MEETINGSTONE_COMPLETE	
+0x0298	outbound	world-core::lfg	SMSG_MEETINGSTONE_IN_PROGRESS	
+0x0299	outbound	world-core::lfg	SMSG_MEETINGSTONE_MEMBER_ADDED	
+0x0042	outbound	world-core::session	SMSG_LOGIN_SETTIMESPEED	
+0x00FD	outbound	world-core::session	SMSG_TUTORIAL_FLAGS	
+0x0209	outbound	world-core::session	SMSG_ACCOUNT_DATA_TIMES	
+0x021E	outbound	world-core::session	SMSG_SET_REST_START	
+0x0236	outbound	world-core::session	SMSG_LOGIN_VERIFY_WORLD	
+0x02F4	outbound	world-core::weather	SMSG_WEATHER	

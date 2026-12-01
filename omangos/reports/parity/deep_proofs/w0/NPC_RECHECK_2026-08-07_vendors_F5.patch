@@ -1,0 +1,157 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..0f6ac70f 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -19088,32 +19088,40 @@ impl MapState {
+         let discount = self.reputation_price_discount(player_guid, creature.faction);
+         // upstream: the rep-rank filter compares against the vendor faction template's faction id.
+         let vendor_faction = self.faction_template_faction(creature.faction);
++        // upstream: `Player::IsGameMaster` — the `.gm on` toggle.
++        let game_master = self.sim.gm.mode.contains(&player_guid);
+         // Pass 1 (immutable): the rows this player may see; pass 2 (mutable): live stock.
+         let mut visible: Vec<(npc::VendorItemRow, u32, u32, u32, u32)> = self
+             .sim
+             .npc_store
+             .vendor_items(creature.entry, creature.vendor_template)
+             .into_iter()
+             .filter_map(|row| {
+                 let info = self.sim.loot_state.store.item_info(row.item)?;
+-                // upstream: bind-on-pickup items hide from other classes, wrong-race always.
+-                if info.allowable_class & class_mask == 0 && info.bonding == 1 {
+-                    return None;
+-                }
+-                if info.allowable_race & race_mask == 0 {
+-                    return None;
+-                }
+-                // upstream: ItemHandler.cpp:764-766 — with no explicit faction but a rank set,
+-                // hide the row when the player's rank toward the vendor faction is below it.
+-                if vendor_rep_rank_hidden(
+-                    info.required_reputation_faction,
+-                    info.required_reputation_rank,
+-                    u32::from(self.reputation_rank(player_guid, vendor_faction)),
+-                ) {
+-                    return None;
+-                }
+-                if row.condition_id != 0 && !self.condition_satisfied(row.condition_id, player) {
+-                    return None;
++                // upstream: ItemHandler.cpp:760 — every per-player filter sits inside
++                // `if (!_player->IsGameMaster())`, so a GM in GM mode sees the whole list.
++                if !game_master {
++                    // upstream: bind-on-pickup items hide from other classes, wrong-race always.
++                    if info.allowable_class & class_mask == 0 && info.bonding == 1 {
++                        return None;
++                    }
++                    if info.allowable_race & race_mask == 0 {
++                        return None;
++                    }
++                    // upstream: ItemHandler.cpp:764-766 — with no explicit faction but a rank set,
++                    // hide the row when the player's rank toward the vendor faction is below it.
++                    if vendor_rep_rank_hidden(
++                        info.required_reputation_faction,
++                        info.required_reputation_rank,
++                        u32::from(self.reputation_rank(player_guid, vendor_faction)),
++                    ) {
++                        return None;
++                    }
++                    if row.condition_id != 0
++                        && !self.condition_satisfied(row.condition_id, player)
++                    {
++                        return None;
++                    }
+                 }
+                 Some((
+                     row,
+@@ -19199,7 +19207,11 @@ impl MapState {
+             buy_failed(self, wire::server::vendor::buy_result::CANT_FIND_ITEM);
+             return;
+         };
+-        if row.condition_id != 0 && !self.condition_satisfied(row.condition_id, player) {
++        // upstream: BuyItemFromVendor — `conditionId && !IsGameMaster() && !IsConditionSatisfied`.
++        if row.condition_id != 0
++            && !self.sim.gm.mode.contains(&player_guid)
++            && !self.condition_satisfied(row.condition_id, player)
++        {
+             buy_failed(self, wire::server::vendor::buy_result::CANT_FIND_ITEM);
+             return;
+         }
+@@ -126316,6 +126328,80 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// A Game Master in GM mode sees a vendor's whole list: the class, race, reputation and
++    /// condition filters only apply to a player who is not in GM mode.
++    ///
++    /// upstream: classic/src/game/Entities/ItemHandler.cpp `WorldSession::SendListInventory`
++    /// (:760-775) — the filters sit inside `if (!_player->IsGameMaster())`
++    #[tokio::test]
++    async fn a_gm_in_gm_mode_sees_a_race_locked_vendor_row() {
++        /// A vendor entry.
++        const VENDOR_ENTRY: u32 = 5_001;
++        /// An item no race may buy.
++        const LOCKED: u32 = 6_001;
++
++        // Arrange
++        let mut store = crate::loot::LootStore::default();
++        store.push_item(
++            LOCKED,
++            crate::loot::ItemInfo {
++                display_id: 0,
++                stack_size: 1,
++                buy_price: 100,
++                sell_price: 0,
++                buy_count: 1,
++                max_durability: 0,
++                allowable_class: u32::MAX,
++                allowable_race: 0,
++                bonding: 0,
++                food_type: 0,
++                item_level: 1,
++                quality: 1,
++                required_reputation_faction: 0,
++                required_reputation_rank: 0,
++                required_honor_rank: 0,
++                required_level: 0,
++                spell_id_1: 0,
++                spell_charges_base: 0,
++                min_money_loot: 0,
++                max_money_loot: 0,
++            },
++            entities::ItemTemplate::test_zeroed(),
++        );
++        let mut fixture = TestMap::new().with_vendor_items(
++            [(
++                VENDOR_ENTRY,
++                vec![npc::VendorItemRow {
++                    item: LOCKED,
++                    max_count: 0,
++                    incr_time: 0,
++                    condition_id: 0,
++                }],
++            )],
++            Vec::new(),
++        );
++        fixture.map().sim.loot_state =
++            crate::world::loot_state::LootState::new(std::sync::Arc::new(store));
++        let gm = fixture.spawn_player(|player| player.gm_level = commands::security::GAMEMASTER);
++        fixture.map().sim.gm.mode.insert(gm);
++        let vendor = fixture.spawn_creature(|creature| {
++            creature.entry = VENDOR_ENTRY;
++            creature.npc_flags = npcflag::VENDOR;
++        });
++        let _ = fixture.drain_packets(gm);
++
++        // Act
++        fixture.map().send_vendor_list(gm, vendor);
++
++        // Assert: the item count byte follows the vendor guid.
++        let listed = fixture.drain_packets(gm).iter().find_map(|out| match out {
++            Outgoing::Packet { opcode, body } if *opcode == wire::opcodes::SMSG_LIST_INVENTORY => {
++                body.get(8).copied()
++            }
++            _ => None,
++        });
++        assert_eq!(listed, Some(1), "a GM in GM mode sees the race-locked row");
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

@@ -1,0 +1,8 @@
+file	start	end	function
+Spells/SpellAuras.cpp	1	333	<aura handler dispatch table AuraHandler[]>
+Spells/SpellEffects.cpp	1	189	<effect dispatch table SpellEffects[]>
+Spells/UnitAuraProcHandler.cpp	1	276	<proc handler table AuraProcHandler[]>
+Spells/SpellTargets.cpp	1	234	<SpellTargetInfoTable>
+Spells/SpellDefines.cpp	1	178	<whole file>
+Spells/Spell.cpp	1	137	<file header / statics>
+Entities/Unit.cpp	1	219	<file header / statics>

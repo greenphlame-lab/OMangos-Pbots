@@ -1,0 +1,108 @@
+[
+ {
+  "branch": "fix/deep-gap41-engage",
+  "head": "5a17d22625f3cf147dbd6578b8ee9849e9dbe29d",
+  "fixed": [
+   {
+    "id": "GAP-begin_attack Aggro on player swing intent + unit_in_combat target arm",
+    "test": "world::tests::a_players_swing_intent_puts_the_creature_in_no_combat_until_a_swing_reaches_it (plus updated a_creature_that_is_attacked_enters_combat_without_having_to_swing_back, testkit in_combat_reads_the_in_combat_flag)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/map_data_reads.rs, crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "Dropped the 'is some unit's melee target' arm from MapData::unit_in_combat's creature arm. The player arm is untouched. begin_attack no longer raises Aggro on the target. A player's swing intent (Unit::Attack) engages nobody, and the creature enters combat from the swing that reaches it (swing -> attacked_by/set_in_combat_with_aggressor), as in DealMeleeDamage. Commit 5a17d226."
+   },
+   {
+    "id": "GAP-AI attacker puts its creature target in own combat",
+    "test": "world::tests::an_ai_attackers_creature_target_enters_combat_and_takes_its_victim_on_select",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "New victim_enters_combat_with is called from begin_attack's is_ai_melee path. It is EngageInCombatWith's enemy->SetInCombatWith. An AI creature target goes through set_in_combat_with_aggressor, which handles pet_combat, EnterCombat/Aggro, combat start and aggro linking. A pet/charm/totem target goes into pet_combat. The target's AttackedBy from the first hit now takes no victim, and select_hostile_targets picks the victim off threat on the next update. Commit 5a17d226."
+   },
+   {
+    "id": "GAP-engage_on_hostile_spell caster side begin_attack",
+    "test": "world::tests::a_creature_or_pet_casters_hostile_spell_engages_without_an_attack",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "The caster side no longer calls begin_attack. It does realCaster->AddThreat(target) + SetInCombatWithVictim. An AI creature caster gets set_in_combat_with_aggressor (swingless combat, then selects from threat). A pet/charm caster gets pet_combat, and its controller is drawn in on first entry or a PvP entry. Both cases also get arm_combat_for_attack. The target side (AttackedBy/SetInCombatWithAggressor) now runs first, in upstream order. Commit 5a17d226."
+   },
+   {
+    "id": "GAP-creature_victim_lost engaged-attacker arm leaves combat",
+    "test": "world::tests::the_victim_lost_tail_keeps_the_creature_in_its_own_combat_and_re_picks_from_threat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "In the has_engaged_attacker_in_reach arm, the creature is inserted into pet_combat before end_attack, so the combat flag never blinks off. It stays in combat with no victim, and select_hostile_targets re-picks from threat. Commit 5a17d226."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "regenerate_creature_power (world.rs, the `fighting` set built from melee.state attackers AND their targets) still counts 'is some unit's melee target' as combat, so a creature a player merely pressed attack on regenerates power on the in-combat rule. It should read unit_in_combat (Unit::IsInCombat), as health regen already does.",
+   "pet_enters_combat_with (world.rs ~46448) computes already_in_combat with its own 'is some unit's melee target' arm instead of unit_in_combat. Upstream's notInCombat is the UNIT_FLAG_IN_COMBAT bit, so a pet that is only being swung at wrongly skips the controller propagation.",
+   "begin_player_attack on a POSSESSED creature (attack_swing -> mover) goes through begin_attack, where is_ai_melee is true for every creature. A possessor's swing intent therefore arms combat, raises Aggro and threat, and engages the target, while upstream HandleAttackSwingOpcode -> mover->Attack engages nobody. is_ai_melee should exclude a player-possessed creature, the way it excludes a possessed player."
+  ],
+  "checks": "All green on 5a17d226 (one comment-only doc edit came after the full runs; cargo fmt --check was re-run after it). Checks: cargo fmt --check OK; taplo fmt --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo clippy -p world-core --no-default-features --all-targets -D warnings OK; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --all-targets --features bot-debug -D warnings OK; cargo nextest run --workspace: 8457 passed; nextest -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug: 6097 passed; typos clean; ast-grep scan clean; check_upstream_bug_refs.py 0 mismatches; parity drift 0 errors / 0 warnings. The commit is SSH-signed (Good signature). /scratch/omangos-agent-0 removed. No bot code was edited. No UPSTREAM_BUGS entry was needed."
+ },
+ {
+  "branch": "fix/deep-gap41-castmisc2",
+  "head": "46b60a9a8cebaa9bde4467f9520f568b97df77ce",
+  "fixed": [
+   {
+    "id": "GAP-start_cast_cooldowns spell_item",
+    "test": "world::tests::an_item_cast_records_the_item_only_when_its_prototype_names_the_spell",
+    "red_seen": true,
+    "files": "crates/world-core/src/items.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 280bab7e. ItemUseStore now indexes every item slot's spell, whatever its trigger (lists_spell). start_cast_cooldowns records the item entry only when the item's prototype names the spell, as Player::AddCooldown's pickCooldowns does. A nested trigger_with_cast_item or the Gigaflux discharge now records item 0. Two existing tests that relied on the old behaviour now give their items a prototype that names the spell: a_potion_cooldown_record_keeps_its_item_across_a_reload and a_spell_cooldown_recorded_by_one_item_spares_another."
+   },
+   {
+    "id": "GAP-triggered CheckCast cast item",
+    "test": "world::cast_state::charged_spellmod_tests::a_triggered_open_lock_cast_from_a_key_opens_its_lock",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/check_cast_triggered.rs, crates/world-core/src/world/cast_state.rs",
+    "summary": "Commit b911491f. triggered_check_cast_refusal takes cast_item (m_CastItem), and execute_cast passes the cast's ItemCast guid. A triggered open-lock cast made from a key can now use the lock's key way."
+   },
+   {
+    "id": "GAP-SpellScript::check_cast strict / 12699 / Life Tap",
+    "test": "world::cast_pipeline_tests::a_scripts_check_cast_is_strict_at_the_start_and_not_as_the_cast_goes_off; world::cast_pipeline_tests::summon_screecher_spirit_takes_one_spirit_per_creature_life; world::tests::a_triggered_life_tap_spends_no_health_and_fizzles_on_too_little",
+    "red_seen": true,
+    "files": "crates/world-core/src/scripts.rs, crates/world-core/src/world/on_check_cast.rs (new), crates/world-core/src/world/cast_state.rs, check_cast_triggered.rs, gameobject_cast.rs, harness.rs, world.rs, cast_pipeline_tests.rs, crates/content/src/** (signature-only changes to 17 check_cast impls)",
+    "summary": "Commit 088cd75d. SpellScript::check_cast takes `strict`. A new MapState::on_check_cast_refusal is the core Spell::OnCheckCast. begin_cast calls it strict. The triggered and gameobject checks call it with their own strict. The instant-cast path and the timed completion_refusal now also run the non-strict pass (CheckCast(false)), which did not run before. It has two core arms. 12699 (Summon Screecher Spirit) refuses anything that is not a creature, or a creature this spell already hit; the non-strict pass registers the hit in a new sim.creature_spell_hits, which clears on respawn (ResetSpellHitCounter). Life Tap now fizzles for triggered casts too. Only the non-strict pass prices its health, so a triggered (instant) Life Tap spends no health but still grants mana. Three existing Life Tap tests cast it triggered while expecting the health spend; they now cast it untriggered. Mutation-checked: each of the three new tests fails when its part of the fix is reverted."
+   },
+   {
+    "id": "GAP-Spell::cancel still-loading summoned objects",
+    "test": "world::persistent_area_cast_tests::an_interrupted_cast_takes_the_objects_its_spell_conjured_still_loading",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/summon_state.rs, crates/world-core/src/world/persistent_area_cast_tests.rs",
+    "summary": "Commit d839e896. Each off-task gameobject is booked with its owner while it loads (summons.loading_objects). remove_owned_gameobjects_of_spell (Unit::RemoveGameObject(spellId, true)) now also reaches loading objects of the spell. A slotted one has its slot freed at once. Every one is marked in removed_while_loading, and finish_temp_object drops a marked object the owner holds: a slot object, or a held type (bobber, spellcaster object, duel flag, a player's ritual portal) via the new gameobject_held_by_type helper. A chest and other spells' objects still land. Red was confirmed by mutation, since the booking API did not exist before the fix."
+   },
+   {
+    "id": "GAP-.gm mountup checks",
+    "test": "world::tests::gm_mountup_checks_the_display_and_the_selected_creature",
+    "red_seen": true,
+    "files": "crates/dbc/src/lib.rs, crates/world-core/src/world.rs, crates/world-core/src/mangos_strings.rs, crates/world-core/src/commands.rs, docs/gm-commands.md",
+    "summary": "Commit a140de16. `.gm mountup <displayid>` now requires a CreatureDisplayInfo.dbc row (new DbcStores::has_creature_display) and answers LANG_BAD_VALUE otherwise. A failed `target` form answers LANG_COMMAND_NOCREATUREFOUND. Success is silent, as upstream; the custom 'Mounted on display N.' reply is removed. Harness mangos_string rows were added with the exact DB text. The doc comment was updated and docs/gm-commands.md regenerated."
+   },
+   {
+    "id": "GAP-projectile shared script value",
+    "test": "world::cast_pipeline_tests::a_projectiles_landings_share_one_script_value",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit b9413a3d. Each cast opens a flight id (CastState.flight, scoped over execute_cast's landing phase). TravelingLanding and LandingTrigger now carry the flight id instead of a copied value. flight_script_values holds one shared cell per flight. Each unit, reflected, dest or GO landing scopes the cell in and writes it back. The launch writes its final value in. forget_landed_flights drops cells once no landing of the flight is in the air. The red run gave [7,7] where [7,8] was expected."
+   },
+   {
+    "id": "GAP-summon-verdict re-run triggered_by",
+    "test": "world::summon_check_tests::a_held_summon_reruns_with_its_trigger_parent",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/summon_check.rs, crates/world-core/src/world.rs, crates/world-core/src/world/summon_check_tests.rs",
+    "summary": "Commit 46b60a9a. begin_cast's hold_cast_for_summon_verdict closure now hands back next_triggered_by. The same defect sat in the creature-path hold (HeldCreatureCast never recorded triggered_by), so it gained a triggered_by field and the re-run restores it. The test covers both paths."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Core Spell::OnCheckCast case 7914 (Capture Spirit: refuse any unit target whose entry is not 4663/4664/4665/4666/4667/4668/4705/13019 with BAD_TARGETS) has no port counterpart. It belongs in the new crates/world-core/src/world/on_check_cast.rs switch beside 12699 (mangos-classic Spell.cpp:7918-7925).",
+   "Creature-path casts (start_creature_cast_at / creature_cast_check / completion_refusal's creature early return) never ask the spell's OnCheckCast, neither strict nor non-strict, so a creature's scripted spell check (e.g. Curse of Doom, Calm Dragonkin) never runs. Upstream runs CheckCast \u2192 OnCheckCast for every caster.",
+   "life_tap_refusal (begin_cast) refuses SPELL_FAILED_CASTER_AURASTATE when health <= the Plagueheart-folded cost. Upstream's CheckPower always prices Life Tap at CalculatePowerCost = 0 (manacost 0, POWER_HEALTH), before OnCheckCast sets the cost, so it never refuses that way. It instead lets TakePower drive health to 0 when value == health. If that is to stay as a fix, it is undocumented in UPSTREAM_BUGS.md.",
+   "Player::AddCooldown's pickCooldowns also takes the slot's category/recovery overrides from the item prototype (first slot naming the spell, any trigger), whereas the port takes them from the ItemCast the caller built (the client-chosen slot, or -1/0 for nested and equip casts). A nested trigger_with_cast_item whose item prototype names the triggered spell would get that slot's overrides upstream but none here.",
+   "GmMountUp applies the mount through set_custom_mount (field write only) rather than a full Unit::Mount (no AURA_INTERRUPT_FLAG_MOUNTING purge / unit flag), unlike upstream's m_session->GetPlayer()->Mount(displayid).",
+   "Delayed (projectile) casts still run Spell::finish (dispatch_spell_on_successful_finish, which drops script_values) at launch, whereas upstream finishes after handle_delayed. An OnSuccessfulFinish therefore runs before the landings and cannot read their script-value writes."
+  ],
+  "checks": "All green at HEAD 46b60a9a: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy with bot-debug on playerbot, playerbot-host, playerbot-world, world-core, vanilla-world (-D warnings); cargo nextest run --workspace (8462 passed); cargo nextest run with bot-debug on the same five crates (6102 passed); cargo test --workspace --doc; typos; ast-grep scan; check_upstream_bug_refs.py (0 mismatches); parity drift (0 errors, 0 warnings); docgen --check. All 7 commits are SSH-signed. Scratch dir /scratch/omangos-agent-1 was removed. The target dir /scratch/omangos-fix-1 was left in place."
+ }
+]

@@ -1,0 +1,152 @@
+diff --git a/crates/world-core/src/world/gossip_state.rs b/crates/world-core/src/world/gossip_state.rs
+index 79954ba3..d3755ad9 100644
+--- a/crates/world-core/src/world/gossip_state.rs
++++ b/crates/world-core/src/world/gossip_state.rs
+@@ -682,16 +682,39 @@ pub(crate) fn take_plugin_gossip(
+     Some((plugin_id, sender, action))
+ }
+ 
++/// `GetNPCIfCanInteractWith(guid, UNIT_NPC_FLAG_NONE)` for a creature giver: the `CanInteract`
++/// relation plus `IsWithinDistInMap(unit, INTERACTION_DISTANCE)`.
++///
++/// upstream: classic/src/game/Entities/Player.cpp `Player::GetNPCIfCanInteractWith` (:2414-2453)
++fn npc_interaction_ok(world: &MapState, player_guid: ObjectGuid, giver: ObjectGuid) -> bool {
++    /// upstream: ObjectDefines.h `INTERACTION_DISTANCE`.
++    const INTERACTION_DISTANCE: f32 = 5.0;
++    if !world.can_interact(player_guid, giver) {
++        return false;
++    }
++    let (Some(player_at), Some(giver_at)) = (
++        world.sim.map.get(player_guid).map(Entity::position),
++        world.sim.map.get(giver).map(Entity::position),
++    ) else {
++        return false;
++    };
++    if player_at.map != giver_at.map {
++        return false;
++    }
++    let max = INTERACTION_DISTANCE + world.combat_reach(player_guid) + world.combat_reach(giver);
++    super::geometry::distance_3d_sq(&player_at, &giver_at) < max * max
++}
++
+ pub(crate) fn gossip_hello(world: &mut MapState, player_guid: ObjectGuid, giver: ObjectGuid) {
+     // The generic interaction relation, run before any of the hello work: an NPC that is
+     // unselectable, carries no service flags, or is unfriendly to the player (either way round)
+     // opens no window at all. `HandleGossipHelloOpcode` gets this from
+     // `GetNPCIfCanInteractWith(guid, UNIT_NPC_FLAG_NONE)` — a zero mask, so the *service* flag check
+     // is skipped and only the generic predicate decides. A gameobject giver is the other
+     // `CanInteract` overload and takes the gameobject-use path, so it is left alone here.
+     // upstream: classic/src/game/Entities/NPCHandler.cpp `WorldSession::HandleGossipHelloOpcode`
+     // → classic/src/game/Entities/Relations.cpp `Unit::CanInteract`
+-    if giver.is_unit() && !world.can_interact(player_guid, giver) {
++    if giver.is_unit() && !npc_interaction_ok(world, player_guid, giver) {
+         return;
+     }
+     // Opening a native NPC menu replaces any plugin menu the player still had registered (the
+@@ -1107,6 +1130,10 @@ pub(crate) fn gossip_select(
+         });
+         return;
+     }
++    // upstream: HandleGossipSelectOptionOpcode re-runs GetNPCIfCanInteractWith before dispatch.
++    if giver.is_unit() && !npc_interaction_ok(world, player_guid, giver) {
++        return;
++    }
+     let Some(state) = world.sim.gossip.menus.get(&player_guid) else {
+         return;
+     };
+@@ -1719,4 +1746,95 @@ mod tests {
+             "the conversation-ending row credits the speak-to objective"
+         );
+     }
++
++    /// A friendly-faction fixture: the player's race template and the NPC template coincide, so
++    /// `can_interact`'s reaction test passes.
++    fn friendly_fixture(fixture: TestMap) -> TestMap {
++        fixture.with_dbc(|dbc| {
++            dbc.push_race(1, 49, 50, 1);
++            dbc.push_faction_template(1, 10, 0b01, 0b01, 0);
++        })
++    }
++
++    /// `(options, quests)` of the last `SMSG_GOSSIP_MESSAGE` sent to `who`, if any.
++    fn last_gossip(
++        fixture: &mut TestMap,
++        who: ObjectGuid,
++    ) -> Option<(
++        Vec<wire::messages::GossipOption>,
++        Vec<wire::messages::QuestOption>,
++    )> {
++        fixture
++            .drain_packets(who)
++            .into_iter()
++            .filter_map(|out| match out {
++                Outgoing::Packet { opcode, body } if opcode == wire::SMSG_GOSSIP_MESSAGE => {
++                    match wire::messages::parse_server(opcode.get(), &body) {
++                        Ok(wire::messages::ServerPacket::GossipMessage {
++                            options, quests, ..
++                        }) => Some((options, quests)),
++                        _ => None,
++                    }
++                }
++                _ => None,
++            })
++            .next_back()
++    }
++
++    /// PROVER (NPC_RECHECK gossip#F2): a gossip pick re-runs the NPC interaction gate, distance
++    /// included — a cached BANKER row cannot open the bank from 200 yards.
++    ///
++    /// upstream: classic/src/game/Entities/NPCHandler.cpp `HandleGossipSelectOptionOpcode` (:372)
++    /// `GetNPCIfCanInteractWith(guid, UNIT_NPC_FLAG_NONE)` → Player.cpp:2414-2453
++    /// (`IsWithinDistInMap(unit, INTERACTION_DISTANCE)`)
++    #[tokio::test]
++    async fn prover_gossip_f2_a_gossip_pick_from_far_away_opens_no_service() {
++        const MENU_ID: u32 = 4000;
++        const BANKER_FLAG: u32 = 0x0001 | 0x0100;
++        let fixture = TestMap::new().with_gossip_menu_options([(
++            MENU_ID,
++            vec![crate::npc::GossipOption {
++                id: 0,
++                text: crate::locales::LocaleText::new("I would like to check my deposit box.".to_owned()),
++                option_id: crate::npc::option::BANKER,
++                npc_flag: 0x0100,
++                ..crate::npc::GossipOption::default()
++            }],
++        )]);
++        let mut fixture = friendly_fixture(fixture);
++        let player = fixture.spawn_player(|player| {
++            player.race = 1;
++            player.position.x = 4.0;
++        });
++        let banker = fixture.spawn_creature(|creature| {
++            creature.faction = 1;
++            creature.npc_flags = BANKER_FLAG;
++            creature.gossip_menu_id = MENU_ID;
++        });
++
++        super::gossip_hello(fixture.map(), player, banker);
++        let (options, _) = last_gossip(&mut fixture, player).expect("menu sent up close");
++        assert_eq!(options.len(), 1, "precondition: the banker row is offered");
++        // Precondition: the same pick up close does open the bank.
++        super::gossip_select(fixture.map(), player, banker, 0);
++        assert!(
++            fixture
++                .sent_opcodes(player)
++                .contains(&wire::opcodes::SMSG_SHOW_BANK),
++            "precondition: the row opens the bank in range"
++        );
++
++        super::gossip_hello(fixture.map(), player, banker);
++        let _ = fixture.drain_packets(player);
++        if let Some(crate::entities::Entity::Player(p)) = fixture.map().sim.map.get_mut(player) {
++            p.position.x = 200.0;
++        }
++        super::gossip_select(fixture.map(), player, banker, 0);
++        assert!(
++            !fixture
++                .sent_opcodes(player)
++                .contains(&wire::opcodes::SMSG_SHOW_BANK),
++            "a pick from 200 yards must not open the bank"
++        );
++    }
+ }

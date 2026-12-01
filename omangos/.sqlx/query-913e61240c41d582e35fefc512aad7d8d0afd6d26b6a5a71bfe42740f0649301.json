@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET taxi_path = $1 WHERE guid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "913e61240c41d582e35fefc512aad7d8d0afd6d26b6a5a71bfe42740f0649301"
+}

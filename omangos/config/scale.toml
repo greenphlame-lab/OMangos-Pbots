@@ -1,0 +1,18 @@
+# Scale-ladder load test (NOT production). Overlay: absent fields fall back to defaults.
+# Ramp the online target via max_random_bots across runs (500 -> 1000 -> 2000); account_count
+# sizes the minted pool (auto_create tops up to it, idempotent). Dedicated `scalebot` pool so it
+# doesn't disturb the existing default bot population.
+
+[playerbots]
+enabled = true
+
+[playerbots.random_bots]
+autologin       = true
+auto_create     = true
+min_random_bots = 2000
+max_random_bots = 2000
+update_interval = 1000
+
+[playerbots.behavior]
+account_prefix = "scalebot"
+account_count  = 2000

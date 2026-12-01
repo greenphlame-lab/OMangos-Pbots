@@ -1,0 +1,115 @@
+[
+ {
+  "branch": "fix/deep-gap4-content",
+  "head": "a2aa617878b8641e036e5d02fa7f248fbc06ba48",
+  "fixed": [
+   {
+    "id": "GAP-shard-camp-type-handover",
+    "test": "crates/content/src/world_scripts/scourge_invasion.rs necropolis_tests::a_cracked_shard_keeps_its_camp_type, ::a_shard_cracked_before_its_communique_chooses_a_camp_as_it_lands, ::a_shard_with_no_camp_type_throws_nothing",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (ScriptCtx::summon_self_cast_on_landing, drained at end of finish_temp_summon, forgotten with the summon), crates/world-core/src/world/summon_state.rs (landing_self_casts), crates/world-core/src/world/testkit.rs (land_scripted_summon), crates/content/src/world_scripts/scourge_invasion.rs",
+    "summary": "commit fc436e5c. Built the missing infrastructure: a summon can now be told to cast a spell on itself when it lands, even after its summoner has gone. NecroticShard::JustDied now has the Damaged Necrotic Shard cast m_camptype on itself, or SPELL_CHOOSE_CAMP_TYPE (28201) when no camp type was chosen yet. Added a SPELL_CHOOSE_CAMP_TYPE arm to spell_hit. The minion wave no longer rolls a camp type itself: upstream's SPELL_FIND_CAMP_TYPE arms spawn nothing when the shard wears no camp aura. a_damaged_shard_starts_its_own_waves pinned the old self-roll; it now gives the shard the camp aura it lands with."
+   },
+   {
+    "id": "GAP-shard-despawn-and-doodad-checks",
+    "test": "scourge_invasion.rs necropolis_tests::a_shard_off_its_circle_clears_its_camp_and_goes, ::a_camp_goes_once_its_necropolis_falls, ::a_camp_needs_a_necropolis_in_reach_when_the_continent_has_any, ::an_intact_shard_raises_the_doodads_that_did_not_come_up, ::a_dying_damaged_shard_clears_its_camp; world.rs tests::a_gameobject_despawned_for_good_waits_until_raised; world_kalimdor.rs tests::the_continent_keeps_its_necropoli",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (ScriptCtx::despawn_gameobjects_near_for / respawn_gameobjects_near / gameobject_spawns_near, MapState::despawn_gameobject_with_respawn_delay), crates/content/src/world_scripts/scourge_invasion.rs, crates/content/src/eastern_kingdoms/world_eastern_kingdoms.rs, crates/content/src/kalimdor/world_kalimdor.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "commit 814857e9. Ported custom action 11, which runs at 25 s and then every 60 s. If no GO_SUMMON_CIRCLE is within 2 yd, or the continent knows of necropoli but none is alive, in the same zone and within 350 yd (3D), the shard runs DespawnEventDoodads and ForcedDespawn. Ported action 10 on the intact shard: 5 s after spawn it raises any unspawned fire or skull pile within 50 yd. DespawnEventDoodads takes down the circle, fires, skulls and shield within 60 yd with SetRespawnDelay(-1) (a 136-year respawn), and despawns the minion finders. Both continent map scripts now collect NPC_NECROPOLIS_HEALTH and return it through select_guids. Also ported the rest of the constructor: active object, REACT_PASSIVE, and the 'just in case' sweep of duplicate crystals. Also added DespawnEventDoodads to the damaged shard's JustDied, and SummonCultists now lifts the GO_SUMMONER_SHIELD. Upstream's OnCreatureDeath erase is a no-op (a uint64 guid converted to a uint32 entry key); it is documented and deliberately left out as U?? 'A necropolis death never leaves the continent's necropolis list'. Ported literally, that erase would keep camps standing forever. an_intact_shard_waits_for_the_communique_before_its_waves now places its shard on a circle."
+   },
+   {
+    "id": "GAP-28126-pallid-shadow",
+    "test": "crates/world-core/src/entities/creature_load.rs tests::a_pallid_horror_and_a_shadow_of_doom_load_their_spirit_particles_against_the_live_schema (ignored; run with --run-ignored only against local Postgres; red seen, then green)",
+    "red_seen": true,
+    "files": "crates/db/migrations/vanilla/0016_scourge_pallid_shadow_spirit_particles.sql, crates/world-core/src/entities/creature_load.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "commit a2aa6178. Confirmed vmangos sql/old_migrations/20210529122700_world.sql sets auras='28126' on 16394, 16382 (line 36) and 16143 (line 226). classic-db Full_DB has no addon row for them and the ACID has no EventAI cast. Neither the cmangos nor the vmangos script casts it. Migration 0016 creates the addon rows and appends 28126 (idempotent). Added U?? 'The Pallid Horror and the Shadow of Doom lack their purple particles'. The 0014 DB test used Shadow of Doom as its entry with no addon row; it now uses Necrotic Shard 16136."
+   },
+   {
+    "id": "GAP-morph-detection-range",
+    "test": "crates/world-core/src/world.rs tests::a_morph_reseeds_the_detection_range_from_the_new_template",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/map_data_reads.rs, crates/world-core/src/world.rs (finish_morph), crates/world-core/src/world/bot_ops.rs",
+    "summary": "commits c771ac02 and 52da7b0e (the second makes the float comparison epsilon-based for clippy). Creature::UpdateEntry:467 calls SetDetectionRange(cinfo->Detection). creature_detection_range now keys the template lookup on the live (morphed) entry, and finish_morph clears detection_range_overrides. The bot avoid-ring in bot_ops had its own guid.entry() lookup; it now uses the same accessor."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Already broken at base ce966e22 (none of these files are in my diff): `cargo clippy -p world-core --no-default-features --all-targets -D warnings` fails. Two causes: unused imports PREFERRED_PORTAL_MS / PreferredPortal in crates/world-core/src/world/bot_travel_exec.rs:19-20, and world.rs:~20772 calls MapHandle::summon_fetch_at_stone, which is #[cfg(feature = \"playerbots\")], from code that is not gated.",
+   "NecroticShardAi::spell_hit says 'Our engine never re-enters a creature's own hooks from its self-cast'. That is stale: self-cast hits are delivered through scripts.deferred_spell_hits. So SPELL_CAMP_RECEIVES_COMMUNIQUE runs receive_communique inline and again from the deferred hit. The guard makes this harmless, but the comment is wrong.",
+   "NecroticShard::SpellHitTarget (the damaged shard runs ForcedDespawn once its SPELL_COMMUNIQUE_CAMP_TO_RELAY_DEATH lands) appears unported. The damaged shard's corpse is not explicitly despawned after the death bolt. Not verified further.",
+   "SummonCultists sends AI_EVENT_CUSTOM_A (NPC_CULTIST_ENGINEER) to each summoned cultist. The Rust buttress does not. I did not check whether the Cultist Engineer AI needs it.",
+   "Testkit quirk: ScriptHarness::kill on a plain spawn_creature dummy left it at 100 health and unit_alive true. Tests have to use ctx.instakill instead.",
+   "Migration number 0016 was picked on this branch. A parallel branch adding vanilla migrations could collide at merge."
+  ],
+  "checks": "On the whole workspace at HEAD a2aa6178: cargo fmt --check passes, cargo clippy --workspace --all-targets -D warnings is clean, cargo nextest run --workspace passes 7532/7532 (219 skipped), and typos, ast-grep scan and docgen --check are clean. The ignored DB tests in creature_load (all three scourge addon tests) pass against local Postgres. The one failing check is `cargo clippy -p world-core --no-default-features --all-targets` (2 errors, both already in base ce966e22; see new_gaps). All 5 commits are SSH-signed (G)."
+ },
+ {
+  "branch": "fix/deep-gap4-bots",
+  "head": "deb56535",
+  "fixed": [
+   {
+    "id": "GAP-avoid-ring-detection-override",
+    "test": "world::bot_ops::bot_avoid_radius_tests::the_avoid_ring_honours_a_creatures_detection_range_override",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/bot_ops.rs",
+    "summary": "Commit bea05575. The bot avoid ring now reads the creature's detection range through MapData::creature_detection_range, so a script's SetDetectionRange override counts and not just the template's Detection value. The radius math moved into a small MapState::bot_avoid_radius helper; the only change at the call site is that one read."
+   },
+   {
+    "id": "GAP-realmlist-specifybuild",
+    "test": "realmd server::tests::a_specify_build_realm_shows_the_clients_version_or_its_own; realmd server::tests::disallowed_realm_flag_bits_are_masked_off_the_wire (updated: it pinned the old masking and now expects 0x24); wire login::tests::a_specify_build_realm_shows_its_version_in_either_generation",
+    "red_seen": true,
+    "files": "bin/realmd/src/server.rs, crates/wire/src/login.rs, crates/wire/src/login/client.rs",
+    "summary": "Commit ac1a06f2. A realm flagged REALM_FLAG_SPECIFYBUILD (0x04) now keeps the flag on the wire. A 1.x client gets ' (major,minor,bugfix)' appended to the realm name. A 2.4.3+ row now ends with major/minor/bugfix plus the client's u16 build. Upstream does both in AuthSocket.cpp LoadRealmlist :923-930 and :1012-1018. The version is the client build's entry when the realm serves that build; otherwise it is the entry for the realm's lowest build, and zeros if realmd does not list that build exactly (RealmList.cpp UpdateRealm :142-154). SUPPORTED_BUILDS now carries minor and bugfix. The test client reader skips the new 2.4.3+ trailer."
+   },
+   {
+    "id": "GAP-reachability-pathfinder",
+    "test": "nav-query terrain_route::{a_filtered_terrain_route_reports_whether_it_is_complete, a_straight_line_route_stops_where_the_ray_meets_a_wall, a_straight_line_route_crosses_an_adt_seam}; world-core world::pathfinder_route_tests::{the_pathfinder_route_carries_upstreams_path_type, a_bot_can_path_from_beside_the_mesh_but_not_up_a_steep_slope, a_pet_has_a_path_to_a_target_on_a_ledge}; world::bot_travel_exec::tests::the_walk_check_locates_its_ends_and_keeps_a_bot_off_a_steep_slope; world::cast_pipeline_tests::a_charge_at_a_target_on_a_ledge_is_admitted_on_the_partial_route; world::collision_position::tests::a_unit_projected_at_a_block_stops_where_the_navmesh_ray_meets_it",
+    "red_seen": true,
+    "files": "crates/nav-query/src/{poly_mesh.rs,lib.rs}, crates/nav-query/tests/terrain_route.rs, crates/nav/src/{backend_rust.rs,lib.rs}, crates/dbc/src/lib.rs, crates/world-core/src/{world.rs,environment.rs}, crates/world-core/src/world/{bot_decide.rs,bot_ops.rs,bot_travel_exec.rs,cast_state.rs,collision_position.rs,harness.rs,map_data_reads.rs,cast_pipeline_tests.rs,pathfinder_route_tests.rs}, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit deb56535. Every listed predicate now goes through PathFinder semantics instead of the complete-only find_path. nav: route_filtered returns the path type (FilteredRoute::complete, i.e. PATHFIND_NORMAL). route_straight_filtered is PathFinder's straightLine mode: a Detour-style raycast along the mesh, ADT seams included. world-core: MapState::pathfinder_route sorts a route into NORMAL, INCOMPLETE or NOPATH. How each site uses it: (1) The bot predicates (bot_can_pathfind_to and the cross-continent dock pick, in both the map thread and the decide pass; the summon stranded check; the travel executor's can_walk and nav_can_reach) require PATHFIND_NORMAL under the PLAYERBOT filter. (2) The charge check refuses only on NOPATH, as Spell::CheckCast does. (3) The pet path check refuses only on NOPATH and LoS-checks the partial route (CheckPathToTarget). (4) The collision-position route end uses the straight-line route with the unit's filter and collision width; Unit::GetCollisionWidth is ported from CreatureModelData. Upstream subtracts the collision width in yards from the raycast fraction. That is fixed here and logged as 'U?? \u2014 Straight-line path backs a ray fraction off by a width in yards'. New test infrastructure: NavMap::from_terrain and TestMap::with_terrain_navmesh, plus the harness::terrain fixture. The bot-module edits are confined to the predicate lines."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "`cargo clippy -p world-core --no-default-features --all-targets -- -D warnings` was already failing at base ce966e22, in BOT-BEHAVE's code, not this branch's: (a) unused imports PREFERRED_PORTAL_MS and PreferredPortal in crates/world-core/src/world/bot_travel_exec.rs:19-20; (b) MapHandle::summon_fetch_at_stone is called at crates/world-core/src/world.rs:~20723 but is defined only under the playerbots feature; (c) WorldHandle::bot_whisper is called at crates/world-core/src/world/bot_ops.rs:~1303 and does not exist without playerbots. The callers need the same cfg(feature = \"playerbots\") gating as the definitions.",
+   "MapState::victim_reachable (crates/world-core/src/world.rs, ~line 102220, the chase IsReachable check) was not on my list and still uses the complete-only find_path with a 5-yard endpoint tolerance. It could use MapState::pathfinder_route instead.",
+   "The decide-pass bot predicates (nav_path_is_normal over a LosView) do not apply PathFinder's swim no-poly shortcut. That shortcut needs liquid_status (&mut HeightMap), which the read-only decide view does not have. To keep the two passes giving the same answer, the map-thread bot predicates use the same complete-route test.",
+   "WorldPosition::canPathTo in upstream PlayerBots is stricter than PATHFIND_NORMAL: it chains up to 40 getPathStepFrom attempts and requires the path's end within targetPosRecalcDistance (0.1 yd, 2D) and 2 yd in Z. Per the gap spec, the ported bot predicates (including the summon stranded check) test PATHFIND_NORMAL."
+  ],
+  "checks": "Whole-workspace cargo fmt --check: clean. cargo clippy --workspace --all-targets -- -D warnings: clean. cargo nextest run --workspace: 7533 passed, 0 failed, 218 skipped. typos: clean. ast-grep scan: clean. cargo clippy -p world-core --no-default-features --all-targets -- -D warnings: FAILS, with 3 errors that already existed at base ce966e22 in bot code this branch did not touch (see new_gaps); none of the errors is in code this branch changed. All three commits are SSH-signed (git %G? = G)."
+ },
+ {
+  "branch": "fix/deep-gap4-nav",
+  "head": "4edf6c1d",
+  "fixed": [
+   {
+    "id": "GAP-mmap-per-map-per-tile-config",
+    "test": "crates/nav-build/src/navmesh.rs terrain_is_voxelized_at_the_reference_cell_size (red before: cell size 0.2976 / height 0.25), the_tile_config_slope_decides_walkability; crates/nav-build/src/config.rs tests (defaults, map entry, tile entry Azeroth (53,36)/Dire Maul (32,30), null patch, ambiguous key)",
+    "red_seen": true,
+    "files": "crates/nav-build/src/config.rs (new), crates/nav-build/mmap_config.json (upstream contrib/extractor_scripts/config.json verbatim), crates/nav-build/src/{navmesh,pipeline,lib}.rs, crates/nav/src/{backend_rust,lib}.rs, tools/extractor/src/main.rs, docs/porting/{UPSTREAM_BUGS,MAPPING}.md, test callers",
+    "summary": "Commit 98e324da. Ported MapBuilder getDefaultConfig/getMapIdConfig/getTileConfig + from_json: GeneratorConfig (JSON merge-patch, object members dropped, int fields truncated, region areas squared, cs=ch=BASE_UNIT_DIM) drives every terrain sub-tile and the model build. Shipped upstream config.json is the default; `extractor nav --mmap-config <file>` replaces it (MoveMapGen --configInputPath); map id resolved from Map.dbc. Tile key mapping verified against DB: reference tileX = our y_block, so Azeroth \"3653\" = (53,36) where creature 1000403 stands. Upstream bug fixed: a back-to-back tile key like \"123\" names two tiles -> refused, \"X,Y\" form accepted (UPSTREAM_BUGS U?? 'A per-tile mmap config key can name two tiles'). Three partial-route fixtures updated (14 yd platform was below upstream minRegionArea 60\u00b2 cells)."
+   },
+   {
+    "id": "GAP-terrain-polygon-doubling-memory",
+    "test": "crates/nav-query/tests/navtile_footprint.rs (ignored real-data report, OMANGOS_CLIENT_DIR) before/after",
+    "red_seen": true,
+    "files": "same as config commit 98e324da",
+    "summary": "Fixed by building under upstream's default config (maxSimplificationError 1.8, maxEdgeLen 81, regions 60\u00b2/50\u00b2, radius 2, 0.2667 yd cells) instead of namigator's. Measured release builds from /games/games/Karatefylla-Vanilla/Data, base ce966e22 -> HEAD: Azeroth 49_31 28085 -> 2883 polys (88 water), 82767 -> 16532 detail tris, walkable 283990 -> 287397 yd\u00b2, 7.95 MB -> 0.99 MB on disk (= resident, mmap'd); Azeroth 53_36 88816 -> 9257 polys, 24.5 -> 3.7 MB; Kalimdor 29_40 60150 -> 5126 polys, 16.8 -> 1.6 MB; DireMaul 32_30 4100 -> 274, 1.11 -> 0.10 MB; Searing Gorge 44_34 95020 -> 7601 polys, 26.3 -> 2.4 MB; MoltenCore 29_32 9797 -> 1101 polys, 2.7 -> 0.34 MB. Shipped data/nav for comparison: 49_31 4.7 MB, 53_36 11 MB, 29_40 11 MB. Walkable coverage within ~1-3%. Shipped data/nav NOT regenerated. Regenerate with: rm -rf data/nav/rnav && cargo run --release -p extractor -- nav --client /games/games/Karatefylla-Vanilla --out data --threads 16 (optionally --maps <Map>... and --mmap-config <file>; nav skips maps whose rnav/<map>/ is non-empty)."
+   },
+   {
+    "id": "GAP-terrain-liquid-areas",
+    "test": "crates/nav-build/src/navmesh.rs a_liquid_surface_carries_its_nav_area (red before: areas all 11); crates/nav-query/tests/terrain_route.rs a_swim_only_creature_routes_over_the_water_surface (red with liquid rasterization removed); nav-geom terrain:: quad-selection tests and liquid:: surface/entry-mapping tests",
+    "red_seen": true,
+    "files": "crates/nav-geom/src/{terrain,liquid,lib}.rs, crates/nav-build/src/{navmesh,pipeline,lib}.rs, crates/nav-query/tests/{terrain_route,navtile_footprint}.rs, docs/porting/{UPSTREAM_BUGS,MAPPING}.md",
+    "summary": "Commit 4edf6c1d. nav-geom builds the tile's .map liquid layer from MCLQ as the reference extractor writes it and runs TerrainBuilder::loadMap's per-quad selection (deep water drops terrain+liquid, hole drops terrain, invalid corners averaged / none valid = no liquid, liquid wholly under its half-quad's terrain dropped); WMO MLIQ volumes yield surface triangles as loadVMap does. nav-build rasterizes liquid after the walkable filters with NAV_AREA_WATER (9) / NAV_AREA_MAGMA_SLIME (8) (buildCommonTile). Real data: 49_31 88 water polys, Kalimdor 29_40 101, Searing Gorge 44_34 337 magma, Molten Core 29_32 373 magma (WMO lava). Upstream bug fixed: loadVMap's `GetType() & 3` reads the 1-based LiquidType entry as a 0-based index (ocean->magma, slime->water) -> UPSTREAM_BUGS U?? 'A WMO's ocean is pathed as magma and its slime as water'."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Runtime nearest-polygon climb tolerance is still the constant nav_build::TERRAIN_AGENT_CLIMB (default walkableClimb 4 cells = 1.07 yd). Upstream writes each tile's config walkableClimb into the Detour header (buildMoveMapTile params.walkableClimb), so Azeroth 36_53 (7 cells) and Dire Maul 30_32 (5 cells) use a larger tolerance there. Carrying it needs a per-tile field in PolyNavMesh (rkyv) + NAV_FORMAT_VERSION bump, which makes the shipped data/nav unreadable (and fails main's real-data tests real_poly_mesh / facade_tile_residency) until data/nav is regenerated, so it should land together with the regeneration.",
+   "Pre-existing at base ce966e22 (not from this branch): `cargo clippy -p world-core --no-default-features --all-targets` fails: unused imports PREFERRED_PORTAL_MS/PreferredPortal in crates/world-core/src/world/bot_travel_exec.rs:19, and no method `summon_fetch_at_stone` (world.rs:20690) / `bot_whisper` (bot_ops.rs:1313) when the default feature is off (methods defined behind a feature at world.rs:11451 / bot_host.rs:242). Came in with the cross-map follow merge 8a5b61b4.",
+   "Terrain tiles are built from their own ADT only; upstream TerrainBuilder::loadMap also loads the neighbouring ADTs' edge strips (LEFT/RIGHT/TOP/BOTTOM) for terrain and liquid, so the border band of an ADT-edge sub-tile here voxelizes no neighbour geometry."
+  ],
+  "checks": "cargo fmt --check: pass. taplo fmt --check: pass. typos: pass. ast-grep scan: pass (exit 0). cargo clippy --workspace --all-targets -D warnings: pass. cargo clippy -p world-core --no-default-features --all-targets: FAILS, but it fails identically at base ce966e22 (verified in an exported base tree), none of it in files this branch touches; reported under new_gaps. cargo nextest run --workspace: 7539 passed, 219 skipped. cargo run -p docgen -- --check: pass. Real-data measurement: cargo test --release -p nav-query --test navtile_footprint -- --ignored --nocapture with OMANGOS_CLIENT_DIR=/games/games/Karatefylla-Vanilla/Data, run on HEAD and on an exported ce966e22 tree. Both commits are SSH-signed (\"Good git signature\"). Shipped data/nav was not regenerated."
+ }
+]

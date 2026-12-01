@@ -1,0 +1,146 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guild_id, player_guid, player_name, rank_id, level, class, zone, account_id, public_note, officer_note, logout_unix FROM vanilla.guild_member",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guild_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "guild_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "player_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "player_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "player_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "player_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "rank_id",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "rank_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "class",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "class"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "zone",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "zone"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "account_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "public_note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "public_note"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "officer_note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "officer_note"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "logout_unix",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild_member",
+            "name": "logout_unix"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f2e25b615792e73c5311b75e76f25c758f95d9f48b7a52aa58cdf8ab9ec26edb"
+}

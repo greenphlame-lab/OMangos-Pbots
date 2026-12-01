@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM vanilla.character_spell_cooldown WHERE character_guid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8548f363e478932cd94d3a9bfedf21d5f67c9dcaa2cd8c0b12be13ec2392056c"
+}

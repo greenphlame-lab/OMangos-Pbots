@@ -1,0 +1,22 @@
+[package]
+name        = "bot-inspector"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Minimal egui inspector that renders a server-side player-bot's brain live over the WorldInspectService gRPC stream."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+admin-proto = { workspace = true }
+anyhow      = { workspace = true }
+clap        = { workspace = true }
+egui        = "0.35"
+# `inspection` pulls in egui_inspection + AccessKit so `egui_mcp` can drive/screenshot the window
+# during development (a dev aid, not a shipped capability).
+eframe  = { version = "0.35", features = ["inspection"] }
+tokio   = { workspace = true }
+tonic   = { workspace = true }
+tracing = { workspace = true }

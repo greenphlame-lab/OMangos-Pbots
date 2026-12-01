@@ -1,0 +1,30 @@
+body {
+	font-family: sans-serif;
+    margin:0;
+    padding:0;
+    height:100%;
+    width:100%;
+}
+
+// The Home menu's Logout control is a <button> wrapping a singlestage Item (it submits a native
+// form POST — required because the portal runs in islands mode and HomePage is not hydrated). The
+// menu's other rows are <a> elements, so singlestage's `a:has(> .singlestage-item)` hover rule and
+// the anchor's pointer cursor don't reach the button. Mirror that rule here — strip the button's
+// default chrome and reuse singlestage's own accent expression — so Logout matches the links.
+button:has(> .singlestage-item) {
+    appearance: none;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+
+    > .singlestage-item {
+        transition: background-color 0.1s;
+    }
+
+    &:hover > .singlestage-item {
+        background-color: color-mix(in oklab, var(--accent) 50%, transparent);
+    }
+}

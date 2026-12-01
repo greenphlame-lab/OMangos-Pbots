@@ -1,0 +1,131 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cq.quest, cq.status, cq.rewarded, cq.mob_count1, cq.mob_count2, cq.mob_count3, cq.mob_count4, cq.explored, CASE WHEN qt.limittime > 0 AND NOT cq.rewarded AND cq.status <> 0 THEN cq.fail_at END AS fail_at, qt.specialflags FROM vanilla.character_quest cq JOIN vanilla.quest_template qt ON qt.entry = cq.quest WHERE cq.character_guid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quest",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_quest",
+            "name": "quest"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_quest",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rewarded",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_quest",
+            "name": "rewarded"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mob_count1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_quest",
+            "name": "mob_count1"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mob_count2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_quest",
+            "name": "mob_count2"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "mob_count3",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_quest",
+            "name": "mob_count3"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "mob_count4",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_quest",
+            "name": "mob_count4"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "explored",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_quest",
+            "name": "explored"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "fail_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "specialflags",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.quest_template",
+            "name": "specialflags"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "e832164fc9ef4e4e5e6f9da03da5f4c66f9cc968172ae94683e1d0871cb6db3b"
+}

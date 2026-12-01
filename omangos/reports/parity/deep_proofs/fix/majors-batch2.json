@@ -1,0 +1,95 @@
+[
+ {
+  "name": "cast-pipeline",
+  "branch": "fix/deep-maj-b2-cast-pipeline",
+  "items": [
+   "DEEP_W2_partial#F110: A timed cast is never re-checked at completion: a dead, out-of-range or line-of-sight-broken target still takes the spell and the mana is spent",
+   "DEEP_W2_partial#F111: Spell.TargetCreatureType is never loaded or enforced: Polymorph, Banish, Hibernate, Shackle, Enslave Demon and Mind Control work on any creature type, and Holy Wrath and Exorcism hit everything",
+   "DEEP_W2_partial#F112: Recently Bandaged (11196) is never applied, so First Aid can be re-bandaged back to back",
+   "DEEP_W2_partial#F113: Spell totem-item requirements (Spell.Totem1/2) are never checked: shaman totems, blacksmithing, mining and skinning tools are not required",
+   "DEEP_W2_partial#F114: Item-use casts are charged the spell's power cost (CalculatePowerCost returns 0 for a cast item)",
+   "DEEP_W2_partial#F115: Crafting or conjuring with full bags consumes the reagents and mana and creates nothing",
+   "DEEP_W2_partial#F116: Reagents are counted and consumed from the bank",
+   "DEEP_W2_partial#F117: SPELL_ATTR_EX_ONLY_PEACEFUL_TARGETS is ignored: Sap and Distract land on targets that are already in combat",
+   "DEEP_W2_partial#F12: AURA_INTERRUPT_FLAG_ACTION is never applied at cast start: Feign Death, Greater Invisibility and Shadowmeld survive casting, and stealth breaks only at cast completion",
+   "DEEP_W2_partial#F88: RemoveAurasOnCast (AURA_INTERRUPT_FLAG_ACTION 0x4 / ACTION_LATE 0x10000) is not ported: casting does not end Feign Death, Invisibility, disguises",
+   "DEEP_W2_partial#F144: Non-auto-repeat ranged spells never consume ammo and never check for it: Arcane/Multi/Aimed Shot, stings, Throw and Shoot Bow/Gun",
+   "DEEP_W2_partial#F145: Ranged-slot abilities miss upstream's +0.5 s cast and ranged-haste scaling: Multi-Shot and Arcane Shot are instant and Aimed Shot ignores Rapid Fire",
+   "DEEP_W2_partial#F150: Gouge is castable from behind: the SPELL_FAILED_NOT_INFRONT gate is not ported",
+   "DEEP_W2_partial#F159: Charge and Intercept ignore roots and the path check: a rooted warrior can still charge, through terrain",
+   "DEEP_W2_partial#F93: Peaceful spells are not stopped by combat (mounting while being hit)",
+   "DEEP_W2_partial#F49: Casting-speed auras (65) never change cast times; the GCD haste formula is also wrong"
+  ]
+ },
+ {
+  "name": "procs-spellmods",
+  "branch": "fix/deep-maj-b2-procs-spellmods",
+  "items": [
+   "DEEP_W2_partial#F42: Proc auras with no outcome requirement proc off non-damaging spells (missing CanProcFrom 'damaging' gate)",
+   "DEEP_W2_partial#F60: Higher-rank spell_proc_event rows with ppmRate 0 are used as-is. C++ discards them for rank 1's row, so Seal of Command r2-5 procs on every swing",
+   "DEEP_W2_partial#F62: Weapon chance-on-hit and enchant procs never fire from instant weapon abilities",
+   "DEEP_W2_partial#F63: Proc equipment requirement not checked: weapon-spec procs fire with any weapon or none",
+   "DEEP_W2_partial#F64: Arcane Concentration's 1 s cooldown is not started by a failed roll, so AoE casts roll once per target",
+   "DEEP_W2_partial#F65: SPELLMOD_CHANCE_OF_SUCCESS never modifies aura proc chance: Improved Aspect of the Hawk never procs",
+   "DEEP_W2_partial#F66: Fear Ward never spends its single charge, so it blocks every fear for 10 minutes",
+   "DEEP_W2_partial#F67: Sweeping Strikes spends a charge (and strikes for 0) on missed, dodged or parried swings",
+   "DEEP_W2_partial#F68: Blade Flurry never duplicates instant abilities (Sinister Strike, Eviscerate)",
+   "DEEP_W2_partial#F69: PROC_TRIGGER_DAMAGE (Holy Shield, Blessing of Sanctuary) deals flat damage: no crit, no spell power, no damage mods",
+   "DEEP_W2_partial#F70: PPM proc chance uses main-hand speed for off-hand and ranged attacks",
+   "DEEP_W2_partial#F99: PPM proc chance uses the hasted main-hand swing time instead of the unhasted attack time of the hand that hit",
+   "DEEP_W2_partial#F126: Charged proc auras of every 'plain' aura kind never lose charges: Shield Block, Redoubt, Improved Shadow Bolt, Stormstrike, Enrage and Hemorrhage last their full duration",
+   "DEEP_W2_partial#F147: SPELLMOD_SPEED (op 12) is never applied: Permafrost, Improved Curse of Exhaustion and Amplify Curse's slow do nothing",
+   "DEEP_W2_partial#F151: SPELLMOD_ATTACK_POWER (op 3) and SPELLMOD_SPEED (op 12) are never applied: Elemental Weapons, Improved Seal of the Crusader, Libram of Fervor and the Ghost Wolf boots do nothing",
+   "DEEP_W2_partial#F83: SPELLMOD_CRITICAL_CHANCE (op 7) is never applied: Cold Blood, Divine Favor, Elemental Mastery, Holy Specialization, Improved Overpower etc. grant no crit",
+   "DEEP_W2_partial#F84: SPELLMOD_CRIT_DAMAGE_BONUS (op 15) is never applied: Impale, Lethality, Mortal Shots, Ice Shards, Ruin, Elemental Fury, Vengeance do nothing",
+   "DEEP_W2_partial#F9: SPELLMOD_JUMP_TARGETS (17) is never applied, so The Earthfury 8-piece Healing Wave never jumps",
+   "DEEP_W2_partial#F92: Spellmod order: ALL_EFFECTS scales spell power on direct spells; DOT% misses it on DoTs"
+  ]
+ },
+ {
+  "name": "melee-hit-table",
+  "branch": "fix/deep-maj-b2-melee",
+  "items": [
+   "DEEP_W2_partial#F72: Melee swings ignore physical immunity: damage number, rage, procs and Thorns still happen",
+   "DEEP_W2_partial#F73: Absorbed melee damage is shown as dealt and pays full rage; blocked damage pays no victim rage",
+   "DEEP_W2_partial#F74: Attacker's armor penetration (SPELL_AURA_MOD_TARGET_RESISTANCE, armor mask) is never applied",
+   "DEEP_W2_partial#F75: Victim casting, feared or confused, disarmed, or evading home still dodges, parries and blocks",
+   "DEEP_W2_partial#F76: Pets and other player-controlled units use the NPC branches of the hit table (glance, crush, skill factors)",
+   "DEEP_W2_partial#F77: SPELL_ATTR_EX3_ALWAYS_HIT and SPELL_ATTR_EX3_NO_AVOIDANCE are ignored by the spell hit roll",
+   "DEEP_W2_partial#F78: Units keep swinging in melee while channeling (and while auto-repeat is active)",
+   "DEEP_W2_partial#F79: Parry haste is not ported",
+   "DEEP_W2_partial#F82: Melee white-swing crit chance ignores every +crit% aura (SPELL_AURA_MOD_CRIT_PERCENT 52)",
+   "DEEP_W2_partial#F85: Player-controlled pets, totems and guardians are judged as NPCs in every vsPlayerOrPet branch of the hit/crit/miss tables",
+   "DEEP_W2_partial#F86: Pet and totem spells get 0% spell crit instead of the 5% unit base",
+   "DEEP_W2_partial#F87: Holy-school spells skip the NPC level-difference resistance (magic_resist_percent returns 0 for school 1)",
+   "DEEP_W2_partial#F156: Casting a spell never resets the melee swing timer, so Slam is followed straight away by a white hit",
+   "DEEP_W2_partial#F157: Extra-attack procs are not blocked during extra attacks, and extra attacks from abilities or off-hand swings wait for the next main-hand swing",
+   "DEEP_W2_partial#F158: Warriors gain no rage from spell, ability, ranged or DoT damage taken; only white melee swings pay rage",
+   "DEEP_W2_partial#F48: Flat physical MOD_DAMAGE_DONE (13) never reaches white swings: Curse of Weakness and creature Enrage do nothing",
+   "GAP (batch 1): creature ranged swings (roll_ranged_hand) use the melee min/max band and no ranged-AP term; upstream uses minRangedDmg x mult + RAP/14 and m_baseRAP (load BaseRangedAttackPower into ClassLevelStats)",
+   "GAP (batch 1): the creature white swing (roll_damage_hand) never applies the victim's MELEE_ATTACK_POWER_ATTACKER_BONUS (165), the attacker's MOD_MELEE_ATTACK_POWER_VERSUS (102), or physical MOD_DAMAGE_PERCENT_DONE (79); only the Player arm folds them"
+  ]
+ },
+ {
+  "name": "pets-charm",
+  "branch": "fix/deep-maj-b2-pets-charm",
+  "items": [
+   "DEEP_W2_partial#F118: A player's death never unsummons the pet, so no soul shard comes back",
+   "DEEP_W2_partial#F119: Pets and guardians heal one third of their max health every 5 s out of combat",
+   "DEEP_W2_partial#F120: Hunter pet focus regenerates on a 5 s beat instead of 4 s (20% too slow)",
+   "DEEP_W2_partial#F121: A pet's or creature's max health and mana never respond to stat or health auras",
+   "DEEP_W2_partial#F122: A hunter pet that dies loses no happiness",
+   "DEEP_W2_partial#F95: Charm and possess never temporarily unsummon the charmer's existing pet, and Uncharm never resummons it",
+   "DEEP_W2_partial#F96: Uncharm does not seed the freed creature's threat on its former charmer (AddThreat(charmer, MaxHealth))",
+   "DEEP_W2_partial#F97: CharmedSpellList is never loaded: charmed and possessed creatures get the wrong spell bar or an empty one",
+   "DEEP_W2_partial#F100: While possessing a creature, any CMSG_CAST_SPELL is executed by the creature as an instant, free, unchecked triggered cast",
+   "DEEP_W2_partial#F124: CMSG_ATTACKSWING is never routed to the possessed unit: during Mind Control the possessed creature never melees and the priest attacks instead",
+   "DEEP_W2_partial#F94: Creatures never proximity-aggro player pets or guardians, so GetAttackDistance's 0.65x pet branch is dead",
+   "DEEP_W2_partial#F91: Totems keep pulsing after their owner dies",
+   "DEEP_W2_partial#F31: A tamed beast joins at the hunter's level instead of the beast's own level (and at full health)",
+   "DEEP_W2_partial#F153: APPLY_AREA_AURA_PET (119) points the wrong way: Master Demonologist and Soul Link never reach the warlock",
+   "GAP (batch 1): APPLY_AREA_AURA_PET (effect 119) lacks the CanAssistSpell check on the owner and collects once at cast instead of re-collecting each AreaAura::Update (do together with F153)",
+   "GAP (batch 1): HandleThreatSpells uses the caster, not GetAffectiveCasterOrOwner, as the threat source, so a totem's spell_threat lands on the totem instead of its owner"
+  ]
+ }
+]

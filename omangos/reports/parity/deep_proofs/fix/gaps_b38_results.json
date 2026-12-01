@@ -1,0 +1,70 @@
+[
+ {
+  "branch": "fix/deep-gap38-cooldowns",
+  "head": "dc7f8a1a",
+  "fixed": [
+   {
+    "id": "GAP-creature-cast-IsSpellReady",
+    "test": "world::cast_pipeline_tests::a_creatures_untriggered_cast_waits_out_its_spell_and_category_cooldowns; world::cast_pipeline_tests::a_creatures_locked_out_school_refuses_before_its_target_checks",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (start_creature_cast_at, begin_creature_cast doc, cast_with_partial_trigger_flags), crates/world-core/src/world/cast_state.rs (CastState::next_ignore_cooldowns, player begin_cast IsSpellReady arms + summon-verdict replay), crates/world-core/src/world/summon_check.rs (HeldCreatureCast::ignore_cooldowns), crates/world-core/src/spells.rs (partial_trigger_flag::IGNORE_COOLDOWNS), crates/content/src/eastern_kingdoms/naxxramas.rs (Sapphiron Frost Breath + dummy flags), crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commits 40f64653 and dc7f8a1a. The creature cast path now runs the whole IsSpellReady gate (spell recovery, category recovery, silence-school lockout, passive spells exempt) first, ahead of the GCD, matching Spell::CheckCast :4677-4686. Before this it ran only the lockout arm, after the target, range, aura, power and effect-switch checks. TRIGGERED_IGNORE_COOLDOWNS (0x800) is ported as a partial trigger flag. Both the creature path and the player begin_cast path honour it, and it is carried through a cast held on the summon verdict. Sapphiron's Frost Breath and its dummy now cast as upstream does: untriggered, with IGNORE_COOLDOWNS|IGNORE_GCD, and the dummy also IGNORE_CURRENT_CASTED_SPELL. Before, the breath was a plain DoCastSpellIfCan and the dummy a triggered cast. Red seen: before the fix the recast went off (Ok instead of NOT_READY). In a mutation check with the gate disabled, the lockout cast answered OUT_OF_RANGE instead of NOT_READY. No existing test needed changing."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-triggered-cast-time-keeps-triggered_by",
+    "reason": "Not real as stated. In the port, a triggered cast never waits out a cast time, so there is no delay for triggered_by or triggered_by_aura to be lost across. Every triggered cast goes through cast_state::execute_cast(..., triggered=true) and lands at once, with triggered_by and triggered_by_aura scoped around that call (cast_triggered_by_aura, world.rs ~50814). The only non-test PendingCast inserts are the untriggered player begin_cast (cast_state.rs ~4211) and the untriggered creature start (world.rs ~82598). finish_casts says so itself: 'Timed casts only ever come from a deliberate player/creature cast bar, never a trigger.' The real divergence underneath is different, and is reported in new_gaps."
+   }
+  ],
+  "new_gaps": [
+   "Triggered casts that have a cast time land at once in the port. Upstream, Spell::Prepare (Spell.cpp:3027-3098) keeps m_casttime for a TRIGGERED_OLD_TRIGGERED cast unless it has TRIGGERED_INSTANT_CAST or IsTriggeredSpellWithRedundantCastTime is true (Spell.cpp:7105: triggered and manaCost/ManaCostPercentage != 0). It then runs the cast after that delay with no cast bar and no cast slot ('triggered with cast time will execute at next tick or later'). Porting this needs a per-caster ledger of slotless delayed triggered casts. Each entry carries triggered_by, triggered_by_aura, original_caster, casting_object, points/target_mask, item, do_not_proc/hide/ignore_hit. It also needs Spell::update's cancel-on-lost-target rule, with no movement cancel for triggered casts. Content tests that assumed an instant triggered landing with a timed spell would need re-checking.",
+   "A timed cast's completion re-check (cast_state::completion_refusal, Spell::cast \u2192 CheckCast(false)) does not re-run IsSpellReady. Upstream does re-run it (no GCD, since strict=false). So a spell or category cooldown that starts while the bar is up does not stop the cast at completion. To port this, PendingCast must carry ignore_cooldowns.",
+   "SpellCategory.dbc's CooldownIsGlobal flag (SpellCategoryFlags 0x2) is not ported for any caster. Upstream's CooldownContainer::AddCooldown turns such a category's cooldown into m_globalCooldown, which IsSpellReady checks first (Object.cpp:2712, :3110-3113).",
+   "boss_gothik.cpp ShadowboltGothik (29317) is not ported: its SpellScript OnEffectExecute effect-1 re-cast at a random player attacker is missing from crates/content/src/eastern_kingdoms/naxxramas.rs. Upstream casts it with TRIGGERED_IGNORE_COOLDOWNS | IGNORE_CURRENT_CASTED_SPELL | IGNORE_GCD and script value 1, 50% chance.",
+   "Three copies of the IsSpellReady predicate exist: MapState::ai_spell_ready (world.rs), pet_ops::pet_spell_ready, and the inline arms in cast_state begin_cast. None checks the item-category override except the player path. They could be merged into one."
+  ],
+  "checks": "All green at dc7f8a1a: cargo fmt --check; taplo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --all-targets --features bot-debug -D warnings; cargo nextest run --workspace (8421 passed, 221 skipped); the bot-debug nextest on those five crates (6063 passed, 147 skipped); typos; ast-grep scan; check_upstream_bug_refs.py (0 mismatches); parity drift (0 errors, 0 warnings). Both commits are SSH-signed (G). Scratch dir /scratch/omangos-agent-1 removed."
+ },
+ {
+  "branch": "fix/deep-gap38-aicombat",
+  "head": "311315518c8a004f77ea02510a4ca99a1b958c4b",
+  "fixed": [
+   {
+    "id": "GAP-attack-start-react-passive",
+    "test": "world::tests::a_passive_creature_ignores_a_script_attack_start; content eastern_kingdoms::tirisfal_glades::tests::calvin_fights_the_next_quester_after_yielding_once",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/content/src/eastern_kingdoms/tirisfal_glades.rs",
+    "summary": "Commit e01ed08d. attack_start (behind ScriptCtx::attack, start_attack, attack_closest_enemy and the zone-combat top pick) now returns early when sim.react_states holds REACT_PASSIVE, matching UnitAI::AttackStart (UnitAI.cpp:283-285). It blocks both the first swing and a victim switch. While auditing callers I found that Calvin Montague's Reset never restored REACT_AGGRESSIVE (upstream's Reset does), so after one yield he stayed passive for good. His Reset now sets aggressive, and a harness test pins it. Follow-up f46ea5ad removes an unused import from that test."
+   },
+   {
+    "id": "GAP-creature-in-combat-flag",
+    "test": "world::tests::a_struck_creature_that_has_not_swung_back_is_in_combat_for_scripts",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 2bb3ef58. ScriptCtx::creature_in_combat, GoSpawnCtx::creature_in_combat and EventCtx::in_combat (the same bug) now read UNIT_FLAG_IN_COMBAT through a new MapState::has_combat_flag in world.rs (map_data_reads.rs was not touched). A creature that is somebody's victim but has not swung back is now in combat. Every content caller was checked against its upstream source and all are IsInCombat calls: scourge_invasion, the naxxramas gargoyle, stonetalon covert ops, darkshore furbolgs and food stores, the areatrigger ambushes, stratholme."
+   },
+   {
+    "id": "GAP-petai-combat-condition",
+    "test": "world::tests::a_listed_pet_autocast_waits_for_its_combat_condition",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/spell_list.rs, crates/world-core/src/ai.rs",
+    "summary": "Commit b597e9b5. The whole data-driven pet autocast arm was unported, not just the gate: pet_autocast_spell_list was never loaded. SpellListStore now loads it the way ObjectMgr::LoadPetAutocastInfo does. It uses a runtime sqlx query (checked against the local DB) and skips rows whose spell is missing or whose targeting id is unknown. AiStore exposes the rows. pick_pet_autocast looks each spell up under entry 1 for a hunter pet, otherwise under the pet's own creature entry. For a listed spell it applies IsCombatConditionSatisfied(cond, pet, CalculateSpellRange), then ChooseTarget via resolve_spell_list_target, then CanAutoCastAreaAura, and skips the generic rules, as PetAI.cpp:307-326 does."
+   },
+   {
+    "id": "GAP-friendlies-in-range-assist",
+    "test": "world::tests::a_combat_condition_counts_every_assistable_unit_within_reach",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 31131551. friendlies_in_range now follows AnyFriendlyUnitInObjectRangeCheck. It walks creatures and players from entities_within(range) and keeps each unit that is alive (!unit_is_dead), within range by within_dist_in_map (IsWithinDistInMap, padded by both combat reaches) and assistable by can_assist_spell (CanAssistSpell). The caster itself is included. Before, it counted only creatures with the caster's exact faction id within a bare distance_3d. Because a pet's CanAssist refuses unflagged NPCs, the pet autocast test's ally became a player and the owner was moved out of range; the commit message says so."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "CombatConditionMgr::Meets's target gate reads self->GetTarget() (the unit's selection target), but combat_condition_met in world.rs (~79028) reads melee.state's target, so a creature with a selection and no swing fails a target-gated condition.",
+   "A REACT_PASSIVE creature is only gated at attack_start (the script AttackStart route). The begin_attack paths for retaliation, EventAI attack actions and engagement still let a passive creature swing back. Upstream's UnitAI::AttackedBy -> AttackStart would refuse. Example: Calvin after his yield, if the player keeps hitting him.",
+   "testkit ScriptHarness::in_combat still reads melee.state, not UNIT_FLAG_IN_COMBAT. It is test-only, but its doc claims Unit::IsInCombat semantics."
+  ],
+  "checks": "All green on HEAD 31131551: cargo fmt --check; taplo fmt --check (exit 0); cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy for the bot-debug packages (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world) with --features bot-debug -D warnings; cargo nextest run --workspace (8424 passed, 221 skipped); cargo nextest with --features bot-debug on the same packages (6065 passed); typos; ast-grep scan (exit 0); check_upstream_bug_refs.py (0 mismatches); parity drift (0 errors, 0 warnings); docgen --check (exit 0). All 5 commits are SSH-signed. /scratch/omangos-agent-0 was removed. The cargo target dir /scratch/omangos-fix-0 was left in place."
+ }
+]

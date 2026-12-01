@@ -1,0 +1,24 @@
+[package]
+name        = "route-gen"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Offline dungeon route generator: clusters an instance's creature spawns into packs and orders them along the navmesh (design 16 D28)."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+clap   = { workspace = true }
+# `Map.dbc`: the instance's nav folder (`InternalName`) and its display name.
+dbc = { path = "../../crates/dbc" }
+nav = { path = "../../crates/nav" }
+# The route contract: the generator's output is parsed back through `dungeon_route::parse` before
+# it is written, so a file it emits is one the server accepts.
+playerbot          = { path = "../../crates/playerbot" }
+sqlx               = { workspace = true }
+tokio              = { workspace = true }
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }

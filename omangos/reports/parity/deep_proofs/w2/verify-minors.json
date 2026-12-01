@@ -1,0 +1,462 @@
+[
+ {
+  "id": "a01-07",
+  "title": "Item casts without family flags still proc on their damage and heal landings (m_canTrigger only honoured on the no-damage arm)",
+  "severity": "minor",
+  "claim": "Upstream sets m_canTrigger = false for a spell cast from an item whose SpellFamilyFlags is 0, and gates ProcDamageAndSpell with it in all three arms of DoAllEffectOnTarget (heal, damage, neither). Rust checks cast_item && family_flags == 0 only in trigger_landed_cast_procs, the no-damage/no-heal arm. Its damage and heal arms call trigger_procs for both attacker and victim unconditionally.",
+  "cpp": "Spell.cpp:795-798 (prepareDataForTriggerSystem: `if ((m_CastItem && SpellFamilyFlags == nullptr) || m_doNotProc) m_canTrigger = false`), Spell.cpp:1252, 1318, 1329 (`if (m_canTrigger && missInfo != SPELL_MISS_REFLECT) ProcDamageAndSpell(...)`).",
+  "rust": "world.rs:37975 (the only cast_item/family_flags gate, inside trigger_landed_cast_procs). The weapon-damage arm (world.rs:~37645-37665), the school-damage arm (world.rs:~37722-37740) and the heal arm (world.rs:~37850-37860) call self.trigger_procs(caster/target, ...) with no such gate, and trigger_procs (world.rs:53572) does not check it either.",
+  "example": "A rogue throws a Thorium Grenade (19769, item 15993, DmgClass 1, SpellFamilyFlags 0) at a shaman with Lightning Shield 324 (procflags 139944, which includes TAKE_HARMFUL_SPELL 0x20000). C++: no proc, so no charge is consumed and no lightning damage hits the rogue. Rust: Lightning Shield discharges a charge into the rogue. In another case, a mage's Master of Elements (29074, DEAL_HARMFUL_SPELL) can proc from an Iron Grenade 4068 crit in Rust but not in C++.",
+  "reachability": "Every damaging or healing item-use spell with SpellFamilyFlags 0 (engineering grenades and sapper charges 4068/19769/13241, damage trinkets, healing potions), whenever the user or victim holds a proc aura matching the spell's flags. Common in PvP."
+ },
+ {
+  "id": "a04-12",
+  "title": "A power drain never energizes a creature caster (Moam's Drain Mana gives him no mana)",
+  "severity": "minor",
+  "claim": "C++ EnergizeBySpell gives any caster drained x gainMultiplier when it shares the pool. Rust credits the gain only to Entity::Player, even though creature mana exists (unit_power/set_unit_power handle creatures).",
+  "cpp": "mangos-classic/src/game/Spells/SpellEffects.cpp:1774-1792 (gainMultiplier = EffectMultipleValue; m_caster->EnergizeBySpell(m_caster, ..., gain, powerType))",
+  "rust": "crates/world-core/src/world.rs:34965-34988 (`if gain > 0 && let Some(Entity::Player(player)) = self.sim.map.get_mut(caster)` only)",
+  "example": "Moam (AQ20) casts Drain Mana 25676, whose script effect triggers 25671 (effect 8, multiplier 2). He drains 500 mana from a priest. C++: Moam gains 1000 mana toward the 25000 his Arcane Eruption costs. Rust: his mana is unchanged. Creature mana costs are not enforced in Rust (spells.rs:4469 NoPower is player-only), so the eruption timing differs anyway, but the boss mana bar raiders watch never rises.",
+  "reachability": "spell_template 25671/25755 (Drain Mana, effect 8, mult 2) and other creature-cast effect-8 spells (Mana Drain 14, Soul Rend 3405, ...). crates/content/src/kalimdor/ruins_of_ahnqiraj.rs:191 SPELL_DRAIN_MANA 25676."
+ },
+ {
+  "id": "a04-13",
+  "title": "Temporal Parasite summons #2/#3 fire at 100% instead of 67%/34%; Sayge's 23770 is cast instead of skipped",
+  "severity": "minor",
+  "claim": "C++ EffectTriggerSpell special-cases trigger 16630 (cast only if urand(0,100) < 67), 16631 (< 34) and 23770 (never cast). Rust has no special-case table and always casts the trigger.",
+  "cpp": "mangos-classic/src/game/Spells/SpellEffects.cpp:1541-1554",
+  "rust": "crates/world-core/src/world.rs:34234-34330 (TRIGGER_SPELL arm: unconditional execute_cast of `trigger`)",
+  "example": "Displacing Temporal Rift 16613 triggers 16630, which triggers 16631. C++: 1 parasite always, a second 67% of the time, a third about 23%. Rust: all three every time. A Sayge fortune (23735-23769) also applies the extra 23770 aura in Rust.",
+  "reachability": "spell_template 16613 effect3=64 -> 16630; 16630 effect2=64 -> 16631; 23735-23769 effect2=64 -> 23770."
+ },
+ {
+  "id": "a04-14",
+  "title": "Wild/summon creature levels: no +1 for a creature summoner, band clamp applied to SUMMON (28), no existing-pet refusal",
+  "severity": "minor",
+  "claim": "C++ EffectSummonWild for a non-player summoner uses level = caster+max(EffectMultipleValue,1), then clamps to the template band by the caster's level. EffectSummon (28) uses the player's level unclamped, or creature level+1, and refuses if the caster already has a pet (GetPetGuid). Rust summon_wild_creature and summon_guardian (which also takes effect 28) use the owner's level clamped into the band, with no +1 and no pet check.",
+  "cpp": "mangos-classic/src/game/Spells/SpellEffects.cpp:2732-2754 (wild level), :2345-2346 and :2393-2403 (EffectSummon pet check + level)",
+  "rust": "crates/world-core/src/world.rs:47816-47820 (wild scaling owner_level clamp_to_band), :47664-47722 and :34474 (SUMMON routed to summon_guardian, clamp_to_band: true, no active-pet check)",
+  "example": "A level-40 creature casts a SUMMON_WILD whose entry band is 35-45. C++: the summon is level 41. Rust: level 40. A level-60 creature casts 8857 Summon Fen Dweller (entry band 20-21). C++: level 61. Rust: level 21.",
+  "reachability": "spell_template effect1=41 (~330 rows) and effect1=28 (24 rows, mostly creature-cast, e.g. 8857, 7993, 3612). Not the same item as DEEP_W0 F7 (17162 Water Elemental, a guardian template-level case)."
+ },
+ {
+  "id": "a04-15",
+  "title": "Teleport-units with caster-relative or unit-position destinations (47/48/63) never moves the target (Flesh Hunter Consume)",
+  "severity": "minor",
+  "claim": "C++ EffectTeleportUnits teleports to whatever destination SetTargetMap resolved, including the caster-front/back modes and TARGET_LOCATION_UNIT_POSITION. Rust teleport_dest maps only HOME_BIND, LOCATION_DATABASE and CASTER_DEST. Any other mode returns None and the slot is skipped. The orientation rule (face the caster when the dest orientation is 0) and the IsTaxiFlying guard are also absent.",
+  "cpp": "mangos-classic/src/game/Spells/SpellEffects.cpp:1683-1729",
+  "rust": "crates/world-core/src/spells.rs:5696-5705 (teleport_dest), crates/world-core/src/world.rs:57153-57238 (teleport_units continues on None)",
+  "example": "A Flesh Hunter (AQ40 trash 15335) casts Consume 25371 (effect1=5, A=6, B=48 CASTER_BACK) on a raider. C++: the raider is pulled behind the hunter and takes the Consume DoT. Rust: the raider is not moved.",
+  "reachability": "creature_ai_scripts: Flesh Hunter 15335 casts 25371. spell_template also has 26196 Consume (B=48), 26382 Burrow (B=48), 28401 Blink (B=63) and 17272 (B=47)."
+ },
+ {
+  "id": "a04-16",
+  "title": "Distract turns the creature server-side only; clients never see it face the distraction point",
+  "severity": "minor",
+  "claim": "C++ EffectDistract calls SetFacingTo(orientation), which sends a facing spline to observers, so the mob visibly turns. Rust only rewrites the stored orientation with update_position. The rogue's client still sees the creature facing its old way, which defeats the visual cue Distract exists for.",
+  "cpp": "mangos-classic/src/game/Spells/SpellEffects.cpp:2652-2655 (SetFacingTo + SetOrientation)",
+  "rust": "crates/world-core/src/world.rs:39024-39046 (update_position with the new orientation; no packet). The same caveat is documented generally at world.rs:7716-7718 (set_creature_facing 'sends no live turn spline').",
+  "example": "A rogue throws Distract 1725 behind a patrolling guard. C++: the guard stops and the client shows it turning toward the point. Rust: the guard stops but keeps facing the rogue's direction on screen.",
+  "reachability": "Rogue Distract (1725, effect 69) is a level-22 trainer spell."
+ },
+ {
+  "id": "a04-17",
+  "title": "Pick Pocket on a creature with no pockets gives no error and no window",
+  "severity": "minor",
+  "claim": "C++ refuses the cast in CheckCast with SPELL_FAILED_TARGET_NO_POCKETS when PickpocketLootId is 0, so the rogue sees 'No pockets to pick'. Rust has the code (cast_result.rs:272) but never uses it, and the effect handler returns silently, so the cast succeeds and nothing happens.",
+  "cpp": "mangos-classic/src/game/Spells/Spell.cpp:5609-5619 (CheckCast SPELL_EFFECT_PICKPOCKET -> TARGET_NO_POCKETS); SpellEffects.cpp:2659-2704",
+  "rust": "crates/world-core/src/world.rs:83920-83929 (loot_id == 0 -> return, comment 'we just send nothing new'); TARGET_NO_POCKETS is referenced nowhere outside crates/world-core/src/spells/cast_result.rs",
+  "example": "A rogue pick-pockets a humanoid whose creature_template pickpocketloot is 0. C++: red 'No pockets to pick' error, cast not consumed. Rust: the cast completes silently and nothing opens.",
+  "reachability": "Any humanoid creature_template with pickpocketloot = 0 that the client lets the rogue target."
+ },
+ {
+  "id": "a04-18",
+  "title": "Crafted items never get the 'Made by <name>' creator",
+  "severity": "minor",
+  "claim": "C++ DoCreateItem sets ITEM_FIELD_CREATOR to the crafter when the prototype HasCreator() (non-stackable, not consumable or quest, no NO_CREATOR flag). Rust's create-item path never sets item.creator, and item loading resets it to EMPTY.",
+  "cpp": "mangos-classic/src/game/Spells/SpellEffects.cpp:2021-2023; ItemPrototype.h:525-528 (HasCreator)",
+  "rust": "crates/world-core/src/world.rs:34198-34233 (CREATE_ITEM -> give_item, no creator); crates/world-core/src/entities/item_db.rs:773 (creator: ObjectGuid::EMPTY on load); creator is set only in crates/world-core/src/world/mail_ops.rs:788",
+  "example": "A blacksmith crafts Arcanite Reaper. C++ tooltip: '<Made by Smith>'. Rust: no maker line.",
+  "reachability": "Every crafted non-stackable equipment item (tailoring, blacksmithing, leatherworking, engineering)."
+ },
+ {
+  "id": "a04-19",
+  "title": "Guardian summon: a triggered player cast also dismisses existing guardians; engineering-trinket level (skill/5) is missing",
+  "severity": "minor",
+  "claim": "C++ runs the 'second cast unsummons guardians with this entry' loop only for a non-triggered player cast. Rust runs it for any player caster, triggered included. C++ also sets the level of a guardian summoned from an engineering trinket to Engineering skill / 5. Rust uses the owner's level clamped to the band. The trinket half only becomes reachable once the a04-03 dragonling dummies are fixed, because those casts are triggered from the item dummy.",
+  "cpp": "mangos-classic/src/game/Spells/SpellEffects.cpp:2834-2846 (!m_IsTriggeredSpell gate) and :2875-2885 (RequiredSkill == ENGINEERING && INVTYPE_TRINKET -> level = skill202/5)",
+  "rust": "crates/world-core/src/world.rs:47676-47681 (caster.is_player() only), :47715-47719 (SummonScaling owner_level clamp)",
+  "example": "An engineer with 300 skill uses Arcanite Dragonling (23074 -> triggered 19804). C++: the dragonling is level 60 (300/5), and re-using the item while one is up summons a second. Rust (after a04-03 is fixed): level clamped from the owner's level, and the triggered cast first dismisses the existing dragonling.",
+  "reachability": "Player-cast triggered SUMMON_GUARDIAN (42) spells, mainly the engineering dragonling and chicken chain."
+ },
+ {
+  "id": "a05-11",
+  "title": "Battleground spirit-healer resurrection does not restore the warlock minion or hunter pet",
+  "severity": "minor",
+  "claim": "The BG mass-revive (Rust's stand-in for SPELL_EFFECT_SPIRIT_HEAL 22012) revives the player and does nothing else. Upstream reloads a hunter's current pet at 100% health and makes a warlock cast its last BG minion summon (or Summon Imp 688).",
+  "cpp": "SpellEffects.cpp:5461-5496: after ResurrectPlayer(1.0f) + SpawnCorpseBones, a hunter gets LoadPetFromDB(player, ..., 100, true) and a warlock gets CastSpell(player, GetBGPetSpell() ? GetBGPetSpell() : 688, TRIGGERED_OLD_TRIGGERED).",
+  "rust": "battlegrounds.rs:596-607 tick_revive -> bg_request_revive -> bg_revive_player (battlegrounds.rs:1686-1722): health, power, ghost flag, corpse and persist only. No pet arm, and there is no GetBGPetSpell equivalent anywhere in crates/.",
+  "example": "A warlock dies in Warsong Gulch and is rezzed at the spirit healer 30 s later. C++: their Felhunter (or an Imp) is summoned automatically. Rust: no pet, and they must spend a resummon cast and mana.",
+  "reachability": "Every warlock (and every hunter whose pet is not out) resurrected at a BG spirit guide."
+ },
+ {
+  "id": "a05-12",
+  "title": "Duel in a no-duel area fails silently instead of sending SPELL_FAILED_NO_DUELING",
+  "severity": "minor",
+  "claim": "request_duel returns without a packet when either player's area lacks AREA_FLAG_DUEL. Upstream sends SendCastResult(SPELL_FAILED_NO_DUELING), which shows 'Dueling isn't allowed here'.",
+  "cpp": "SpellEffects.cpp:4236-4248 sends SendCastResult(SPELL_FAILED_NO_DUELING) for both the caster-area and target-area refusals.",
+  "rust": "duel_ops.rs:54-78 `if !area_allows_dueling(my_area) || !area_allows_dueling(other_area) { return; }`. CastFailure::NO_DUELING (cast_result.rs:186-187) is defined but nothing sends it.",
+  "example": "A player in Stormwind City right-clicks another player and chooses Duel. C++: red error 'Dueling isn't allowed here'. Rust: nothing happens.",
+  "reachability": "Any duel request in a capital city or a no-duel subzone."
+ },
+ {
+  "id": "a05-13",
+  "title": "Taunt / Growl on a creature already attacking the taunter still raises the taunter's threat",
+  "severity": "minor",
+  "claim": "Upstream's EffectTaunt refuses (SPELL_FAILED_DONT_REPORT, no threat change, no log) when a non-player target's victim is already the caster. Rust's apply_taunt has no such gate, so it always sets the taunter's threat to the list's top value.",
+  "cpp": "SpellEffects.cpp:3415-3422 `if (unitTarget->GetTypeId() != TYPEID_PLAYER) { if (unitTarget->GetVictim() == m_caster) { SendCastResult(SPELL_FAILED_DONT_REPORT); return; } }`.",
+  "rust": "world.rs:37925-37939 calls apply_taunt whenever effect 114 is present. apply_taunt (world.rs:25662-25686) only checks the creature type, then inserts `top` for the taunter and forces melee target.",
+  "example": "A hunter pet that already has aggro but holds 900 threat to a warrior's 980 (within the 110% band) autocasts Growl 6795. C++: refused, threat unchanged. Rust: the pet's threat jumps to 980.",
+  "reachability": "Effect 114 is on Taunt 355/29060, Growl 6795 (pet autocast, fired repeatedly while tanking) and 23790."
+ },
+ {
+  "id": "a05-14",
+  "title": "A creature-cast SUMMON_PET summons at the caster's level instead of caster level + 1",
+  "severity": "minor",
+  "claim": "For a non-player caster, upstream sets the GUARDIAN_PET level to caster level + max(EffectMultipleValue, 1) (capped at DEFAULT_MAX_CREATURE_LEVEL). Rust routes the call to summon_player_pet, which uses the owner's level unchanged.",
+  "cpp": "SpellEffects.cpp:3305-3314 `if (!_player) { uint32 resultLevel = level + std::max(m_spellInfo->EffectMultipleValue[eff_idx], 1.0f); if (resultLevel > 0 && resultLevel <= DEFAULT_MAX_CREATURE_LEVEL) level = resultLevel; }`.",
+  "rust": "world.rs:46361-46363 `let Some(Entity::Player(player)) = ... else { self.summon_player_pet(caster, entry, false); return; };` -> world.rs:46472 `let level = self.unit_level(owner);`.",
+  "example": "A level-24 Razormane mob casts 6479 Razormane Wolf (EffectMultipleValue -4, so max(-4,1)=1). C++: a level-25 wolf. Rust: a level-24 wolf.",
+  "reachability": "Measured: 45 creature_ai_scripts cast rows over 22 effect-56 spells (5172, 6479, 8270-8276, 8853, 12420, ...), plus 30 creature_template_spells references."
+ },
+ {
+  "id": "a05-15",
+  "title": "SPELL_EFFECT_TRANS_DOOR objects (mage portals, Lightwell, campfires) spawn on the caster instead of at the dest / radius point",
+  "severity": "minor",
+  "claim": "Upstream places the object at the dest location if there is one, else at GetClosePoint at the effect radius (when speed is 0), else at a random distance within the spell's range. Only SUMMONING_RITUAL objects go on the caster. Rust places every non-bobber trans-door object on the caster's exact spot.",
+  "cpp": "SpellEffects.cpp:5282-5332 (dest / radius / range ladder; SUMMONING_RITUAL is the caster-position override).",
+  "rust": "world.rs:34593-34606 TRANS_DOOR -> summon_wild_object(caster, caster, ...) (world.rs:52088-52106), which uses the caster's position.",
+  "example": "A mage casts Portal: Stormwind 10059 (target 47 front, radius index 15). C++: the portal appears in front of the mage. Rust: it appears on top of the mage. Lightwell 724 (radius 7) and Basic Campfire 818 behave the same way.",
+  "reachability": "56 effect-50 spells, including the mage portals, Lightwell and campfires (measured)."
+ },
+ {
+  "id": "a06-14",
+  "title": "Mark of Frost / Mark of Nature never put returning marked players to sleep",
+  "severity": "minor",
+  "claim": "The boss aura pulses 23183 / 25042 (dummy) on nearby players. On apply, a target already branded with 23182 / 25040 is stunned with 23186 / 25043. Rust has no apply handler for 23183/25042, so marked players who resurrect and return are never slept.",
+  "cpp": "SpellAuras.cpp:1290-1301 HandleAuraDummy apply: `case 23183: if (target->HasAura(23182)) target->CastSpell(target, 23186, ...)` and `case 25042: if (target->HasAura(25040)) target->CastSpell(target, 25043, ...)`.",
+  "rust": "crates/content/src/kalimdor/boss_azuregos.rs and crates/content/src/world_scripts/bosses_emerald_dragons.rs cast the boss aura (23184 / 25041) and brand kills (23182 / 25040). Neither 23183, 25042, 23186 nor 25043 appears in world-core or content.",
+  "example": "A raider killed by Ysondre (branded 25040) rezzes and runs back. C++: the next 25042 pulse stuns them with Aura of Nature 25043. Rust: nothing happens.",
+  "reachability": "Azuregos and the four Emerald Dragon world-boss fights."
+ },
+ {
+  "id": "a06-15",
+  "title": "Other HandleAuraDummy / HandlePeriodic* id arms unported",
+  "severity": "minor",
+  "claim": "A set of id-specific aura apply/remove side effects in this slice has no Rust counterpart.",
+  "cpp": "SpellAuras.cpp:1272 (7054 Forsaken Skill, 1 s periodic), 1276-1280 (13139 Net-o-Matic: caster self-roots via 13138), 1391-1401 (11826 Gigaflux expire -> 11828), 1412-1416 (17189 Frostwhisper's Lifeblood: Ras healed to full), 1417-1426 (25185/26077 Itch -> 25187/26078), 1427-1432 (29104 Anub'Rekhan death -> 29105), 1463-1490 (6606/16093 sleep stand-state + root), 1519-1528 (28819 Submerge Visual), 3073-3080 (28200 Ascendance SetAuraCharges(6)), 3273-3287 (24002/24003 Tranquilizing Poison expire -> 24004 sleep).",
+  "rust": "None of 7054, 13138, 11828, 17189, 25187, 26078, 29105, 6606, 16093, 28819, 28200 or 24004 is referenced in world-core or content (13139 appears only in a positivity check at crates/world-core/src/spells.rs:4677).",
+  "example": "Using the Talisman of Ascendance (28200): C++ gives the proc aura 6 charges, Rust lets it proc for the full 20 s. Using Frostwhisper's Lifeblood on Ras Frostwhisper: C++ heals him to full, Rust does not.",
+  "reachability": "Individually narrow: an engineering item, a Scholomance quest event, an AQ wasp, the Anub'Rekhan encounter, a trinket, Tranquilizing Poison mobs."
+ },
+ {
+  "id": "a06-16",
+  "title": "Soul Shard from Drain Soul ignores the tap-ownership gate",
+  "severity": "minor",
+  "claim": "C++ awards the Soul Shard only if the creature is tapped by the warlock or their group. Rust checks only the gray-level gate, so draining a mob someone else tapped still yields a shard.",
+  "cpp": "SpellAuras.cpp:2093-2101 HandleChannelDeathItem: `if (victim->GetTypeId() == TYPEID_UNIT && !((Creature*)victim)->IsTappedBy((Player*)caster)) return;`.",
+  "rust": "crates/world-core/src/world.rs:58827-58880 channel_death_items checks only `victim_level <= gray_level` (the doc says the tap gate 'waits on group tap tracking', yet creature.tapper exists and is used elsewhere, e.g. world.rs send_party_kill_log).",
+  "example": "Player A tags a mob, warlock B (ungrouped) casts Drain Soul and the mob dies. C++: B gets no shard. Rust: B gets item 6265.",
+  "reachability": "Any warlock Drain Soul on an untapped-by-them creature in open world."
+ },
+ {
+  "id": "a07-14",
+  "title": "SPELL_AURA_MOD_ATTACKSPEED (9) hastes the off-hand too",
+  "severity": "minor",
+  "claim": "Aura 9 changes only BASE_ATTACK in CMaNGOS. Rust folds kinds 9 and 138 into both the main-hand and off-hand swing intervals.",
+  "cpp": "SpellAuras.cpp:3927-3932 HandleModAttackSpeed: `ApplyAttackTimePercentMod(BASE_ATTACK, ...)` only. Aura 138 HandleModMeleeSpeedPct (:3934-3941) does BASE+OFF.",
+  "rust": "world.rs:87486-87522 swing_interval(attacker, offhand) applies attack_haste_mult(all_amounts(9) chain all_amounts(138)) regardless of `offhand`.",
+  "example": "A dual-wielding rogue with Juju Flurry (16322, aura 9 +3%): C++ hastes only the main hand and Rust hastes both. A dual-wield player hit by Slow Poison 3332 (-5): C++ slows only the main hand. vmangos differs again (it applies aura 9 to MH/OH/ranged).",
+  "reachability": "29 rows carry aura 9. The live ones include Juju Flurry, Slow Poison, Cobra Reflexes, Seal of the Crusader (no off-hand) and Decimate/Numbing-type creature debuffs."
+ },
+ {
+  "id": "a07-15",
+  "title": "MOD_INCREASE_HEALTH_PERCENT (133) stacks additively; Mutate Bug current-health arm missing",
+  "severity": "minor",
+  "claim": "Each aura-133 multiplies the UNIT_MOD_HEALTH TOTAL_PCT slot upstream. Rust sums the amounts and applies one percent.",
+  "cpp": "SpellAuras.cpp:3745-3765 HandleStatModifier(UNIT_MOD_HEALTH, TOTAL_PCT, amount) per aura (multiplicative), plus the 802 Mutate Bug `ModifyHealth(newMax - oldMax)`.",
+  "rust": "world.rs:38791-38828 `health_pct = modifier_total(unit, 133, 0)` (sum) then pct_mod(..., health_pct).",
+  "example": "A hunter with Survivalist 19257 (+6%) under Battle Standard 23036 (+15%) at 4000 base: C++ 4000*1.06*1.15 = 4876, Rust 4000*1.21 = 4840.",
+  "reachability": "Survivalist (hunter talent), Battle Standard / Stormpike's Salvation / Fury of the Frostwolf (BG buffs), Tamed Pet Passives (pets are not players, so not affected here) and Mutate Bug (AQ40)."
+ },
+ {
+  "id": "a07-16",
+  "title": "Periodic-dummy ticks for Separation Anxiety (Garr/Majordomo) and Haunting Spirits never fire",
+  "severity": "minor",
+  "claim": "Upstream forces a 5 s / 30 s period on these amplitude-0 dummy auras and runs PeriodicDummyTick. Rust stores aura-4 as a plain modifier with no periodic, and no script forces it, so nothing ticks.",
+  "cpp": "SpellAuras.cpp:1266-1290 (HandleAuraDummy sets m_isPeriodic with 30000/5000 ms for 7057/21094/23487). :5029-5041 PeriodicDummyTick: 33% CastSpell(amount) for 7057; for 21094/23487, if the caster is alive and the target is out of radius, cast 21095/23492.",
+  "rust": "crates/content/src/eastern_kingdoms/molten_core.rs:894 and :1528 cast 23487/21094, but nothing forces periodicity: only felwood.rs:447 calls force_aura_periodicity, and only for 6946. auras.rs parse_aura_effects (:606-700) stores kind 4 as a modifier. world/aura_state.rs process_auras has no AURA_DUMMY arm, and a grep for 23_492 / 21_095 finds nothing.",
+  "example": "Pulling a Firesworn out of 12-index radius from Garr: C++ makes the add cast 23492 (Separation Anxiety enrage) every 5 s. Rust has no effect.",
+  "reachability": "Molten Core Garr and Majordomo encounters, and the 7057 Haunting Spirits curse in the open world."
+ },
+ {
+  "id": "a07-17",
+  "title": "Spirit of Redemption does not interrupt the cast in progress",
+  "severity": "minor",
+  "claim": "HandleSpiritOfRedemption interrupts non-melee spells on apply. The Rust handler only sets immunity, stands the priest up and refills mana.",
+  "cpp": "SpellAuras.cpp:4487-4489 `if (target->IsNonMeleeSpellCasted(false)) target->InterruptNonMeleeSpells(false);`",
+  "rust": "world.rs:56078-56100 handle_spirit_of_redemption has no interrupt. enter_spirit_of_redemption (world.rs:56032-56072) only clears auras and casts 27827.",
+  "example": "A priest dies mid-Greater Heal with the SoR talent. In C++ the heal is interrupted as the spirit form begins. In Rust the pending cast still completes (not verified at runtime that no other path cancels it).",
+  "reachability": "Holy priests with Spirit of Redemption who die while casting. PLAUSIBLE: no other interrupt site was traced."
+ },
+ {
+  "id": "a08-04",
+  "title": "HoT ticks are not filtered by IsSpellProcEventCanTriggeredBy's PROC_EX_INTERNAL_HOT gate",
+  "severity": "minor",
+  "claim": "C++ tags HoT ticks with PROC_EX_INTERNAL_HOT. An aura whose procflags carry the periodic bit may then proc off a HoT tick only if it also carries a HELPFUL spell/ability flag; a TAKE-periodic-only aura never does. Rust dispatches HoT ticks as plain NORMAL_HIT under the same harmful-periodic flags, with no INTERNAL_HOT bit and no gate. Every damage-taken proc aura that includes TAKE_HARMFUL_PERIODIC therefore fires when its holder is healed over time.",
+  "cpp": "mangos-classic/src/game/Spells/SpellMgr.cpp:856-873 (DEAL periodic + INTERNAL_HOT arm), :875-891 (TAKE periodic: `if (EventProcFlag == PROC_FLAG_TAKE_HARMFUL_PERIODIC) return false; if (!(EventProcFlag & (TAKE_HELPFUL_SPELL|TAKE_HELPFUL_ABILITY))) return false;`). Ticks carry `procEx = PROC_EX_NORMAL_HIT | PROC_EX_INTERNAL_HOT` (SpellAuras.cpp:4737).",
+  "rust": "crates/world-core/src/world/aura_state.rs:1976-1993 (HoT tick -> trigger_procs(DEAL_HARMFUL_PERIODIC / TAKE_HARMFUL_PERIODIC, PROC_EX_NORMAL_HIT)); world.rs:53624-53697 trigger_procs has no periodic/HoT branch.",
+  "example": "A warrior wearing Dreadnaught's Battlegear 8/8 holds Cheat Death 28845 (aura 42 -> 28846, procflags 0xA22A8, which includes TAKE_HARMFUL_PERIODIC but no TAKE_HELPFUL bits, chance 100). A priest's Renew ticks on him. C++: the HoT gate returns false and nothing procs. Rust: 0xA22A8 & 0x80000 != 0, there is no spell_proc_event row, NORMAL_HIT is admitted, so 28846 is cast on every Renew tick.",
+  "reachability": "Live auras with TAKE/DEAL_HARMFUL_PERIODIC: Cheat Death 28845, Aura of Fear 25820, Twisted Reflection 21063, Arcane Elemental 22697, Illusion Passive 7131 (creature 2638), Vampiric Embrace 15286 (the shadow school gate blocks HoTs), Pyroclasm (the family mask blocks it), Entrapment r5 (C++ also passes, via the TRAP early return). In practice only Cheat Death is player-facing."
+ },
+ {
+  "id": "a08-06",
+  "title": "DBC ability-chain pass skips upstream's forward-spell filters and the Herb Gathering 2366->2368 special case",
+  "severity": "minor",
+  "claim": "C++ links a SkillLineAbility forward_spellid only when the forward spell exists AND is itself listed in SkillLineAbility, and it forces 2366->2368. Rust's ability_rank_links takes every non-zero forward. So Rust adds chain links to retired 'zzOLD' spells, and leaves Apprentice Herb Gathering 2366 unchained, which shifts Journeyman/Expert/Artisan to ranks 1/2/3 with first=2368. Rust also loads spell_chain BEFORE the DBC links and lets the table win, where C++ lets DBC win and rejects conflicting rows. A replay finds no live conflict on that point.",
+  "cpp": "mangos-classic/src/game/Spells/SpellMgr.cpp:1339-1340 (`if (spell_id == 2366) forward_id = 2368;`), :1346-1353 (the forward must exist and have SkillLineAbility rows), :1435-1470 (DB rows that conflict with DBC are skipped).",
+  "rust": "crates/dbc/src/lib.rs:2587-2592 ability_rank_links (no filters, no 2366 case); crates/world-core/src/spells.rs:3911-3925 augment_chains; world.rs:14310-14320 (table first, then DBC fills only missing spells).",
+  "example": "Replay of both builders: Rust adds 355 Taunt -> 7390 zzOLDTaunt, 6795 Growl -> 8974 zzOLDGrowl, 871 -> 6184, 1672 Shield Bash r3 -> 7377 zzOLD r4, 10301 Retribution Aura r5 -> 19998 zzOLD r6, 1513 -> 1528, plus 1515; C++ has none of these. Herb Gathering: C++ rank(2368)=2 with prev 2366; Rust rank(2368)=1 with no prev. So learning 2368 does not back-fill 2366 through learn_spell's prev-rank arm (world.rs:66737-66750), and spell_rank(355) is 1 instead of 0.",
+  "reachability": "Low: the zzOLD spells are never learned, and the Herb Gathering ranks are learned in order. 14 chain nodes differ in total."
+ },
+ {
+  "id": "a09-14",
+  "title": "Thick Obsidian Breastplate's Obsidian Armor proc missing",
+  "severity": "minor",
+  "claim": "Obsidian Armor 27539 (dummy aura, TAKE_HARMFUL_SPELL, 30%, cooldown 10 s) gives a resistance buff for the school of the incoming spell. Rust has no arm for it.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:910-930 (case 27539: by first school of the spell picks 27536/27533/27538/27534/27535/27540, physical FAILED, target = this).",
+  "rust": "crates/world-core/src/world.rs:54548-55090 has no 27539 arm, and rg finds no reference.",
+  "example": "A player wears Thick Obsidian Breastplate (item 22196, equip 27539) and is hit by a Shadow Bolt. In C++ there is a 30% chance of 27535 (shadow resistance) with a 10 s internal cooldown. In Rust nothing happens.",
+  "reachability": "Craftable blacksmithing chest (item 22196)."
+ },
+ {
+  "id": "a09-15",
+  "title": "Black Grasp of the Destroyer's Mana Drain Trigger casts the inert Dummy Trigger",
+  "severity": "minor",
+  "claim": "27522's DBC trigger is 18350 'Dummy Trigger'. C++ replaces it with a 29471 mana gain on self plus a 27526 drain on the victim. Rust casts the inert 18350 (the placeholder skip applies only when an aura script is bound, and none is).",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:1284-1292 (case 27522: CastSpell(this, 29471) if alive, CastSpell(pVictim, 27526) if alive, return OK).",
+  "rust": "crates/world-core/src/world.rs:53988-53998: the DUMMY_TRIGGER skip requires an aura_script, otherwise :54052 execute_cast(..., 18350, ...). rg 27_522/29_471/27_526 finds nothing.",
+  "example": "A player wearing Black Grasp of the Destroyer (item 22194, spellid_3 27522, procflags 340) lands a melee or ranged hit. In C++ they gain 29471 mana and drain 27526 from the target. In Rust an 18350 dummy is cast and nothing is gained.",
+  "reachability": "Craftable leatherworking gloves (item 22194)."
+ },
+ {
+  "id": "a09-16",
+  "title": "Dreadnaught 8-piece Cheat Death procs on every hit instead of only when health drops below 20%",
+  "severity": "minor",
+  "claim": "In C++ the Cheat Death arm fails unless the hit moves health from at or above 20% to below it. Rust has no arm, so the generic lane casts 28846 at 100% on every qualifying hit taken.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:1377-1383 (Id 28845: FAILED if health-damage >= max/5 or health < max/5).",
+  "rust": "crates/world-core/src/world.rs:53609-54056: there is no 28845 check before the generic execute_cast at :54052, and rg 28_845 finds nothing.",
+  "example": "A warrior wearing 8 pieces of Dreadnaught's Battlegear (ItemSet 523 grants 28845, procflags 664232, chance 100) is hit for 300 at full health. C++ gives no proc. Rust casts 28846 (aura 115, +healing taken), refreshed on every hit.",
+  "reachability": "Naxxramas T3 warrior 8-piece."
+ },
+ {
+  "id": "a09-17",
+  "title": "Dreamwalker Raiment 2-piece (script 4533) and the 6-piece cast-time arm (4537) are not proc-handled",
+  "severity": "minor",
+  "claim": "HandleOverrideClassScriptAuraProc handles 4533: a Rejuvenation tick has a 50% chance to give the target 28722/28723/28724 by power type. It also handles 4537, casting 28750 on the Regrowth target when the direct heal lands. Rust ports only the per-tick Regrowth script and nothing for 4533.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:1628-1646 (cases 4533 and 4537). spell_proc_event rows: 28716 procflags 294912 mask 16, and 28744 procflags 16384 mask 64.",
+  "rust": "crates/content/src/spells/druid.rs:85-97 handles 4537 only in on_periodic_tick_end (the separate Druid.cpp Regrowth script). Nothing handles 28716/4533 (rg 28_716/28_722 finds nothing), and no proc lane dispatches aura 112 without a bound aura script.",
+  "example": "A druid wearing 2 pieces of Dreamwalker casts Rejuvenation on a warrior. In C++ each tick has a 50% chance to grant 28723 (rage). In Rust it never does.",
+  "reachability": "Naxxramas T3 druid set (ItemSet bonuses 28716/28744)."
+ },
+ {
+  "id": "a09-18",
+  "title": "One-charge MOD_CASTING_SPEED_NOT_STACK and POWER_COST_SCHOOL procs never spend their charge",
+  "severity": "minor",
+  "claim": "In C++, Focus 18803 (aura 65, 1 charge) and Insight 18820 (aura 73, 1 charge) are spent by HandleModCastingSpeedNotStackAuraProc and HandleModPowerCostSchoolAuraProc on the next qualifying spell. Rust has no handler for either kind, so the buff applies to every spell for its full duration.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:98,105-106 (table rows), :1656-1677 (OK for a spell with cast time, or a matching school with nonzero cost), and :503-510 charge drop.",
+  "rust": "charge_only_aura_procs filters to kinds 138/22 only (world.rs:54173). Kind 65 is read only as a multiplier (world.rs:80581 cast_speed_mult) and kind 73 only as a cost modifier (cast_state.rs:1528). No consume_charge site covers either.",
+  "example": "Hand of Edward the Odd (item 2243, chance-on-hit 18803 Focus: -99999% cast time, 4 s, 1 charge) procs. In C++ only the next cast-time spell is instant. In Rust every spell in the 4 s window is instant. Robes of Insight (item 940, 18820: -500 mana, 10 s, 1 charge) discounts every spell for 10 s instead of one.",
+  "reachability": "Two items (2243 and 940)."
+ },
+ {
+  "id": "a09-19",
+  "title": "Extra-attack procs during extra attacks are banked instead of refused",
+  "severity": "minor",
+  "claim": "C++ fails a proc whose trigger has SPELL_EFFECT_ADD_EXTRA_ATTACKS while m_extraAttacksExecuting. Rust lets it cast, and the ADD_EXTRA_ATTACKS effect banks the new attack for the next main-hand swing.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:1558-1560 (`if (m_extraAttacksExecuting && IsSpellHaveEffect(triggerEntry, SPELL_EFFECT_ADD_EXTRA_ATTACKS)) return SPELL_AURA_PROC_FAILED;`).",
+  "rust": "crates/world-core/src/world.rs:54052 casts with no in_extra_attacks check (that flag is read only at :53278 and :54217). The effect arm at :34510-34533 adds to melee.extra_attacks unconditionally, and do_extra_attacks (:53278) drains it on the next swing.",
+  "example": "A warrior with Sword Specialization 5/5 and Hand of Justice gets a HoJ extra swing, and that swing rolls Sword Specialization (5%). In C++ the proc fails, no extra attack is granted and no cooldown is spent. In Rust one more attack is banked and swung on the next main-hand swing.",
+  "reachability": "Sword Specialization and other extra-attack procs combined with any other extra-attack source."
+ },
+ {
+  "id": "a09-20",
+  "title": "Proc auras without a family-mask row fire on landed non-damaging spells",
+  "severity": "minor",
+  "claim": "For spell events, C++ CanProcFrom with EventProcEx NONE requires `(NORMAL_HIT|CRIT) && damaging` (or CAST_END, or an absorb). Rust's proc_event_admits_outcome ignores whether the event dealt damage.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:649-661 (CanProcFrom for spellInfo events without a family mask). Spells/SpellAuras.cpp:740-748 (`return ((procEx & (NORMAL|CRIT)) && damaging);`).",
+  "rust": "crates/world-core/src/spells.rs:2229-2237 proc_event_admits_outcome (event_ex 0 means NORMAL|CRIT only). It is used at world.rs:53684. The non-damaging landing path dispatches NORMAL_HIT with damage 0 (world.rs:37998-38013).",
+  "example": "A shaman with Lightning Shield rank 7 (10432, which has its own spell_proc_event row with procEx 0 and 3 charges) is hit by Sunder Armor (a TAKE_MELEE_ABILITY landing with no damage). C++ does not proc and keeps 3 charges. Rust zaps the warrior and spends a charge. Ranks 1-6 inherit 324's TRIGGER_ON_NO_DAMAGE row, so they proc in both.",
+  "reachability": "Any PROC_TRIGGER_SPELL aura with a procEx-0 row or no row that is hit by debuffs, taunts or sunders. Narrow but real."
+ },
+ {
+  "id": "a09-21",
+  "title": "Nature's Grasp ignores SPELL_ATTR_EX3_ONLY_PROC_OUTDOORS",
+  "severity": "minor",
+  "claim": "C++ refuses the proc indoors. Rust has no outdoors check in the proc gate.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:582-583.",
+  "rust": "crates/world-core/src/world.rs:53609-53720 never tests attributes_ex3 0x00200000 (rg ONLY_PROC_OUTDOORS finds nothing).",
+  "example": "A druid casts Nature's Grasp 17329 (attributesex3 0x200000, 35%) outdoors and then fights inside a building or cave entrance. When struck in melee, C++ never roots the attacker. Rust roots at 35%.",
+  "reachability": "Nature's Grasp ranks 16689/16810-16813/17329."
+ },
+ {
+  "id": "a09-22",
+  "title": "Eye for an Eye reflects a percentage of post-absorb damage only",
+  "severity": "minor",
+  "claim": "C++ basepoints are triggerAmount% of (damage + absorb). Rust uses damage alone, because trigger_procs receives no absorb amount. The Rust code comment acknowledges this, but no decision source records it.",
+  "cpp": "Spells/UnitAuraProcHandler.cpp:795-809 (`basepoints[0] = triggerAmount * int32(data.damage + data.absorb) / 100`, capped at max health / 2).",
+  "rust": "crates/world-core/src/world.rs:55008-55035 (`reflected = trigger_amount * damage / 100`). The comment at :54993-54996 states the under-reflection.",
+  "example": "A paladin with Eye for an Eye 2/2 (30%) under Power Word: Shield takes a 1000 Frostbolt crit, 600 of it absorbed. C++ reflects 300. Rust reflects 120.",
+  "reachability": "Holy and protection paladins under absorb shields."
+ },
+ {
+  "id": "a10-12",
+  "title": "Spells flagged TREAT_AS_PERIODIC (Stormstrike) still push back a player's cast",
+  "severity": "minor",
+  "claim": "C++ counts damage from a SPELL_ATTR_EX3_TREAT_AS_PERIODIC spell as dot damage for interrupt and delay, so it neither pushes back nor delays-channels. Rust picks the pushback branch from DamageKind alone, and a spell hit is always Direct.",
+  "cpp": "Unit.cpp:1272 `dotDamage = (damagetype == DOT || spellInfo && spellInfo->HasAttribute(SPELL_ATTR_EX3_TREAT_AS_PERIODIC))`, which gates both the cast pushback (:1280) and the channel delay (:1300).",
+  "rust": "world.rs:42453-42530 `spell_pushback` gates on `kind == DamageKind::Direct`. There is no 0x0200_0000 attributes_ex3 constant in spells.rs or world.rs.",
+  "example": "A shaman Stormstrikes (17364, ex3 0x02000000) a player who is casting Frostbolt. C++: no pushback. Rust: the cast is pushed back by 1.0 s.",
+  "reachability": "Stormstrike 17364 is the only live non-ZZOLD direct-damage spell with the flag. It matters only in PvP, since creature casts are never pushed back."
+ },
+ {
+  "id": "a11-10",
+  "title": "Heightened Senses' -2/-4% spell hit taken (aura 186, misc 126) never applies",
+  "severity": "minor",
+  "claim": "The victim's SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE is read with misc 0. modifier_total only matches misc==0 or misc<0, so the only 1.12 carrier (misc 126 = all magic schools) contributes nothing.",
+  "cpp": "Unit.cpp:3887-3888 `chance -= victim->GetTotalAuraModifierByMiscMask(SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE, schoolMask);`",
+  "rust": "world.rs:42975-42980 `modifier_total(target, MOD_ATTACKER_SPELL_HIT_CHANCE, 0)`. auras.rs:1544-1553 filters `m == misc || m < 0`. auras.rs:615-704 stores the raw misc 126.",
+  "example": "A rogue with Heightened Senses 2/2 (30895: aura 186, misc 126, -4) is Frostbolted by a same-level mage. C++ miss = 4 + 4 = 8%, Rust = 4%. The ranged half (aura 185) already works via attacker_chance_riders.",
+  "reachability": "Rogue Subtlety talent (Talent.dbc 1701, tab 183), so every Heightened-Senses rogue hit by spells. Measured: 30894/30895 are the only live 186 rows."
+ },
+ {
+  "id": "a11-11",
+  "title": "Melee abilities auto-crit any FEIGNING victim (and creature feigners)",
+  "severity": "minor",
+  "claim": "RollSpellCritOutcome auto-crits a melee ability only for a PLAYER victim that is not IsStandState(). The port also auto-crits any unit holding a Feign Death aura, creatures included. Feign Death never changes stand state upstream.",
+  "cpp": "Unit.cpp:3897-3898 `if (spell->DmgClass == SPELL_DAMAGE_CLASS_MELEE && victim->IsPlayer() && !victim->IsStandState()) return true;`. Unit.cpp:10095-10140 SetFeignDeath sets only UNIT_STAT_FEIGN_DEATH and UNIT_DYNFLAG_DEAD, never the stand state.",
+  "rust": "world.rs:85199-85204 `... && (matches!(victim, Entity::Player(p) if p.stand_state != 0) || self.sim.aura.book.has_kind(victim, auras::AURA_FEIGN_DEATH))` (added in cfbc1a99 with no upstream citation).",
+  "example": "A rogue Sinister Strikes a feigned-dead hunter in a duel or BG: Rust is a 100% crit, C++ a normal crit roll. A player Heroic Strikes an NPC mid fake-death (e.g. an aura-66 NPC spell): Rust auto-crits, C++ does not.",
+  "reachability": "PvP against feigning hunters, and NPCs that use Feign Death/Fake Death spells."
+ },
+ {
+  "id": "a11-12",
+  "title": "DmgClass NONE damage/heal spells crit off intellect and spell-crit auras; upstream gives them only the spellmod",
+  "severity": "minor",
+  "claim": "GetCritChance(entry) has no DmgClass NONE arm, so a NONE-class spell's own crit chance is just SPELLMOD_CRITICAL_CHANCE (normally 0, bailing at 0.005). The port sends NONE through the magic arm, so these spells crit off intellect and aura 57/71.",
+  "cpp": "Unit.cpp:3509-3521: the switch covers MAGIC, MELEE and RANGED only. Then :3846-3848 bails `if (chance < 0.005f) return 0.0f;`.",
+  "rust": "world.rs:85207-85212: `melee_or_ranged` is false for DAMAGE_CLASS_NONE, so spell_crit_chance_magic (world.rs:85077-85110) adds spell_crit_chance_done and spell_crit_from_intellect.",
+  "example": "A warrior's Bloodthirst self-heal (23880, DmgClass 0, effect HEAL) can crit in Rust at the warrior's intellect crit plus any aura-57 buff (e.g. Moonkin Aura). C++ never crits it. The same applies to Clean Escape 23583 and Wyvern Sting's damage 26233.",
+  "reachability": "304 DmgClass-0 rows with a SCHOOL_DAMAGE or HEAL effect and no CANT_CRIT (measured), mostly item and NPC spells. The class rows include Bloodthirst's heal ranks."
+ },
+ {
+  "id": "a11-13",
+  "title": "Spell miss/resist level difference uses raw levels instead of GetLevelForTarget (world-boss +3 rule)",
+  "severity": "minor",
+  "claim": "CalculateSpellMissChance and CalculateEffectiveMagicResistancePercent compare GetLevelForTarget levels, where a world boss counts as target level + WorldBossLevelDiff. The magic arm uses unit_level (the template level), although melee_side already uses level_for_target.",
+  "cpp": "Unit.cpp:3876 `difference = victim->GetLevelForTarget(this) - GetLevelForTarget(victim)`; Creature.cpp:2523-2534 (world boss = target level + 3).",
+  "rust": "world.rs:42985-42990 spell_miss_chance(self.unit_level(caster), self.unit_level(target), ...); world.rs:42757-42758 the same in magic_resist_percent.",
+  "example": "A level-55 mage casts Frostbolt at Azuregos (level 63 template, world boss). C++ boss level for the caster = 58, diff 3, so 4 + 2 + 1*11 = 17% miss. Rust diff 8, so 4 + 2 + 6*11 = 72%.",
+  "reachability": "Only casters below 60 against rank-3 world bosses or raid bosses. Level-60 casters see 63 either way."
+ },
+ {
+  "id": "a12-06",
+  "title": "Melee/ranged-class SCHOOL_DAMAGE abilities use the spell bonus chain, not MeleeDamageBonusDone/Taken",
+  "severity": "minor",
+  "claim": "C++ sends a SCHOOL_DAMAGE effect with DmgClass MELEE or RANGED through MeleeDamageBonusDone/MeleeDamageBonusTaken. That path includes the victim's MOD_MELEE_DAMAGE_TAKEN (125) or MOD_RANGED_DAMAGE_TAKEN (113) flat amount and its 126/114 percent, applies aura 79 only if the wielded weapon fits, and leaves out aura 180. Rust routes every school_damage amount through the spell path, whatever its dmg_class.",
+  "cpp": "mangos-classic/src/game/Spells/Spell.cpp:6280-6296 and Entities/Unit.cpp:1805-1813 (DmgClass switch); Unit.cpp:7611-7678 (MeleeDamageBonusTaken TakenFlat 113/125, pct 114/126)",
+  "rust": "crates/world-core/src/world.rs:37347-37394 (spell-path fold for any school_damage, no dmg_class switch; melee_bonus_damage at world.rs:86326 is applied only to weapon_damage at 37492)",
+  "example": "Night elf priest with Elune's Grace (19293: aura 113, -95 ranged damage taken) is hit by Arcane Shot R8 (14287, dmgclass 3). C++ subtracts 95; Rust does not. Rogue Eviscerate (11300, dmgclass 2) into a Stoneskin Totem holder (10405: aura 125, -30): C++ deals 30 less; Rust has no reduction. A warrior with Two-Handed Weapon Specialization casting Bloodthirst with a one-hander gets +5% in Rust and +0% in C++.",
+  "reachability": "DB: about 50 player abilities are SCHOOL_DAMAGE with dmgclass 2/3 (Bloodthirst, Eviscerate, Ferocious Bite, Execute, Counterattack, Arcane Shot, Shield Slam). The taken-side carriers (Stoneskin, Windwall, Elune's Grace) are mostly PvP."
+ },
+ {
+  "id": "a12-07",
+  "title": "Creature spells with a zero table coefficient get no default 1.0 coefficient",
+  "severity": "minor",
+  "claim": "SpellBonusWithCoeffs starts at coeff = 1.0 for a creature that is not player-controlled. When the spell has no table coefficient, that default scales both the caster's done benefit and the victim's MOD_DAMAGE_TAKEN (14) benefit. Rust reads only the imported table coefficient, which is 0 for these spells.",
+  "cpp": "mangos-classic/src/game/Entities/Unit.cpp:6990-6993 (`if (IsCreature() && !IsPlayerControlled()) coeff = 1.0f;`) and 7132-7133 (taken benefit via caster->SpellBonusWithCoeffs)",
+  "rust": "crates/world-core/src/world.rs:37381-37394 (coeff = spell.bonus_coefficient[slot], 0.0 default); spells.rs:3113-3117 (verbatim import, no creature default)",
+  "example": "A mob casts Fireball 10578 (effectbonuscoefficient1 = 0) at a player under Dampen Magic R5 (10174: aura 14, misc 126, -90) or Blessing of Sanctuary (20914: -24). C++ reduces the hit by 90 (or 24) x level penalty. Rust applies no reduction. Amplify Magic adds the opposite way.",
+  "reachability": "DB: 53 of 506 direct-damage spells cast by creatures via creature_ai_scripts or creature_spell_list have a zero coefficient (NPC Fire Blast 13339-13342, Fireball 13375/16788, Frost Breath 3131, Thunder Clap 8198, etc.)."
+ },
+ {
+  "id": "a12-08",
+  "title": "Positive spells land on a target under a hostile school immunity (healing a Banished player)",
+  "severity": "minor",
+  "claim": "SpellHitResult checks IsImmuneToSpell for positive spells too, and CheckCast refuses a positive spell on an immune target. IsImmuneToSpell's school arm exempts the spell only when both the immunity aura and the spell are positive. Rust's spell_immunity_verdict returns NONE for every non-offensive spell before it checks school immunity.",
+  "cpp": "mangos-classic/src/game/Entities/Unit.cpp:2915-2919 (positive arm -> IsImmuneToSpell -> SPELL_MISS_IMMUNE); Unit.cpp:7357-7366 (school arm `!(itr.aura->IsPositive() && isPositive)`); Spells/Spell.cpp:4925-4927 (CheckCast -> TARGET_AURASTATE)",
+  "rust": "crates/world-core/src/world/spell_math.rs:1541-1562 (`if self_cast || !offensive { return Some(SpellMiss::NONE) }` before school_mask_immune); world/cast_state.rs:1322-1327 relies on that verdict",
+  "example": "Anub'shiah (BRD, 9031) or a Blackrock Shadowcaster (436) casts Banish 8994 (aura 39 misc 127, a negative aura) on a player. A party priest's Flash Heal or Power Word: Shield on the banished player is refused or immune in C++ and lands in Rust.",
+  "reachability": "Five creatures in creature_ai_scripts cast Banish 8994 on players (2598, 6009, 436, 9031, 11448). Normal dungeon play in BRD."
+ },
+ {
+  "id": "a12-09",
+  "title": "SMSG_SPELLHEALLOG sent for creature heals and carries the totem instead of its owner",
+  "severity": "minor",
+  "claim": "DealHeal sends the heal log only when the healer is a player, or a totem whose owner is a player; it then sends from the owner. Rust broadcasts the heal log for every caster and uses the casting unit as the source.",
+  "cpp": "mangos-classic/src/game/Entities/Unit.cpp:6893-6899 (`unit = totem ? GetOwner() : this; if (unit->GetTypeId() == TYPEID_PLAYER) unit->SendHealSpellLog(...)`)",
+  "rust": "crates/world-core/src/world.rs:37800-37804 (spell_heal_log(caster, target, ...) broadcast unconditionally)",
+  "example": "An NPC priest heals itself: Rust nearby players get a combat-log heal line, C++ sends none. A Healing Stream Totem tick (5672 heal): C++ logs it from the shaman, Rust from the totem guid.",
+  "reachability": "Every NPC heal (common in caster mob packs) and every Healing Stream Totem tick. Cosmetic (combat log / damage meters)."
+ },
+ {
+  "id": "a12-10",
+  "title": "Attacking does not strip the attacker's own MOD_UNATTACKABLE aura (imp Phase Shift)",
+  "severity": "minor",
+  "claim": "Unit::Attack removes the attacker's SPELL_AURA_MOD_UNATTACKABLE (93) auras when it starts an attack. Rust begin_attack has no such removal.",
+  "cpp": "mangos-classic/src/game/Entities/Unit.cpp:6285-6287 (`if (HasAuraType(SPELL_AURA_MOD_UNATTACKABLE)) RemoveSpellsCausingAura(SPELL_AURA_MOD_UNATTACKABLE)`)",
+  "rust": "crates/world-core/src/world.rs:39872-39960 (begin_attack: no aura-93 removal; the only 93 handling is the apply/remove handler at world.rs:80982-80997)",
+  "example": "A warlock commands a Phase-Shifted imp (4511: aura 93, interrupt flag 0x1000 melee only) to attack. C++ AttackStart -> Unit::Attack drops Phase Shift and the imp becomes targetable. Rust keeps the imp untargetable (UNIT_FLAG_UNTARGETABLE) while it fights.",
+  "reachability": "DB carriers: Phase Shift 4511, Divine Intervention 19753, Spirit of Redemption 27792. Only the imp case is reachable in practice."
+ },
+ {
+  "id": "a13-10",
+  "title": "stop_attack_faction skips the cast interrupt, faction-wide threat deletion, and controlled units",
+  "severity": "minor",
+  "claim": "In C++, StopAttackFaction also interrupts the unit's non-melee cast when its victim belongs to the faction. It calls getHostileRefManager().deleteReferencesForFaction(faction), which removes the unit from the threat list of every creature of that faction, not only those currently swinging. It also repeats all of this for pets, guardians and charms. Rust only ends the player's swing and removes the player from the threat lists of attackers currently in melee state.",
+  "cpp": "Entities/Unit.cpp:10827-10855",
+  "rust": "crates/world-core/src/world.rs:66238-66270 (stop_attack_faction); caller :66210 (forced-reaction aura)",
+  "example": "A player casting Frostbolt on a faction-X caster mob receives a FORCE_REACTION aura that makes faction X friendly. C++: the cast is interrupted, every faction-X mob drops the player from its threat list, and the player's pet stops attacking too. Rust: Frostbolt still completes on a now-friendly unit, a ranged faction-X mob that is not swinging keeps the player on its threat list, and the pet keeps fighting.",
+  "reachability": "SPELL_AURA_FORCE_REACTION applications (quest disguises) while the player is in combat with that faction. Rare."
+ },
+ {
+  "id": "a14-06",
+  "title": "CMSG_CANCEL_CAST of a cast-bar spell sends no SMSG_SPELL_FAILURE / SPELL_FAILED_OTHER / CAST_RESULT, so observers keep the cast bar and animation",
+  "severity": "minor",
+  "claim": "InterruptNonMeleeSpells -> InterruptSpell(CURRENT_GENERIC_SPELL) -> Spell::cancel. For a CASTING-state generic spell, cancel resets the GCD, calls SendInterrupted(SPELL_FAILED_INTERRUPTED) (SMSG_SPELL_FAILURE + SMSG_SPELL_FAILED_OTHER to the set, self included) and, because sendInterrupt is true for a non-channel, non-autorepeat spell, also SendCastResult(INTERRUPTED). Rust cancel_cast's pending arm removes the cast, frees the GCD and resets spellmods, but sends nothing. Its comment claims 'client initiated the cancel, so no CAST_RESULT echo', which C++ does not do. interrupt_cast (world.rs:41763-41788) does broadcast; cancel_cast does not.",
+  "cpp": "mangos-classic src/game/Entities/Unit.cpp:4384-4388, :4302-4316; src/game/Spells/Spell.cpp:3107 (sendInterrupt), :3114-3126 (CASTING arm: ResetGCD, SendInterrupted, SendCastResult), :4130-4141 SendInterrupted",
+  "rust": "crates/world-core/src/world.rs:41719-41737 cancel_cast pending arm (no broadcast_spell_failure, no cast_result_fail)",
+  "example": "A mage starts Frostbolt (116, 3 s cast) and presses Esc or uses /stopcasting, which sends CMSG_CANCEL_CAST 116. C++: nearby players get SMSG_SPELL_FAILURE/FAILED_OTHER and the mage's cast animation stops. Rust: observers get no packet and keep seeing the mage casting until the bar would have finished.",
+  "reachability": "Any player cancelling a cast-bar spell via CMSG_CANCEL_CAST (Esc, /stopcasting macros, jump-cancel on the client)."
+ },
+ {
+  "id": "a14-07",
+  "title": "CMSG_USE_ITEM ignores the remote-control gate and the item-wide in-combat check (EQUIP_ERR_NOT_IN_COMBAT), and binds the item before the combat refusal",
+  "severity": "minor",
+  "claim": "HandleUseItemOpcode drops the packet when the player is not self-mover (possessing). In combat it walks ALL of the prototype's spells and, if any is IsNonCombatSpell, answers EQUIP_ERR_NOT_IN_COMBAT (60) and returns, before the bind-on-use block. Rust use_item has no self-mover check and no in-combat loop (EQUIP_ERR_NOT_IN_COMBAT is defined but never sent). It binds the item and only then lets begin_cast refuse the one indexed spell with SPELL_FAILED_AFFECTING_COMBAT.",
+  "cpp": "mangos-classic src/game/Spells/SpellHandler.cpp:44-49 (IsSelfMover), :92-104 (in-combat loop over proto->Spells -> EQUIP_ERR_NOT_IN_COMBAT), :107-114 (binding after it)",
+  "rust": "crates/world-core/src/world.rs:79913-80055 use_item (no mover gate; bind at :80001-80004 precedes the cast); crates/world-core/src/world/cast_state.rs:1096-1101 (AFFECTING_COMBAT for the cast spell only); inventory/equip_err.rs:155 NOT_IN_COMBAT unused",
+  "example": "In combat, a player right-clicks a mount item such as Black Stallion Bridle 2411 (spell 470 carries 0x10000000). C++ answers SMSG_INVENTORY_CHANGE_FAILURE 60 'You can't do that while in combat' and does not bind. Rust answers SMSG_CAST_RESULT AFFECTING_COMBAT. For a BIND_QUEST_ITEM item such as Toxic Fogger 5638 (bonding 4, spell 6620 non-combat) used in combat, Rust soulbinds it even though the use is refused. While Mind Controlling, a priest drinking a potion is ignored by C++ but executed by Rust.",
+  "reachability": "Measured: 196 BoP/BoU/quest items and 240 unbound items carry a non-combat spell. In-combat use is common (mount items, food). The possess case covers any priest MC user."
+ },
+ {
+  "id": "a14-08",
+  "title": "CMSG_CANCEL_AURA is not refused while the player is possessed or charmed",
+  "severity": "minor",
+  "claim": "HandleCancelAuraOpcode returns early when the player has UNIT_FLAG_POSSESSED or HasCharmer(), so a mind-controlled player cannot strip their own auras. Rust cancel_aura has no charm/possessed gate.",
+  "cpp": "mangos-classic src/game/Spells/SpellHandler.cpp:435-437",
+  "rust": "crates/world-core/src/world/aura_state.rs:2642-2700 cancel_aura (gates: passive/NO_AURA_CANCEL, positive slot, channel/area-aura tail only); dispatch world.rs:22747-22749",
+  "example": "A player charmed by Lucifron's Dominate Mind (20604) or Hakkar's Cause Insanity (24327) right-clicks a positive buff (e.g. Blessing of Protection). C++ ignores the packet. Rust removes the buff while the player is under enemy control.",
+  "reachability": "Any charmed or possessed player (raid mind-controls, PvP priest MC) clicking a buff. Low impact."
+ }
+]

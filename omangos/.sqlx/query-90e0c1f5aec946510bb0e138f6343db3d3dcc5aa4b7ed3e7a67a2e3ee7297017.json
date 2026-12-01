@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.item_instance SET perm_enchant_id = $1 WHERE item_guid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "90e0c1f5aec946510bb0e138f6343db3d3dcc5aa4b7ed3e7a67a2e3ee7297017"
+}

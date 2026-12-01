@@ -1,0 +1,69 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..f78391fa 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -72363,6 +72363,16 @@ impl MapState {
+         // Outdoor-pvp zone transitions: apply/remove the controlling-team buff and send the
+         // objective's world states. upstream: OutdoorPvPMgr::HandlePlayerEnter/LeaveZone.
+         if zone != old_zone {
++            // upstream: Player::UpdateZone → SendInitWorldStates(newZone) on a real zone change.
++            let states = self
++                .sim
++                .script_services
++                .world_state
++                .lock()
++                .fill_initial_world_states(zone);
++            let (opcode, body) =
++                crate::session::init_world_states_packet(self.sim.map_id, zone, &states);
++            self.send_raw(player_guid, opcode, body);
+             if zone == outdoor_pvp::ZONE_ID_SILITHUS {
+                 self.with_continent(|ovp, world| ovp.silithus_enter(world, player_guid));
+             } else if old_zone == outdoor_pvp::ZONE_ID_SILITHUS {
+@@ -113991,6 +114001,47 @@ mod tests {
+         );
+     }
+ 
++    /// Crossing into a capital re-sends `SMSG_INIT_WORLD_STATES` for the new zone, so the AQ War
++    /// Effort bars appear without a relog. upstream: classic/src/game/Entities/Player.cpp
++    /// `Player::UpdateZone` (:6834-6845) — `if (m_zoneUpdateId != newZone || force)` → `SendInitWorldStates(newZone)`.
++    #[tokio::test]
++    async fn a_zone_change_into_a_capital_sends_its_init_world_states() {
++        // Arrange: the War Effort is gathering; a player stands in Elwynn Forest.
++        let mut fixture = TestMap::new();
++        fixture
++            .map()
++            .sim
++            .script_services
++            .world_state
++            .lock()
++            .ahn_qiraj
++            .transition(world_state::AqPhase::GatheringResources);
++        let player = fixture.spawn_player(|character| character.position.zone = 12);
++        let _ = fixture.drain_packets(player);
++
++        // Act: walk into Stormwind City.
++        fixture.map().zone_update(player, 1519);
++
++        // Assert: an INIT_WORLD_STATES for zone 1519 carrying the peacebloom total (2020).
++        let init = fixture
++            .drain_packets(player)
++            .into_iter()
++            .find_map(|packet| match packet {
++                Outgoing::Packet { opcode, body }
++                    if opcode == wire::opcodes::SMSG_INIT_WORLD_STATES =>
++                {
++                    Some(body)
++                }
++                _ => None,
++            });
++        let body = init.expect("a zone change must send SMSG_INIT_WORLD_STATES for the new zone");
++        assert_eq!(body.get(4..8), Some(&1519u32.to_le_bytes()[..]));
++        assert!(
++            body.windows(4).any(|w| w == 2020u32.to_le_bytes()),
++            "the AQ resource-total bars ride along in a capital"
++        );
++    }
++
+     /// Teleporting out of a capital ends city rest even when the destination zone will not resolve.
+     ///
+     /// Both teleport arrival paths derived the destination zone and then did nothing at all when it

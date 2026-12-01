@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_account_data (character_guid, data_type, decompressed_size, data, change_time) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (character_guid, data_type) DO UPDATE SET decompressed_size = EXCLUDED.decompressed_size, data = EXCLUDED.data, change_time = EXCLUDED.change_time",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2",
+        "Int4",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "963a7c2cf187bfb44d24467905cb65224cc92205e97cd2b6d3696d50bb340a19"
+}

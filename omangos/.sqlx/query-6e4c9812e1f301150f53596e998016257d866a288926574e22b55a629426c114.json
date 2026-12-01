@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id AS \"id!\", l.x AS \"x!\", l.y AS \"y!\", l.z AS \"z!\", g.faction AS \"faction!\"\n           FROM vanilla.world_safe_locs l\n           JOIN vanilla.game_graveyard_zone g ON g.id = l.id\n           WHERE l.map = $1\n           ORDER BY (l.x - $2) * (l.x - $2) + (l.y - $3) * (l.y - $3)\n           LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "x!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "y!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "z!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "z"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "faction!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_graveyard_zone",
+            "name": "faction"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Float4",
+        "Float4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6e4c9812e1f301150f53596e998016257d866a288926574e22b55a629426c114"
+}

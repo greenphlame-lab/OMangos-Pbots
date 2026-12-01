@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.entry, t.master_entry, t.flag,\n                      (SELECT count(*) FROM vanilla.creature mm\n                         WHERE mm.id = t.master_entry AND mm.map = t.map) AS \"masters!\"\n               FROM vanilla.creature_linking_template t\n               WHERE t.map = $1 AND t.search_range = 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_linking_template",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "master_entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_linking_template",
+            "name": "master_entry"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "flag",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_linking_template",
+            "name": "flag"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "masters!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "b1735d1bd9ca69aa3955b99aaf8581a2b81fdc9fb17367892c56514e8c971917"
+}

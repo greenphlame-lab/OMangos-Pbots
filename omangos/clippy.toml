@@ -1,0 +1,42 @@
+msrv = "1.96.0"
+
+disallowed-names = ["..", "e"]
+
+# Domain terms that read as prose, not code idents, in doc comments (`..` keeps the defaults).
+doc-valid-idents = ["..", "AHbot", "AuctionHouseBot", "BiS", "CMaNGOS", "DBC", "MaNGOS", "OMaNGOS", "PvE", "PvP"]
+
+allow-expect-in-tests = true
+allow-unwrap-in-tests = true
+
+# `OwnedItem` is an intentionally `Copy` value type passed by value throughout the inventory / loot /
+# mail paths (each pass is a cheap memcpy, and several call sites rely on the by-value copy). It is
+# inherently wide — it folds every item-template column with the per-instance state — so it sits just
+# above clippy's default 256-byte `pass_by_value` threshold (264 bytes after adding creator + body
+# text id). Raise the limit rather than scatter `&` refs that would break the established by-value flow.
+pass-by-value-size-limit = 320
+
+# for `disallowed_methods`: https://rust-lang.github.io/rust-clippy/master/index.html#disallowed_methods
+disallowed-methods = [
+  # std functions
+  { path = "std::env::args_os", reason = "use std::env::var and UTF-8 strings instead, including for paths" },
+  { path = "std::env::set_var", reason = "this is unsound in (at least) glibc, and its usage in multi-threaded programs is _heavily_ discouraged" },
+  { path = "std::env::var_os", reason = "use std::env::var and UTF-8 strings instead, including for paths" },
+  { path = "std::env::vars_os", reason = "use std::env::var and UTF-8 strings instead, including for paths" },
+  { path = "std::option::Option::unwrap", reason = "use expect() with an invariant message" },
+  { path = "std::result::Result::unwrap", reason = "use expect() or propagate with ?" },
+  { path = "std::thread::spawn", reason = "spawn threads with std::thread::Builder instead to ensure they have a name specified" },
+]
+
+# for `disallowed_types`: https://rust-lang.github.io/rust-clippy/master/index.html#disallowed_types
+disallowed-types = [
+  { path = "std::sync::Condvar", reason = "Use the faster & simpler non-poisonable primitives in `parking_lot` instead" },
+  { path = "std::sync::Mutex", reason = "Use the faster & simpler non-poisonable primitives in `parking_lot` instead" },
+  { path = "std::sync::RwLock", reason = "Use the faster & simpler non-poisonable primitives in `parking_lot` instead" },
+  # { path = "std::sync::Once", reason = "Use the faster & simpler non-poisonable primitives in `parking_lot` instead" }, # Used by log_once crate
+]
+
+disallowed-macros = [
+  { path = "cfg_if::cfg_if", reason = "use std's cfg_select! (stable since Rust 1.95)" },
+  { path = "std::eprintln", reason = "use tracing" },
+  { path = "std::println", reason = "use tracing" },
+]

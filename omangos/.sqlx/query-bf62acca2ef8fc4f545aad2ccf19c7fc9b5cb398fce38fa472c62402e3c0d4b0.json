@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, quest FROM vanilla.gameobject_questrelation",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_questrelation",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "quest",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.gameobject_questrelation",
+            "name": "quest"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "bf62acca2ef8fc4f545aad2ccf19c7fc9b5cb398fce38fa472c62402e3c0d4b0"
+}

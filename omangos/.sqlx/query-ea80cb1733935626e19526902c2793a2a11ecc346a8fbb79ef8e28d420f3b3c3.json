@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.gm_ticket SET text = $1, updated_at = $2 WHERE character_guid = $3 AND status NOT IN ('resolved', 'closed')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea80cb1733935626e19526902c2793a2a11ecc346a8fbb79ef8e28d420f3b3c3"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.item_instance ii SET entry = cg.entry, dyn_flags = cg.flags FROM vanilla.character_gifts cg WHERE cg.item_guid = ii.item_guid AND ii.item_guid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5271fa683a1817d9a92b703f6e574b0c9b5c3fcf98d984502cea19338e80b637"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.ai_playerbot_ahbot_category (category, multiplier, max_auction_count, expire_time) VALUES ($1, $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Float8",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "11e41f094e96e54830056c3769381f88a35cd7721a059c925c6aa8d60f7ae422"
+}

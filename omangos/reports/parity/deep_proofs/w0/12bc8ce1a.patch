@@ -1,0 +1,163 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..0c93d87e 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -51744,6 +51744,52 @@ impl MapState {
+             self.stop_channel(caster, ChannelStop::Completed);
+             return;
+         }
++        // upstream: Spell.cpp TARGET_LOCATION_CASTER_FISHING_SPOT — per-map/zone minimum skill.
++        {
++            let area = self.area_at(fx, fy, level).unwrap_or(0);
++            let zone = self.sim.dbc.area_zone(area);
++            let minimum: u16 = match self.sim.map_id {
++                0 => match zone {
++                    1 | 12 | 38 | 40 | 85 | 130 => 0,
++                    10 | 11 | 44 | 267 | 1519 => 55,
++                    33 | 45 => 130,
++                    28 | 47 => 205,
++                    41 | 139 => 330,
++                    _ => 500,
++                },
++                1 => match zone {
++                    14 | 17 | 141 | 148 | 1657 => 0,
++                    331 | 406 => 55,
++                    15 | 405 => 130,
++                    357 if area == 1112 => 330,
++                    357 | 440 => 205,
++                    16 | 618 => 330,
++                    _ => 500,
++                },
++                43 | 48 => 55,
++                189 | 349 => 205,
++                289 | 309 | 329 | 429 => 330,
++                _ => 500,
++            };
++            let skill = match self.sim.map.get(caster) {
++                Some(Entity::Player(p)) => p
++                    .skills
++                    .iter()
++                    .find(|rank| rank.skill == 356)
++                    .map_or(0, |rank| rank.value),
++                _ => 0,
++            };
++            if skill < minimum {
++                let (opcode, body) = update::cast_result_fail(
++                    spell.id,
++                    crate::spells::CastFailure::LOW_CASTLEVEL,
++                    &[],
++                );
++                self.send_raw(caster, opcode, body);
++                self.stop_channel(caster, ChannelStop::Completed);
++                return;
++            }
++        }
+         let duration = self.sim.dbc.spell_duration_ms(spell.duration_index);
+         // The catch window opens 3–17 s before the channel ends and lasts five seconds.
+         // upstream: the `lastSec` switch in EffectTransDoor.
+diff --git a/crates/world-core/src/world/fishing_state.rs b/crates/world-core/src/world/fishing_state.rs
+index a64cfe0f..12daae86 100644
+--- a/crates/world-core/src/world/fishing_state.rs
++++ b/crates/world-core/src/world/fishing_state.rs
+@@ -497,6 +497,101 @@ mod tests {
+         );
+     }
+ 
++    /// A map whose `.map` tile around `(-100, -100)` is open water: ground at -10, a water surface at
++    /// 0 over every subcell, and every MCNK chunk naming `area`.
++    fn open_water_heights(scratch: &str, map_id: u32, area: u32) -> terrain::HeightMap {
++        let root = std::env::temp_dir().join(format!(
++            "omangos-fishing-gate-{scratch}-{}",
++            std::process::id()
++        ));
++        let dir = root.join("maps").join(map_id.to_string());
++        std::fs::create_dir_all(&dir).expect("creating the scratch map directory");
++        let tile = terrain::HeightTile::from_grids(
++            vec![-10.0; 129 * 129],
++            vec![-10.0; 128 * 128],
++            vec![area; 16 * 16],
++            terrain::LiquidGrids {
++                kinds: vec![terrain::LIQUID_WATER; 16 * 16],
++                show: vec![0xFF; 128 * 128 / 8],
++                heights: vec![0.0; 129 * 129],
++            },
++        )
++        .expect("the grids are the documented lengths");
++        let mut bytes = Vec::new();
++        tile.write(&mut bytes).expect("serialising the tile");
++        std::fs::write(dir.join("32_32.map"), &bytes).expect("writing the tile");
++        terrain::HeightMap::new(root.join("maps"), map_id)
++    }
++
++    /// A fisher with `skill` fishing standing at the edge of the open water, and Fishing rank 1.
++    fn fisher_at_the_water(fixture: &mut TestMap, skill: u16) -> ObjectGuid {
++        fixture.spawn_player(|player| {
++            player.position.x = -100.0;
++            player.position.y = -100.0;
++            player.position.z = 0.0;
++            player.position.orientation = 0.0;
++            player.skills.push(SkillRank {
++                skill: SKILL_FISHING,
++                value: skill,
++                max: 300,
++                temp_bonus: 0,
++                perm_bonus: 0,
++            });
++        })
++    }
++
++    /// Fishing rank 1 (7620) on `SpellRange.dbc` index 8.
++    fn fishing_rank_one() -> crate::spells::SpellTemplate {
++        let mut spell = crate::spells::SpellTemplate::test_zeroed();
++        spell.id = 7620;
++        spell.range_index = 8;
++        spell
++    }
++
++    /// Whether `fisher` was sent `SMSG_CAST_RESULT` 7620 / `SPELL_FAILED_LOW_CASTLEVEL`.
++    fn refused_low_castlevel(fixture: &mut TestMap, fisher: ObjectGuid) -> bool {
++        let (opcode, body) = crate::update::cast_result_fail(
++            7620,
++            crate::spells::CastFailure::LOW_CASTLEVEL,
++            &[],
++        );
++        fixture.drain_packets(fisher).iter().any(|packet| {
++            matches!(packet, crate::world::Outgoing::Packet { opcode: op, body: b }
++                if *op == opcode && *b == body)
++        })
++    }
++
++    /// Wailing Caverns (map 43) needs 55 fishing, not the 205 the missing `break` fell through to:
++    /// a skill-1 fisher is refused, a skill-60 fisher is not.
++    ///
++    /// upstream: classic/src/game/Spells/Spell.cpp `Spell::SetTargetMap`
++    /// `TARGET_LOCATION_CASTER_FISHING_SPOT` (`case 43: case 48: minimumRequiredSkill = 55; break;`)
++    #[tokio::test]
++    async fn wailing_caverns_water_needs_fifty_five_fishing() {
++        /// Wailing Caverns.
++        const WAILING_CAVERNS: u32 = 43;
++        for (skill, refused) in [(1_u16, true), (60, false)] {
++            let mut fixture = TestMap::new().with_map_id(WAILING_CAVERNS, 1);
++            fixture.map().sim.height = open_water_heights(
++                &format!("wc-{skill}"),
++                WAILING_CAVERNS,
++                718, // Wailing Caverns' own AreaTable row
++            );
++            let fisher = fisher_at_the_water(&mut fixture, skill);
++            let _ = fixture.drain_packets(fisher);
++
++            fixture
++                .map()
++                .summon_fishing_bobber(fisher, &fishing_rank_one());
++
++            assert_eq!(
++                refused_low_castlevel(&mut fixture, fisher),
++                refused,
++                "Wailing Caverns requires 55 fishing (skill {skill})"
++            );
++        }
++    }
++
+     #[test]
+     fn fishing_steps_rise_with_skill() {
+         // Below 75 a point comes every cast; then the threshold grows (value/44, then value/31).

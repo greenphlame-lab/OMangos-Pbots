@@ -1,0 +1,21 @@
+# Lighter bot-load scenario for the dhat heap profiler. dhat records a backtrace on every
+# allocation, so it is far slower than jemalloc — a smaller, flat population completes more
+# steady-state ticks per wall-second, giving cleaner per-call-site churn attribution. Same
+# determinism levers as config/profiling.toml (min == max, single teleport map).
+#
+# Run with the dhat-heap build (NOT heap-prof — dhat replaces the allocator):
+#   cargo build --profile profiling --features dhat-heap -p vanilla-world
+#   WORLD_REALM_ID=1 target/profiling/vanilla-world --config config/profiling-dhat.toml
+# End with Ctrl-C (SIGINT) so the dhat::Profiler guard writes dhat-heap.json on a clean shutdown.
+
+[playerbots]
+enabled            = true
+auto_login         = true
+auto_create        = false     # accounts already minted by the profiling.toml run
+account_prefix     = "profbot"
+account_count      = 120
+min_bots           = 40
+max_bots           = 40
+update_interval_ms = 1000
+tele_level         = 5
+maps               = "0"

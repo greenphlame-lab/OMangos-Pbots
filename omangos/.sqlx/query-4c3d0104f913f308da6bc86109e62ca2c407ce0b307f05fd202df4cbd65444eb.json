@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n             COALESCE(SUM(honor) FILTER (WHERE cp_day = $2), 0)::real AS \"yest_cp!\",\n             COUNT(*) FILTER (WHERE cp_day = $2 AND is_kill) AS \"yest_kills!\",\n             COALESCE(SUM(honor) FILTER (WHERE cp_day >= $3 AND cp_day < $4), 0)::real AS \"lw_cp!\",\n             COUNT(*) FILTER (WHERE cp_day >= $3 AND cp_day < $4 AND is_kill) AS \"lw_kills!\"\n           FROM vanilla.character_honor_cp\n           WHERE character_guid = $1 AND kill_type = 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "yest_cp!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "yest_kills!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "lw_cp!",
+        "type_info": "Float4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "lw_kills!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4c3d0104f913f308da6bc86109e62ca2c407ce0b307f05fd202df4cbd65444eb"
+}

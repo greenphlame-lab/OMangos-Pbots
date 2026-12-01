@@ -1,0 +1,67 @@
+[
+ {
+  "branch": "fix/deep-gap23-content",
+  "head": "bb2b7f99",
+  "fixed": [
+   {
+    "id": "GAP-cthun-despawn-tentacles",
+    "test": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs raid_parity_tests::{the_eyes_wipe_despawns_every_tentacle_in_the_chamber, cthuns_death_despawns_every_tentacle_in_the_chamber, a_slain_giant_claw_tentacle_closes_its_portal}",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs, crates/content/src/lib.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "Commits a6ab9811 + bb2b7f99. I confirmed the gap at 8a996322: nothing in Rust ported 26399 or 26404. Added the DespawnTentacles and DespawnTentPort SpellScripts, which ForcedDespawn the creature they hit, matching boss_cthun.cpp:770-790. They are bound by id and by name ('spell_despawn_tentacles' / 'spell_despawn_tent_port'), because the local DB has no spell_scripts row for either. The Eye's wipe (EnterEvadeMode) now casts 26399 first. The body's just_died now casts 26399 in place of despawn_summons, which only swept the body's own summons (the Flesh Tentacles); upstream leaves those alone. Added GiantClawTentacleAi::just_died, which casts 26404 as upstream's npc_giant_claw_tentacleAI::JustDied does. 26404 and 26399 joined the reviewed CODE_BOUND_SPELL_SCRIPT_IDS list. Added ScriptHarness::with_spell_radii: each DBC seed resets the table set, so chaining with_spell_radius kept only the last row. The tests use the DB's real target modes and radii (22/7 at radius index 12, 38 at index 8) and spell_script_target entries. RED was seen on the assertions with the three call sites reverted."
+   },
+   {
+    "id": "GAP-ouro-justrespawned-zone-pull",
+    "test": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs ouro_spawner_tests::{ouro_rises_into_a_fight_with_the_zone, ouro_rising_with_nobody_alive_fails_the_encounter, ouro_resurfacing_onto_a_wiped_raid_fails_the_encounter}",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs",
+    "summary": "Commit 404a3cee. I confirmed the gap: just_respawned and emerge only cast Summon Base. Added OuroAi::rise_into_zone, which calls set_in_combat_with_zone. If no living player is then on Ouro's threat list, it runs just_reached_home: FAIL, despawn, base despawn. This follows boss_ouro.cpp:138-145. A living attacker is used rather than the engine's combat flag because the burrowed Ouro is the same creature, so a stale melee victim could still read as 'in combat'. Both just_respawned and emerge (the upstream re-summoned Ouro) go through it. emerge now despawns the mounds and sets the Surface phase before the check. One ordering difference: Summon Base is cast only after the zone pull finds someone. The base GO lands asynchronously here, so casting it first (upstream raises it, then removes it at once) would leave a base standing under nobody. The end state is the same. RED was seen on all three assertions."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "C'Thun Birth (26586, BirthTentacles 'spell_birth_tentacles') and the four OnSummon scripts that cast it (SummonHookTentacle 26140, SummonGiantHookTentacles 26216, SummonEyeTentacle 26150, SummonGiantEyeTentacles 26768; boss_cthun.cpp:792-848) are unported. Nothing in crates/content names SPELL_BIRTH_TENTACLE, SPELL_SUMMON_PORTAL or SPELL_SUMMON_GIANT_PORTAL. As a result, Claw, Eye and Giant tentacles never open their Tentacle Portal (15904) or Giant Tentacle Portal (15910), and Claw/Eye tentacles never cast Ground Rupture (26139) as they emerge. Only the Mouth Tentacle's 26332 effect 2 makes a 15910."
+  ],
+  "checks": "All green at bb2b7f99, with CARGO_TARGET_DIR=/scratch/omangos-fix-1 and SQLX_OFFLINE=true: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy on the five crates, and typos. ast-grep scan passed, check_upstream_bug_refs.py reported 0 mismatches, and parity drift reported 0 errors and 0 warnings. cargo nextest run --workspace passed 7900/7900. The bot-debug nextest on the five crates passed 5666/5666. The first workspace nextest run caught content spell_script_bindings::every_spell_script_bound_by_id_keeps_its_spell, because the new id bindings were not in the reviewed list; commit bb2b7f99 fixed that and the reruns were green. All three commits are SSH-signed with the live agent socket. Scratch files are in /scratch/omangos-agent-1/. No UPSTREAM_BUGS entry was needed."
+ },
+ {
+  "branch": "fix/deep-gap23-engine",
+  "head": "ed80c813",
+  "fixed": [
+   {
+    "id": "GAP-diminished_to_immunity ignores IGNORE_CASTER_MODIFIERS",
+    "test": "world::aura_state::tests::an_ignore_caster_modifiers_aura_takes_no_combo_point_scaling, world::aura_state::tests::an_ignore_caster_modifiers_spell_with_no_base_duration_is_not_diminished_away",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/aura_state.rs",
+    "summary": "Commit 787ab03d. The gap was real, but only half as described. SPELLMOD_DURATION was already skipped, because apply_spell_mods' first gate tests IGNORE_CASTER_MODIFIERS. The combo-point scaling was not skipped, and that held in BOTH diminished_to_immunity and the main apply_spell_auras duration path. A new helper, caster_scales_duration (SpellMgr.cpp:80), now gates both sites. Before the fix, the aura lasted 16000 instead of 6000, and a zero-base stun was wrongly judged diminished to immunity."
+   },
+   {
+    "id": "GAP-pet focus and spell-mod charges spent before target gathering",
+    "test": "world::cast_pipeline_tests::a_pet_ability_failing_its_target_map_spends_no_focus (red: focus 65 vs 100); world::cast_state::charged_spellmod_tests::a_cast_failing_its_target_map_keeps_the_free_cast_charge (regression pin, green before and after)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs, crates/world-core/src/world/lifecycle_tests.rs (tame made pub(super)), crates/world-core/src/config.rs + docs/config/world.example.toml (doc comment, regenerated)",
+    "summary": "Commit a92b75e4. Pet focus: the old code checked and spent the focus in one step, before FillTargetMap. It is now split into pet_focus_affordable, the CheckPower gate that stays up front, and spend_pet_focus, the TakePower step that runs next to pay_cast_cost on both the hit path and the all-missed path. A cast that fails BAD_TARGETS or SCRIPT_NEAR_CASTER now pays no focus. Spell-mod charges for player casters were already faithful at this HEAD: consume_spell_mods only books the charge in the open scope ledger, and a failed execute_cast_inner closes that scope Cancelled, which hands the charge back. I pinned this with a test that also checks the control case, where a successful cast does spend the charge."
+   },
+   {
+    "id": "GAP-spell-go caster IMMUNE2 miss order",
+    "test": "world::tests::a_slot_zero_caster_side_miss_is_listed_before_the_enemy_side_miss",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs (test)",
+    "summary": "Commit ed80c813. When the caster was not gathered as a unit, its IMMUNE2 entry was always appended to the end of the miss list. It is now inserted first when the lowest caster-side effect slot comes before the lowest target-side one, which is m_UniqueTargetInfo's effect-order fill. finish_avoiders walks the same list, so it follows the upstream order too."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-REQUIRE_ALL_TARGETS per effect slot",
+    "reason": "This is real, but the cause is the port's single target list, not the check. execute_cast_inner builds one list per cast (magnet, area, chain or the explicit target), and every target-side slot lands on that list. That means every slot's list is the same list, so a per-slot emptiness check would always give the same answer as today's combined check. A faithful fix needs per-effect target lists, the equivalent of TempTargetingData.data[i].tmpUnitList[A/B], carried through gathering (spell_area_targets / area_gather_slot only gathers one slot; resolve_script_near_caster replaces the target for every slot), CheckTarget filtering, the hit rolls and landing (carried_target_mask assumes every gathered unit carries every target-side effect). That rewrites the core of execute_cast_inner and land_spell, which is too large for a gap fix. Live-data evidence: of the 26 REQUIRE_ALL_TARGETS spells in vanilla.spell_template with more than one effect, only Dominion of Soul (16053: slot0 TARGET_UNIT_SCRIPT_NEAR_CASTER, slot1 caster, slot2 TARGET_UNIT_ENEMY) has two distinct non-caster unit lists. Every other spell repeats the same mode, which upstream ignores as a duplicate, or pairs it with caster/dest modes. For 16053 the port also lands slot 2 on the script creature instead of the explicit target, which is the same single-list root cause."
+   }
+  ],
+  "new_gaps": [
+   "A pet's or totem's cast opens no SpellModRAII scope on its spell-mod owner. open_spell_mod_scope_for returns false for any caster that is not a player (world.rs ~52411), so an owner's charged spellmod spent by a pet cast is taken on the spot and never handed back on failure. Upstream's Spell::cast opens SpellModRAII(this, m_trueCaster->GetSpellModOwner()) (Spell.cpp:3163). The code comment documents this as a deliberate choice.",
+   "Spell-go HIT list omits a non-gathered caster: for a Slice-and-Dice-shaped cast (enemy-side + caster-side effects, caster not immune), SMSG_SPELL_GO hits list only the enemy (the existing test a_caster_immune_to_its_side_of_an_enemy_cast... shows the shape), while upstream's m_UniqueTargetInfo includes the caster's TargetInfo and WriteSpellGoTargets lists it as a hit.",
+   "spend_pet_focus (like the old code) takes focus for triggered-by-aura and item casts, but upstream Spell::TakePower returns early on m_CastItem || m_triggeredByAuraSpell (Spell.cpp:4381).",
+   "execute_cast_inner takes reagents before pay_cast_cost, but upstream Spell::cast runs TakePower() then TakeReagents() (Spell.cpp:3276-3277). The comment 'Crafting reagents leave first' contradicts the oracle order."
+  ],
+  "checks": "All checks green at ed80c813 (CARGO_TARGET_DIR=/scratch/omangos-fix-0, SQLX_OFFLINE=true): cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, the bot-debug clippy, cargo nextest run --workspace (7899 passed, 219 skipped), the bot-debug nextest (5671 passed, 145 skipped), typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), parity drift (exit 0), docgen --check (exit 0; world.example.toml regenerated for the config doc change). All three commits are SSH-signed (git %G? = G). Logs are in /scratch/omangos-agent-0/."
+ }
+]

@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.map, i.id AS instance_id, i.reset_unix FROM vanilla.instance i JOIN vanilla.character_instance ci ON ci.instance_id = i.id WHERE ci.character_guid = $1 AND ci.permanent AND i.reset_unix > $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "instance_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reset_unix",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance",
+            "name": "reset_unix"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a5c8050775a10e5bdb7deeb4ed4641a87d0e377712037c7c26164e948284d6a3"
+}

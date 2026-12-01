@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT spell_id, prev_spell, first_spell, \"rank\", req_spell FROM vanilla.spell_chain",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "spell_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_chain",
+            "name": "spell_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "prev_spell",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_chain",
+            "name": "prev_spell"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "first_spell",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_chain",
+            "name": "first_spell"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "rank",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_chain",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "req_spell",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_chain",
+            "name": "req_spell"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2999883bb51ce88731a2f3f86329b7514569bf5886356ee645edc10b7d1f09c5"
+}

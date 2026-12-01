@@ -1,0 +1,3 @@
+3b08b4d55 Movement: Fix charms and possess sending packets to themselves
+2872ec958 Code quality : overrides. (#632)
+914c78594 Network: fix nullptr in WorldSession::HandleMoveWorldportAckOpcode (#820)

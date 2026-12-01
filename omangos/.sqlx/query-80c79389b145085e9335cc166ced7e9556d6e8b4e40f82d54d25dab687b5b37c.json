@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(MAX(buy_time), 0) AS \"t!\"\n                   FROM vanilla.ai_playerbot_ahbot_history\n                   WHERE item_id = $1 AND won = $2 AND auction_house = $3 AND category = $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "t!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int2",
+        "Int2",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "80c79389b145085e9335cc166ced7e9556d6e8b4e40f82d54d25dab687b5b37c"
+}

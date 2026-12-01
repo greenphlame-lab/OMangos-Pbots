@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_instance (character_guid, instance_id, permanent) VALUES ($1, $2, true) ON CONFLICT (character_guid, instance_id) DO UPDATE SET permanent = true",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "86cfba4692864c0189a97cbef1a57c2e064e740b20caed671e1de645876c2a81"
+}

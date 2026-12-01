@@ -1,0 +1,148 @@
+[
+ {
+  "branch": "fix/deep-gap2-quests",
+  "head": "4b0baa15",
+  "fixed": [
+   {
+    "id": "GAP-complete_quest_event-auto-rewards",
+    "test": "world-core world::tests::an_event_explored_credit_completes_the_quest_but_leaves_the_turn_in; content world_scripts::areatrigger_scripts::tests::the_huldar_trigger_completes_the_quest_but_leaves_the_turn_in",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/wasm-host/src/host_player.rs, crates/content/src/world_scripts/areatrigger_scripts.rs",
+    "summary": "Commit 14017b82. ScriptCtx::complete_quest_event now runs reward_player_and_group_at_event_explored, a port of RewardPlayerAndGroupAtEventExplored. When the player is grouped, every member at reward distance who is not a ghost (the player included) gets quest_explored, the port of AreaExploredOrEventHappens. A solo player gets it alone. Nothing is added to a log and nothing is rewarded. I checked every call site against ScriptDevAI, and against vmangos GroupEventHappens (same body) for the 3 scripts only vmangos has (Death from Below, Gerenzo's Orders, A Pawn on the Eternal Board). All 59 ScriptCtx call sites are RewardPlayerAndGroupAtEventExplored sites and keep the verb. The 2 area triggers that call Player::CompleteQuest (the Children's Week orphan visits and Huldar/Miran) now use a new EventCtx::complete_quest, a port of CompleteQuest + SendQuestCompleteEvent: the quest goes COMPLETE in the log and is rewarded only if it is QUEST_FLAGS_AUTO_REWARDED. The plugin boost's finish_quests uses a new explicit ScriptCtx::finish_quest, which keeps the add+complete+reward behaviour. No existing test pinned the auto-reward."
+   },
+   {
+    "id": "GAP-necropolis-relay-proxy-communique",
+    "test": "content world_scripts::scourge_invasion::necropolis_tests::{the_relay_and_the_proxy_are_active_objects, the_proxy_passes_the_communique_both_ways, the_relay_passes_the_communique_both_ways, the_communique_trigger_bolts_the_relay, a_shard_starts_its_communique_timer, a_sunken_relay_or_proxy_is_put_back}",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/content/src/lib.rs",
+    "summary": "Commit 05d36201. Ported to NecropolisRelayAi and NecropolisProxyAi: the constructor's SetActiveObjectState(true) (on_ai_init), the UpdateAI fall guards (relay at -5 yd, proxy at -10 yd, NearTeleportTo the respawn point), and all four outbound communique arms, which cast at self and let TARGET_SCRIPT pick the target. Ported and bound spell_communique_trigger (CommuniqueTrigger, 28345). The chain could not start without one more link, so the shard's Reset now casts SPELL_COMMUNIQUE_TIMER_CAMP as NecroticShard::Reset does. The 'not handled yet' and 'later slice' comments are removed. I mutation-checked every test."
+   },
+   {
+    "id": "GAP-shadow-of-doom-minion-ai",
+    "test": "content world_scripts::scourge_invasion::minion_tests::{a_shadow_of_doom_turns_on_its_summoner_after_five_seconds, the_shadows_mind_flay_returns_in_six_and_a_half_to_thirteen_seconds, a_shadow_scourge_strikes_an_npc_victim_but_not_a_player}",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/world-core/src/world.rs, crates/world-core/src/world/harness.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "Commit 58803fac. Mind Flay now re-casts on urand(6500, 13000). The SummonBoss::OnSummon + AI_EVENT_CUSTOM_A work runs on the Shadow's first spawn: IMMUNE_TO_PLAYER is set, it faces the summoner, says a random BCT_SHADOW_OF_DOOM_TEXT_0..3 line to them and casts SPELL_SPAWN_SMOKE. EVENT_DOOM_START_ATTACK fires at 5 s: the immunity drops and, with the summoner on the map and in line of sight, the Shadow attacks them with SetDetectionRange(2) and both ability timers reset to 2 s. The non-Flameshocker SCOURGE_STRIKE instakill is in place for an NPC victim within 30 yd that is not player-controlled and can be attacked. SetDetectionRange did not exist, so I built it: MapData.detection_range_overrides, read ahead of the template Detection in the aggro scan, cleared in init_creature_ai, set by ScriptCtx::set_detection_range. The testkit gains with_faction_templates and detection_range_override. The greeting line has no test because the harness has no broadcast_text store."
+   },
+   {
+    "id": "GAP-gizelton-formation-19019",
+    "test": "world-core spawn_groups::tests::the_gizelton_caravan_formation_walks_circuit_19019_against_the_live_schema (ignored live-DB test; applies the migration in a rolled-back transaction)",
+    "red_seen": true,
+    "files": "crates/db/migrations/vanilla/0013_gizelton_caravan_formation.sql, crates/world-core/src/spawn_groups.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit d3b2fb76. Neither the cmangos Full DB (z2815) nor any classic-db update has a spawn_group_formation row for 19019, so there was no upstream row to import. I treated it as an upstream data bug: migration 0013 adds the row (Id = PathId = 19019, MovementType 2, single file, 3 yd spread, following the convention of the other patrol groups), documented as 'U?? \u2014 The Gizelton Caravan has no formation, so it never moves'. The formation type and spread are my choice and do not come from any upstream source. I checked the migration with psql inside a rolled-back transaction: 0 rows before, 1 after, and a second run is a no-op. With the INSERT neutralised the test fails. The migration is not applied to any shared database."
+   },
+   {
+    "id": "GAP-minion-despawn-timer-auras",
+    "test": "world-core world::tests::a_summon_wears_its_template_addon_auras_but_a_guardian_pet_does_not; world-core entities::creature_load::tests::a_summoned_scourge_minion_loads_its_despawn_timer_against_the_live_schema (ignored live-DB test)",
+    "red_seen": true,
+    "files": "crates/db/migrations/vanilla/0014_scourge_minion_despawn_timers.sql, crates/world-core/src/entities.rs, crates/world-core/src/entities/creature_load.rs, crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit bb312b89. Neither cmangos code nor classic-db ever applies 28090 or 28292, even though spell_despawner_self and all six minions' EventAI 'Spirit Spawn-out spellhit -> despawn' rows expect them. vmangos applies them through creature_template.auras. Migration 0014 adds them as creature_template_addon.auras: 28090 on the common minions 16141, 16298 and 16299, and 28292 on the rares 14697, 16379 and 16380. Documented as 'U?? \u2014 Scourge Invasion minions never fade out'. On its own the row would not have worked, because the port loaded no template addon for summoned creatures at all. Upstream Creature::Create ends in LoadCreatureAddon(false). temp_summon_creature now loads it through the new entities::load_template_addon (a runtime query). finish_temp_summon keeps it off EffectSummonGuardian guardians and companions, which upstream creates as a Pet without that call."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "NecroticShardAi starts its minion waves straight from Reset (fused MinionspawnerAI). Upstream only starts EVENT_SHARD_MINION_SPAWNER_SMALL after the first SPELL_COMMUNIQUE_RELAY_TO_CAMP arrives (SpellHit -> SPELL_CAMP_RECEIVES_COMMUNIQUE -> if no camp type: CHOOSE_CAMP_TYPE + spawner). The relay now does send RELAY_TO_CAMP, but the shard has no spell_hit arm for it or for CAMP_RECEIVES_COMMUNIQUE, so waves are not gated on the necropolis communique.",
+   "temp_summon_creature now gives summons their creature_template_addon (auras, mount, stand state, emote). Other creature loads that go through load_summon_template still skip it: the GM temp spawn at world.rs ~58342, the pet/guardian scaling path ~59333, and bot_ops.rs:4343. Each needs checking against its upstream class: Creature::Create applies the addon, Pet::Create does not.",
+   "vmangos also puts 28126 (Spirit Particles, purple) on all six shard minions, and 674 (dual wield) on Spectral Soldier 16298, as template auras. classic-db has neither. Not ported.",
+   "ScourgeMinionAi Mind Flay and Fear only reset their timers when the cast succeeds. Upstream ExecuteAction resets unconditionally, but CombatAI only runs an action when it can cast. This is an approximation, left as it was.",
+   "ScriptCtx::detection_range() still returns a hardcoded 20.0 and ignores both the template Detection and the new per-creature override."
+  ],
+  "checks": "All run on the final HEAD 4b0baa15. cargo fmt --check passed. cargo clippy --workspace --all-targets -- -D warnings: clean, after a style commit fixing 1 redundant closure and 2 doc-backtick lints. cargo clippy -p world-core --no-default-features --all-targets -- -D warnings: clean. cargo nextest run --workspace: 7323 passed, 0 failed, 217 skipped. typos: clean. ast-grep scan: exit 0. cargo run -p docgen -- --check: exit 0. The 2 new ignored live-DB tests also pass with --run-ignored against the local postgres; both apply their migration inside a rolled-back transaction, so the database was not changed. Every commit is SSH-signed (agent socket s.DJazck0stC...); signature verified on the first commit."
+ },
+ {
+  "branch": "fix/deep-gap2-engine",
+  "head": "f5b8dac9db7782972109d6ed1b3c755acf37843d",
+  "fixed": [
+   {
+    "id": "GAP-unit_alive-ghost",
+    "test": "world::lifecycle_tests::a_script_sees_a_released_ghost_as_dead",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "5936290f: ScriptCtx::unit_alive now uses Entity::is_alive (death state), so a released ghost with 1 health is dead, as Unit::IsAlive is."
+   },
+   {
+    "id": "GAP-petition-name-before-charter",
+    "test": "world::petition_ops::charter_purchase_tests::a_taken_guild_name_is_refused_before_the_charter_check",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/petition_ops.rs",
+    "summary": "7cafce8b: petition_turn_in asks the registry whether the name is taken and sends ERR_GUILD_NAME_EXISTS_S before the charter-item check (new petition_turn_in_refused), per PetitionsHandler.cpp:567-578."
+   },
+   {
+    "id": "GAP-realm-map-keyed-by-name",
+    "test": "server::tests::rows_sharing_a_name_are_one_realm (bin/realmd)",
+    "red_seen": true,
+    "files": "bin/realmd/src/server.rs",
+    "summary": "e89bc908 (+ clippy follow-up 82618fa6): realm.list rows sharing a name merge into one realm (later id wins id/address/flags/security/population, builds union) before the build/security filters, as RealmList::UpdateRealm over m_realms[name] does; the ordering test now builds rows through realm_row."
+   },
+   {
+    "id": "GAP-config-provenance-in-example-toml",
+    "test": "docgen::up_to_date the_example_configs_carry_no_source_provenance",
+    "red_seen": true,
+    "files": "crates/world-core/src/config.rs, bin/vanilla-world/src/config.rs, docs/config/world.example.toml, tools/docgen/tests/up_to_date.rs",
+    "summary": "1dfd02d0: every field's `upstream:` provenance (data_dir, realm_id, min_honor_kills, rabbit_day, max_primary_trade_skill, auto_downrank, Rate.Focus, Rate.Loyalty, kick_on_bad_packet, GM primary-skill ignore) moved to plain // comments; config regenerated; new docgen test fails on any upstream: tag or classic/src/ path in a generated .toml."
+   },
+   {
+    "id": "GAP-taxi-unit-flags",
+    "test": "world::tests::a_taxi_flight_raises_the_taxi_and_control_lost_unit_flags",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/taxi_state.rs, crates/world-core/src/world.rs",
+    "summary": "21625549: boarding sends SMSG_CLIENT_CONTROL_UPDATE(0) to the controlling client and raises UNIT_FLAG_CLIENT_CONTROL_LOST|UNIT_FLAG_TAXI_FLIGHT; land_taxi lowers both and hands control back (TaxiMovementGenerator::Initialize/Finalize, client_controlling ports Unit::GetClientControlling)."
+   },
+   {
+    "id": "GAP-TaxiFlightChatFix",
+    "test": "world::tests::the_taxi_flight_chat_fix_hides_the_riders_own_taxi_flag_until_its_first_zone",
+    "red_seen": true,
+    "files": "crates/world-core/src/config.rs, crates/world-core/src/world.rs, crates/world-core/src/world/harness.rs, docs/config/world.example.toml, docs/porting/UPSTREAM_SYNC.md",
+    "summary": "21625549 (same commit, depends on the flag): [server] taxi_flight_chat_fix (default off); per-map initial_zone_updated latch (unset on sign-on, set on worldport arrival); own_unit_flags_view strips TAXI_FLIGHT from the rider's own UNIT_FIELD_FLAGS in broadcast_raw_near (refresh_cc_state now uses it) and the login self-create; zone_update_opcode forces UNIT_FIELD_FLAGS on the first CMSG_ZONEUPDATE while flying. Red seen by mutation (mask disabled). UPSTREAM_SYNC no longer calls it refuted."
+   },
+   {
+    "id": "GAP-disarm-partial-application",
+    "test": "world::cast_pipeline_tests::a_disarm_needs_a_target_with_a_main_hand_weapon",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "4d7e5f18: partial_application_mask gains the SPELL_AURA_MOD_DISARM arm (hasMainhandWeapon: player main-hand weapon-class item, creature main-hand virtual item class) refusing TARGET_NO_WEAPONS when it was the only effect, else dropping the slot; refusal fn renamed partial_application_refusal."
+   },
+   {
+    "id": "GAP-projectile-partial-mask-at-cast",
+    "test": "world::tests::a_projectiles_partial_application_is_fixed_at_cast",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs",
+    "summary": "1541f7eb (+ clippy follow-up 03402bb7): the mask is computed when the projectile is queued, carried on TravelingLanding.partial_mask (normal and reflected), and handed to apply_landings via the scoped cast.landing_partial_mask, taken on entry so nested casts derive their own."
+   },
+   {
+    "id": "GAP-totem-active-passive",
+    "test": "world::tests::a_totem_is_active_by_its_spells_cast_time_and_a_passive_one_casts_its_list",
+    "red_seen": true,
+    "files": "crates/world-core/src/npc.rs, crates/world-core/src/world.rs, crates/world-core/src/world/harness.rs",
+    "summary": "6d14a57f (+ clippy follow-up 03402bb7): is_active_totem = spell has a cast time (unmodded_cast_time_ms, Totem::SetTypeBySummonSpell); a passive totem casts its whole creature_template_spells setId-0 list (now loaded spell1..10) triggered at a null target on landing and never pulses; a statue casts the whole list at its owner; the pulse tick asks is_active_totem instead of is_offensive."
+   },
+   {
+    "id": "GAP-model-query-extents-partial",
+    "test": "nav-query::model_navmesh a_passenger_in_the_decks_outer_band_is_routed, an_unreachable_goal_gives_a_partial_route",
+    "red_seen": true,
+    "files": "crates/nav-query/src/poly_mesh.rs, crates/nav-query/src/lib.rs, crates/nav-query/tests/model_navmesh.rs, crates/nav/src/backend_rust.rs, crates/nav/src/lib.rs, crates/world-core/src/world.rs",
+    "summary": "f5b8dac9: PolyNavMesh::find_path_filtered ports PathFinder::BuildPolyPath for the model mesh: findNearestPoly in the 5 yd then 10 yd box, >7 yd end pulls the goal onto the goal polygon, same-poly straight leg, and findPath's partial corridor with the end clamped to the last polygon. find_model_path/deck_route use it. Red seen by mutation (containment-only locate; no-partial). Terrain legs keep their convention."
+   },
+   {
+    "id": "GAP-playerbot-steep-filter",
+    "test": "nav-query::model_navmesh a_playerbot_keeps_off_a_steep_ramp_a_creature_climbs; world::tests::a_deck_leg_takes_the_movers_own_path_filter",
+    "red_seen": true,
+    "files": "crates/nav-build/src/navmesh.rs, vendor/rerecast/src/erosion.rs, crates/nav-query/src/poly_mesh.rs, crates/nav/src/backend_rust.rs, crates/world-core/src/world.rs",
+    "summary": "f5b8dac9: model build marks NAV_AREA_GROUND / NAV_AREA_GROUND_STEEP (rcModAlmostUnwalkableTriangles 50 deg) and median-filters areas after erosion (rcMedianFilterWalkableArea ported into vendored rerecast); PathFilter ports createFilter (PLAYERBOT excludes steep, PLAYER includes it, creature by CanWalk/CanSwim); deck_route passes the mover's filter. Red seen by mutation (filter ignored; steep area not marked). Verified against upstream MoveMapGen output: steep polygon counts match once frames agree (see new_gaps)."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-subway-car-3831-no-mesh",
+    "reason": "Not a divergence; confirmed by running upstream. Built the oracle's vmap_extractor, vmap_assembler and MoveMapGen out of tree (/home/cg/.cache/omangos-fix-1/scratch-gap2/cmangos-build), extracted the 1.12 client (/games/games/Karatefylla-Vanilla/Data) and ran `MoveMapGen 13 --buildGameObjects`. Log (/home/cg/.cache/omangos-fix-1/scratch-gap2/mmgen/mmgen.log): 'Building GameObject model Subwaycar.m2.vmo * Model opened (927 vertices) ... 0 polygons (0 vertices) No vertices to build tile!', and 'Transportship_Ne.wmo.vmo * Unable to open file'. Upstream gives display 3831 no mesh and skips 7087, as the port does. The port's model input matches upstream's for every M2 (identical vertex counts, e.g. Subwaycar 309 = 927/3)."
+   }
+  ],
+  "new_gaps": [
+   "Model navmesh frame (crates/nav-build/src/navmesh.rs generate_model_navmesh): the port maps model verts to Recast as (-y, z, -x), the terrain frame; upstream's TerrainBuilder::copyVertices uses (y, z, x), a half turn about the vertical. The voxel grid is anchored at the bounds' low corner, so the polygons differ. Ship 3015: port 136 polys / 289 verts / 428 detail tris against upstream 148 / 291 / 401; zeppelin 3031: 95 / 189 / 303 against 91 / 193 / 312; Gnomeelevatorcar03 (827/852): 11 verts / 9 tris against 10 / 8. With (y, z, x), every transport model matched upstream's MoveMapGen output exactly, steep counts included (8 and 16), in a scratch experiment. Fix: change the mapping to Vec3A::new(v.y, v.z, v.x). In PolyNavMesh::from_model_tile, turn detail vertices back with (-x, y, -z) and coarse server vertices with (-x, -y, z) via a flatten flag. The query half of the patch is saved at /home/cg/.cache/omangos-fix-1/scratch-gap2/model-frame-query.patch. It was not applied because it is outside this list.",
+   "Realm list (bin/realmd/src/server.rs load_realms): upstream AuthSocket::LoadRealmlist still lists a realm whose builds lack the client's build, or whose allowedSecurityLevel is above the account's, and flags it REALM_FLAG_OFFLINE (it hides only allowedSecurityLevel>0 realms from a security-0 account). The port drops both kinds of realm from the list.",
+   "Totem active pulse with zero range (TotemAI::UpdateAI): when the spell's maxRange is 0, upstream makes the totem itself the victim. The port's totem pulse uses range.max(MELEE_RANGE) and searches for an enemy instead. No 1.12 totem spell is known to hit this case.",
+   "Terrain (ground) paths still locate only a point inside a polygon and drop partial routes (route() returns None when !reached). This differs from upstream PathFinder in the same way the model query did. The terrain mesh also carries no NAV_AREA_GROUND_STEEP areas, so playerbots on terrain do not avoid 50-60 degree slopes."
+  ],
+  "checks": "All green at f5b8dac9. Ran cargo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, cargo nextest run --workspace (7324 passed, 215 skipped), cargo test --workspace --doc, typos, ast-grep scan and taplo fmt --check. docgen's up_to_date tests also pass, the new provenance test included. All 11 commits are SSH-signed (%G? = G)."
+ }
+]

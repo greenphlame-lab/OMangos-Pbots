@@ -1,0 +1,54 @@
+[
+ {
+  "branch": "fix/deep-gap44-facing",
+  "head": "11e5bb6b",
+  "fixed": [
+   {
+    "id": "GAP-has_in_arc-possessed-facing",
+    "test": "world::tests::a_possessed_creatures_front_arc_is_its_own_facing_not_its_victims_bearing",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/map_data_reads.rs (MapData::has_in_arc only), crates/world-core/src/world.rs",
+    "summary": "Commit 1f97d8e3. MapData::has_in_arc now measures a possessed creature (Charmed aspect with possess set) from its own orientation, so every reader sees the right facing: Retaliation, script has_in_arc, behind/flank checks and the swing gate. AI creatures and bot pets keep the 'faces its melee victim' arm exactly as it was, and players are unchanged. Batch 43's faces_in_arc is folded into has_in_arc and removed, and try_melee_swing's facing gate calls has_in_arc again. The test includes an AI-creature control that pins the unchanged arm. The bot behind/flank and rogue facing tests stay green with and without bot-debug. No bot code was edited."
+   },
+   {
+    "id": "GAP-player-hit-pet-combat-entry",
+    "test": "world::tests::a_players_passive_pet_hit_by_a_player_enters_combat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 11e5bb6b. possessed_enters_combat_with is renamed controlled_enters_combat_with and now covers every creature whose controlling player is a player: pet, charm, possessed creature or totem. It takes the swingless pet_combat record only when the unit is not already in combat, and it draws the controller in on the first entry or on a PvP one. set_in_combat_with_aggressor (used by DealMeleeDamage's EngageInCombatWithAggressor and CasterHitTargetWithSpell's SetInCombatWithAggressor) now routes a player-controlled creature there instead of returning. deal_damage's victim side (HandleDamageDealt victim->SetInCombatWith) calls it for any victim. The dealer side stays possessed-only, because an AI pet's own swing or spell launch already records its combat. The test's direct-hit half was red before the fix. Its EngageInCombatWithAggressor half was red when the routing was reverted (mutation check)."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "MapState::attacked_by (world.rs) sends a player's pet or charm into begin_attack whenever it has no swing and no pet_combat record, so a REACT_PASSIVE pet (controlled.react) still swings back when struck. begin_attack's passive gate skips anything in sim.controlled. Upstream PetAI::AttackedBy (classic/src/game/AI/BaseAI/PetAI.cpp:611-624) fights back only when the pet has no victim, no combat script status, is not retreating and is not REACT_PASSIVE.",
+   "engage_on_hostile_spell's caster arm for a player-controlled pet and victim_enters_combat_with's pet arm still record their swingless combat inline instead of calling controlled_enters_combat_with. victim_enters_combat_with's pet arm also does not draw the controller in through SetInCombatState's controller arm; it relies on threat owner-linking. This may differ from upstream SetInCombatState (:7924-7938) when the enemy keeps no threat list, for example a player."
+  ],
+  "checks": "All green at 11e5bb6b: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, cargo clippy (playerbot, playerbot-host, playerbot-world, world-core, vanilla-world) --features bot-debug -D warnings, cargo nextest run --workspace (8574 passed), cargo nextest run (bot crates) --features bot-debug (6185 passed), typos, ast-grep scan, check_upstream_bug_refs.py, parity drift (0 errors, 0 warnings). No ignored or DB tests were run. Scratch dir /scratch/omangos-agent-0 has been removed."
+ },
+ {
+  "branch": "fix/deep-gap44-finish",
+  "head": "88b370bca8da282a9ca2e375656730ab47979de3",
+  "fixed": [
+   {
+    "id": "GAP-all-missed-finish-skips-OnSuccessfulFinish",
+    "test": "world::cast_pipeline_tests::an_instant_every_target_avoided_still_runs_its_successful_finish (new); world::cast_pipeline_tests::a_projectile_every_target_avoided_finishes_when_its_bolt_arrives (extended to assert the finish hook runs once, after the bolt)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "finish_all_missed_tail now takes the cast's target and calls dispatch_spell_on_successful_finish after the discount refund and before the combo drop, which is upstream's Spell::finish order. This covers both the immediate path and the delayed path (finish_landed_casts passes finish.target). dispatch_spell_on_successful_finish now drops the (caster, spell) script value even when no script is bound, so the immediate all-missed path no longer leaks it."
+   },
+   {
+    "id": "GAP-delayed-combo-clear-per-landing",
+    "test": "world::cast_pipeline_tests::a_projectile_finisher_spends_its_points_when_its_bolt_is_in, world::cast_pipeline_tests::a_projectile_finisher_spends_its_points_after_its_last_bolt, world::tests::a_projectile_finishers_ruthlessness_point_outlives_the_finish",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "The gap was real. A delayed finisher with a self effect cleared its combo points at launch, because the caster entry is processed then and its landing outcome counted as the primary one. A multi-target delayed finisher cleared them when the primary's bolt landed instead of after the last landing. Fix: LandingPlan gains finish_flight (Some for a projectile). Those landings no longer clear the points, and they move deferred Ruthlessness/Seal Fate triggers into CastState::held_combo_triggers[flight] instead of flushing them. DelayedFinish carries keep_combo. finish_successful_cast takes Option<FinishCombo>. For a projectile it runs OnSuccessfulFinish, then the drop by upstream's predicate (player && NeedsComboPoints && !keep), then casts the held triggers. That covers both the airborne finish and a delayed cast with nothing airborne. Held triggers are dropped if the finish is skipped because the caster left. Instants keep their landing-time drop. The two combo tests went red on the 'still banked' assertion with finish_flight forced to None. The Ruthlessness test was confirmed by a mutation that dropped the held triggers. No live spell is both delayed and a finisher (0 rows in vanilla.spell_template with speed>0 and the combo attributes), so this is engine parity for scripted or custom spells."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "finish_all_missed_cast (crates/world-core/src/world/cast_state.rs) returns before execute_cast_inner reaches dispatch_spell_on_cast and the RemoveAurasOnCast(AURA_INTERRUPT_FLAG_ACTION_LATE) step. Upstream Spell::cast (Spell.cpp:3285-3288) runs OnCast() and the late aura purge before _handle_immediate_phase, whatever the targets rolled. So on a cast every target avoided, a SpellScript's on_cast never fires (for example Jumper Cables seeding its script value), and Lesser Invisibility and the invisibility potions are not removed.",
+   "Instant (non-delayed) casts still clear combo points in apply_unit_landings, before finish_successful_cast runs OnSuccessfulFinish. Upstream runs OnSuccessfulFinish before ClearComboPoints, and gates the drop on NeedsComboPoints && IsPlayer, not on the primary target's landing outcome (consumed_combo also fires for per-combo-damage spells without the finisher attributes, and for creature casters). Moving instants to the finish too would break the many tests that drive apply_landings directly."
+  ],
+  "checks": "All checks passed. cargo fmt --check and taplo fmt --check were clean. Three clippy runs with -D warnings were clean: the whole workspace, world-core with --no-default-features, and the bot-debug crate set. cargo nextest run --workspace: 8576 passed, 0 failed. bot-debug nextest across the five crates: 6187 passed, 0 failed. typos and ast-grep scan were clean. check_upstream_bug_refs.py: 0 mismatches. parity drift: 0 errors, 0 warnings. No ignored or DB tests were run. The commit is SSH-signed (git shows G). The scratch dir /scratch/omangos-agent-1 was removed."
+ }
+]

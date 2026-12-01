@@ -1,0 +1,123 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..411aa33d 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -19826,7 +19826,14 @@ impl MapState {
+             item.max_durability > 0
+                 && item.durability < item.max_durability
+                 && if item_guid.is_empty() {
+-                    item.bag == BUILTIN_BAG
++                    // Equipment + bag slots + backpack, then the contents of the equipped bags;
++                    // "bank, buyback and keys not repaired". upstream: Player.cpp
++                    // `Player::DurabilityRepairAll` (:4626-4640).
++                    if item.bag == BUILTIN_BAG {
++                        item.slot < inventory::BACKPACK_END
++                    } else {
++                        (inventory::FIRST_BAG_SLOT..=inventory::LAST_BAG_SLOT).contains(&item.bag)
++                    }
+                 } else {
+                     item.guid == item_guid
+                 }
+@@ -126316,6 +126323,102 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// Repair All covers the equipment and backpack slots plus the contents of the equipped bags —
++    /// and explicitly NOT the bank.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::DurabilityRepairAll` (:4626-4640)
++    /// — bag 0 slots `EQUIPMENT_SLOT_START..INVENTORY_SLOT_ITEM_END`, then every
++    /// `INVENTORY_SLOT_BAG_START..END` bag's contents; "bank, buyback and keys not repaired"
++    #[tokio::test]
++    async fn repair_all_repairs_bag_contents_and_leaves_the_bank_alone() {
++        /// A cloth chest item entry.
++        const ROBE: u32 = 6_000;
++        use wow_dbc::vanilla_tables::durability_costs::{DurabilityCostsKey, DurabilityCostsRow};
++        use wow_dbc::vanilla_tables::durability_quality::{
++            DurabilityQualityKey, DurabilityQualityRow,
++        };
++
++        // Arrange: one damaged robe inside the first equipped bag, one in a bank slot.
++        let mut fixture = TestMap::new().with_dbc(|dbc| {
++            dbc.durability_costs.rows = vec![DurabilityCostsRow {
++                id: DurabilityCostsKey::new(1),
++                weapon_subclass_cost: [1; 21],
++                armour_subclass_cost: [1; 8],
++            }];
++            dbc.durability_qualities.rows = vec![DurabilityQualityRow {
++                id: DurabilityQualityKey::new(4),
++                data: 1.0,
++            }];
++        });
++        let mut store = crate::loot::LootStore::default();
++        store.push_item(
++            ROBE,
++            crate::loot::ItemInfo {
++                display_id: 0,
++                stack_size: 1,
++                buy_price: 0,
++                sell_price: 0,
++                buy_count: 1,
++                max_durability: 50,
++                allowable_class: u32::MAX,
++                allowable_race: u32::MAX,
++                bonding: 0,
++                food_type: 0,
++                item_level: 1,
++                quality: 1,
++                required_reputation_faction: 0,
++                required_reputation_rank: 0,
++                required_honor_rank: 0,
++                required_level: 0,
++                spell_id_1: 0,
++                spell_charges_base: 0,
++                min_money_loot: 0,
++                max_money_loot: 0,
++            },
++            entities::ItemTemplate::test_zeroed(),
++        );
++        fixture.map().sim.loot_state =
++            crate::world::loot_state::LootState::new(std::sync::Arc::new(store));
++        let damaged = |counter: u32, bag: u8, slot: u8| {
++            let mut item = OwnedItem::test_dummy(counter);
++            item.entry = ROBE;
++            item.item_class = 4;
++            item.bag = bag;
++            item.slot = slot;
++            item.max_durability = 50;
++            item.durability = 10;
++            item
++        };
++        let in_bag = damaged(901, inventory::FIRST_BAG_SLOT, 0);
++        let in_bank = damaged(902, BUILTIN_BAG, 40);
++        let player = fixture.spawn_player(|player| {
++            player.money = 1_000_000;
++            let mut bag = OwnedItem::test_dummy(900);
++            bag.slot = inventory::FIRST_BAG_SLOT;
++            bag.container_slots = 6;
++            player.items.extend([bag, in_bag, in_bank]);
++        });
++        let smith = fixture.spawn_creature(|creature| creature.npc_flags = npcflag::REPAIR);
++
++        // Act
++        fixture.map().repair_items(player, smith, ObjectGuid::EMPTY);
++
++        // Assert
++        let durability = |fixture: &mut TestMap, guid: ObjectGuid| match fixture.map().sim.map.get(player) {
++            Some(Entity::Player(p)) => p.items.iter().find(|i| i.guid == guid).map(|i| i.durability),
++            _ => None,
++        };
++        assert_eq!(
++            durability(&mut fixture, in_bag.guid),
++            Some(50),
++            "an item inside an equipped bag is repaired"
++        );
++        assert_eq!(
++            durability(&mut fixture, in_bank.guid),
++            Some(10),
++            "a bank item is neither repaired nor billed"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

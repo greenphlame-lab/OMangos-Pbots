@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.item_instance SET randomprop_id = $1 WHERE item_guid = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ec735a94d9c03c6101c8edfc2f3a7e8bd4ea8d4a80df4ed35ecb503c35fe9250"
+}

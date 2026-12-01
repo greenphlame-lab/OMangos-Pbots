@@ -1,0 +1,27 @@
+[package]
+name        = "nav-build"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Offline navmesh generation + on-disk tile format for the pure-Rust nav stack: rerecast navmesh, parry3d collision BVH, and area grids per ADT tile."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+glam = { workspace = true }
+# Feature-only: parry3d's math is glam 0.33 via glamx — a separate crate instance from our glam 0.30.
+# Turning on its rkyv `bytecheck` here (features unify onto glamx's glam-0.33) lets the archived
+# collision BVH validate on load via `rkyv::from_bytes`, so no unchecked/unsafe decode is needed. Not
+# referenced in code; it exists purely to enable the transitive feature.
+glam-parry = { package = "glam", version = "0.33", features = ["bytecheck", "rkyv"] }
+nav-geom   = { workspace = true }
+parry3d    = { workspace = true }
+postcard   = { workspace = true }
+rerecast   = { workspace = true }
+rkyv       = { workspace = true }
+# The movement-map generator's JSON config (per-map / per-tile Recast overrides).
+serde_json = { workspace = true }
+thiserror  = { workspace = true }
+tracing    = { workspace = true }

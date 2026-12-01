@@ -1,0 +1,132 @@
+[graph]
+targets = [{ triple = "x86_64-unknown-linux-gnu" }, { triple = "x86_64-unknown-linux-musl" }]
+
+[advisories]
+yanked = "deny"
+ignore = [
+  # Marvin Attack — timing side-channel key recovery in `rsa`. No fixed release exists upstream.
+  # Transitive only, via `sqlx` (postgres TLS auth) and `russh` (admin SSH). Accepted until rsa ships a fix.
+  "RUSTSEC-2023-0071",
+
+  # `paste` is unmaintained. Transitive proc-macro dep with no drop-in replacement; low risk.
+  "RUSTSEC-2024-0436",
+
+  # `number_prefix` is unmaintained. Transitive (progress-bar formatting); no maintained alternative wired up.
+  "RUSTSEC-2025-0119",
+
+  # `proc-macro-error2` is unmaintained (fork of the also-unmaintained proc-macro-error). Transitive; no replacement.
+  "RUSTSEC-2026-0173",
+
+  # `ttf-parser` is unmaintained. Transitive via the egui/eframe font stack (bot-inspector dev GUI only).
+  "RUSTSEC-2026-0192",
+
+  # quick-xml DoS (quadratic attribute scan / unbounded namespace alloc). Fixed in >=0.41 but our copy is
+  # pinned by `wayland-scanner 0.31`, a build-time proc-macro reached only through the bot-inspector dev GUI.
+  # Not attacker-reachable at runtime. Revisit when the egui/winit stack moves to a wayland-scanner on quick-xml 0.41.
+  "RUSTSEC-2026-0194",
+  "RUSTSEC-2026-0195",
+
+  # `zvariant`, `zbus_names`, `zvariant_derive` are unmaintained: merged into `zbus` 6. Transitive via
+  # eframe -> accesskit_unix -> atspi (screen-reader bridge) in the two egui dev tools only; `atspi` 0.29
+  # still pins zbus 5. Revisit when the egui stack moves to zbus 6.
+  "RUSTSEC-2026-0370",
+  "RUSTSEC-2026-0371",
+  "RUSTSEC-2026-0372",
+]
+
+[bans]
+# Left as "warn", not "deny": the ~60 duplicate versions are all transitive and unavoidable —
+# `russh`'s pre-release crypto stack (der 0.7/0.8, digest 0.10/0.11, ed25519/ecdsa RCs …) and the
+# egui/wgpu/wayland GUI stack under the `bot-inspector` dev tool. Nothing first-party pins them, so
+# there's nothing to unify. (Future cleanup: feature-gate bot-inspector out of default builds.)
+multiple-versions = "warn"
+wildcards = "allow"
+deny = [
+  # No XML.
+  { name = "RustyXml" },
+  { name = "serde-xml-rs" },
+  # Web: axum, not actix (repeatedly unsound, heavy).
+  { name = "actix-web" },
+  # FFI-free ADR 0013: no C dependencies — use the pure-Rust equivalent.
+  { name = "backtrace-sys" }, # use the gimli-based `backtrace`
+  { name = "bzip2-sys" },     # the C libbz2 binding — NOTE: the `bzip2` crate itself is allowed; 0.6+ is
+  # pure-Rust via `libbz2-rs-sys` and is used by `wow-mpq` for MPQ decompression.
+  { name = "gcc" }, # abandoned C-build shim (renamed to `cc`)
+  # rustls, not OpenSSL. Permitted only under `portal`'s reqwest/native-tls subtree.
+  { name = "openssl", wrappers = ["native-tls"] },
+  { name = "openssl-sys", wrappers = ["native-tls", "openssl"] },
+  # jiff, not chrono/time. chrono is allowed transitively through the omangos-mcp stack (rmcp/schemars);
+  # the rule still binds first-party code.
+  { name = "chrono", wrappers = ["rmcp", "schemars"] },
+  { name = "time" },
+  # directories-next is pulled only by wasmtime's on-disk compile cache; allow it there.
+  { name = "directories-next", wrappers = ["wasmtime-internal-cache"] },
+  # tokio, not async-std.
+  { name = "async-std" },
+  { name = "cap-async-std" },
+  # clap (which absorbed structopt).
+  { name = "structopt" },
+
+  # deprecated/abandoned — general hygiene.
+  { name = "app_dirs" },
+  { name = "build-helper" },
+  { name = "color-backtrace" },
+  { name = "colored" },
+  { name = "floating-duration" },
+  { name = "mopa" },
+  { name = "owning_ref" },        # unsound
+  { name = "quickersort" },
+  { name = "size_format" },
+  { name = "term" },
+]
+
+skip      = []
+skip-tree = []
+
+[sources]
+unknown-registry  = "deny"
+unknown-git       = "deny"
+required-git-spec = "rev"
+allow-registry    = ["https://github.com/rust-lang/crates.io-index"]
+
+[sources.allow-org]
+github = []
+
+[licenses]
+private = { ignore = true, registries = [""] }
+confidence-threshold = 0.92
+allow = [
+  "Apache-2.0 WITH LLVM-exception", # https://spdx.org/licenses/LLVM-exception.html
+  "Apache-2.0",                     # https://tldrlegal.com/license/apache-license-2.0-(apache-2.0)
+  "BSD-2-Clause",                   # https://tldrlegal.com/license/bsd-2-clause-license-(freebsd)
+  "BSD-3-Clause",                   # https://tldrlegal.com/license/bsd-3-clause-license-(revised)
+  "BSL-1.0",                        # https://spdx.org/licenses/BSL-1.0.html Boost Software License (xxhash-rust)
+  "CDLA-Permissive-2.0",            # https://spdx.org/licenses/CDLA-Permissive-2.0.html (webpki-roots CA bundle)
+  "ISC",                            # https://tldrlegal.com/license/-isc-license
+  "MIT",                            # https://tldrlegal.com/license/mit-license
+  "Unicode-3.0",                    # https://spdx.org/licenses/Unicode-3.0.html (unicode-ident, icu via sqlx)
+  "Zlib",                           # https://tldrlegal.com/license/zlib-libpng-license-(zlib)
+]
+
+# Per-crate license exceptions. Each license here is fine on its own; it's just not in the
+# workspace-wide `allow` list above, so we scope the grant to the specific crate that carries it.
+exceptions = [
+  { allow = [
+    "CC0-1.0",
+  ], name = "base16" }, # public domain; via portal/leptos
+  { allow = [
+    "CC0-1.0",
+  ], name = "hexf-parse" }, # public domain; via naga/wgpu (bot-inspector)
+  { allow = [
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+  ], name = "epaint_default_fonts" }, # bundled egui fonts (bot-inspector)
+  { allow = [
+    "bzip2-1.0.6",
+  ], name = "libbz2-rs-sys" }, # pure-Rust bzip2 backend; via wow-mpq
+]
+
+[[licenses.clarify]]
+name          = "ring"
+expression    = "ISC AND MIT AND OpenSSL"
+license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]

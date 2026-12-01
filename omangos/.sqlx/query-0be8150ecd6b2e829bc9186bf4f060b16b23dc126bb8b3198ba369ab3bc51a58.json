@@ -1,0 +1,122 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT map, parent, levelmin, levelmax, maxplayers, reset_delay,\n                  ghostentrancemap, ghostentrancex, ghostentrancey\n           FROM vanilla.instance_template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_template",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parent",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_template",
+            "name": "parent"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "levelmin",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_template",
+            "name": "levelmin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "levelmax",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_template",
+            "name": "levelmax"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "maxplayers",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_template",
+            "name": "maxplayers"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "reset_delay",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_template",
+            "name": "reset_delay"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ghostentrancemap",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_template",
+            "name": "ghostentrancemap"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "ghostentrancex",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_template",
+            "name": "ghostentrancex"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "ghostentrancey",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.instance_template",
+            "name": "ghostentrancey"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0be8150ecd6b2e829bc9186bf4f060b16b23dc126bb8b3198ba369ab3bc51a58"
+}

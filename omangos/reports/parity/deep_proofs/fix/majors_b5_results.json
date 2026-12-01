@@ -1,0 +1,659 @@
+[
+ {
+  "branch": "fix/deep-maj-b5-dungeons",
+  "head": "23415fc2",
+  "fixed": [
+   {
+    "id": "DEEP_W3_dungeons#F7",
+    "test": "world-core world::generic_effects_tests::emberseer_growing_tells_the_casters_ai_it_grew; content blackrock_spire::tests::the_altar_frees_the_incarcerators_and_grows_emberseer_to_full (updated)",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/blackrock_spire.rs, crates/world-core (generic_effects, MapEffect::CreatureCastSpellTriggered)",
+    "summary": "Commit 23415fc2: the altar has Emberseer cast Emberseer Growing (16048) on himself. The 16049 dummy sends AI_EVENT_CUSTOM_A each 3 s, so he grows for 60 s. The instance's 1.5 s pulse clock is removed."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F10",
+    "test": "content gnomeregan Emi refuses-attack test (commit 74bf2d4a)",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/gnomeregan.rs, world-core CreatureScript::refuses_attack + begin_attack",
+    "summary": "Commit 74bf2d4a: Blastmaster Emi vetoes AttackStart while she is planting a charge (steps 11/13/26/28), so the wave and phase clock keeps running."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F8",
+    "test": "content dire_maul::dreadsteed_event_tests::the_glyphs_before_the_ritual_suppress_the_dreadsteed_db_script, the_glyphs_after_the_waves_let_the_db_script_summon_the_dreadsteed, a_refused_jar_suppresses_its_db_script",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/dire_maul.rs, world-core EventScript::process_event",
+    "summary": "Commit 9d7db327: DB-script suppression is now decided on each call. Event 8428 suppresses its DB script unless the slot is SPECIAL, and 8420 unless it is NOT_STARTED or FAIL."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F9",
+    "test": "content dire_maul::dreadsteed_event_tests::jeevee_is_summoned_onto_her_path_one",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/dire_maul.rs, EventCtx::summon_on_path",
+    "summary": "Commit 9d7db327: J'eevee is summoned onto creature_movement_template path 1, running, so her movement scripts respawn and light the Bell, the Wheel and the Candle."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F6",
+    "test": "content blackrock_depths::moira_tests::moira_holds_twenty_five_yards_and_never_swings",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/blackrock_depths.rs, ScriptCtx::set_attack_distance",
+    "summary": "Commit ab631517: Moira's reset sets a 25 yd attack distance and turns melee off. The 'Deferred' note is removed."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F16",
+    "test": "content scarlet_monastery::cathedral_tests::whitemanes_deep_sleep_interrupts_her_smite",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/scarlet_monastery.rs, ScriptCtx::cast_with_flags",
+    "summary": "Commit c6ca9773: Deep Sleep is cast with CAST_INTERRUPT_PREVIOUS, so it cuts her Smite or Heal instead of being refused."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F17",
+    "test": "content scarlet_monastery::cathedral_tests::reaching_mograine_does_not_arm_dominate_mind (and the dominate re-roll test)",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/scarlet_monastery.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit c6ca9773: Dominate Mind re-rolls 1/51 every tick once ready and is armed only after the resurrection. The upstream re-arm-on-fail bug is documented in UPSTREAM_BUGS.md and fixed here."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F18",
+    "test": "content scarlet_monastery::cathedral_tests::mograines_call_for_help_rallies_only_the_listed_scarlets",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/scarlet_monastery.rs, ScriptCtx::set_creature_in_combat_with_zone",
+    "summary": "Commit c6ca9773: Mograine's aggro now rallies only the six listed Cathedral entries within 80 yd."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F19",
+    "test": "content shadowfang_keep::tests::an_engaged_nandos_is_not_sent_off_when_his_pack_dies",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/shadowfang_keep.rs",
+    "summary": "Commit ecb406fe: OnCreatureDeath returns before the yell and the MovePoint when Nandos is in combat (TYPE_NANDOS is IN_PROGRESS)."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F23",
+    "test": "content uldaman::annora_tests::wiping_the_cleft_scorpids_releases_annora, another_group_despawning_leaves_annora_gated",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/uldaman.rs",
+    "summary": "Commit cf4718b0: the OnCreatureGroupDespawn hook for spawn group 700000 sets worldstate 700001, which spawns Annora."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F24",
+    "test": "content wailing_caverns::disciple_summon_tests::{the_first_corner_raptors_stand_until_killed, mutanus_stands_until_killed, the_circle_vipers_despawn_twenty_seconds_out_of_combat}",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/wailing_caverns.rs",
+    "summary": "Commit eb496635: the wave summons use TEMPSPAWN_DEAD_DESPAWN and the circle vipers TIMED_OOC 20000."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F21",
+    "test": "content stratholme::gauntlet_port_tests::{re_pulling_ramstein_after_a_wipe_reseals_the_port, re_engaging_the_black_guards_after_a_wipe_reseals_the_port, re_pulling_the_baron_after_a_wipe_closes_the_port, a_first_baron_pull_leaves_the_port_alone}",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/stratholme.rs",
+    "summary": "Commit 709eeec9: the three missing re-seal arms are ported (IN_PROGRESS from FAIL), so the gauntlet port toggles correctly again."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F22",
+    "test": "content stratholme::postbox_tests::{the_undead_postmen_stand_until_killed, the_third_postbox_casts_the_postmaster_summon}",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/stratholme.rs, EventCtx::player_cast_triggered",
+    "summary": "Commit e0a4ae1b: the postmen are dead-despawn summons, and the third opener casts 24627 to summon Malown."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F15",
+    "test": "content razorfen_kraul::willix_tests::at_the_exit_willix_stops_and_offers_the_turn_in",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/razorfen_kraul.rs",
+    "summary": "Commit 6d9732d0: at waypoint 46 Willix gets the QUESTGIVER flag back and pauses the escort, so quest 1144 can be turned in."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F11",
+    "test": "content razorfen_downs::belnistrasz_tests::sealing_the_idol_raises_the_brazier_for_an_hour_and_puts_out_the_fires",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/razorfen_downs.rs, ScriptCtx::respawn_nearest_gameobject/deactivate_gameobjects_near, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 2d03ac7e: ritual step 10 raises Belnistrasz's Brazier (152097) and deactivates the idol fires. The upstream bug (SetRespawnTime with HOUR*IN_MILLISECONDS read as seconds) is documented and fixed here."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F12",
+    "test": "content razorfen_downs::belnistrasz_tests::plaguemaw_is_summoned_with_a_one_minute_out_of_combat_despawn",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/razorfen_downs.rs",
+    "summary": "Commit 2d03ac7e: Plaguemaw is summoned TIMED_OOC 60000 instead of 0 ms."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F14",
+    "test": "content razorfen_downs::belnistrasz_tests::a_gong_wave_spawns_around_the_corridor_ends_and_runs_to_the_gong; razorfen_downs::tests::ringing_the_gong_summons_waves_in_order_and_blocks_while_a_wave_lives (updated)",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/razorfen_downs.rs",
+    "summary": "Commit 2d03ac7e: each gong wave mob is dropped within 5 yd of its corridor end and runs to the gong's contact point."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "DEEP_W3_dungeons#F4",
+    "reason": "Already fixed at base by e67c0ea3 (batch 4). call_next_dwarf (blackrock_depths.rs:2283) pushes EngageCreature{faction 754, flags RESTORE_RESPAWN|RESTORE_REACH_HOME}. world.rs:84371 applies it through set_creature_faction_temporary. Pinned by blackrock_depths::tests::the_tomb_challenge_seals_the_door_and_wakes_the_first_dwarf. One residual difference in the FAIL arm is listed under new_gaps."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F5",
+    "reason": "Already fixed at base by e67c0ea3 (batch 4). The arena crowd is collected in on_creature_create inside the volume (blackrock_depths.rs:2689) and turned to FACTION_ARENA_NEUTRAL (15) temporarily on a normal Ring of Law DONE (:2365). Pinned by winning_the_ring_of_law_turns_the_arena_crowd_neutral."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F13",
+    "reason": "Already fixed at base by 4b0ad2ba (batch 4). BelnistraszAi::on_quest_accept (razorfen_downs.rs:403) now runs start_escort, SAY_BELNISTRASZ_READY (-1129005) and set_faction_temporary(250, TEMPFACTION_RESTORE_RESPAWN)."
+   },
+   {
+    "id": "DEEP_W3_dungeons#F20",
+    "reason": "Already fixed at base by bdc495bf. kill_creature_inner uses MapState::live_creature_entry (world.rs:64659) for map_script_on_creature_death, so a morphed Balnazzar reports 10813. Pinned by world::tests::a_morphed_creature_reports_its_current_entry_to_the_instance_hooks."
+   }
+  ],
+  "new_gaps": [
+   "[blackrock_depths / engine] Tomb of the Seven FAIL arm (blackrock_depths.rs ~2495) pushes MapEffect::RespawnCreature for all seven dwarves, but upstream respawns only those with !IsAlive(). World respawn_creature (world.rs ~33169) also has no living-creature guard on its non-group path, while upstream Creature::Respawn is a no-op on a living creature (RemoveCorpse returns unless CORPSE; only IsDespawned re-arms). Effect: a living, evading dwarf is healed to full, teleported to its spawn and reset_entry'd at once, instead of walking home and having faction restored at REACH_HOME. The fix is a living guard, in the script arm or in the engine's RespawnCreature (check the other callers first)."
+  ],
+  "checks": "On the clean tree at 23415fc2, all of these pass: cargo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, cargo nextest run --workspace (6659 passed, 205 skipped, 0 failed), typos and ast-grep scan. A targeted re-run of the 60 batch-related tests also passed. All 12 commits are SSH-signed (G). This resume added no new commits: the four remaining items were already fixed at the base."
+ },
+ {
+  "branch": "fix/deep-maj-b5-naxx",
+  "head": "961496a5",
+  "fixed": [
+   {
+    "id": "DEEP_W4_raids#F15",
+    "test": "encounter_tests::{heigan,gluth,thaddius,gothik,kelthuzad}_leave*_to_*_spell_list(s), sapphiron_leaves_his_ground_rotation_to_his_spell_list, stalagg_and_feugen_leave_their_rotations_to_their_spell_lists, decimate_floors_a_raider_at_five_percent, decimates_event_marches_the_zombie_chow_onto_gluth, magnetic_pull_drags_the_casters_tank_to_the_struck_add",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/naxxramas.rs, crates/content/src/eastern_kingdoms/naxxramas/encounter_tests.rs, crates/content/src/lib.rs",
+    "summary": "Commit 961496a5. The scripts no longer cast their spell-list abilities on their own timers. Decimate 28374 plus its SEND_EVENT 10495 and Magnetic Pull 28338/28339 are now ported as list-spell scripts. Gluth's Frenzy emote and KT's lines moved to on_spell_cast. Red was confirmed by a mutation that re-adds a scripted Fever cast."
+   },
+   {
+    "id": "DEEP_W4_raids#F16",
+    "test": "encounter_tests::kelthuzads_alcove_trigger_raises_his_soldier_on_his_behalf, a_guardian_of_icecrown_raised_for_kelthuzad_pulls_the_zone",
+    "red_seen": true,
+    "files": "naxxramas.rs, lib.rs, crates/world-core/src/world.rs (string-id tags, script-AoE string/dead rows + cap, original-caster summon relay), entities.rs, world_load.rs, cast_state.rs, summon_state.rs",
+    "summary": "Commits a25548e2 (engine) and 961496a5. TriggerKtAdd is bound to 28415-28417 and 28455. The trigger casts the summon on KT's behalf, so his JustSummoned hears it."
+   },
+   {
+    "id": "DEEP_W4_raids#F17",
+    "test": "encounter_tests::kelthuzads_alcoves_fill_with_intro_packs_that_leave_at_five_minutes_ten",
+    "red_seen": true,
+    "files": "naxxramas.rs, world.rs (no_call_assist_guids, wander/zone helpers)",
+    "summary": "Commit 961496a5. Intro packs spawn at ticks 4/9/12 per alcove: passive, wandering, and unable to call for assistance. DespawnIntroCreatures runs at 5m10s and on evade."
+   },
+   {
+    "id": "DEEP_W4_raids#F18",
+    "test": "encounter_tests::summon_blizzard_calls_the_blizzard_down_for_sapphiron",
+    "red_seen": true,
+    "files": "naxxramas.rs, lib.rs",
+    "summary": "Commit 961496a5. SummonBlizzard is bound to 28560. The struck raider casts 28561 on Sapphiron's behalf, and his on_summoned sends the Blizzard after a raider."
+   },
+   {
+    "id": "DEEP_W4_raids#F19",
+    "test": "encounter_tests::sapphirons_sixth_icebolt_starts_a_seven_second_breath_and_he_lands_twelve_seconds_on, the_air_list_icebolt_drives_sapphirons_air_phase",
+    "red_seen": true,
+    "files": "naxxramas.rs, lib.rs",
+    "summary": "Commit 961496a5. The air phase now runs on SPELLSET_AIR. He flies to the lift-off point and summons the Wing Buffet with its despawn aura. The 28526 IceBolt script drives the encasements, and the sixth icebolt starts the 7 s Frost Breath with its cast time kept, then switches him to SPELLSET_NULL. He lands 10 s later and is back on the ground list 2 s after that. The test from the earlier session stepped 11999 ms in one update, which the per-tick timers cannot resolve; it now ticks every 500 ms."
+   },
+   {
+    "id": "DEEP_W4_raids#F20",
+    "test": "encounter_tests::heigans_teleport_trigger_ports_three_raiders",
+    "red_seen": true,
+    "files": "naxxramas.rs, lib.rs, crates/world-core/src/scripts.rs (SpellScript::max_affected_targets), world.rs (cap_area_targets)",
+    "summary": "Commits a25548e2 and 961496a5. TeleportTrigger is bound to 29499 and capped at 3 targets through OnInit's SetMaxAffectedTargets. Each struck raider casts 29273."
+   },
+   {
+    "id": "DEEP_W4_raids#F21",
+    "test": "encounter_tests::anubrekhans_crypt_guard_comes_in_fighting",
+    "red_seen": true,
+    "files": "naxxramas.rs, world.rs (creature_set_in_combat_with_zone)",
+    "summary": "Commit 961496a5. AnubrekhanAi::on_summoned now calls SetInCombatWithZone on every summon."
+   },
+   {
+    "id": "DEEP_W4_raids#F22",
+    "test": "encounter_tests::a_dead_crypt_guard_raises_corpse_scarabs_for_anubrekhan, a_raider_dying_under_anubrekhans_aura_raises_corpse_scarabs",
+    "red_seen": true,
+    "files": "naxxramas.rs, lib.rs, world.rs (SPELL_TARGET_TYPE_DEAD script-AoE rows)",
+    "summary": "Commit 961496a5. SummonCorpseScarabs is bound to 28961: a dead guard casts 28864 for Anub, then the corpse ForcedDespawns after 2 s. The 29104 aura script's remove-by-death arm casts 29105 on a dying player."
+   },
+   {
+    "id": "DEEP_W4_raids#F23",
+    "test": "encounter_tests::the_corridor_trigger_streams_living_poisons_across_patchwerks_corridor",
+    "red_seen": true,
+    "files": "naxxramas.rs, crates/world-core/src/scripts.rs + world.rs (SummonCreatureMovePoint.despawn_ms), stratholme.rs",
+    "summary": "Commits a25548e2 and 961496a5. The Naxxramas Trigger 16082 arms a 5 s timer. Each tick summons 3 Living Poisons that MovePoint across the corridor and ForcedDespawn after 15 s."
+   },
+   {
+    "id": "DEEP_W4_raids#F24",
+    "test": "encounter_tests::noths_first_balcony_sends_only_champions_every_thirty_seconds",
+    "red_seen": true,
+    "files": "naxxramas.rs",
+    "summary": "Commit 961496a5. Wave make-up and cadence now key on balcony_cycle (m_phaseSub) instead of sub_wave. The early return fires at sub_wave == 2."
+   },
+   {
+    "id": "DEEP_W4_raids#F25",
+    "test": "encounter_tests::a_spectral_adds_side_check_engages_raiders_on_its_side",
+    "red_seen": true,
+    "files": "naxxramas.rs, lib.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 961496a5. CheckGothikSide is bound to 28749 and 29875. Gothik's JustSummoned now calls SetInCombatWithZone only when a raider holds the left side. Upstream's loop stops at the first player on the other side; that bug is fixed here and documented, not mirrored."
+   },
+   {
+    "id": "DEEP_W4_raids#F26",
+    "test": "encounter_tests::a_tesla_coil_chains_its_add_and_shocks_the_raid_once_it_is_dragged_away",
+    "red_seen": true,
+    "files": "naxxramas.rs, lib.rs",
+    "summary": "Commit 961496a5. FeugenStalaggTeslaEffect is bound to 28098 and 28110. Within 60 yd the coil chains its add and stays immune; beyond that it drops the chain, becomes attackable, and Shocks a random attacker."
+   },
+   {
+    "id": "DEEP_W4_raids#F27",
+    "test": "encounter_tests::the_horsemen_swap_to_their_enrage_lists_at_twenty_minutes",
+    "red_seen": true,
+    "files": "naxxramas.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Commit 961496a5. At 20 minutes each Horseman switches to SpellList+1, and Reset restores the template list. Zeliek's swapped action ids upstream are fixed here and documented, not mirrored."
+   },
+   {
+    "id": "DEEP_W4_raids#F28",
+    "test": "encounter_tests::the_horsemen_leave_their_marks_and_signatures_to_their_spell_lists",
+    "red_seen": true,
+    "files": "naxxramas.rs",
+    "summary": "Commit 961496a5. HorsemanAi no longer casts Marks or signature spells; the 1606x01 lists alone do. Red was confirmed by a mutation that re-adds a scripted Mark cast."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Noth's balcony test pins only the first balcony: champions only, every 30 s. The second balcony (adds Guardians, every 45 s) and the third (Constructs, every 60 s) follow from the same balcony_cycle switch but have no test of their own.",
+   "The earlier session claimed an upstream bug, 'Sapphiron keeps his air spell list through a wipe'. It is not a bug: BossAI::Reset restores GetCreatureInfo()->SpellList. The Rust reset now cites BossAI::Reset and no UPSTREAM_BUGS entry was written. Other BossAI-derived ports that change spell lists should restore their template list in reset() the same way."
+  ],
+  "checks": "On the final tree, all of these passed: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo nextest run --workspace (6655 passed, 205 skipped); typos; ast-grep scan; cargo run -p docgen -- --check. Each of the 14 items was mutation-checked: reverting its key line turns its test RED. Both commits are SSH-signed (G). Fixes made while resuming the interrupted work: clippy lints (doc backticks, a redundant closure, indexing replaced by a zip of start and end arrays, a negated if/else, a type alias); the Sapphiron test's stepping; and the code-bound spell/aura script id snapshots in content/src/lib.rs, which grew by the new bindings. Three U?? entries were added to docs/porting/UPSTREAM_BUGS.md: Zeliek enrages with his first taunt; Gothik's side check stops at the first raider across the gate; Kel'Thuzad yells his Chains line twice."
+ },
+ {
+  "branch": "fix/deep-maj-b5-raids",
+  "head": "d94248ced4ba83768e06a649c0f6669b894e144d",
+  "fixed": [
+   {
+    "id": "DEEP_W4_raids#F9",
+    "test": "content blackwing_lair::tests::nefarian_sheds_speed_burst_when_he_engages",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/blackwing_lair.rs",
+    "summary": "Commit 9fe385b7, from the earlier session and green at this HEAD: Nefarian loses Speed Burst 25184 when he engages."
+   },
+   {
+    "id": "DEEP_W4_raids#F29",
+    "test": "content boss_onyxia::tests::phase_three_opens_with_bellowing_roar_and_stays_grounded",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/boss_onyxia.rs",
+    "summary": "Commit 30ad00a6: in phase 3 Onyxia stays on the ground and Bellowing Roar fires."
+   },
+   {
+    "id": "DEEP_W4_raids#F30",
+    "test": "content boss_onyxia::tests::liftoff_flies_north_before_the_breath_circuit_starts",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/boss_onyxia.rs",
+    "summary": "Commit 30ad00a6: at liftoff Onyxia flies to the north point before the air-movement and Deep Breath circuit starts."
+   },
+   {
+    "id": "DEEP_W4_raids#F31",
+    "test": "content ruins_of_ahnqiraj::tests::an_army_wipe_fails_the_rajaxx_event_and_stops_the_waves",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/ruins_of_ahnqiraj.rs, crates/world-core/src/world.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "Commit f9bd664b: a wipe on the Qiraji army sets TYPE_RAJAXX to FAIL and stops the wave clock."
+   },
+   {
+    "id": "DEEP_W4_raids#F32",
+    "test": "content ruins_of_ahnqiraj::tests::buru_spreads_creeping_plague_only_after_his_transform",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/ruins_of_ahnqiraj.rs",
+    "summary": "Commit f9bd664b: Buru casts Creeping Plague only after his 20% transform."
+   },
+   {
+    "id": "DEEP_W4_raids#F33",
+    "test": "content ruins_of_ahnqiraj::tests::ossirians_sand_vortices_roam_the_arena",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/ruins_of_ahnqiraj.rs",
+    "summary": "Commit f9bd664b: Ossirian's Sand Vortex tornadoes now move around the arena."
+   },
+   {
+    "id": "DEEP_W4_raids#F40",
+    "test": "content zulgurub::tests::the_zealots_stay_down_once_thekal_rises_for_his_tiger_phase",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/zulgurub.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "Commit 72450cb9: Thekal's Zealots no longer resurrect once his Tiger phase starts."
+   },
+   {
+    "id": "DEEP_W4_raids#F41",
+    "test": "content zulgurub::tests::mandokir_levels_up_on_player_kills_only",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/zulgurub.rs",
+    "summary": "Commit 72450cb9: Mandokir's 3-kill level-up and Chained Spirit revive count player kills only."
+   },
+   {
+    "id": "DEEP_W4_raids#F34",
+    "test": "content temple_of_ahnqiraj::tests::veklor_holds_range_and_bursts_only_a_raider_in_his_face",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs",
+    "summary": "Commit 30881af9: Vek'lor keeps a 40-yd attack distance and casts Arcane Burst only when a raider is in melee range."
+   },
+   {
+    "id": "DEEP_W4_raids#F35",
+    "test": "content temple_of_ahnqiraj::tests::a_giant_claw_tentacle_ruptures_and_tremors_once",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs",
+    "summary": "Commit 30881af9: the Giant Claw Tentacle casts Giant Ground Rupture once and Ground Tremor once."
+   },
+   {
+    "id": "DEEP_W4_raids#F36",
+    "test": "content temple_of_ahnqiraj::tests::every_entangle_spawns_its_alcoves_hatchlings",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs, crates/content/src/lib.rs",
+    "summary": "Commit 30881af9: ported spell_entangle_fankriss. Entangle now spawns Vekniss Hatchlings in the victim's alcove."
+   },
+   {
+    "id": "DEEP_W4_raids#F37",
+    "test": "content temple_of_ahnqiraj::tests::ouro_surfaces_under_the_first_dirt_mound",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 30881af9: Ouro re-emerges under the first roaming Dirt Mound."
+   },
+   {
+    "id": "DEEP_W4_raids#F38",
+    "test": "content temple_of_ahnqiraj::tests::the_survivors_run_to_the_consumed_royal_before_they_heal",
+    "red_seen": true,
+    "files": "crates/content/src/kalimdor/temple_of_ahnqiraj.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "Commit 30881af9: in the Bug Trio, the survivors run to the consumed bug and pause before they heal and re-engage."
+   },
+   {
+    "id": "DEEP_W4_raids#F14",
+    "test": "content molten_core::tests::majordomo_walks_to_the_lava_as_he_summons_ragnaros",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/molten_core.rs",
+    "summary": "Commit 67626adc: after his defeat Majordomo walks from the fight spot to Ragnaros' lair."
+   },
+   {
+    "id": "DEEP_W4_raids#F11",
+    "test": "world-core a_zone_combatant_summon_charges_the_raid_and_leaves_no_loot (+ BWL egg-event test)",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/blackwing_lair.rs, crates/world-core/src/scripts.rs, crates/world-core/src/world.rs, crates/world-core/src/world/loot_state.rs, crates/world-core/src/world/summon_state.rs",
+    "summary": "Commit 219fc9bc: the Monster Generator defenders enter zone combat, drop no loot and leave corpses for only 5 s."
+   },
+   {
+    "id": "DEEP_W4_raids#F12",
+    "test": "content blackwing_lair::tests::{the_orb_of_domination_hands_razorgore_over_through_dragon_orb, possess_razorgore_exhausts_its_caster_and_shrinks_him_while_it_lasts, razorgore_drops_the_possess_visual_on_aggro_and_on_release}; world-core clicking_the_orb_of_domination_hands_the_raider_razorgores_bar (rewritten), generic_effects_tests::dragon_orb_possesses_only_for_a_rested_player",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/blackwing_lair.rs, crates/content/src/lib.rs, crates/world-core/src/world.rs, crates/world-core/src/world/generic_effects_tests.rs, crates/world-core/src/world/harness.rs, crates/world-core/src/world/testkit.rs",
+    "summary": "Commit d94248ce. The orb no longer seizes Razorgore by hand. Once Grethok is dead, the GOOBER casts its own data10 spell, Dragon Orb 19869. Its dummy casts Possess 19832, which brings the 90 s limit and SEND_EVENT 8302. New: the PossessRazorgore aura script (Mind Exhaustion and the Dragon Orb shrink on apply; the visual and the shrink removed on remove), and event_razorgore_possess (8302), where the orb trigger casts the visual and the event is consumed as upstream does. Razorgore drops the visual on aggro and on release. His Calm Dragonkin and Destroy Egg possess bar is now named per life through ScriptCtx::set_charmed_spells. Removed the EventCtx::possess and possess_with_bar bypass. The report-#92 engine test was rewritten to walk the real chain (goober, 19869, 19832 script target, MOD_POSSESS, SMSG_PET_SPELLS). Mutation check: removing the charmed_spell_bar arm makes both bar tests fail."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "DEEP_W4_raids#F10",
+    "reason": "Already fixed before this batch, in commit 100df29a, an ancestor of 581504e9. crates/world-core/src/world/generic_effects.rs:389 has `22276 => self.reroll_self_buff(caster, [22277..22281])` and :444 has `23173 => self.brood_affliction(caster)` (afflictions plus Chromatic Mutation). No code changed."
+   },
+   {
+    "id": "DEEP_W4_raids#F13",
+    "reason": "Already fixed before this batch, in commit bcddb13d (an ancestor of 581504e9), then carried through 100df29a. crates/content/src/lib.rs:992 binds `23_138 => eastern_kingdoms::molten_core::GateOfShazzrah`, which does the random-player 23139 teleport, the threat reset and Arcane Explosion, with a test at molten_core.rs:~2617. No code changed."
+   },
+   {
+    "id": "DEEP_W4_raids#F39",
+    "reason": "Not a real divergence. Upstream `UnitAI::AttackClosestEnemy` (UnitAI.cpp:863-888) scans only the summon's OWN threat list. A Dream Fog that was just created through EffectSummonGuardian (SpellEffects.cpp:2817-2990) has an empty threat list when JustSummoned runs, so the call reaches AttackStart(nullptr) and does nothing. The fog is a GUARDIAN_PET, so CreatureAISelector.cpp:52-57 gives it GuardianAI. That AI follows the owner (JustRespawned \u2192 RequestFollow) and assists through AttackStart(owner->getAttackerForHelper()) while the owner is in combat (GuardianAI.cpp:55-70). The port does the same: summon_guardian registers guardian_owner and a follow (world.rs ~51359), and tick_guardians (world.rs ~52275) ports the GuardianAI assist arm. begin_attack has no UNINTERACTIBLE gate on the attacker, so the fog does engage. No code changed."
+   }
+  ],
+  "new_gaps": [
+   "world-core tick_guardians (crates/world-core/src/world.rs ~52300) does not match upstream's `owner->getAttackerForHelper()` order. Upstream picks the owner's own victim first, then the first unit in m_attackers. The port picks whichever melee fight it reaches first whose target is the owner, so a guardian can assist against a different attacker than upstream would.",
+   "content: `SPELL_POSSESS` (19832) in blackwing_lair.rs is now #[cfg(test)]-only. The dbscripts_on_event 8302 rows (90 s: remove 23014, cast 23958) are deliberately suppressed, because upstream's event_razorgore_possess returns true. If a DB generation expects those rows to run, it will diverge."
+  ],
+  "checks": "All six checks passed at d94248ce: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo clippy -p world-core --no-default-features --all-targets -- -D warnings`, `cargo nextest run --workspace` (6648 passed, 205 skipped, 0 failed), `typos`, and `ast-grep scan` (exit 0). Clippy first flagged two doc_markdown errors, in zulgurub.rs:2332 and ruins_of_ahnqiraj.rs:2127, both introduced by earlier commits on this branch. They are fixed in commit ebf59edc. All commits are SSH-signed (git %G? = G)."
+ },
+ {
+  "branch": "fix/deep-maj-b5-world",
+  "head": "163d7510",
+  "fixed": [
+   {
+    "id": "DEEP_W6_world_content#F6",
+    "test": "conditions::tests::and_or_conditions_honour_their_optional_third_and_fourth_parts",
+    "red_seen": false,
+    "files": "crates/world-core/src/conditions.rs",
+    "summary": "Commit 6898aff4, from the interrupted run. CONDITION_AND/OR now evaluate their optional value3/value4 operands. Re-verified green at HEAD. The red run was not repeated in this session."
+   },
+   {
+    "id": "DEEP_W6_world_content#F7",
+    "test": "world::loot_state tests dead_far_and_threat_holding_members_own_the_corpse_as_upstream, a_far_member_on_the_threat_list_at_the_kill_owns_the_corpse",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/loot_state.rs, crates/world-core/src/world.rs",
+    "summary": "Commits 32d1b1f7 and 8a0077cf. The corpse owner set now follows IsEligibleForLoot: dead members, the dungeon distance waiver and threat holders are all handled. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W6_world_content#F8",
+    "test": "world::loot_state::loot_owner_tests::need_follows_every_can_use_item_requirement",
+    "red_seen": false,
+    "files": "crates/world-core/src/loot.rs, crates/world-core/src/world/loot_state.rs",
+    "summary": "Commits 89f19e9a and ee4c5ec1. Need-before-greed now greys Need on every CanUseItem requirement: level, skill (effective value), spell, class and race. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W6_world_content#F9",
+    "test": "a_suffixed_drop_shows_and_keeps_the_property_rolled_with_the_loot, a_roll_window_shows_the_drops_property",
+    "red_seen": false,
+    "files": "crates/wire/src/server/loot.rs, crates/world-core/src/{loot.rs,entities/item.rs,entities/player/load.rs,world.rs,world/loot_state.rs}",
+    "summary": "Commit bb691cfd. Random properties are rolled when the loot is generated and carried through the loot and roll windows to the stored item. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W6_world_content#F10",
+    "test": "round_robin_rotates_in_group_order_whoever_taps, an_ineligible_member_loses_the_turn_to_the_next_one",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/loot_state.rs, crates/world-core/src/world/group_state.rs",
+    "summary": "Commit cf5c27d4. Round robin now walks the group's member slots instead of a killer-relative owner list. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W6_world_content#F11",
+    "test": "a_quest_drop_the_current_looter_cannot_see_is_open_to_the_other_owners",
+    "red_seen": false,
+    "files": "crates/world-core/src/loot.rs, crates/world-core/src/world.rs, crates/world-core/src/world/loot_state.rs",
+    "summary": "Commit 4f10e19a. currentLooterPass is modelled: a quest or conditional drop the round-robin looter cannot see is open to the other owners. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W6_world_content#F12",
+    "test": "a_roll_winner_with_full_bags_keeps_the_item_reserved",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/loot_state.rs",
+    "summary": "Commit 77e1d983. A roll winner whose bags are full keeps the item reserved, as in GroupLootRoll::Finish. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W6_world_content#F13",
+    "test": "quests::tests::an_each_of_group_successor_waits_for_every_member, an_active_each_of_group_successor_needs_every_member_in_the_log",
+    "red_seen": false,
+    "files": "crates/world-core/src/quests.rs",
+    "summary": "Commit 59531d63. The each-from-all branch of SatisfyQuestPreviousQuest is ported, so a negative exclusive group gates its successor on every member. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W6_world_content#F14",
+    "test": "breadcrumb_chains_reach_every_target_and_loops_are_cut, a_breadcrumb_follows_its_target_and_holding_it_bars_the_target, the_quest_breadcrumb_column_decodes_against_the_live_schema",
+    "red_seen": false,
+    "files": "crates/world-core/src/{quests.rs,world.rs,world/map_data_reads.rs,world/questgiver_ops.rs}",
+    "summary": "Commits 28d5961c and 64b499bb (a clippy while-let). Breadcrumb quests are ported: SatisfyQuestBreadcrumbQuest, SatisfyQuestDependentBreadcrumbQuests and the loader's chain/loop pass. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W6_world_content#F15",
+    "test": "skinning_needs_the_skill_and_an_orange_corpse_can_fail",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 402062f2. The skinning arm of CheckCast is ported: the skill gate plus the orange-difficulty failure roll. Green at HEAD. Commit 23ecb4a8 applies the cargo fmt these earlier commits had missed."
+   },
+   {
+    "id": "DEEP_W6_world_content#F17",
+    "test": "world::tests::an_escort_abandoned_after_its_credit_leaves_the_quest_complete, a_paused_escort_does_not_check_its_players_range, a_dying_quest_follower_fails_its_leaders_group",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit d08b410e. Escort and follower failures go through a new MapState::fail_quest_for_group, a port of Player::FailQuestForGroup that fails only members whose quest is INCOMPLETE. The escort range check is skipped while the escort is paused. The SCRIPT_COMMAND_TERMINATE_COND fail path now uses the same helper."
+   },
+   {
+    "id": "DEEP_W6_world_content#F18",
+    "test": "world::tests::an_escort_counts_and_fails_the_quest_holders_whole_group, a_quest_follower_re_leads_to_a_living_groupmate",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit d08b410e. The escort (66 yd) and follower (100 yd) range checks now count the whole group, via player_or_group_within, a port of IsPlayerOrGroupInRange/CheckForGroup. FollowerAI hands the lead to a living groupmate in range when the leader dies (follower_leader, a port of GetLeaderForFollower). Failures reach every member of the group."
+   },
+   {
+    "id": "DEEP_W6_world_content#F19",
+    "test": "world::tests::a_questless_escort_is_never_range_checked",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit d08b410e. The escort range block is now gated on m_questForEscort (quest != 0), as upstream does. Windsor, Rowe, the sprite darters and the other quest-less escorts are no longer tethered or despawned. clear_escort_quest (QuestEnd) now also ends the tether."
+   },
+   {
+    "id": "DEEP_W6_world_content#F16",
+    "test": "world::tests::an_instant_respawn_escort_stands_back_up_when_its_path_ends",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/escort_state.rs, crates/world-core/src/scripts.rs, 25 content files",
+    "summary": "Commit 163d7510. New pub EscortStart {run, instant_respawn} plus Escort.instant_respawn. end_escort_despawn brings the creature back on the next tick (despawn_creature_respawn_now, which despawn_and_respawn now also uses). Every upstream instantRespawn caller is carried over: Keeshan, Kanati, Feero, Ogron, Phizzlethorpe, Kinelory, Ranshalla, Dorius, Slim Jahn, Rowe, the Defias Traitor, Rocknot and Phalanx. Daphne's wp17 DoEndEscort is also added. start_escort_for, send_start_escort and MapEffect::StartEscort take the flags, and the BRD Phalanx test was updated to match. Red was confirmed by mutating the fix out."
+   },
+   {
+    "id": "DEEP_W6_world_content#F20",
+    "test": "world::tests::a_running_escort_runs_its_legs",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/escort_state.rs, 25 content files",
+    "summary": "Commit 163d7510. Escort start sets the default gait (creature_runs_ooc, as SetWalk(!run) does). Every escort leg goes through escort_move_leg, which uses creature_move_point_gait at the creature's walk or run speed, so ScriptCtx::set_escort_run (SetRun) and SCRIPT_COMMAND_SET_RUN take effect on the legs that follow. Every Start(true) site and every SetRun call is carried over: Torek, Feero, Daphne, the Traitor, Wizzlecrank, Volcor stealth, Therylune, Arei, Remulos, Belnistrasz, Morokk, the darters, Rowe, Tirion, the Scarlet Trainee, the Garments patients, Phizzlethorpe, Kinelory, Hurley, Rinji, Adamant, Galen, Slim Jahn, Melizza, Ogron and the Disciple of Naralex. Stale 'run flag is cosmetic' comments are removed. Red was confirmed by mutating the fix out."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "arathi_highlands.rs KineloryAi waypoint 19: upstream also does m_creature->SetFacingToObject(player) (arathi_highlands.cpp:176-177); Rust omits the facing.",
+   "desolace.rs MelizzaBrimbuzzleAi finish step: upstream calls m_creature->ClearTemporaryFaction() before SetRun/unpause (desolace.cpp:376); Rust keeps the escort faction to the end of the path.",
+   "westfall.rs DaphneStilwellAi: upstream QuestAccept says SAY_DS_START before Start (westfall.cpp:318-322); Rust starts the escort with no line.",
+   "swamp_of_sorrows.rs GalenGoodwardAi: upstream resets the cage (ResetDoorOrButton) in WaypointReached(1) (swamp_of_sorrows.cpp:92-94); Rust opens it with use_door in waypoint_start(1). Worth checking whether the cage ever closes again.",
+   "Escort range checks use horizontal_distance with no bounding radii; upstream IsWithinDistInMap is 3D and adds both bounding radii (small edge-of-range divergence, pre-existing).",
+   "FollowerAI re-lead: like upstream, a new leader only rebinds m_leaderGuid; the follow generator keeps trailing the dead leader until a RETURNING re-arm. STATE_FOLLOW_RETURNING / POINT_COMBAT_START are not modelled in tick_quest_followers.",
+   "The Defias Traitor's ForcedDespawn(3000, onlyAlive) at wp94 versus his instant respawn: Rust despawns after 3 s on the normal timer if that fires before the path-end wait finishes. Upstream ordering is ambiguous (see F16 refutation note)."
+  ],
+  "checks": "All green at HEAD 163d7510, run across the whole workspace: cargo fmt --check passes, cargo clippy --workspace --all-targets -D warnings is clean, cargo clippy -p world-core --no-default-features --all-targets -D warnings is clean, cargo nextest run --workspace gave 6652 passed and 206 skipped, typos and ast-grep scan are clean, and cargo run -p docgen -- --check is clean. Every commit is SSH-signed via the given agent socket. F6-F15 were committed by the interrupted run; this session confirmed only that they build and pass at HEAD, so red_seen is false for them. For F16-F20 the new tests failed on the assertion before the fix, by a direct red run for F17-F19 and by mutating the fix out for F16/F20."
+ },
+ {
+  "branch": "fix/deep-maj-b5-lifecycle",
+  "head": "bccdba6d",
+  "fixed": [
+   {
+    "id": "DEEP_W7_character_lifecycle#F1",
+    "test": "world::lifecycle_tests::a_body_revived_before_release_is_unrooted",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/resurrect_ops.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 825c85e6, from the earlier run. A body revived before release now gets SMSG_FORCE_MOVE_UNROOT. The test is green at HEAD; I did not see it fail in this resumed session."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F2",
+    "test": "world::lifecycle_tests::a_fall_is_logged_and_a_fall_death_costs_durability",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit c7d478be, from the earlier run. A fall is now EnvironmentalDamage(DAMAGE_FALL): it sends ENVIRONMENTALDAMAGELOG, and a fall death costs durability. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F3",
+    "test": "world::lifecycle_tests::falling_out_of_the_world_releases_to_the_graveyard",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit c7d478be, from the earlier run. Falling below z=-500 now kills, logs and releases a living player, and repops a ghost. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F4",
+    "test": "entities::graveyard_db a_dungeon_ghost_goes_to_the_link_nearest_the_instance_entrance",
+    "red_seen": false,
+    "files": "crates/world-core/src/entities/graveyard_db.rs, crates/world-core/src/world/instance.rs, crates/world-core/src/world/resurrect_ops.rs",
+    "summary": "Commit 5c0740eb, from the earlier run. A dungeon's linked graveyards are now ranked by distance to the instance entrance. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F5",
+    "test": "environment a_liquid_that_names_a_spell_applies_it_while_in_and_drops_it_on_leaving",
+    "red_seen": false,
+    "files": "crates/dbc/src/lib.rs, crates/terrain/src/lib.rs, crates/world-core/src/environment.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 45e5142c, from the earlier run. Ports the LiquidType.dbc SpellId aura (Naxxramas slime 28801). Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F6",
+    "test": "world::lifecycle_tests::a_geared_player_dings_at_full_health_and_mana",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 0e093f8f, from the earlier run. A level-up refills to the geared maximum, not the naked one. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F7",
+    "test": "world::lifecycle_tests::awards_before_a_ding_lands_neither_double_ding_nor_eat_the_carry_over",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 0e093f8f, from the earlier run. Only one XP ding is in flight at a time (pending_dings), and level-ups cascade without losing carry-over XP. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F8",
+    "test": "world::lifecycle_tests::a_max_level_hunters_pet_still_earns_kill_experience",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 078982eb, from the earlier run. A hunter pet earns its own kill XP (MaNGOS::XP::Gain(pet, victim)) separately from the owner's award. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F9",
+    "test": "world::lifecycle_tests::a_ghost_explores_nothing",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commits d9b87c75 and 6297a485 (test cleanup), from the earlier run. The dead and taxi passengers no longer discover areas. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F10",
+    "test": "world::lifecycle_tests::saved_mana_survives_entering_the_world_with_its_bonuses",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit c2a0179a, from the earlier run. Saved power is no longer cut to the naked maximum at load. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F11",
+    "test": "world::lifecycle_tests::logging_out_dead_releases_the_spirit",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/resurrect_ops.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit d55f3dda, from the earlier run. Logging out dead before release now releases the spirit and saves a ghost at its graveyard. Green at HEAD."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F13",
+    "test": "world::lifecycle_tests::a_short_near_teleport_keeps_combat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 56854269. New near_teleport_player (Unit::NearTeleportTo) treats a hop under 100 yd as TELE_TO_NOT_LEAVE_COMBAT, so combat_stop is skipped. Switched to it: chairs, same-map TELEPORT_UNITS, TeleUnitsFaceCaster, LeapForward, Stuck, .go warp and both ScriptCtx hops (upstream NearTeleportTo). Plain TeleportTo callers are unchanged."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F14",
+    "test": "world::lifecycle_tests::a_same_map_teleport_stores_a_pet_left_behind",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 56854269. The near arm of TeleportTo now breaks an outgoing charm left more than 100 yd behind (IsWithinDist3d, which includes combat reach) and temporarily unsummons a pet left more than 50 yd behind. The existing teleport-ack resummon brings the pet back."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F15",
+    "test": "world::lifecycle_tests::a_mount_carried_into_a_no_mount_dungeon_comes_off",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 9235e36b. enter() now runs worldport_arrival for every non-login entry. On a dungeon with mount_allowed=0 it removes SPELL_AURA_MOUNTED (HandleMoveWorldportAckOpcode + Map::IsMountAllowed). A fresh login keeps the mount, as upstream does."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F16",
+    "test": "world::lifecycle_tests::arriving_in_a_pvp_enforced_area_is_honorless",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/harness.rs, crates/world-core/src/auras.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 9235e36b. Honorless Target (2479) is now cast in a PvP-enforced area at three points: the worldport arrival, a near-teleport ack that changed zone (new teleport_zone_changed set filled when the teleport is ordered), and land_taxi. Also corrected the AURA_NO_PVP_CREDIT doc comment, which described a spirit-healer cast that does not exist."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F17",
+    "test": "world::lifecycle_tests::a_dungeon_door_waits_for_the_live_copy_rungs, world::lifecycle_tests::the_champions_hall_refuses_a_low_rank",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/area_lock.rs, crates/world-core/src/world/harness.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit aafd6418. The honour-hall rank rung (2527/2532) now runs on the map. A non-GM entering a dungeon or raid asks the registry for the full ladder (WorldCommand::AreaTriggerLock -> area_lock::transfer_lock_status, no forceAllChecks), which covers INSTANCE_IS_FULL, ZONE_IN_COMBAT and HAS_BIND. The answer comes back as MapCommand::AreaTriggerLocked, so the map never blocks on the registry. Refusals are reported as SendTransferAbortedByLockStatus does. Seven existing entrance tests now call the new harness helper admit_dungeon_doors to answer the registry."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F18",
+    "test": "world::lifecycle_tests::a_flight_master_refuses_the_mounted_and_the_shapeshifted",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/taxi_state.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/bot_ops.rs, crates/world-core/src/world/bot_travel_exec.rs, bin/vanilla-world/src/server.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit a4ab9ce6. A flight-master activation now refuses: logging out (BUSY; the session passes logout.pending through ActivateTaxi), client control lost (silent), mounted (ALREADY_MOUNTED), a disallowed mount form (SHAPESHIFTED), and casting (BUSY). On success it runs CombatStop and TradeCancel. is_in_disallowed_mount_form was moved out of the mount cast check so both share it. Bots now dismount and drop a refused form before using a flight master, as playerbot TaxiAction does."
+   },
+   {
+    "id": "DEEP_W7_character_lifecycle#F12",
+    "test": "world::lifecycle_tests::a_reloaded_aura_keeps_its_charges_stacks_and_shield",
+    "red_seen": true,
+    "files": "crates/db/migrations/characters/0091_character_aura_loaded_state.sql, crates/world-core/src/auras.rs, crates/world-core/src/entities.rs, crates/world-core/src/entities/player/auras.rs, crates/world-core/src/world.rs, crates/world-core/src/world/aura_state.rs, crates/world-core/src/world/lifecycle_tests.rs, tools/dbtool/src/migrate/chars.rs",
+    "summary": "Commit bccdba6d. Migration 0091 adds nullable stacks, charges and amount1..3 to character_aura; the orchestrator may need to renumber it. These are written at apply, by the periodic save and by the map-leave snapshot (new aura_save_snapshot), and restored on relog and far teleport through ActiveAura::set_loaded_state, with upstream's clamps. Queries are now runtime queries because .sqlx is frozen. The SQL was checked against the live schema inside a rolled-back transaction; no live-DB test was added. dbtool migrate-players now carries stackcount, remaincharges and basepoints into the new columns."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "SPELL_EFFECT_SEND_TAXI flights never start (e.g. 27998 Flight Path). The effect queues MapCommand::ActivateTaxi with npc = ObjectGuid::default(), but taxi_state::activate_taxi first calls npc_if_can_interact(player, npc, FLIGHTMASTER), which returns false for a null npc, so the activation returns silently. The upstream cast/script arm of ActivateTaxiPathTo is also unported: it removes SPELL_AURA_MOUNTED and a disallowed form, interrupts other spells, and makes the flight free (AddRoutes(..., !spellid)).",
+   "Flaky test world::aura_state::tests::a_heartbeat_resist_spell_memorises_its_resist_side: it failed 2 of 6 isolated runs here. Its real execute_cast against a level-63 mob has a 17% resist chance, so on a resist the root never lands and heartbeat_resist is None. Unrelated to this branch.",
+   "Reloaded periodic auras restart their tick count. Upstream Aura::SetLoadedState sets m_periodicTick = maxticks - remaining/period. The port's reapply leaves tick_count at 0, so for example a Curse of Agony reloaded mid-cast replays its low-damage early ticks.",
+   "Upstream Player::TeleportTo runs the lock ladder for every far teleport to a non-battleground map, using GetMapEntranceTrigger when no trigger is given (summons, scripted and GM-less teleports). The port runs it only for area-trigger portals (now with live-copy rungs) and at login, and never re-runs it at the worldport ack.",
+   "Stale doc comment in reapply_stored_auras (world.rs): its DIVERGENCE note says character_aura is keyed (character_guid, spell), but since migration 0078 the key is (character_guid, spell, caster_guid)."
+  ],
+  "checks": "All passed at HEAD bccdba6d, with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-4 and SQLX_OFFLINE=true:\n- cargo fmt --check\n- taplo fmt --check\n- cargo clippy --workspace --all-targets -- -D warnings\n- cargo clippy -p world-core --no-default-features --all-targets -- -D warnings\n- cargo nextest run --workspace: 6649 passed, 205 skipped\n- typos and ast-grep scan: clean\n- cargo run -p docgen -- --check: clean\n\nEach new test (F12-F18) was seen failing on its assertion by patching the fix out, then restored. F1-F11 were committed in the earlier interrupted run; their tests are green at HEAD, but I did not watch them fail this session. All commits are SSH-signed. Migration 0091_character_aura_loaded_state.sql is new: the orchestrator may need to renumber it at merge."
+ }
+]

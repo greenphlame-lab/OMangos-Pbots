@@ -1,0 +1,98 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..35d1776b 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -44206,6 +44206,10 @@ impl MapState {
+                 }
+             });
+         }
++        // Every successful reset — free, GM or paid — ends with the pet put away, which takes its
++        // talent-derived auras with it. upstream: classic/src/game/Entities/Player.cpp
++        // `Player::resetTalents` (:3801-3803) `RemovePet(PET_SAVE_REAGENTS)`.
++        self.save_and_dismiss_pet(player_guid);
+         true
+     }
+ 
+@@ -126316,6 +126320,82 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// A successful talent reset ends with the player's pet removed, which also strips any
++    /// talent-derived auras it carried.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::resetTalents` (:3801-3803)
++    /// `RemovePet(PET_SAVE_REAGENTS); return true;`
++    #[tokio::test]
++    async fn a_talent_reset_removes_the_players_pet() {
++        // Arrange: a level-10 hunter with one talent rank, gold to pay, a pet out, at a hunter
++        // trainer.
++        let mut fixture = TestMap::new().with_dbc(|dbc| {
++            dbc.push_talent_tab(1, 1 << 2);
++            dbc.push_talent(1, 1, [101, 0, 0, 0, 0]);
++        });
++        let hunter = fixture.spawn_player(|player| {
++            player.class = 3;
++            player.level = 10;
++            player.money = 1_000_000;
++            player.spells = vec![101];
++            player.used_talent_count = 1;
++        });
++        let trainer = fixture.spawn_creature(|creature| {
++            creature.npc_flags = npcflag::TRAINER;
++            creature.trainer_type = 0;
++            creature.trainer_class = 3;
++        });
++        let wolf = fixture.spawn_creature(|creature| creature.level = 10);
++        let now = Instant::now();
++        fixture.map().sim.controlled.insert_active_pet(
++            wolf,
++            pets::Controlled {
++                owner: hunter,
++                command: pets::COMMAND_FOLLOW,
++                react: pets::REACT_DEFENSIVE,
++                spells: Vec::new(),
++                autocast: Vec::new(),
++                teach: Vec::new(),
++                spells_disabled_until: now,
++                next_follow_at: now,
++                next_happiness_at: now,
++                next_loyalty_at: now,
++                next_focus_at: now,
++                last_attack_command_at: None,
++                stay_pos: None,
++                mode_flags: pets::mode::DEFAULT,
++                name_timestamp: 0,
++                aspect: pets::Aspect::HunterPet(pets::HunterPet {
++                    pet_number: 1,
++                    name: "Wolf".to_owned(),
++                    level: 10,
++                    experience: 0,
++                    loyalty_level: 1,
++                    loyalty_points: 0,
++                    xp_for_next_loyalty: 0,
++                    training_points: 0,
++                    happiness: 0,
++                    created_by_spell: 0,
++                    renamed: false,
++                    focus: 0,
++                }),
++            },
++        );
++
++        // Act
++        fixture.map().talent_wipe_confirm(hunter, trainer);
++
++        // Assert
++        assert!(
++            !matches!(fixture.map().sim.map.get(hunter), Some(Entity::Player(p)) if p.spells.contains(&101)),
++            "the reset itself went through"
++        );
++        assert_eq!(
++            fixture.map().sim.controlled.active_pet_of(hunter),
++            None,
++            "upstream's resetTalents ends with RemovePet(PET_SAVE_REAGENTS)"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

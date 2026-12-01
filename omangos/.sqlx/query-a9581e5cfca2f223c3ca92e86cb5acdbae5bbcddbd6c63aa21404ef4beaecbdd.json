@@ -1,0 +1,208 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ci.bag, ci.slot, ii.item_guid, ii.entry, ii.stack_count, ii.durability,\n                  ii.temp_enchant_id, ii.temp_enchant_expires_at, ii.perm_enchant_id,\n                  ii.randomprop_id, ii.dyn_flags, ii.duration AS \"duration?\",\n                  ii.creator_guid AS \"creator_guid?\", ii.item_text_id,\n                  cg.owner_guid AS \"gift_creator?\", cg.entry AS \"gift_entry?\"\n           FROM vanilla.character_inventory ci\n           JOIN vanilla.item_instance ii ON ii.item_guid = ci.item_guid\n           LEFT JOIN vanilla.character_gifts cg ON cg.item_guid = ii.item_guid\n           WHERE ci.owner_guid = $1\n           ORDER BY ci.bag, ci.slot",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bag",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_inventory",
+            "name": "bag"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "slot",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_inventory",
+            "name": "slot"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "item_guid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "item_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "stack_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "stack_count"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "durability",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "durability"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "temp_enchant_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "temp_enchant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "temp_enchant_expires_at",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "temp_enchant_expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "perm_enchant_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "perm_enchant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "randomprop_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "randomprop_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "dyn_flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "dyn_flags"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "duration?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "duration"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "creator_guid?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "creator_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "item_text_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.item_instance",
+            "name": "item_text_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "gift_creator?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_gifts",
+            "name": "owner_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "gift_entry?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.character_gifts",
+            "name": "entry"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a9581e5cfca2f223c3ca92e86cb5acdbae5bbcddbd6c63aa21404ef4beaecbdd"
+}

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT itemid, amount FROM vanilla.playercreateinfo_item WHERE race = $1 AND class = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "itemid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.playercreateinfo_item",
+            "name": "itemid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "amount",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.playercreateinfo_item",
+            "name": "amount"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b866c0a47c182c93321e94100e14cf8c44d646e31b2d0e6b32582bfb4649ea37"
+}

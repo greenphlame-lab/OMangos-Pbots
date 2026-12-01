@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, target_map, target_position_x, target_position_y, target_position_z, target_orientation FROM vanilla.spell_target_position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_target_position",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "target_map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_target_position",
+            "name": "target_map"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "target_position_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_target_position",
+            "name": "target_position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "target_position_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_target_position",
+            "name": "target_position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "target_position_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_target_position",
+            "name": "target_position_z"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "target_orientation",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_target_position",
+            "name": "target_orientation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1c6f30e898b5020199bb31ef736a288ad829a7daf8c52097a6d9323913738e5c"
+}

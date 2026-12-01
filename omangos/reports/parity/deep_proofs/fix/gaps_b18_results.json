@@ -1,0 +1,227 @@
+[
+ {
+  "branch": "fix/deep-gap18-mirror-b",
+  "head": "c4c40f7a",
+  "fixed": [
+   {
+    "id": "MIRROR world.rs:88537 (GetResurrectionSpellId prio guard)",
+    "test": "a_soulstone_outranks_a_twisting_nether_proc",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "This is a real bug. With a Soulstone guard of prio<2 and no guard on Twisting Nether, every 10% Twisting Nether roll beat the Soulstone. Fixed by guarding the Soulstone arm with prio<3 and Twisting Nether with prio<2. New entry U?? (A Twisting Nether proc beats a Soulstone). Commit 497e445a."
+   },
+   {
+    "id": "MIRROR world.rs:96503 (_CanStoreItem over-MaxCount underflow)",
+    "test": "a_grant_to_a_player_already_past_max_count_is_cant_carry_more",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "A player already over MaxCount was refused with INVENTORY_FULL. The store now refuses with TOO_MANY (CANT_CARRY_MORE) whenever the shortfall is at least the request. New entry U?? (A player already over an item's carry limit is told the bags are full). Commit 497e445a."
+   },
+   {
+    "id": "MIRROR world.rs:98772 (HandleAuraWaterWalk unconditional remove)",
+    "test": "a_fading_water_walk_keeps_a_ghost_or_a_second_water_walk_afloat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "When water walking fades, the unit now lands only if no other water-walk aura and no ghost aura is left. A ghost no longer sinks. New entry U?? (A fading Water Walking sinks a ghost). Commit 497e445a."
+   },
+   {
+    "id": "MIRROR world.rs:99369 (school immunity flag purge on remove)",
+    "test": "a_school_immunity_ending_does_not_drop_the_flag",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "The INVULNERABILITY_BUFF_CANCELS purge now runs on apply only, matching vmangos and the purge next to it. The test was green against the first fixture (a passive aura cannot be interrupted). After rewriting it to use book.apply, I confirmed it fails against the mutant. New entry U?? (A school immunity drops the flag again when it ends). Commit 497e445a."
+   },
+   {
+    "id": "MIRROR world.rs:99412 (banish UNIT_STAT_ISOLATED raw bit)",
+    "test": "a_unit_stays_isolated_while_any_banish_holds_it",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Isolation is now cleared only when no banish school-immunity aura is left. New entry U?? (The first of two banishes to fall ends the isolation). Commit 497e445a."
+   },
+   {
+    "id": "MIRROR world.rs:119570 (untapped in-combat creature tapped for all)",
+    "test": "an_untapped_creature_is_grey_to_nobody",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "The TapView field is now tapped_by_other (HasLootRecipient && !IsTappedBy), with a new MapState::tapped_by_other. Untapped creatures, whether fighting or dead, are not grey to anyone, as in vmangos. I flipped the four existing pure-function assertions to the renamed field; their meaning is unchanged. New entry U?? (An untapped creature in combat is grey to everyone). Commit 497e445a."
+   },
+   {
+    "id": "MIRROR world.rs:92829 (spellcaster GO_FLAG_LOCKED dead arm)",
+    "test": "a_partyonly_spellcaster_serves_only_its_conjurers_group_and_dies_with_its_charges (existing, pins the despawn)",
+    "red_seen": false,
+    "files": "crates/world-core/src/world.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "This is an upstream bug, but the port never mirrored it: its synchronous despawn on the last charge already does what the lock was meant to do, so I changed no code. I reworded the comment and documented the bug as U?? (A spent Lightwell is never locked). Commit 497e445a."
+   },
+   {
+    "id": "GAP-wetlands slim_yields exactly-lethal off-by-one",
+    "test": "slim_surrenders_below_a_fifth_or_on_a_lethal_blow (renamed from ..._overshooting_blow, which pinned the strict >)",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/wetlands.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "Changed the check to damage >= health and extended U124 with the wetlands.cpp:141 site. Commit 70388297."
+   },
+   {
+    "id": "GAP-damage shields run through absorb/split",
+    "test": "a_damage_shield_is_not_absorbed",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "reflect_damage_shields now puts the attacker under damage_split_guard for the bite, so the attacker's absorb, mana shield and split passes are skipped. This matches upstream's commented-out CalcAbsorbResist and SPELL_DAMAGE_SHIELD (vmangos agrees). Commit 013407a6."
+   },
+   {
+    "id": "GAP-environmental resist for lava/slime",
+    "test": "lava_and_slime_are_resisted_but_a_bonfire_is_not",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Added environmental_resist, which rolls a partial resist for LAVA (fire) and SLIME (nature) and applies negative resistance as extra damage. Lava now returns early for a fire-immune player. The resist is carried in SMSG_ENVIRONMENTALDAMAGELOG. DAMAGE_FIRE still gets no resist, as upstream. Commit c4c40f7a."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "MIRROR battlegrounds.rs:6751 (AV map-completion bonus)",
+    "reason": "This site is not a mirror. Upstream BattleGroundAV.cpp:413-417 already pays GetBonusHonorFromKill(m_honorMapComplete), the port follows it, and the comment already withdraws the earlier suspicion. Test the_av_map_completion_bonus_pays_kill_equivalents_not_raw_honor pins it. No change."
+   },
+   {
+    "id": "GAP-Seal of the Crusader double reduction (U31 aside)",
+    "reason": "Already fixed at this HEAD. crates/content/src/spells/paladin.rs SealOfTheCrusader applies the curve once and does not port the HandleAuraDummy m_modAttackBaseDPSPct /= 1.4 arm. U36 documents it, and world-core has no engine arm for ranks 21082/20162/20305-20308. The only change was to U31's aside, which now points to U36."
+   },
+   {
+    "id": "GAP-dealer-side AI()->DamageDeal hook",
+    "reason": "Nothing in the oracle implements this hook. UnitAI::DamageDeal is a default no-op (UnitAI.h:177), the ScriptDevAI override is commented out (sc_creature.h:97), and a grep of src/game finds no other override. Adding a CreatureScript::damage_deal that nothing overrides would be dead code with no observable effect. If a content script ever needs it, it can be added together with that script."
+   }
+  ],
+  "new_gaps": [
+   "environmental_damage sends SMSG_ENVIRONMENTALDAMAGELOG only to the player (send_raw). Upstream SendMessageToSet(data, true) broadcasts it to nearby players. The port also logs the damage before absorb, where upstream logs damage minus absorb and resist.",
+   "reflect_damage_shields deals the bite as DamageKind::Direct, so spell pushback and combat-timer arming apply. Upstream SPELL_DAMAGE_SHIELD skips InterruptOrDelaySpell (Unit.cpp:1273) and the SetInCombatWith/TriggerCombatTimer block (Unit.cpp:1215).",
+   "battlegrounds.rs:4455 still cites a 'Suspected upstream bug' (WSG m_honorEndKills is written but never read). It is outside this list and was not checked."
+  ],
+  "checks": "Focused tests: red before the fixes and green after (soulstone, MaxCount, water walk, flag purge after the fixture rewrite and a mutant run, banish, tap, env resist, damage shield, wetlands). cargo fmt --all --check passed. cargo clippy -p world-core -p content --all-targets -D warnings was clean on the final tree, and each intermediate commit (497e445a, 013407a6) passed clippy -p world-core --all-targets on its own. The full gate (workspace clippy, world-core --no-default-features clippy, bot-debug clippy and nextest, workspace nextest, typos, ast-grep scan) was still running in the background when output was forced. Only fmt had finished (pass), so the remaining gate steps are UNCONFIRMED; log at /home/cg/Code/gitea/CarlG/omangos/.claude/worktrees/wf_afae9635-775-2/.scratch/gate.log. All four commits are SSH-signed. Scratch files are in the worktree's .scratch/, which git ignores."
+ },
+ {
+  "branch": "fix/deep-gap18-mirror-a",
+  "head": "16c6d03fe25e28758739b96c2018028a188082b3",
+  "fixed": [
+   {
+    "id": "MIRROR-server.rs:1490 (refused logout keeps countdown stun)",
+    "test": "vanilla-world server::tests::a_refused_request_releases_the_stun_of_the_countdown_it_disarms",
+    "red_seen": true,
+    "files": "bin/vanilla-world/src/server.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "d4c85dfc. Real bug: HandleLogoutRequestOpcode's cantLogout arm disarms the countdown with LogoutRequest(0) but never calls SetStunnedByLogout(false), so the player stays sat, rooted and stunned. vmangos has the same omission. LogoutAction::Denied now carries release_stun (true when a countdown was pending), and the session calls set_logout_stun(false). The existing refusal tests now assert release_stun:false, and the cancel test's doc no longer says cancel is the only exit. New entry: U?? 'A refused logout leaves the countdown's stun in place'."
+   },
+   {
+    "id": "MIRROR-npc.rs:1647 (vendor count uint8 wrap)",
+    "test": "world-core npc::tests::a_full_vendor_list_counts_every_row",
+    "red_seen": true,
+    "files": "crates/world-core/src/npc.rs, crates/world-core/src/world/gm_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "f5019a99. VendorItemData::GetItemCount returns uint8, so a 256-row list counts as 0 and IsVendorItemValid's too-many-items gate lets the list grow without bound. vendor_item_counts now returns the real lengths, and the gate sums them with saturation. New entry: U?? 'A full vendor list counts as empty'."
+   },
+   {
+    "id": "MIRROR-scourge_invasion.rs:812 (HasMinion ignores range)",
+    "test": "content world_scripts::scourge_invasion::necropolis_tests::a_camp_counts_its_minions_across_the_whole_camp",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "3d23d8e0. HasMinion(summoner, /*range*/) always scans ATTACK_DISTANCE (5 yd), the same in vmangos, so the wave gate m_finders < HasMinion(m_creature, 60.0f) only counts minions standing on the crystal. MINION_CAMP_RANGE is now 60 yd, the range the call site names, and the locals are renamed to say 'in the camp'. New entry: U?? 'The camp's minion budget only counts minions touching the crystal'."
+   },
+   {
+    "id": "MIRROR-wetlands.rs:50 (Slim strict > lethality)",
+    "test": "content eastern_kingdoms::wetlands::tests::slim_surrenders_below_a_fifth_or_on_a_lethal_blow",
+    "red_seen": true,
+    "files": "crates/content/src/eastern_kingdoms/wetlands.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "f9290099. Same bug as Hendel's U124: damage > GetHealth() lets an exactly-lethal blow kill Slim and fail quest 1249. slim_yields now uses >=. The existing test pinned the strict >; it is updated and renamed. U124 is extended to cover wetlands.cpp:141."
+   },
+   {
+    "id": "MIRROR-backend_rust.rs:506 (player isSwimming = true default)",
+    "test": "nav backend_rust::tests::underwater_random_point_needs_a_water_column (new wading assertion)",
+    "red_seen": false,
+    "files": "crates/nav/src/backend_rust.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "ab0e2371. Real bug: GetReachableRandomPosition's TYPEID_PLAYER arm never assigns isSwimming, although Player::IsSwimming() exists (Player.h:2039). A player wading in shallow water therefore takes the underwater branch and gets no point. The port mirrored this only in the RandomMover doc, which told callers to pass true for a player; no Rust caller passes a player, so no code mirrored it and no red test was possible. The doc now asks for the mover's own MOVEFLAG_SWIMMING, and a new assertion pins that a wading mover finds a ground point in the puddle. New entry: U?? 'A wading player is treated as swimming for a random point'."
+   },
+   {
+    "id": "MIRROR-commands.rs:4105 (.list auras uninitialised auraNameId)",
+    "test": "world-core commands::tests::list_parses_its_six_leaves_with_upstream_argument_shapes (new 'list auras junk' assertion)",
+    "red_seen": false,
+    "files": "crates/world-core/src/commands.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "cee9857e. Real upstream undefined behaviour (ExtractOptUInt32's return value is ignored and the variable is uninitialised), but the port already did not mirror it and takes 0. That fix is now pinned by an assertion and documented as U?? '`.list auras` with a non-numeric filter reads an uninitialised id'. The comment now cites UPSTREAM_BUGS instead of 'Suspected upstream bug'. No red test was possible because nothing was mirrored."
+   },
+   {
+    "id": "MIRROR-cooldown_state.rs:20 (ConvertMillisecondToStr drops hours)",
+    "test": "world-core world::cooldown_state::tests::a_cooldown_readout_keeps_its_hours",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cooldown_state.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "cee9857e. Upstream takes minutes modulo an hour and prints no hour field, so a 90-minute cooldown reads '30m'. duration_str now starts with '<h>h' once a cooldown reaches an hour; anything shorter is byte-identical to upstream. New entry: U?? '`.cooldown list` drops the hours of a long cooldown'."
+   },
+   {
+    "id": "MIRROR-gm_readouts.rs:1131 (.list item guild %u unpassed)",
+    "test": "world-core world::gm_readouts::tests::the_list_item_summary_counts_no_guild_bank",
+    "red_seen": false,
+    "files": "crates/world-core/src/world/gm_readouts.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "cee9857e. mangos_string 438 has six %u but HandleListItemCommand passes five, so upstream reads a missing varargs value. The port already printed 'guild 0' (not a mirror). The line is now list_item_summary with a pinning test, the comment cites the new entry U?? '`.list item` prints an unpassed guild count', and there is no 'replicated' claim left. No red test was possible because nothing was mirrored."
+   },
+   {
+    "id": "MIRROR-battlegrounds.rs:4455 (WSG m_honorEndKills never paid)",
+    "test": "world-core world::battlegrounds::tests::a_finished_warsong_gulch_pays_both_teams_the_map_completion_bonus",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/battlegrounds.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "16c6d03f. Reset sets m_honorEndKills (2, or 4 on the weekend) and nothing reads it. AB and AV both pay a map-completion bonus to both teams. Added WSG_HONOR_MAP_COMPLETE_KILLS(_WEEKEND), wsg_map_complete_kills and BgShared::wsg_reward_map_complete. Both WSG end paths (capture win and end_premature/GM stop) now pay both teams after the winners' bonus. New entry: U?? 'Warsong Gulch never pays its map-completion honor'."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "MIRROR-backend_rust.rs:1090 (GetRandomPointInTheAir unused max_z)",
+    "reason": "Not a bug. The chosen Z is max(min_z, z), and max_z = max(z + 0.7r, min_z) is always >= that, so applying the ceiling would change nothing; the unused max_z is a dead store. Code unchanged. The comment is reworded so it no longer claims a replicated bug (commit ab0e2371)."
+   },
+   {
+    "id": "MIRROR-commands.rs:4820 (.cast ... triggered junk accepted)",
+    "reason": "Not a bug. `if (!triggered && *args) return false;` guards against a mistyped flag; words after the flag are ignored, as every chat command ignores words past its last argument. Behaviour unchanged. The triggered_suffix doc is reworded so it no longer says 'Replicated ... Suspected upstream bug' (commit cee9857e)."
+   },
+   {
+    "id": "MIRROR-wire/messages/pet.rs:315",
+    "reason": "Confirmed not a bug, as ruled in batch 17. The comment refuses to reproduce vMaNGOS's wire-layout bug ('we are not going to reproduce that bug just to match it') and does not claim the port mirrors one. Wording left unchanged."
+   }
+  ],
+  "new_gaps": [
+   "crates/world-core/src/commands.rs triggered_suffix: upstream ExtractLiteralArg(&args, \"triggered\") also accepts any PREFIX of the literal (Chat.cpp:2383-2395: `if (largs < l) l = largs; strncmp(head, lit, l)`), so `.cast self 133 t` or `trig` is a triggered cast upstream. The port accepts only the full word \"triggered\" and returns a Usage error for prefixes.",
+   "reports/parity/handlers__MiscHandler.md, DELTA_new_content_aqu_hint_scourge.md, maps__Map_object_management.md, bg__BattleGroundWS.md and the other parity reports still describe these sites as 'replicated' upstream bugs. They were not edited because they are parity tooling input; a later report refresh should mark them fixed."
+  ],
+  "checks": "All run at HEAD 16c6d03f with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-0 SQLX_OFFLINE=true:\n- cargo fmt --check: clean\n- typos: clean\n- ast-grep scan: clean\n- cargo clippy --workspace --all-targets -D warnings: clean\n- cargo clippy -p world-core --no-default-features --all-targets -D warnings: clean\n- cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings: clean\n- cargo nextest run --workspace: 7698 passed, 0 failed\n- nextest bot-debug feature set: 5505 passed, 0 failed\n- cargo test --workspace --doc: no failures\n\nEvery commit is SSH-signed (good signature verified on d4c85dfc)."
+ },
+ {
+  "branch": "fix/deep-gap18-auras",
+  "head": "48740c35",
+  "fixed": [
+   {
+    "id": "GAP-delayed-channel-unit-holders",
+    "test": "world::persistent_area_cast_tests::a_pushed_back_channel_shortens_the_holder_on_its_struck_unit",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/persistent_area_cast_tests.rs (+ struct literal updates in aura_state.rs, eventai_tests.rs, pvp_parity_tests.rs)",
+    "summary": "Commit 34d508e7. Confirmed: Spell::DelayedChannel (Spell.cpp:6866-6873) calls DelaySpellAuraHolder on every SPELL_MISS_NONE target in m_UniqueTargetInfo, but the port's spell_pushback only shortened the channel and its ground objects. SpellChannel now records `struck` (the cast's hit targets), passed through start_spell_channel. The pushback arm calls a new delay_spell_aura_holder helper (Unit::DelaySpellAuraHolder) for each struck unit with the time the channel actually lost. delay_persistent_areas now reuses the same helper."
+   },
+   {
+    "id": "GAP-per-aura-periodic-clock",
+    "test": "auras::tests::each_periodic_slot_of_a_holder_ticks_on_its_own_clock, auras::tests::a_periodic_slot_added_to_a_standing_holder_ticks_on_its_own_clock",
+    "red_seen": true,
+    "files": "crates/world-core/src/auras.rs, crates/world-core/src/world.rs, crates/world-core/src/world/{generic_effects,lifecycle_tests,aura_state,combat_math,spell_math,threat_state}.rs",
+    "summary": "Commit 20942a56. Confirmed: upstream has m_periodicTimer and m_periodicTick on each Aura (SpellAuras.cpp:289, :396-405). ActiveAura.next_tick_at and tick_count were replaced by tick_clocks: Vec<TickClock>, one clock per periodic entry. Updated to work per clock: due_ticks, add_holder_slot (the added slot starts its own clock at add time), remove_holder_slot (drops only that slot's clocks), force_periodicity, arm_power_regen and set_loaded_state (tick-count restore per Aura). ActiveAura::tick_count() now returns the first periodic slot's count. Existing force_periodicity and re-stack tests that read next_tick_at now read the clock."
+   },
+   {
+    "id": "GAP-player-caster-begin-attack",
+    "test": "world::cast_pipeline_tests::a_players_hostile_spell_hit_engages_without_starting_his_swing, world::cast_pipeline_tests::a_players_avoided_hostile_spell_engages_without_starting_his_swing, world::persistent_area_cast_tests::a_creature_entering_a_hostile_field_stands_and_engages_its_caster (assertion added)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs, crates/world-core/src/world/persistent_area_cast_tests.rs",
+    "summary": "Commit bcbd49a3. Confirmed a real divergence with a visible effect: begin_attack inserts a melee state, and the swing loop drives player melee states. So any hostile spell a player cast started a server-side auto-attack: SMSG_ATTACKSTART to onlookers, swing-not-in-range errors at range, and real melee swings once in reach. Upstream's CasterHitTargetWithSpell (Unit.cpp:6035-6041) never calls Attack(). The four sites (finish_avoiders, the damaging land arm, the power-burn arm, caster_hit_target_with_spell) now share engage_on_hostile_spell. For a self-controlled player caster it arms combat on both sides plus the PvP edges (arm_combat_for_attack) with no melee state. begin_attack is kept for creatures, pets and server-driven charmed players, and a creature target still turns on the caster."
+   },
+   {
+    "id": "GAP-per-slot-aurascript-hooks",
+    "test": "world::persistent_area_cast_tests::each_ground_slot_on_a_shared_holder_runs_its_own_apply_and_remove_hooks, world::persistent_area_cast_tests::a_unit_leaving_a_field_hears_each_slot_removed_by_default",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/aura_state.rs, crates/world-core/src/world.rs, crates/world-core/src/world/persistent_area_cast_tests.rs",
+    "summary": "Commit 48740c35. Confirmed: upstream OnApply runs from Aura::ApplyModifier for each Aura (SpellAuras.cpp:676-691). VisitHelper's AddAura+ApplyModifier(true) and RemoveSingleAuraFromSpellAuraHolder\u2192RemoveAura therefore fire it for each slot. add_persistent_area_slot now dispatches on_apply (new dispatch_aura_script_apply helper), and remove_persistent_area_slot dispatches on_remove for a slot that is not the last one. Both now carry PersistentAreaAura::Update's remove mode: Default for a unit that walked out, Expire once the object is gone. The last-slot full removal also takes that mode; it used to say Default in both cases."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "AuraScript on_apply/on_remove carry no effect index, and the holder-level apply dispatch (apply_spell_auras) runs on_apply once per holder, while upstream runs OnApply once per Aura. A holder built with two aura slots in one cast hears one apply where upstream raises two, and upstream scripts filter on aura->GetEffIndex(), which the port cannot express. A full fix needs an effect-index parameter on the hook, which touches about 45 impls in crates/content and possibly the plugin WIT.",
+   "force_periodicity applies to every periodic slot of a holder, while upstream Aura::ForcePeriodicity (SpellAuras.cpp:6206) is per Aura (per effect index). Callers cannot name the slot.",
+   "Creature::IsImmuneToSpell's template SchoolImmuneMask seems to drop a school-immune creature from a direct hostile cast before the hit roll, so the cast neither lists it as IMMUNE nor engages it. Upstream reports SPELL_MISS_IMMUNE and still runs CasterHitTargetWithSpell. Seen while writing the avoided-spell test, which uses an aura ward instead; not verified further."
+  ],
+  "checks": "All passed on HEAD 48740c35: cargo fmt --check; cargo clippy --workspace --all-targets -D warnings; cargo clippy -p world-core --no-default-features --all-targets -D warnings; cargo clippy -p playerbot -p playerbot-host -p playerbot-world -p world-core -p vanilla-world --features bot-debug --all-targets -D warnings; cargo nextest run --workspace (7699 passed, 219 skipped); the same five packages with --features bot-debug (5507 passed); typos clean; ast-grep scan exit 0. docgen --check was not run (its command was refused by the worktree guard when combined with other commands); no doc comment that feeds the generated docs was changed. All 4 commits are SSH-signed (%G? = G)."
+ }
+]

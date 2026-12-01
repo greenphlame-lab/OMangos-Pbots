@@ -1,0 +1,65 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..e8c90701 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -39860,11 +39860,15 @@ impl MapState {
+         // client-driven zone update may lag the flag itself. upstream: `Unit::CanAttack`'s
+         // player-vs-player arm (`unitPlayer->IsPvP()` / `IsPvPFreeForAll`), previously unported
+         // here — the melee gate fell through to `true`.
+-        if matches!(target_entity, Entity::Player(_)) {
++        // The arm keys on the target being player-CONTROLLED (a pet or totem reads its controlling
++        // player), not on it being a `Player`. upstream: Relations.cpp:379-408.
++        let target_player = self.controlling_player(target);
++        if target_player.is_player() {
+             return pvp_attack_admits(
+-                false, // a duel returned true above
+-                self.is_pvp_flagged(target) || matches!(self.sim.kind, MapKind::Battleground(_)),
+-                self.is_ffa_pvp(attacker) && self.is_ffa_pvp(target),
++                self.in_duel_with(attacker, target_player),
++                self.is_pvp_flagged(target_player)
++                    || matches!(self.sim.kind, MapKind::Battleground(_)),
++                self.is_ffa_pvp(attacker) && self.is_ffa_pvp(target_player),
+             );
+         }
+         true
+@@ -94494,6 +94498,40 @@ mod tests {
+     ///
+     /// upstream: classic/src/game/Entities/Unit.cpp `Unit::CanCrit` (:3448-3452) over
+     /// classic/src/game/Entities/Unit.h `Unit::IsPlayerControlled` (:1421)
++    /// A melee swing intent at an unflagged enemy player's PLAYER-CONTROLLED unit (a totem, a pet)
++    /// is refused with an attack-stop, exactly as one at the player himself: upstream keys the PvP
++    /// arm of `CanAttack` on `UNIT_FLAG_PLAYER_CONTROLLED` and the controlling player's
++    /// duel/PvP/FFA, not on the target being a `Player`.
++    ///
++    /// upstream: classic/src/game/Handlers/CombatHandler.cpp `HandleAttackSwingOpcode` (:48-53) →
++    /// classic/src/game/Entities/Relations.cpp `Unit::CanAttack` (:379-408)
++    #[tokio::test]
++    async fn a_swing_at_an_unflagged_players_totem_is_refused() {
++        // Arrange: an unflagged owner (no UNIT_FLAG_PVP, no duel, no FFA) and his totem.
++        let mut fixture = TestMap::new();
++        let attacker = fixture.spawn_player(|player| player.race = 1);
++        let owner = fixture.spawn_player(|player| player.race = 2);
++        let totem = fixture.spawn_creature(|unit| {
++            unit.health = 100;
++            unit.unit_flags |= entities::UNIT_FLAG_PLAYER_CONTROLLED;
++        });
++        fixture.map().sim.totem_owner.insert(totem, owner);
++        assert!(
++            !fixture.map().can_player_attack(attacker, owner),
++            "control: the unflagged owner himself is refused"
++        );
++        let _ = fixture.drain_packets(attacker);
++
++        // Act
++        fixture.map().begin_player_attack(attacker, totem);
++
++        // Assert
++        assert!(
++            !fixture.map().sim.melee.state.contains_key(&attacker),
++            "the swing intent at the unflagged player's totem is refused"
++        );
++    }
++
+     #[tokio::test]
+     async fn a_player_controlled_totem_crits_with_its_spell_and_an_npcs_does_not() {
+         /// `SPELL_EFFECT_SCHOOL_DAMAGE` — a crit-capable effect.

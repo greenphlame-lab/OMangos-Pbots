@@ -1,0 +1,34 @@
+diff --git a/crates/content/src/spells/paladin.rs b/crates/content/src/spells/paladin.rs
+index f35185fe..c530f638 100644
+--- a/crates/content/src/spells/paladin.rs
++++ b/crates/content/src/spells/paladin.rs
+@@ -310,7 +310,7 @@ impl SpellScript for Forbearance {
+ /// Binds the Paladin spell scripts that fit the existing hook surface.
+ pub fn register(registry: &mut ScriptRegistry) {
+     registry.bind_spell(19752, Box::new(DivineIntervention));
+-    for &rank in &[19977, 19978, 19979] {
++    for &rank in &[19977, 19978, 19979, 25_890] {
+         registry.bind_aura(rank, Box::new(BlessingOfLight));
+     }
+ 
+@@ -408,6 +408,20 @@ mod tests {
+         assert_eq!(DIVINE_INTERVENTION_BLOCKERS, [23333, 23335, 34976]);
+     }
+ 
++    /// Greater Blessing of Light (25890) carries the same healing-taken dummy as the single-target
++    /// ranks and upstream binds it to `spell_blessing_of_light` (spell.sql, 719e7fe9b).
++    #[test]
++    fn greater_blessing_of_light_is_bound_to_the_blessing_of_light_script() {
++        let registry = crate::registry();
++        let script = registry
++            .aura_script(25_890)
++            .expect("25890 Greater Blessing of Light must carry the BlessingOfLight aura script");
++        assert_eq!(
++            script.scripted_locations(),
++            &[ScriptLocation::SpellHealingTaken]
++        );
++    }
++
+     #[test]
+     fn blessing_of_light_registers_at_the_healing_taken_location() {
+         assert_eq!(

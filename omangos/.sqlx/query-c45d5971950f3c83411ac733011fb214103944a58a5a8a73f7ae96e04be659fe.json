@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry FROM vanilla.spell_facing WHERE facingcasterflag & 1 <> 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_facing",
+            "name": "entry"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c45d5971950f3c83411ac733011fb214103944a58a5a8a73f7ae96e04be659fe"
+}

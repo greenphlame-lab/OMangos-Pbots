@@ -1,0 +1,187 @@
+diff --git a/crates/wire/src/server/update_object.rs b/crates/wire/src/server/update_object.rs
+index 5209517c..bdb07d63 100644
+--- a/crates/wire/src/server/update_object.rs
++++ b/crates/wire/src/server/update_object.rs
+@@ -135,12 +135,18 @@ pub fn living_create_movement(
+     info: &MovementInfo,
+     speeds: &CreateSpeeds,
+     spline: Option<&[u8]>,
++    victim: Option<u64>,
+ ) -> Vec<u8> {
++    /// upstream: UpdateData.h:44 `UPDATEFLAG_HAS_ATTACKING_TARGET`.
++    const UPDATEFLAG_HAS_ATTACKING_TARGET: u8 = 0x04;
+     let mut out = Vec::with_capacity(64);
+     let mut update_flags = UPDATEFLAG_LIVING | UPDATEFLAG_ALL;
+     if self_target {
+         update_flags |= UPDATEFLAG_SELF;
+     }
++    if victim.is_some() {
++        update_flags |= UPDATEFLAG_HAS_ATTACKING_TARGET;
++    }
+     out.push(update_flags);
+     MovementInfo {
+         flags: raw_flags,
+@@ -164,6 +170,10 @@ pub fn living_create_movement(
+         out.extend_from_slice(block);
+     }
+     out.extend_from_slice(&1_u32.to_le_bytes()); // UPDATEFLAG_ALL's constant
++    // upstream: Object.cpp `BuildMovementUpdate` (:359-365) — the victim's packed guid after ALL.
++    if let Some(victim) = victim {
++        write_packed_guid(victim, &mut out);
++    }
+     out
+ }
+ /// An item/container create's movement block: only the `ALL` flag and its constant.
+@@ -623,7 +633,7 @@ mod tests {
+         let values = [0x01_u8, 0x07, 0, 0, 0, 0x23, 0x01, 0, 0]; // a stand-in values block
+ 
+         // Act
+-        let movement = living_create_movement(true, MOVEFLAG_ONTRANSPORT, &info, &speeds, None);
++        let movement = living_create_movement(true, MOVEFLAG_ONTRANSPORT, &info, &speeds, None, None);
+         let block = create_object_block(
+             CreateKind::Object2,
+             player,
+diff --git a/crates/world-core/src/update.rs b/crates/world-core/src/update.rs
+index 8bc66130..7c55aded 100644
+--- a/crates/world-core/src/update.rs
++++ b/crates/world-core/src/update.rs
+@@ -1664,6 +1664,7 @@ mod tests {
+             7_000,
+             creature.scale,
+             (WALK_SPEED, RUN_SPEED),
++            None,
+         )
+         .expect("the create builds");
+ 
+@@ -1831,6 +1832,7 @@ mod tests {
+                 7_000,
+                 creature.scale,
+                 (WALK_SPEED, RUN_SPEED),
++                None,
+             )
+             .expect("the create builds");
+             create_block_values(&body)
+diff --git a/crates/world-core/src/update/object_create.rs b/crates/world-core/src/update/object_create.rs
+index 5ba8837a..dc2d7cd6 100644
+--- a/crates/world-core/src/update/object_create.rs
++++ b/crates/world-core/src/update/object_create.rs
+@@ -417,6 +417,7 @@ pub fn create_creature(
+     timestamp_ms: u32,
+     scale: f32,
+     speeds: (f32, f32),
++    victim: Option<ObjectGuid>,
+ ) -> Result<(wire::ServerOpcode, Vec<u8>), BuildError> {
+     // A creature is not the recipient, so no `SELF` flag.
+     let (raw_flags, spline) = living_movement_flags(creature.hover, leg);
+@@ -445,6 +446,7 @@ pub fn create_creature(
+             turn_rate: TURN_RATE,
+         },
+         spline.as_deref(),
++        victim.map(ObjectGuid::raw),
+     );
+     let block = update_object::create_object_block(
+         update_object::CreateKind::Object2,
+diff --git a/crates/world-core/src/update/player_create.rs b/crates/world-core/src/update/player_create.rs
+index 4e73f4b9..ea1cd5e1 100644
+--- a/crates/world-core/src/update/player_create.rs
++++ b/crates/world-core/src/update/player_create.rs
+@@ -485,7 +485,14 @@ pub fn create_player(
+         ..wire::MovementInfo::default()
+     };
+     let movement =
+-        update_object::living_create_movement(controlled, raw_flags, &info, speeds, spline_block);
++        update_object::living_create_movement(
++            controlled,
++            raw_flags,
++            &info,
++            speeds,
++            spline_block,
++            None,
++        );
+ 
+     // For the owning client the carried items are created first, then the player — the order
+     // Player::BuildCreateUpdateBlockForPlayer emits (items before the unit block). Other observers only
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..038ac749 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -90472,7 +90472,16 @@ impl MapState {
+                 // transports' path progress (the client's only other source of our
+                 // clock). upstream: vmangos `m.stime = WorldTimer::getMSTime() + 1000`.
+                 let timestamp_ms = self.sim.transport.schedule.elapsed_ms().wrapping_add(1000);
+-                update::create_creature(creature, None, timestamp_ms, scale, creature_speeds)
++                // upstream: Object.cpp:183-187 — a melee-attacking unit names its victim.
++                let victim = self.sim.melee.state.get(&guid).map(|combat| combat.target);
++                update::create_creature(
++                    creature,
++                    None,
++                    timestamp_ms,
++                    scale,
++                    creature_speeds,
++                    victim,
++                )
+             }
+             // Game object creates are wire-assembled raw bodies too: all four rotation quaternion
+             // slots must ride the create block (the 1.12 client ignores a later rotation update).
+@@ -126314,6 +126323,61 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++
++    /// upd-04: the create of a unit that is melee-attacking carries
++    /// `UPDATEFLAG_HAS_ATTACKING_TARGET` and the victim's packed guid.
++    ///
++    /// Derivation (mangos-classic): `Object::BuildCreateUpdateBlockForPlayer` (Object.cpp:183-187)
++    /// ORs `UPDATEFLAG_HAS_ATTACKING_TARGET` (0x04, UpdateData.h:44) when the unit has a victim
++    /// and `UNIT_STAT_MELEE_ATTACKING`. `BuildMovementUpdate` writes, after the LIVING arm
++    /// (flags u32, time u32, x y z o, fall time u32 = 28 bytes for a unit with no special move
++    /// flags, then six speeds = 24 bytes) and ALL's `uint32(1)`, the victim's packed guid
++    /// (:359-365). So from the flag byte: +1+28+24 = ALL constant, +57 = packed victim guid.
++    /// vmangos Object.cpp:327-328, :577-587 agree (`UPDATEFLAG_MELEE_ATTACKING`).
++    #[tokio::test]
++    async fn upd_04_an_attacking_units_create_names_its_victim() {
++        let mut fixture = TestMap::new();
++        let observer = fixture.spawn_player(|_| {});
++        let victim = fixture.spawn_player(|_| {});
++        let wolf = fixture.spawn_creature(|creature| creature.name = "Wolf".to_owned());
++        let now = Instant::now();
++        fixture.map().sim.melee.state.insert(
++            wolf,
++            CombatState {
++                target: victim,
++                next_swing_at: now,
++                leash: None,
++                fleeing_until: None,
++                flee_help: None,
++                hold_range: None,
++                next_offhand_at: None,
++                entered_at: now,
++            },
++        );
++
++        let Some(Outgoing::Packet { body, .. }) = fixture.map().build_create(wolf, observer) else {
++            panic!("a creature create is a raw packet");
++        };
++
++        let mut packed_wolf = Vec::new();
++        wire::write_packed_guid(wolf.raw(), &mut packed_wolf);
++        let flag_at = 4 + 1 + 1 + packed_wolf.len() + 1;
++        let flag = body.get(flag_at).copied().expect("a movement flag byte");
++        assert_eq!(flag & 0x04, 0x04, "UPDATEFLAG_HAS_ATTACKING_TARGET, flag byte = {flag:#04x}");
++        let all_at = flag_at + 1 + 28 + 24;
++        assert_eq!(
++            body.get(all_at..all_at + 4),
++            Some(1_u32.to_le_bytes().as_slice()),
++            "ALL's constant"
++        );
++        let mut packed_victim = Vec::new();
++        wire::write_packed_guid(victim.raw(), &mut packed_victim);
++        assert_eq!(
++            body.get(all_at + 4..all_at + 4 + packed_victim.len()),
++            Some(packed_victim.as_slice()),
++            "the victim's packed guid follows ALL's constant"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

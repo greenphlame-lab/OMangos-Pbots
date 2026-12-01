@@ -1,0 +1,64 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..d68ba3ca 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -41243,7 +41243,9 @@ impl MapState {
+         let run_speed = if walk {
+             update::WALK_SPEED
+         } else {
+-            update::RUN_SPEED * self.wounded_slow_factor(attacker)
++            // The LIVE run speed (template `speed_run` + snares/hastes), as `MoveSplineInit` reads
++            // `unit.GetSpeed(MOVE_RUN)`. upstream: MoveSplineInit.cpp:85-89.
++            update::RUN_SPEED * self.run_speed_rate(attacker) * self.wounded_slow_factor(attacker)
+         };
+         // `i_offset` — the ranged-mode hold distance (`m_attackDistance`), 0 for a melee chase.
+         // An offset chase aims at the SAME melee-bound contact point a melee chase does
+@@ -94494,6 +94496,48 @@ mod tests {
+     ///
+     /// upstream: classic/src/game/Entities/Unit.cpp `Unit::CanCrit` (:3448-3452) over
+     /// classic/src/game/Entities/Unit.h `Unit::IsPlayerControlled` (:1421)
++    /// A chase leg runs at the unit's LIVE run speed — `unit.GetSpeed(MOVE_RUN)`, which folds the
++    /// creature's `speed_run` (default 1.14286 → 8 yd/s) and every snare — not the bare 7 yd/s
++    /// base. A creature slowed 50% chases at 7.0 × 1.14286 × 0.5 = 4.0 yd/s.
++    ///
++    /// upstream: classic/src/game/Movement/TargetedMovementGenerator.cpp (:569-575, no
++    /// `SetVelocity`) → classic/src/game/Movement/MoveSplineInit.cpp (:85-89 — `if (args.velocity
++    /// == 0.f) args.velocity = unit.GetSpeed(...)`)
++    #[tokio::test]
++    async fn a_snared_creature_chases_at_its_snared_run_speed() {
++        /// `SPELL_AURA_MOD_DECREASE_SPEED`.
++        const MOD_DECREASE_SPEED: u32 = 33;
++        let mut hamstring = flag_aura_spell(1715, MOD_DECREASE_SPEED, 0);
++        // The speed fold re-reads the template's `base_points + base_dice`.
++        hamstring.base_points = [-50, 0, 0];
++        let mut fixture = TestMap::new().with_spells([hamstring.clone()]);
++        let mob = fixture.spawn_creature(|creature| {
++            creature.max_health = 1_000;
++            creature.health = 1_000;
++        });
++        let player = fixture.spawn_player(|player| player.position.x = 30.0);
++        hold_aura_with(
++            &mut fixture,
++            mob,
++            &hamstring,
++            [(MOD_DECREASE_SPEED, (-50_i32).cast_unsigned()), (0, 0), (0, 0)],
++        );
++
++        // Act
++        let input = fixture
++            .map()
++            .resolve_chase_input(mob, player)
++            .expect("both units are on the map");
++
++        // Assert
++        let expected = update::RUN_SPEED * entities::DEFAULT_SPEED_RUN * 0.5;
++        assert!(
++            (input.run_speed - expected).abs() < 0.01,
++            "the chase leg runs at the snared live speed {expected}, got {}",
++            input.run_speed
++        );
++    }
++
+     #[tokio::test]
+     async fn a_player_controlled_totem_crits_with_its_spell_and_an_npcs_does_not() {
+         /// `SPELL_EFFECT_SCHOOL_DAMAGE` — a crit-capable effect.

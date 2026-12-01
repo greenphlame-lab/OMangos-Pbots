@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name AS \"name!\", subname, creaturetype AS \"creaturetype!\", family AS \"family!\",\n                  rank AS \"rank!\", creaturetypeflags AS \"creaturetypeflags!\",\n                  displayid1 AS \"displayid1!\", petspelldataid AS \"petspelldataid!\",\n                  civilian AS \"civilian!\"\n           FROM plugins.creature_template_all WHERE entry = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Bpchar",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "subname",
+        "type_info": "Bpchar",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "subname"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "creaturetype!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "creaturetype"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "family!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "family"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "rank!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "rank"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "creaturetypeflags!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "creaturetypeflags"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "displayid1!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "displayid1"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "petspelldataid!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "petspelldataid"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "civilian!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "plugins.creature_template_all",
+            "name": "civilian"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "d1c5ed962024f75f47c79f802a2992d1e7ae88be0c3dc6e0dfa1cb6becabf0c6"
+}

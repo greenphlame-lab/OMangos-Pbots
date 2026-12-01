@@ -1,0 +1,79 @@
+[
+ {
+  "branch": "fix/deep-gap10-content",
+  "head": "531ef454",
+  "fixed": [
+   {
+    "id": "GAP-respawn-gameobject-step-and-gm-zero-time",
+    "test": "world::tests::a_raise_command_with_a_zero_time_stands_for_good (crates/world-core/src/world.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/go_use_state.rs",
+    "summary": "Commit 93181a4f. The RESPAWN_GAMEOBJECT dbscript step (command 9, datalong2) and `.gobject respawn` now use GoUptime::set_respawn_time, matching upstream's unconditional SetRespawnTime(despawnDelay) in ScriptMgr.cpp:2043 and Level2.cpp:1379. A time of 0 now stands a dormant script spawn for good instead of using its own -spawntimesecs window. GoUptime::override_or_own is removed. Live dbscript sites that change: dbscripts_on_event 466/467/468 (Water Well Cleansing Aura 2904, -180 s) and dbscripts_on_go_template_use 176210 (Scarlet Crusade Forward Camp 176088, -180 s, raised as the source GO). All four used to stand 180 s and now stand for good. They are the only command-9 rows with datalong2=0."
+   },
+   {
+    "id": "GAP-mapeffect-respawn-gameobject-time",
+    "test": "world::tests::an_instance_respawn_stands_for_the_time_it_passes (crates/world-core/src/world.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/scripts.rs, crates/world-core/src/world.rs, crates/content/src/{eastern_kingdoms/{deadmines,sunken_temple,blackwing_lair,molten_core,naxxramas,zulgurub,gnomeregan,uldaman,blackrock_depths},kalimdor/{wailing_caverns,dire_maul}}.rs",
+    "summary": "Commit 93181a4f. MapEffect::RespawnGameObject now has a despawn_secs field, and the entry sweep raises with GoUptime::set_respawn_time(despawn_secs). New constant DO_RESPAWN_GAMEOBJECT_DEFAULT_SECS = 60 is upstream's MINUTE default (sc_instance.h). Every emitter passes upstream's time, and the content tests now pin it. Instance sites whose behaviour changes (dormant script spawns only, old own window -> new): MC Cache of the Firelord 179703 7 d -> 1 h; Naxx Four Horsemen chest 181366 7 d -> 30 min; ST Idol of Hakkar 148838 and big altar lights 148937 12 h -> 30 min (evil circles unchanged at 30 min); DM Felvine Shards 179559 7 d -> 60 s (upstream DoRespawnGameObject(*itr) passes no time, so MINUTE); BRD Arena Spoils 181074 10 min -> 1 h; BRD Chest of the Seven 169243, Deadmines 180024 and WC 180055 Mysterious Chests 5 min -> 1 h; Gnomeregan Red Rockets 103820 24 h -> 1 h; Uldaman Ancient Treasure 141979 4 h -> 1 h. Unchanged, because they are spawned by default and only pulled forward: Naxx wing portals, the KT trigger (gets 5), ZG spider eggs and gong (get 2*DAY), BWL dragon eggs. Also removed the stale 'approximated / no duration' comments and the stale Wailing Caverns module doc."
+   },
+   {
+    "id": "GAP-indefinite-script-spawn-despawns-on-use",
+    "test": "world::tests::an_object_raised_for_good_survives_being_used (crates/world-core/src/world.rs)",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/respawn_state.rs",
+    "summary": "Commit f0e0c037. New RespawnState::standing_indefinitely tracks objects raised with GoUptime::Indefinite (m_respawnDelay == 0). For such an object, despawn_gameobject now drops the loot and looters, fires the JUST_DEACTIVATED and READY loot-state hooks, and leaves the object in the world, like upstream GameObject::Update's `if (!m_respawnDelay) return;`. The ForcedDespawn routes call the new arm_forced_despawn first, so they still take it down: forced_despawn_gameobject, DESPAWN_GO (immediate and delayed via the pending_go_despawns tick), ScriptCtx despawn_nearest_gameobject and despawn_gameobjects_near_unit, and despawn_gameobject_with_respawn_delay (SetRespawnDelay). This mirrors upstream ForcedDespawn arming SetRespawnDelay at GameObject.cpp:2726. deactivate_gameobjects_near (a plain SetLootState) no longer goes through the forced path. The Scourge Invasion teardown uses only forced routes, so it still works."
+   },
+   {
+    "id": "GAP-script-near-caster-broad-phase",
+    "test": "world::script_near_caster::tests::a_sentinel_range_search_reaches_past_the_broad_phase_box; world::tests::a_script_target_gather_visits_its_whole_radius",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/script_near_caster.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 6504b130. The mode-38 creature arm now sweeps Map::entities_within(radius + caster bounding radius) instead of Map::entities_near, matching Cell::VisitAllObjects, whose cell area is radius + bounding radius. The gameobject arm and the sibling mode-40/51 gather (script_target_gameobjects, the same CheckScriptTargeting / SetTargetMap family) now sweep entities_within(radius), matching Cell::VisitGridObjects. A named target 180 yd out is now found by a 200 yd sentinel search; the old 7x7-cell visibility box missed it."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "script_target_gameobjects (world.rs, mode 40/51) substitutes the 200 yd fallback for the 50000 sentinel only when the mode is 40 (`chain && radius >= NO_RANGE_LIMIT`). For mode 51 a sentinel radius stays 50000, and entities_within then walks every cell of the map (~262k cell lookups). Upstream's mode-51 arm (Spell.cpp:2343-2375) also visits with the raw radius, so this matches upstream but is expensive if any live mode-51 spell carries the sentinel. Worth confirming against the data.",
+   "script_near_caster_gameobject / script_target_gameobjects compare plain distance <= radius. Upstream's AllGameObjectEntriesListInObjectRangeCheck / IsWithinDist add both objects' bounding radii (sizefactor), so an object just past the radius by less than its bounding radius is missed here.",
+   "Felvine Shards (Dire Maul 179559) now stand 60 s after Alzzin dies, because upstream's DoRespawnGameObject(*itr) passes no time and so defaults to MINUTE. This is faithful to the C++, but it may be an upstream content bug worth a UPSTREAM_BUGS.md decision: the shards' own -604800 window suggests a much longer stand was intended.",
+   "dbscripts_on_event 466/467/468 (Water Well Cleansing Aura) and dbscripts_on_go_template_use 176210 (Scarlet Crusade Forward Camp) have despawnDelay 0, so upstream SetRespawnTime(0) now keeps them standing until a restart. That is faithful to the C++ but probably not what the DB authors intended. Candidate for an UPSTREAM_BUGS.md decision."
+  ],
+  "checks": "All run on the final HEAD 531ef454 with CARGO_TARGET_DIR=/home/cg/.cache/omangos-fix-0 and SQLX_OFFLINE=true: cargo fmt --check OK; cargo clippy --workspace --all-targets -- -D warnings clean; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings clean; cargo nextest run --workspace: 7682 passed, 220 skipped, 0 failed; typos OK; ast-grep scan clean. All 4 commits are SSH-signed (verified a good signature on 531ef454). Commit 531ef454 holds only clippy fixes for lines added in this batch."
+ },
+ {
+  "branch": "fix/deep-gap10-nav",
+  "head": "63a62e47",
+  "fixed": [
+   {
+    "id": "GAP-chase-collision-height (gap follow-up 9: per-model CreatureModelData collision heights not plumbed)",
+    "test": "world::pathfinder_route_tests::a_chase_legs_straight_line_sight_reads_each_units_model_collision_height",
+    "red_seen": true,
+    "files": "crates/dbc/src/lib.rs, crates/world-core/src/world/map_data_reads.rs, crates/world-core/src/world.rs, crates/world-core/src/world/collision_position.rs, crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Added Dbc::model_collision_height and MapData::unit_collision_height (GetObjectScale * model CollisionHeight, unscaled DEFAULT_COLLISION_HEIGHT when zero, per Unit::GetCollisionHeight). The chase straight-line gate (eye and target heights), MovePositionToFirstCollision's Mover.half_height and GetNearPointAt's LoS eye height now read it instead of scale * DEFAULT. Commit bbb0aa02."
+   },
+   {
+    "id": "GAP-front-leap-probe (gap follow-up 9: LeapProbe mirrors the fabs(fabs) GetHeightInRange bug and reads ground_z)",
+    "test": "world::leap_probe_tests::the_leap_probe_measures_the_true_distance_to_the_surface (+ updated world::math::tests::a_leap_cast_mid_air_continues_the_fall_past_a_floor_far_below)",
+    "red_seen": true,
+    "files": "crates/nav/src/backend_rust.rs, crates/world-core/src/world.rs, crates/world-core/src/world/math.rs, docs/porting/UPSTREAM_BUGS.md",
+    "summary": "impl LeapProbe for MapState::height_in_range now calls nav's GetHeightInRange port (new public LosView::height_in_range / NavMap::height_in_range over the .map grid height), which windows grid and vmap candidates by true vertical distance and reconciles them the reference's way, then raises to dynamic GO surfaces. The FlatMap test double uses the true distance; the 55-yard test that pinned the mirrored bug was renamed and now asserts the fall continues (the >40 yd guard stays as written, unreachable). U107 in UPSTREAM_BUGS.md extended to cover the front-leap. Commit 89d6d918."
+   },
+   {
+    "id": "GAP-normalize-z (gap follow-up 9: PathFinder.NormalizeZ not ported)",
+    "test": "world::pathfinder_route_tests::normalize_z_abandons_a_chases_straight_line_that_steps_over_a_yard, normalize_z_regrounds_a_legs_path, normalize_z_regrounds_a_point_moves_path; world::normalize_z::tests::{a_walker_is_held_on_the_ground_and_a_flyer_only_out_of_it, a_swimmer_floats_under_the_surface_less_its_height, a_step_over_a_yard_of_height_is_a_z_step}",
+    "red_seen": true,
+    "files": "crates/world-core/src/config.rs, crates/world-core/src/world/normalize_z.rs (new), crates/world-core/src/world.rs, crates/world-core/src/world/motion_state.rs, crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/collision_position.rs, crates/world-core/src/world/bot_decide.rs, crates/world-core/src/world/bot_ops.rs, crates/world-core/src/world/bot_travel_exec.rs, crates/world-core/src/world/pathfinder_route_tests.rs, crates/nav/src/backend_rust.rs, crates/terrain/src/lib.rs, docs/config/world.example.toml (docgen)",
+    "summary": "New world.toml key [path_finder] normalize_z (default false = upstream's, documented by doc comment, example config regenerated by docgen). Ported Unit::UpdateAllowedPositionZ (fly/swim/water-walk/collision height over Map::GetHeight(swim) with DEFAULT_WATER_SEARCH and TerrainInfo::GetWaterOrGroundLevel) as a pure resident-terrain fn so the off-thread leg planner can run it; PathFinder::NormalizePath applied to every PathFinder-equivalent path: batched legs (all but Waypoint legs, which use ignoreNormalization), serial move_to leg, point_move_path, charge path-length check, wander, formation steps, MovePositionToFirstCollision route end and the playerbot canPathTo step (bot_can_path now takes the bot guid; call sites only). DispatchSplineToPosition's >1 yd Z-step rejection of a normalized straight chase path falls back to the full route. Mutation-checked: disabling normalization or the Z-step filter turns all three plan/point tests red. Commit 63a62e47."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "FormationMovementGenerator::BuildPath calls owner.UpdateAllowedPositionZ on each pushed point (TargetedMovementGenerator.cpp ~:1324), which is the Unit override (fly/swim/water clamp). The port's formation_slot_path (crates/world-core/src/world.rs, '// `owner.UpdateAllowedPositionZ(pos.x, pos.y, pos.z)`') uses MapState::ground_z, the WorldObject version. The new normalize_z::unit_allowed_position_z / MapState::allowed_z_shape could be used there.",
+   "GetNearPointAt's snap_near_point_z (world.rs) applies the WorldObject UpdateAllowedPositionZ (bare ground_z) when a searcher is given, but a Unit searcher dispatches to Unit::UpdateAllowedPositionZ upstream (swim/fly clamp).",
+   "Transport-deck legs (apply_leg_timed's deck branch / deck_route) are not re-grounded under PathFinder.NormalizeZ. Upstream NormalizePath round-trips each point through CalculatePassengerPosition, UpdateAllowedPositionZ and CalculatePassengerOffset. Only matters when the option is on.",
+   "Other stand-ins for GetCollisionHeight still ignore the model's CollisionHeight: creature_swims_at_spawn (template scale * DEFAULT_COLLISION_HEIGHT), pet_has_path_to (const COLLISION_HEIGHT 2.03128 unscaled) and point_within_los (EYE_HEIGHT 2.0). MapData::unit_collision_height now exists for them."
+  ],
+  "checks": "Ran at HEAD 63a62e47 in the worktree, with CARGO_TARGET_DIR=~/.cache/omangos-fix-1 and SQLX_OFFLINE=true. All passed: cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace --no-fail-fast (7685 passed, 220 skipped); typos; ast-grep scan; cargo run -p docgen -- --check; taplo fmt --check. Each new test was seen red before its fix. For the plan_leg tests, red was confirmed by temporarily disabling the normalization and Z-step filter; the file was then restored. All three commits are SSH-signed (good signature for me@carlg.tech). Caveat: the two earlier commits alone do not pass the gate. The NormalizeZ commit 63a62e47 carries a doc_markdown backtick fix for 89d6d918 and rustfmt's reflow of unit_collision_height from bbb0aa02. The tree is clean only at HEAD."
+ }
+]

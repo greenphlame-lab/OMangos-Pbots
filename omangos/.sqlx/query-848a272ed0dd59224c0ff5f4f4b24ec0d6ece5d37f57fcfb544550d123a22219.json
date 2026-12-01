@@ -1,0 +1,290 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT creature_id, event_type, event_inverse_phase_mask, event_chance, event_flags, event_param1, event_param2, event_param3, event_param4, event_param5, event_param6, action1_type, action1_param1, action1_param2, action1_param3, action2_type, action2_param1, action2_param2, action2_param3, action3_type, action3_param1, action3_param2, action3_param3 FROM vanilla.creature_ai_scripts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "creature_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "creature_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "event_type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "event_inverse_phase_mask",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_inverse_phase_mask"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "event_chance",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_chance"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "event_flags",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_flags"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "event_param1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_param1"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "event_param2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_param2"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "event_param3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_param3"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "event_param4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_param4"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "event_param5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_param5"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "event_param6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "event_param6"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "action1_type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action1_type"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "action1_param1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action1_param1"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "action1_param2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action1_param2"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "action1_param3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action1_param3"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "action2_type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action2_type"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "action2_param1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action2_param1"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "action2_param2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action2_param2"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "action2_param3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action2_param3"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "action3_type",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action3_type"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "action3_param1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action3_param1"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "action3_param2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action3_param2"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "action3_param3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.creature_ai_scripts",
+            "name": "action3_param3"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "848a272ed0dd59224c0ff5f4f4b24ec0d6ece5d37f57fcfb544550d123a22219"
+}

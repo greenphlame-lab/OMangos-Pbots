@@ -1,0 +1,14 @@
+id: log-no-string-interpolation
+snapshots:
+  tracing::info!("connecting as {id}");:
+    labels:
+    - source: tracing::info!("connecting as {id}")
+      style: primary
+      start: 0
+      end: 36
+  warn!("retrying {attempt} of {max}");:
+    labels:
+    - source: warn!("retrying {attempt} of {max}")
+      style: primary
+      start: 0
+      end: 36

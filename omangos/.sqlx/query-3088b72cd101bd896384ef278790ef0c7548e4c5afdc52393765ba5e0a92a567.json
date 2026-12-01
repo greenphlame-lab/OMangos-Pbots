@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, threat, multiplier, ap_bonus FROM vanilla.spell_threat",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_threat",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "threat",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_threat",
+            "name": "threat"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "multiplier",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_threat",
+            "name": "multiplier"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "ap_bonus",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.spell_threat",
+            "name": "ap_bonus"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3088b72cd101bd896384ef278790ef0c7548e4c5afdc52393765ba5e0a92a567"
+}

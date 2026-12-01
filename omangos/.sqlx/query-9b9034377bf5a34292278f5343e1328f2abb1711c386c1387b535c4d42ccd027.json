@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.item_instance SET entry = $1, dyn_flags = $2 WHERE item_guid = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b9034377bf5a34292278f5343e1328f2abb1711c386c1387b535c4d42ccd027"
+}

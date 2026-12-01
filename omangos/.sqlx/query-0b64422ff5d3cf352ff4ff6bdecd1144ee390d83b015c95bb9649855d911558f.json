@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.account_tutorial (account_id, flags) VALUES ($1, $2)\n         ON CONFLICT (account_id) DO UPDATE SET flags = EXCLUDED.flags",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b64422ff5d3cf352ff4ff6bdecd1144ee390d83b015c95bb9649855d911558f"
+}

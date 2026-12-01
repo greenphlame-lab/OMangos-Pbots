@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, text, emoteid, emotedelay FROM vanilla.questgiver_greeting WHERE type = 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.questgiver_greeting",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.questgiver_greeting",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "emoteid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.questgiver_greeting",
+            "name": "emoteid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "emotedelay",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.questgiver_greeting",
+            "name": "emotedelay"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "069543207d57e72efac3106da9356d9bf5a0da750aec81ab37abe0de1e9fe175"
+}

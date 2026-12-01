@@ -1,0 +1,19 @@
+7ad1d8656 Fix db build due to mistake in process
+101a87e2a [z2836] Rework CLS formulae
+f8ce5c311 [z2835] Refactor PetAI
+fae655c8a [z2834] Add column rename from wotlk work
+c2d43df41 Reimplement Mend Pet using spell script
+447297886 Add spell s.14108 change to fix selfapply for proc
+54327c8fa Script more on death avenger spells
+4fa5e7726 [z2833] Implement effect inverse mask for spell_threat
+5e645778b Warrior: Move intimidating shout to spell script and add it to three creature spells
+20cbeb408 Mage: Remove now redundant arcane concentration impl
+91de3f826 [Spell] Rename GreaterInvisibilityMob to DetectThroughInvisibilityMob
+0952fb28d [Hunter] Fix 'Taming the Beast' issues Closes https://github.com/cmangos/mangos-tbc/pull/777
+719e7fe9b [Spell] Add Greater Blessing of Light to BlessingOfLight SpellScript
+cf284a158 Also remove 27978 from shroud of death
+95f416324 Make s.15971 not stack
+3fd1087c5 [z2832] Scripts: Move travel speed to joint speed field
+c0279d379 Port spell_summon_water_elemental from wotlk
+6b2f8e13e Implement script for linkens boomerang return
+b080fb69b [z2831] Implement wmogroupid generation alongside zone/area

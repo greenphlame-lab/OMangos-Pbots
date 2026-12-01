@@ -1,0 +1,17 @@
+id: creature-template-reads-the-union-view
+valid:
+  # The convention: the union view sees vanilla content and plugin-registered entries alike.
+  - 'let q = "SELECT name FROM plugins.creature_template_all WHERE entry = $1";'
+  - 'let q = "SELECT entry FROM plugins.creature_template_all ct JOIN vanilla.npc_trainer nt ON nt.entry = ct.entry";'
+  # Separate tables with no plugin mirror — naming them is correct, and the word boundary lets them through.
+  - 'let q = "SELECT entry, mount FROM vanilla.creature_template_addon";'
+  - 'let q = "SELECT level, class FROM vanilla.creature_template_classlevelstats";'
+  - 'let q = "SELECT entry, spell1 FROM vanilla.creature_template_spells";'
+invalid:
+  # The two that made a plugin NPC unusable: the client's name/model query and `.lookup creature`.
+  - 'let q = "SELECT name, subname, displayid1 FROM vanilla.creature_template WHERE entry = $1";'
+  - 'let q = "SELECT entry, name FROM vanilla.creature_template WHERE name ILIKE $1";'
+  # A join alias hides it just as well.
+  - 'let q = "SELECT t.lootid FROM vanilla.creature c JOIN vanilla.creature_template t ON t.entry = c.id";'
+  # Trailing-boundary variants: end of literal, and a line continuation.
+  - 'let q = "SELECT entry FROM vanilla.creature_template";'

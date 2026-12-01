@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.item_instance SET randomprop_id = $1 WHERE item_guid = ( SELECT inv.item_guid FROM vanilla.character_inventory inv JOIN vanilla.character c ON c.guid = inv.owner_guid WHERE c.name = $2 AND inv.bag = 255 AND inv.slot <= 18 ORDER BY inv.slot LIMIT 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c141444717e385185965e20fba018027d6601a9da641abbd0475019e001cb783"
+}

@@ -1,0 +1,102 @@
+opcode	direction	family	symbol	cpp_handler
+0x0099	outbound	channel	SMSG_CHANNEL_NOTIFY	
+0x009B	outbound	channel	SMSG_CHANNEL_LIST	Chat/ChannelHandler.cpp::HandleChannelListOpcode
+0x0036	inbound	client	CMSG_CHAR_CREATE	Entities/CharacterHandler.cpp::HandleCharCreateOpcode
+0x0037	inbound	client	CMSG_CHAR_ENUM	Entities/CharacterHandler.cpp::HandleCharEnum
+0x0038	inbound	client	CMSG_CHAR_DELETE	Entities/CharacterHandler.cpp::HandleCharDeleteOpcode
+0x003D	inbound	client	CMSG_PLAYER_LOGIN	Entities/CharacterHandler.cpp::HandlePlayerLoginOpcode
+0x004B	inbound	client	CMSG_LOGOUT_REQUEST	Entities/MiscHandler.cpp::HandleLogoutRequestOpcode
+0x0050	inbound	client	CMSG_NAME_QUERY	Entities/QueryHandler.cpp::HandleNameQueryOpcode
+0x0052	inbound	client	CMSG_PET_NAME_QUERY	Entities/PetHandler.cpp::HandlePetNameQueryOpcode
+0x0060	inbound	client	CMSG_CREATURE_QUERY	Entities/QueryHandler.cpp::HandleCreatureQueryOpcode
+0x006E	inbound	client	CMSG_GROUP_INVITE	Groups/GroupHandler.cpp::HandleGroupInviteOpcode
+0x0072	inbound	client	CMSG_GROUP_ACCEPT	Groups/GroupHandler.cpp::HandleGroupAcceptOpcode
+0x0078	inbound	client	CMSG_GROUP_SET_LEADER	Groups/GroupHandler.cpp::HandleGroupSetLeaderOpcode
+0x007B	inbound	client	CMSG_GROUP_DISBAND	Groups/GroupHandler.cpp::HandleGroupDisbandOpcode
+0x0085	inbound	client	CMSG_GUILD_DECLINE	Server/Opcodes.cpp::HandleGuildDeclineOpcode
+0x0097	inbound	client	CMSG_JOIN_CHANNEL	Chat/ChannelHandler.cpp::HandleJoinChannelOpcode
+0x0098	inbound	client	CMSG_LEAVE_CHANNEL	Chat/ChannelHandler.cpp::HandleLeaveChannelOpcode
+0x009A	inbound	client	CMSG_CHANNEL_LIST	Chat/ChannelHandler.cpp::HandleChannelListOpcode
+0x009C	inbound	client	CMSG_CHANNEL_PASSWORD	Chat/ChannelHandler.cpp::HandleChannelPasswordOpcode
+0x009D	inbound	client	CMSG_CHANNEL_SET_OWNER	Chat/ChannelHandler.cpp::HandleChannelSetOwnerOpcode
+0x009E	inbound	client	CMSG_CHANNEL_OWNER	Chat/ChannelHandler.cpp::HandleChannelOwnerOpcode
+0x009F	inbound	client	CMSG_CHANNEL_MODERATOR	Chat/ChannelHandler.cpp::HandleChannelModeratorOpcode
+0x00A0	inbound	client	CMSG_CHANNEL_UNMODERATOR	Chat/ChannelHandler.cpp::HandleChannelUnmoderatorOpcode
+0x00A1	inbound	client	CMSG_CHANNEL_MUTE	Chat/ChannelHandler.cpp::HandleChannelMuteOpcode
+0x00A2	inbound	client	CMSG_CHANNEL_UNMUTE	Chat/ChannelHandler.cpp::HandleChannelUnmuteOpcode
+0x00A3	inbound	client	CMSG_CHANNEL_INVITE	Chat/ChannelHandler.cpp::HandleChannelInviteOpcode
+0x00A4	inbound	client	CMSG_CHANNEL_KICK	Chat/ChannelHandler.cpp::HandleChannelKickOpcode
+0x00A5	inbound	client	CMSG_CHANNEL_BAN	Chat/ChannelHandler.cpp::HandleChannelBanOpcode
+0x00A6	inbound	client	CMSG_CHANNEL_UNBAN	Chat/ChannelHandler.cpp::HandleChannelUnbanOpcode
+0x00A7	inbound	client	CMSG_CHANNEL_ANNOUNCEMENTS	Chat/ChannelHandler.cpp::HandleChannelAnnouncementsOpcode
+0x00A8	inbound	client	CMSG_CHANNEL_MODERATE	Chat/ChannelHandler.cpp::HandleChannelModerateOpcode
+0x00B1	inbound	client	CMSG_GAMEOBJ_USE	
+0x00DC	inbound	client	MSG_MOVE_WORLDPORT_ACK	MotionGenerators/MovementHandler.cpp::HandleMoveWorldportAckOpcode
+0x0104	inbound	client	CMSG_TEXT_EMOTE	Chat/ChatHandler.cpp::HandleTextEmoteOpcode
+0x010A	inbound	client	CMSG_AUTOEQUIP_ITEM	Entities/ItemHandler.cpp::HandleAutoEquipItemOpcode
+0x010E	inbound	client	CMSG_SPLIT_ITEM	Entities/ItemHandler.cpp::HandleSplitItemOpcode
+0x012E	inbound	client	CMSG_CAST_SPELL	Server/Opcodes.cpp::HandleCastSpellOpcode
+0x013D	inbound	client	CMSG_SET_SELECTION	Entities/MiscHandler.cpp::HandleSetSelectionOpcode
+0x017B	inbound	client	CMSG_GOSSIP_HELLO	Entities/NPCHandler.cpp::HandleGossipHelloOpcode
+0x017C	inbound	client	CMSG_GOSSIP_SELECT_OPTION	Entities/NPCHandler.cpp::HandleGossipSelectOptionOpcode
+0x017F	inbound	client	CMSG_NPC_TEXT_QUERY	Entities/QueryHandler.cpp::HandleNpcTextQueryOpcode
+0x0182	inbound	client	CMSG_QUESTGIVER_STATUS_QUERY	Quests/QuestHandler.cpp::HandleQuestgiverStatusQueryOpcode
+0x0184	inbound	client	CMSG_QUESTGIVER_HELLO	Quests/QuestHandler.cpp::HandleQuestgiverHelloOpcode
+0x0189	inbound	client	CMSG_QUESTGIVER_ACCEPT_QUEST	Quests/QuestHandler.cpp::HandleQuestgiverAcceptQuestOpcode
+0x018A	inbound	client	CMSG_QUESTGIVER_COMPLETE_QUEST	Quests/QuestHandler.cpp::HandleQuestgiverCompleteQuest
+0x018E	inbound	client	CMSG_QUESTGIVER_CHOOSE_REWARD	Quests/QuestHandler.cpp::HandleQuestgiverChooseRewardOpcode
+0x019D	inbound	client	CMSG_PUSHQUESTTOPARTY	Quests/QuestHandler.cpp::HandlePushQuestToParty
+0x019E	inbound	client	CMSG_LIST_INVENTORY	Entities/ItemHandler.cpp::HandleListInventoryOpcode
+0x01A0	inbound	client	CMSG_SELL_ITEM	Entities/ItemHandler.cpp::HandleSellItemOpcode
+0x01B0	inbound	client	CMSG_TRAINER_LIST	Entities/NPCHandler.cpp::HandleTrainerListOpcode
+0x01B2	inbound	client	CMSG_TRAINER_BUY_SPELL	Entities/NPCHandler.cpp::HandleTrainerBuySpellOpcode
+0x01CE	inbound	client	CMSG_QUERY_TIME	Entities/QueryHandler.cpp::HandleQueryTimeOpcode
+0x01CF	outbound	client	SMSG_QUERY_TIME_RESPONSE	
+0x01DC	inbound	client	CMSG_PING	
+0x01DD	outbound	client	SMSG_PONG	
+0x01F4	inbound	client	CMSG_ZONEUPDATE	Entities/MiscHandler.cpp::HandleZoneUpdateOpcode
+0x0251	inbound	client	CMSG_LEARN_TALENT	Entities/SkillHandler.cpp::HandleLearnTalentOpcode
+0x0268	inbound	client	CMSG_SET_AMMO	Entities/ItemHandler.cpp::HandleSetAmmoOpcode
+0x026D	inbound	client	CMSG_CANCEL_AUTO_REPEAT_SPELL	Server/Opcodes.cpp::HandleCancelAutoRepeatSpellOpcode
+0x0290	inbound	client	CMSG_BUYBACK_ITEM	Entities/ItemHandler.cpp::HandleBuybackItem
+0x02C9	inbound	client	CMSG_MOVE_SPLINE_DONE	Maps/TaxiHandler.cpp::HandleMoveSplineDoneOpcode
+0x00F0	inbound	cpp::MovementHandler	CMSG_MOVE_KNOCK_BACK_ACK	MotionGenerators/MovementHandler.cpp::HandleMoveKnockBackAck
+0x026A	inbound	cpp::MovementHandler	CMSG_SET_ACTIVE_MOVER	MotionGenerators/MovementHandler.cpp::HandleSetActiveMoverOpcode
+0x02AC	inbound	cpp::MovementHandler	CMSG_SUMMON_RESPONSE	MotionGenerators/MovementHandler.cpp::HandleSummonResponseOpcode
+0x02CE	inbound	cpp::MovementHandler	CMSG_MOVE_TIME_SKIPPED	MotionGenerators/MovementHandler.cpp::HandleMoveTimeSkippedOpcode
+0x02D1	inbound	cpp::MovementHandler	CMSG_MOVE_NOT_ACTIVE_MOVER	MotionGenerators/MovementHandler.cpp::HandleMoveNotActiveMoverOpcode
+0x0319	outbound	cpp::MovementHandler	MSG_MOVE_TIME_SKIPPED	MotionGenerators/MovementHandler.cpp::HandleMoveTimeSkippedOpcode
+0x01D9	outbound	mirror_timer	SMSG_START_MIRROR_TIMER	
+0x01DB	outbound	mirror_timer	SMSG_STOP_MIRROR_TIMER	
+0x01D0	outbound	progression	SMSG_LOG_XPGAIN	
+0x01D4	outbound	progression	SMSG_LEVELUP_INFO	
+0x01F8	outbound	progression	SMSG_EXPLORATION_EXPERIENCE	
+0x033B	outbound	unassigned	SMSG_DEFENSE_MESSAGE	
+0x0256	inbound	world-core::auction_state	CMSG_AUCTION_SELL_ITEM	AuctionHouse/AuctionHouseHandler.cpp::HandleAuctionSellItem
+0x0257	inbound	world-core::auction_state	CMSG_AUCTION_REMOVE_ITEM	AuctionHouse/AuctionHouseHandler.cpp::HandleAuctionRemoveItem
+0x0259	inbound	world-core::auction_state	CMSG_AUCTION_LIST_OWNER_ITEMS	AuctionHouse/AuctionHouseHandler.cpp::HandleAuctionListOwnerItems
+0x025A	inbound	world-core::auction_state	CMSG_AUCTION_PLACE_BID	AuctionHouse/AuctionHouseHandler.cpp::HandleAuctionPlaceBid
+0x025B	outbound	world-core::auction_state	SMSG_AUCTION_COMMAND_RESULT	
+0x025C	outbound	world-core::auction_state	SMSG_AUCTION_LIST_RESULT	
+0x025D	outbound	world-core::auction_state	SMSG_AUCTION_OWNER_LIST_RESULT	
+0x0264	inbound	world-core::auction_state	CMSG_AUCTION_LIST_BIDDER_ITEMS	AuctionHouse/AuctionHouseHandler.cpp::HandleAuctionListBidderItems
+0x0265	outbound	world-core::auction_state	SMSG_AUCTION_BIDDER_LIST_RESULT	
+0x0173	outbound	world-core::aura_state	SMSG_PET_TAME_FAILURE	
+0x02E2	inbound	world-core::battlegrounds	CMSG_AREA_SPIRIT_HEALER_QUERY	BattleGround/BattleGroundHandler.cpp::HandleAreaSpiritHealerQueryOpcode
+0x02E8	outbound	world-core::battlegrounds	SMSG_GROUP_JOINED_BATTLEGROUND	
+0x02EC	outbound	world-core::battlegrounds	SMSG_BATTLEGROUND_PLAYER_JOINED	
+0x02ED	outbound	world-core::battlegrounds	SMSG_BATTLEGROUND_PLAYER_LEFT	
+0x00BB	inbound	world-core::bot_host	MSG_MOVE_JUMP	
+0x00BB	outbound	world-core::bot_host	MSG_MOVE_JUMP	
+0x0103	outbound	world-core::bot_host	SMSG_EMOTE	Chat/ChatHandler.cpp::HandleEmoteOpcode
+0x015A	inbound	world-core::bot_host	CMSG_REPOP_REQUEST	Entities/MiscHandler.cpp::HandleRepopRequestOpcode
+0x0172	outbound	world-core::bot_host	SMSG_MOUNTSPECIAL_ANIM	MotionGenerators/MovementHandler.cpp::HandleMountSpecialAnimOpcode
+0x01BD	inbound	world-core::bot_host	CMSG_PETITION_BUY	Entities/PetitionsHandler.cpp::HandlePetitionBuyOpcode
+0x01C4	inbound	world-core::bot_host	CMSG_TURN_IN_PETITION	Entities/PetitionsHandler.cpp::HandleTurnInPetitionOpcode
+0x01F0	inbound	world-core::bot_host	CMSG_PET_CAST_SPELL	Entities/PetHandler.cpp::HandlePetCastSpellOpcode
+0x01F1	inbound	world-core::gossip_state	MSG_SAVE_GUILD_EMBLEM	Server/Opcodes.cpp::HandleSaveGuildEmblemOpcode
+0x01F1	outbound	world-core::gossip_state	MSG_SAVE_GUILD_EMBLEM	Server/Opcodes.cpp::HandleSaveGuildEmblemOpcode
+0x02AA	inbound	world-core::gossip_state	MSG_TALENT_WIPE_CONFIRM	Entities/SkillHandler.cpp::HandleTalentWipeConfirmOpcode
+0x02AA	outbound	world-core::gossip_state	MSG_TALENT_WIPE_CONFIRM	Entities/SkillHandler.cpp::HandleTalentWipeConfirmOpcode
+0x02F0	inbound	world-core::gossip_state	CMSG_PET_UNLEARN	Entities/PetHandler.cpp::HandlePetUnlearnOpcode
+0x0291	outbound	world-core::shutdown	SMSG_SERVER_MESSAGE	

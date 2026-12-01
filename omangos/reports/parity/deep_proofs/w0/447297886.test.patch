@@ -1,0 +1,95 @@
+diff --git a/crates/world-core/src/ai.rs b/crates/world-core/src/ai.rs
+index b31a7181..8170e40d 100644
+--- a/crates/world-core/src/ai.rs
++++ b/crates/world-core/src/ai.rs
+@@ -664,6 +664,19 @@ impl AiStore {
+         self.texts.get(&id)
+     }
+ 
++    /// Test seam: a store holding only `creature_immunities` rows, keyed `(entry, setId)`.
++    #[cfg(test)]
++    #[must_use]
++    pub(crate) fn with_immunities(
++        rows: impl IntoIterator<Item = ((u32, u32), CreatureImmunity)>,
++    ) -> Self {
++        let mut store = Self::default();
++        for (key, row) in rows {
++            store.immunities.entry(key).or_default().push(row);
++        }
++        store
++    }
++
+     /// Builds a store holding only `rows` — the seam the monster-chat tests use, so that a locale
+     /// override can be exercised without a database. `broadcast_text_locale` ships 66,624 rows, but
+     /// none of them are reachable from a harness that never dials Postgres.
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..2af9c780 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -96993,6 +96993,66 @@ mod tests {
+         );
+     }
+ 
++    /// Upstream 447297886 (`cmangos_fixes/Spell.sql`: `Dispel = 0` for 14108): the Venomhide
++    /// Ravasaur (6508) is poison-dispel immune (`creature_immunities` 6508/0/DISPEL/4), and its own
++    /// addon aura 14108 "Venomhide Poison" must still land on it. The template here carries the
++    /// value the port's `vanilla.spell_template` row loads (`dispel = 4`, no override shipped).
++    #[tokio::test]
++    async fn the_venomhide_ravasaur_keeps_its_own_venomhide_poison_addon_aura() {
++        const NPC_VENOMHIDE_RAVASAUR: u32 = 6508;
++        const SPELL_VENOMHIDE_POISON: u32 = 14_108;
++        const DISPEL_POISON: u32 = 4;
++        const EFFECT_APPLY_AURA: i32 = 6;
++        const AURA_PROC_TRIGGER_SPELL: u32 = 42;
++        const SPELL_ATTR_PASSIVE: u32 = 0x0000_0040;
++        /// `vanilla.spell_template.dispel` for 14108 as the port loads it.
++        const LOADED_DISPEL: u32 = 4;
++
++        let mut venom = spells::SpellTemplate::test_zeroed();
++        venom.id = SPELL_VENOMHIDE_POISON;
++        venom.attributes = SPELL_ATTR_PASSIVE;
++        venom.dispel = LOADED_DISPEL;
++        venom.effect = [EFFECT_APPLY_AURA, 0, 0];
++        venom.apply_aura = [AURA_PROC_TRIGGER_SPELL, 0, 0];
++        venom.effect_trigger_spell = [14_792, 0, 0];
++        venom.implicit_target_a = [6, 0, 0];
++        let mut fixture = TestMap::new().with_spells([venom]);
++        fixture.map().sim.ai_store = Arc::new(crate::ai::AiStore::with_immunities([(
++            (NPC_VENOMHIDE_RAVASAUR, 0),
++            crate::ai::CreatureImmunity {
++                kind: crate::ai::immunity::DISPEL,
++                value: DISPEL_POISON,
++            },
++        )]));
++        let ravasaur = fixture.spawn_creature(|creature| {
++            creature.entry = NPC_VENOMHIDE_RAVASAUR;
++            creature.level = 26;
++            creature.addon = Some(crate::entities::CreatureAddon {
++                mount: 0,
++                stand_state: 0,
++                sheath_state: 0,
++                emote_state: 0,
++                auras: vec![SPELL_VENOMHIDE_POISON],
++            });
++        });
++
++        fixture.map().apply_addon_auras(ravasaur);
++
++        let held: Vec<u32> = fixture
++            .map()
++            .sim
++            .aura
++            .book
++            .of(ravasaur)
++            .iter()
++            .map(|aura| aura.spell)
++            .collect();
++        assert!(
++            held.contains(&SPELL_VENOMHIDE_POISON),
++            "the poison-immune Ravasaur must still hold its own Venomhide Poison addon aura, held: {held:?}"
++        );
++    }
++
+     #[test]
+     fn charm_class_spells_cover_each_playable_class_and_skip_invalid_ones() {
+         // Arrange / Act / Assert: a known class yields its CharmAI spell set; the priest's first

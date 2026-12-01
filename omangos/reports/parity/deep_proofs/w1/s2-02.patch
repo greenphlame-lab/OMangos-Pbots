@@ -1,0 +1,62 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..272ee0d8 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -73700,7 +73700,9 @@ impl MapState {
+             player,
+             bg::BgRequest::List {
+                 bg_type,
+-                battlemaster_guid: 0,
++                // With no NPC the requester stands in as the battlemaster. upstream:
++                // BattleGroundHandler.cpp:353 `masterGuid = _player->GetObjectGuid()`.
++                battlemaster_guid: player.raw(),
+             },
+         );
+     }
+diff --git a/crates/world-core/src/world/battlegrounds.rs b/crates/world-core/src/world/battlegrounds.rs
+index 9a6a67a1..285bc956 100644
+--- a/crates/world-core/src/world/battlegrounds.rs
++++ b/crates/world-core/src/world/battlegrounds.rs
+@@ -6646,4 +6646,42 @@ mod tests {
+             })
+             .collect()
+     }
++
++    /// s2-02: the `CMSG_BATTLEFIELD_LIST` answer (PvP frame, no NPC) carries the REQUESTER's own
++    /// guid as the battlemaster.
++    ///
++    /// upstream: classic/src/game/BattleGround/BattleGroundHandler.cpp:353-356 —
++    /// `masterGuid = _player->GetObjectGuid()` handed to `BuildBattleGroundListPacket`, which writes
++    /// `data << guid` first (BattleGroundQueue.cpp:1176); vmangos BattleGroundHandler.cpp:358 agrees.
++    /// Derivation for WSG with no running instances: u64 guid LE | u32 489 = E9 01 00 00 |
++    /// u8 0 (min level offset) | u32 count 0.
++    #[tokio::test]
++    async fn s2_02_battlefield_list_from_the_pvp_frame_names_the_requester_as_battlemaster() {
++        let mut fixture = TestMap::new();
++        let player = fixture.spawn_player(|p| p.race = 1);
++        fixture.drain_world_commands();
++
++        fixture.map().send_battlefield_list(player, 489);
++
++        let commands = fixture.drain_world_commands();
++        let [
++            crate::world::WorldCommand::Battleground {
++                player: who,
++                request:
++                    bg::BgRequest::List {
++                        bg_type,
++                        battlemaster_guid,
++                    },
++            },
++        ] = commands.as_slice()
++        else {
++            panic!("expected exactly one battleground list request");
++        };
++        assert_eq!(*who, player);
++        let (_, body) =
++            wire::server::bg::battlefield_list(*battlemaster_guid, bg_type.map_id(), &[]);
++        let mut want = player.raw().to_le_bytes().to_vec();
++        want.extend_from_slice(&[0xE9, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
++        assert_eq!(body, want, "the leading u64 is the requesting player's guid");
++    }
+ }

@@ -1,0 +1,129 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..2fa5152e 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -34566,7 +34566,10 @@ impl MapState {
+                 }
+                 CHARGE => self.charge_to(caster, target),
+                 PICKPOCKET => self.pickpocket(caster, target),
+-                OPEN_LOCK | OPEN_LOCK_ITEM => self.open_lock(caster, target, misc),
++                OPEN_LOCK | OPEN_LOCK_ITEM => match item_target {
++                    Some(item) => self.open_item_lock(caster, item),
++                    None => self.open_lock(caster, target, misc),
++                },
+                 SKINNING => self.skin_creature(caster, target),
+                 SKIN_PLAYER_CORPSE => self.removed_insignia(caster, target),
+                 DISENCHANT => self.disenchant_item(caster, spell.id, item_target),
+@@ -80262,7 +80265,20 @@ impl MapState {
+             // refused here — it is opened with the key / lockpicking spell, not CMSG_OPEN_ITEM.
+             // upstream: HandleOpenItemOpcode's LockID gate (:206/:214, `SendEquipError(
+             // EQUIP_ERR_ITEM_LOCKED, pItem, nullptr)`), then the LOOT_PICKPOCKETING window.
+-            if item.lock_id != 0 {
++            /// `ITEM_DYNFLAG_UNLOCKED`.
++            const ITEM_DYNFLAG_UNLOCKED: u32 = 0x0000_0004;
++            let needs_picking = || match self
++                .sim
++                .dbc
++                .locks
++                .rows
++                .iter()
++                .find(|row| row.id == wow_dbc::vanilla_tables::lock::LockKey::new(item.lock_id))
++            {
++                None => true,
++                Some(lock) => lock.required_skill.iter().take(2).any(|&skill| skill != 0),
++            };
++            if item.lock_id != 0 && item.dyn_flags & ITEM_DYNFLAG_UNLOCKED == 0 && needs_picking() {
+                 self.inventory_fail_item(player_guid, fail::ITEM_LOCKED, item.guid);
+                 return;
+             }
+@@ -84059,6 +84075,24 @@ impl MapState {
+         true
+     }
+ 
++    /// The item-target arm of `EffectOpenLock`: mark the item unlocked and, when the caster owns
++    /// it, open its loot. upstream: classic/src/game/Spells/SpellEffects.cpp `Spell::EffectOpenLock`
++    /// (:2252-2259).
++    fn open_item_lock(&mut self, caster: ObjectGuid, item_guid: ObjectGuid) {
++        /// `ITEM_DYNFLAG_UNLOCKED`.
++        const ITEM_DYNFLAG_UNLOCKED: u32 = 0x0000_0004;
++        let Some(Entity::Player(player)) = self.sim.map.get_mut(caster) else {
++            return;
++        };
++        let Some(item) = player.items.iter_mut().find(|item| item.guid == item_guid) else {
++            return;
++        };
++        item.dyn_flags |= ITEM_DYNFLAG_UNLOCKED;
++        let entry = item.entry;
++        self.refresh_item_object(caster, item_guid);
++        loot_state::open_item_loot(self, caster, item_guid, entry);
++    }
++
+     fn open_lock(&mut self, caster: ObjectGuid, target: ObjectGuid, lock_type: i32) {
+         /// The gameobject arm logs the OPENED OBJECT's guid, once per route that actually opened
+         /// something — upstream's log follows each `SendLoot` call, never the skill-gate refusals
+diff --git a/crates/world-core/src/world/loot_state.rs b/crates/world-core/src/world/loot_state.rs
+index a8289559..8251eb77 100644
+--- a/crates/world-core/src/world/loot_state.rs
++++ b/crates/world-core/src/world/loot_state.rs
+@@ -4766,6 +4766,61 @@ mod loot_credential_tests {
+         assert!(!map.map().sim.loot_state.looting.contains_key(&stranger));
+     }
+ 
++    /// Pick Lock cast at a lockbox unlocks the ITEM and opens its loot for the owner; the box then
++    /// opens through `CMSG_OPEN_ITEM` instead of being refused as locked.
++    ///
++    /// upstream: classic/src/game/Spells/SpellEffects.cpp `Spell::EffectOpenLock` (:2218-2220,
++    /// :2252-2259 `itemTarget->SetFlag(ITEM_FIELD_FLAGS, ITEM_DYNFLAG_UNLOCKED)` + `SendLoot`), and
++    /// classic/src/game/Spells/SpellHandler.cpp `HandleOpenItemOpcode` (:197-215, the gate is
++    /// skipped once `ITEM_DYNFLAG_UNLOCKED` is set).
++    #[tokio::test]
++    async fn pick_lock_on_a_lockbox_unlocks_and_opens_it() {
++        /// `ITEM_DYNFLAG_UNLOCKED`.
++        const ITEM_DYNFLAG_UNLOCKED: u32 = 0x0000_0004;
++        /// Ornate Bronze Lockbox.
++        const LOCKBOX: u32 = 4632;
++        /// `SPELL_EFFECT_OPEN_LOCK`, `LOCKTYPE_PICKLOCK`.
++        const OPEN_LOCK: i32 = 33;
++        const LOCKTYPE_PICKLOCK: i32 = 1;
++
++        // Arrange: a rogue carrying a locked lockbox whose item loot is seeded.
++        let mut map = map_with([(LootTable::Item, LOCKBOX)]);
++        let mut lockbox = OwnedItem::test_dummy(900_010);
++        lockbox.entry = LOCKBOX;
++        lockbox.lock_id = 5;
++        lockbox.bag = crate::inventory::BUILTIN_BAG;
++        lockbox.slot = crate::inventory::BACKPACK_START;
++        let box_guid = lockbox.guid;
++        let rogue = map.spawn_player(move |player: &mut Player| player.items.push(lockbox));
++        let mut pick_lock = crate::spells::SpellTemplate::test_zeroed();
++        pick_lock.id = 1804;
++        pick_lock.effect = [OPEN_LOCK, 0, 0];
++        pick_lock.misc_value = [LOCKTYPE_PICKLOCK, 0, 0];
++
++        // Act: Pick Lock lands with the lockbox as its item target.
++        map.map()
++            .apply_world_effects(rogue, &pick_lock, rogue, 0, Some(box_guid), 0b001);
++
++        // Assert: the box is flagged unlocked and its loot window opened for the owner.
++        let flags = match map.map().sim.map.get(rogue) {
++            Some(Entity::Player(player)) => player
++                .items
++                .iter()
++                .find(|item| item.guid == box_guid)
++                .map_or(0, |item| item.dyn_flags),
++            _ => 0,
++        };
++        assert_ne!(
++            flags & ITEM_DYNFLAG_UNLOCKED,
++            0,
++            "Pick Lock must mark the lockbox ITEM_DYNFLAG_UNLOCKED"
++        );
++        assert!(
++            saw_window(&mut map, rogue),
++            "the opened lockbox shows its loot"
++        );
++    }
++
+     /// A hide the skinner abandons half-taken goes back on offer **to their group** — not to
+     /// everyone, and not only to them.
+     ///

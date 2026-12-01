@@ -1,0 +1,1023 @@
+syntax = "proto3";
+
+// The gRPC admin control-plane contract. Phase A (this file) is the realmd-facing surface:
+// account administration and realm (world-server) discovery. A future world-server service and a
+// standalone admin client share this crate. Every RPC names its subject explicitly (account name,
+// character name) — the caller has no session, "self", or selected target.
+package mangos.admin.v1;
+
+// A liveness probe shared by both services: a cheap round-trip that confirms the control plane is
+// actually reachable (not just that a TCP port — possibly the local end of an SSH tunnel — accepted).
+message PingRequest {}
+message PingResponse {
+  // A short identifier for the server that answered (e.g. "realmd" or the world's realm name).
+  string server = 1;
+}
+
+// Account administration + realm discovery, served by realmd.
+service AdminService {
+  // Liveness probe (see PingRequest). Reads nothing; confirms end-to-end reachability.
+  rpc Ping (PingRequest) returns (PingResponse);
+  // upstream: AccountMgr::CreateAccount.
+  rpc CreateAccount  (CreateAccountRequest)  returns (Account);
+  // upstream: AccountMgr::DeleteAccount.
+  rpc DeleteAccount  (DeleteAccountRequest)  returns (DeleteAccountResponse);
+  // Delete EVERY server-side playerbot: all kind='bot' accounts, their vanilla.character rows, and
+  // the ai_playerbot_random_bots registry, in one transaction. Intended to be run with the world
+  // server stopped (the random-bot manager repopulates a fresh pool on the next start). No upstream
+  // analogue — an omangos living-world admin op.
+  rpc WipeBots       (WipeBotsRequest)       returns (WipeBotsResponse);
+  rpc GetAccount     (GetAccountRequest)     returns (Account);
+  // upstream: AccountMgr::ChangePassword.
+  rpc SetPassword    (SetPasswordRequest)    returns (Account);
+  // upstream: `.account set gmlevel`.
+  rpc SetGmLevel     (SetGmLevelRequest)     returns (Account);
+  // upstream: `.account set addon`.
+  rpc SetExpansion   (SetExpansionRequest)   returns (Account);
+  rpc LockAccount    (LockAccountRequest)    returns (Account);
+  rpc UnlockAccount  (UnlockAccountRequest)  returns (Account);
+  rpc BanAccount     (BanAccountRequest)     returns (Account);
+  rpc UnbanAccount   (UnbanAccountRequest)   returns (Account);
+  rpc BanIp          (BanIpRequest)          returns (BanIpResponse);
+  rpc UnbanIp        (UnbanIpRequest)        returns (BanIpResponse);
+  // upstream: `.account characters` (read-only; characters live in the world's schema).
+  rpc ListCharacters (ListCharactersRequest) returns (ListCharactersResponse);
+  // Every account with its live (not soft-deleted) characters and when each was last played: one
+  // row per character, plus one character-less row for an account that has none, newest account
+  // login first. Real players only by default (`realm.account.kind`). No upstream analogue — an
+  // omangos operator view (upstream's `.account onlinelist` lists only who is online right now).
+  rpc ListAccountActivity (ListAccountActivityRequest) returns (ListAccountActivityResponse);
+  // The admin view of the realm list (all realms, unfiltered) — feeds world-server selection.
+  rpc ListRealms     (ListRealmsRequest)     returns (ListRealmsResponse);
+  // Register a new realm (row in realm.list). Fails ALREADY_EXISTS on a duplicate name.
+  rpc CreateRealm    (CreateRealmRequest)    returns (Realm);
+  // Update an existing realm by id. Fails NOT_FOUND when no realm has that id.
+  rpc UpdateRealm    (UpdateRealmRequest)    returns (Realm);
+  // Delete a realm by id (cascades its character_count / uptime rows). Fails NOT_FOUND when absent.
+  rpc DeleteRealm    (DeleteRealmRequest)    returns (DeleteRealmResponse);
+  // Usernames matching an optional prefix (for admin-client autocomplete).
+  rpc ListAccounts   (ListAccountsRequest)   returns (ListAccountsResponse);
+  // The web portal's runtime registration switch (read by the portal to gate new sign-ups).
+  rpc GetRegistrationStatus (GetRegistrationStatusRequest) returns (RegistrationStatus);
+  // Open or close portal registration at runtime, without redeploying the portal.
+  rpc SetRegistrationOpen   (SetRegistrationOpenRequest)   returns (RegistrationStatus);
+  // The files a realm advertises to its players (clients, addon packs, tools), plus the site-wide
+  // ones. Read by the web portal's Downloads card; written only through here.
+  rpc ListDownloads     (ListDownloadsRequest)     returns (ListDownloadsResponse);
+  // Add a download. Fails INVALID_ARGUMENT on an empty label/url or a non-http(s) url, and
+  // NOT_FOUND when `realm_id` names no realm.
+  rpc CreateDownload    (CreateDownloadRequest)    returns (Download);
+  // Update a download by id. Fails NOT_FOUND when no download has that id.
+  rpc UpdateDownload    (UpdateDownloadRequest)    returns (Download);
+  // Delete a download by id. Fails NOT_FOUND when absent.
+  rpc DeleteDownload    (DeleteDownloadRequest)    returns (DeleteDownloadResponse);
+  // Rewrite the display order of one scope (a realm, or the site-wide set) in a single transaction,
+  // so a reorder is never observed half-applied.
+  rpc ReorderDownloads  (ReorderDownloadsRequest)  returns (ListDownloadsResponse);
+}
+
+// An account's admin-visible state. Never carries the SRP salt/verifier or the session key.
+message Account {
+  int32  id             = 1;
+  string username       = 2;
+  string email          = 3;
+  int32  security_level = 4;
+  int32  expansion      = 5;
+  bool   locked         = 6;
+  string locked_ip      = 7;   // empty when not IP-locked
+  bool   banned         = 8;   // an active account ban exists
+  int64  last_login     = 9;   // unix seconds, 0 = never
+  int64  created_at     = 10;  // unix seconds
+  bool   is_bot         = 11;  // realm.account.kind = 'bot' (a server-side playerbot account)
+  string last_ip        = 12;  // the address of the last successful login; empty = never logged in
+  int32  failed_logins  = 13;  // consecutive failed logins since the last success
+  int64  mute_until     = 14;  // unix seconds; 0 = not muted (a past mute also reads 0)
+  string locale         = 15;  // the client locale of the last login (e.g. "enUS"); empty = unknown
+  // The active ban, unset when `banned` is false.
+  AccountBan ban        = 16;
+  // Every character the account owns in the world schema, soft-deleted ones included (marked).
+  repeated ActivityCharacter characters = 17;
+  // realmd's per-realm character counts (`realm.character_count`), as the realm list shows them.
+  repeated RealmCharacterCount character_counts = 18;
+}
+
+// An account's active ban (the `realm.account_banned` row that makes `Account.banned` true).
+message AccountBan {
+  string reason     = 1;
+  string banned_by  = 2;
+  int64  banned_at  = 3;  // unix seconds
+  int64  expires_at = 4;  // unix seconds; 0 = permanent
+}
+
+// How many characters an account has on one realm, as realmd counts them for the realm list.
+message RealmCharacterCount {
+  int32  realm_id   = 1;
+  string realm_name = 2;
+  int32  count      = 3;
+}
+
+message CreateAccountRequest {
+  string name     = 1;
+  string password = 2;
+  string email    = 3;  // optional
+}
+
+message DeleteAccountRequest {
+  string name = 1;
+  // Also delete the account's characters (world-owned data). Without it, deleting an account that
+  // still owns characters is refused (FAILED_PRECONDITION).
+  bool force = 2;
+}
+message DeleteAccountResponse {}
+
+message WipeBotsRequest {}
+// The row counts removed by a WipeBots pass (for the admin-client confirmation line).
+message WipeBotsResponse {
+  int64 accounts_deleted      = 1;
+  int64 characters_deleted    = 2;
+  int64 registry_rows_deleted = 3;
+}
+
+message GetAccountRequest { string name = 1; }
+
+message SetPasswordRequest {
+  string name         = 1;
+  string new_password = 2;
+}
+
+message SetGmLevelRequest {
+  string name  = 1;
+  int32  level = 2;
+}
+
+message SetExpansionRequest {
+  string name      = 1;
+  int32  expansion = 2;
+}
+
+message LockAccountRequest {
+  string name      = 1;
+  string locked_ip = 2;  // empty = lock without pinning an IP
+}
+message UnlockAccountRequest { string name = 1; }
+
+message BanAccountRequest {
+  string name          = 1;
+  string reason        = 2;
+  int64  duration_secs = 3;  // 0 = permanent
+  string banned_by     = 4;
+}
+message UnbanAccountRequest {
+  string name        = 1;
+  string unbanned_by = 2;
+}
+
+message BanIpRequest {
+  string ip            = 1;
+  string reason        = 2;
+  int64  duration_secs = 3;  // 0 = permanent
+  string banned_by     = 4;
+}
+message UnbanIpRequest { string ip = 1; }
+message BanIpResponse {}
+
+message ListCharactersRequest { string name = 1; }
+message Character {
+  int32  guid   = 1;
+  string name   = 2;
+  int32  race   = 3;
+  int32  class  = 4;
+  int32  gender = 5;
+  int32  level  = 6;
+}
+message ListCharactersResponse { repeated Character characters = 1; }
+
+// Which accounts `ListAccountActivity` covers, by `realm.account.kind`. The zero value is the
+// useful default: the human players, without the server-side bot population.
+enum AccountKindFilter {
+  ACCOUNT_KIND_FILTER_PLAYER = 0;
+  ACCOUNT_KIND_FILTER_BOT    = 1;
+  ACCOUNT_KIND_FILTER_ALL    = 2;
+}
+message ListAccountActivityRequest {
+  // Only this account (case-insensitive exact name); empty = every account the kind filter allows.
+  // A name no account has fails NOT_FOUND.
+  string            account = 1;
+  AccountKindFilter kind    = 2;
+  // At most this many rows (0 = no cap). Negative fails INVALID_ARGUMENT.
+  int32             limit   = 3;
+}
+// A character's last-played summary: an `AccountActivity` row's character, or one of
+// `Account.characters`.
+message ActivityCharacter {
+  string name        = 1;
+  int32  level       = 2;
+  int32  race        = 3;
+  int32  class       = 4;
+  int64  logout_time = 5;  // unix seconds, 0 = never logged out (never played)
+  // Soft-deleted (`delete_date` set, restorable). Never set in `ListAccountActivity`, which skips
+  // them; `Account.characters` lists them with this marker.
+  bool   deleted     = 6;
+}
+// One row of `ListAccountActivity`: an account and one of its characters.
+message AccountActivity {
+  string username   = 1;
+  bool   is_bot     = 2;  // realm.account.kind = 'bot'
+  int64  last_login = 3;  // the ACCOUNT's last login, unix seconds, 0 = never
+  // Unset for an account that owns no (live) characters — it is still listed, once.
+  ActivityCharacter character = 4;
+}
+message ListAccountActivityResponse { repeated AccountActivity rows = 1; }
+
+message ListRealmsRequest {}
+message Realm {
+  int32          id                  = 1;
+  string         name                = 2;
+  string         address             = 3;   // the game endpoint host (and `port`) the client connects to
+  int32          port                = 4;
+  int32          realm_type          = 5;
+  int32          flags               = 6;
+  repeated int32 client_builds       = 7;
+  int32          grpc_port           = 8;   // the world server's admin gRPC port (WorldAdminService)
+  // 9 held `client_download_url`, the single per-realm download link. Superseded by `Download`,
+  // which allows several per realm and says what each file is.
+  reserved 9;
+  reserved "client_download_url";
+}
+message ListRealmsResponse { repeated Realm realms = 1; }
+
+// The editable realm fields, shared by create (id ignored) and the body of an update. The runtime-only
+// columns (population/timezone/allowed_security_level) keep their DB defaults and are not exposed here.
+message CreateRealmRequest {
+  string         name                = 1;
+  string         address             = 2;   // game endpoint host the client connects to
+  int32          port                = 3;   // game endpoint port (e.g. 8085)
+  int32          realm_type          = 4;   // 0 Normal, 1 PvP, 6 RP, 8 RP-PvP
+  int32          flags               = 5;   // realm-list flag bitmask
+  repeated int32 client_builds       = 6;   // supported client builds (e.g. [5875])
+  int32          grpc_port           = 7;   // WorldAdminService gRPC port (e.g. 50052)
+  reserved 8;
+  reserved "client_download_url";
+}
+message UpdateRealmRequest {
+  int32          id                  = 1;   // the realm.list id to update
+  string         name                = 2;
+  string         address             = 3;
+  int32          port                = 4;
+  int32          realm_type          = 5;
+  int32          flags               = 6;
+  repeated int32 client_builds       = 7;
+  int32          grpc_port           = 8;
+  reserved 9;
+  reserved "client_download_url";
+}
+message DeleteRealmRequest { int32 id = 1; }
+message DeleteRealmResponse {}
+
+// What a download is, which decides the section the portal files it under.
+enum DownloadKind {
+  DOWNLOAD_KIND_CLIENT = 0;
+  DOWNLOAD_KIND_ADDONS = 1;
+  DOWNLOAD_KIND_TOOLS  = 2;
+  DOWNLOAD_KIND_PATCH  = 3;
+}
+// Which platform a download is built for, which picks the portal's row icon. ANY = platform-neutral
+// (an addon pack, a PDF), not "unknown".
+enum DownloadPlatform {
+  DOWNLOAD_PLATFORM_ANY     = 0;
+  DOWNLOAD_PLATFORM_WINDOWS = 1;
+  DOWNLOAD_PLATFORM_MACOS   = 2;
+  DOWNLOAD_PLATFORM_LINUX   = 3;
+}
+
+// One file a player can download, off-site. Supersedes `Realm.client_download_url`, which could hold
+// only one per realm.
+message Download {
+  int32            id         = 1;
+  // The realm this belongs to; UNSET (not 0) means site-wide. Field presence is the point: `0` is a
+  // legal-looking realm id, so a sentinel could not tell "site-wide" from "realm zero".
+  optional int32   realm_id   = 2;
+  string           label      = 3;   // the portal's link text, e.g. "Windows Client"
+  string           url        = 4;   // http/https only
+  DownloadKind     kind       = 5;
+  DownloadPlatform platform   = 6;
+  string           note       = 7;   // a short badge beside the label, e.g. "experimental"
+  int32            sort_order = 8;
+}
+
+message ListDownloadsRequest {
+  // Restrict to one scope: a realm id, or 0 for the site-wide set. Unset returns every download.
+  optional int32 realm_id = 1;
+}
+message ListDownloadsResponse { repeated Download downloads = 1; }
+
+// The editable download fields, shared by create (id ignored) and the body of an update.
+message CreateDownloadRequest {
+  optional int32   realm_id   = 1;   // unset = site-wide
+  string           label      = 2;
+  string           url        = 3;
+  DownloadKind     kind       = 4;
+  DownloadPlatform platform   = 5;
+  string           note       = 6;
+  int32            sort_order = 7;
+}
+message UpdateDownloadRequest {
+  int32            id         = 1;   // the portal.download id to update
+  optional int32   realm_id   = 2;
+  string           label      = 3;
+  string           url        = 4;
+  DownloadKind     kind       = 5;
+  DownloadPlatform platform   = 6;
+  string           note       = 7;
+  int32            sort_order = 8;
+}
+message DeleteDownloadRequest { int32 id = 1; }
+message DeleteDownloadResponse {}
+
+message ReorderDownloadsRequest {
+  // The scope being reordered: a realm id, or `0` for the site-wide set — the same spelling
+  // ListDownloadsRequest uses, so a scope means one thing across both RPCs. There is no "every
+  // scope" reorder, so unlike that request this field has no unset state.
+  int32 realm_id = 1;
+  // Every download id in that scope, in the wanted order. Ids outside the scope are rejected with
+  // INVALID_ARGUMENT rather than silently reassigned.
+  repeated int32 ids      = 2;
+}
+
+message ListAccountsRequest {
+  // Case-insensitive username prefix (empty = all).
+  string prefix = 1;
+  // Maximum rows to return (0 or out of range = a server default cap).
+  int32 limit = 2;
+}
+message ListAccountsResponse { repeated string usernames = 1; }
+
+message GetRegistrationStatusRequest {}
+message SetRegistrationOpenRequest { bool open = 1; }
+// The portal registration switch after the call.
+message RegistrationStatus { bool open = 1; }
+
+// Administration of one world server, reached after selecting it from realmd's ListRealms. Like the
+// realmd service, every op names its subject explicitly (character name) — no session/self/selection.
+service WorldAdminService {
+  // Liveness probe (see PingRequest). Confirms the world server is actually reachable end-to-end.
+  rpc Ping (PingRequest) returns (PingResponse);
+  // Broadcast a system message to every online player. upstream: `.announce` / World::SendWorldText.
+  rpc Announce   (AnnounceRequest)   returns (AnnounceResponse);
+  // List the online characters. upstream: `.account onlinelist` (world-side).
+  rpc OnlineList (OnlineListRequest) returns (OnlineListResponse);
+  // Disconnect an online character by name. upstream: `.kick`.
+  rpc Kick       (KickRequest)       returns (KickResponse);
+  // Shut the world server down after `delay_secs`. Returns as soon as the countdown is armed.
+  // upstream: `.server shutdown`.
+  rpc Shutdown   (ShutdownRequest)   returns (ShutdownResponse);
+  // Shut the world server down and stream the progress, ending only once the world has actually
+  // drained — the caller blocks until then, so a deploy script can never race a still-saving server.
+  // Arms the countdown exactly as `Shutdown` does (`cancel` is rejected here; use `Shutdown` to call
+  // one off) and then mirrors it: the notices players see, the drain, and a terminal event. The
+  // control plane is deliberately the last thing the process stops, so `SHUTDOWN_PHASE_COMPLETE`
+  // reaches the caller after every player is persisted.
+  rpc ShutdownAndWait (ShutdownRequest) returns (stream ShutdownEvent);
+  // Run a GM command on/as a named online character (the admin's authority, not the character's GM
+  // tier). Command chat output goes to that character's client. upstream: ChatHandler::ParseCommands.
+  rpc RunGmCommand (RunGmCommandRequest) returns (RunGmCommandResponse);
+  // Persist every online player's live (not-yet-checkpointed) state — a manual save point.
+  // upstream: `.saveall` / `ObjectAccessor::SaveAllPlayers`.
+  rpc SaveAll      (SaveAllRequest)      returns (SaveAllResponse);
+  // The current runtime message of the day. upstream: `.server motd`.
+  rpc GetMotd      (GetMotdRequest)      returns (MotdResponse);
+  // Replace the runtime message of the day (in memory only — not written to the config file).
+  // upstream: `.server set motd`.
+  rpc SetMotd      (SetMotdRequest)      returns (MotdResponse);
+  // Install (or upgrade) a WASM plugin: reads <plugins.dir>/<name>.wasm, registers it, runs its
+  // on-install, then hot-reloads every loaded map so it takes effect immediately (no restart).
+  // Requires the server to be built with the `plugins` feature.
+  rpc InstallPlugin (InstallPluginRequest) returns (InstallPluginResponse);
+  // List the plugins available in the server's plugins dir and which are installed, with metadata
+  // (version, description). Powers the admin client's plugin autocomplete.
+  rpc ListPlugins (ListPluginsRequest) returns (ListPluginsResponse);
+  // Uninstall a plugin: runs its on-uninstall, deletes every resource it owns, drops its registry
+  // row, then hot-reloads every loaded map so it stops dispatching immediately (no restart).
+  // Requires the server to be built with the `plugins` feature.
+  rpc UninstallPlugin (UninstallPluginRequest) returns (UninstallPluginResponse);
+  // Hot-reload plugins on every loaded map: each map rebuilds its plugin set from the registry and
+  // disk, so a just-installed/uninstalled/changed component takes effect without a restart.
+  // Requires the server to be built with the `plugins` feature.
+  rpc ReloadPlugins (ReloadPluginsRequest) returns (ReloadPluginsResponse);
+  // List one plugin's operator-editable settings: the declared default and documentation, plus the
+  // operator's override where one is set. A plugin declares these during its on-install.
+  rpc ListPluginSettings (ListPluginSettingsRequest) returns (ListPluginSettingsResponse);
+  // Override one setting (or reset it to the plugin's declared default), then hot-reload every loaded
+  // map so the new value takes effect without a restart. The value is validated against the setting's
+  // declared type before anything is written.
+  rpc SetPluginSetting (SetPluginSettingRequest) returns (SetPluginSettingResponse);
+}
+
+message AnnounceRequest { string text = 1; }
+message AnnounceResponse {}
+
+message OnlineListRequest {}
+message OnlinePlayer {
+  string name       = 1;
+  int32  level      = 2;
+  int32  zone       = 3;
+  int32  race       = 4;
+  int32  class      = 5;
+  int32  gm_level   = 6;
+  int32  account_id = 7;
+  int32  map_id     = 8;
+  bool   is_bot     = 9;
+}
+message OnlineListResponse { repeated OnlinePlayer players = 1; }
+
+message KickRequest { string character_name = 1; }
+message KickResponse {
+  // False when no online character matched the name.
+  bool found = 1;
+}
+
+message ShutdownRequest {
+  // Seconds to wait before shutting down (0 = immediately). During the countdown, players receive
+  // SMSG_SERVER_MESSAGE notices on the upstream decreasing-interval cadence. upstream:
+  // World::ShutdownServ's `time` arg.
+  int64 delay_secs = 1;
+  // Cancel an in-progress timed shutdown/restart instead of scheduling one (delay_secs is ignored).
+  // upstream: World::ShutdownCancel / `.server shutdown cancel`.
+  bool cancel = 2;
+  // Frame the countdown as a restart (SERVER_MSG_RESTART_TIME) rather than a shutdown. upstream:
+  // World::ShutdownServ's SHUTDOWN_MASK_RESTART.
+  bool restart = 3;
+  // Idle mode: wait for the countdown but only actually stop once no players are online (and suppress
+  // the broadcast notices). upstream: World::ShutdownServ's SHUTDOWN_MASK_IDLE.
+  bool idle = 4;
+}
+message ShutdownResponse {
+  // True when the request scheduled (or cancelled) a shutdown; false when cancel found nothing to do.
+  bool scheduled = 1;
+}
+
+// How far along a shutdown is. `ShutdownAndWait` streams one event per transition; COMPLETE and
+// CANCELLED are terminal and end the stream.
+enum ShutdownPhase {
+  // Never sent; proto3's required zero value (the server's "no shutdown in progress" resting state).
+  SHUTDOWN_PHASE_UNSPECIFIED = 0;
+  // The countdown was accepted and armed. upstream: World::ShutdownServ's initial ShutdownMsg(true).
+  SHUTDOWN_PHASE_SCHEDULED = 1;
+  // One countdown notice — the same SMSG_SERVER_MESSAGE the players just received, on upstream's
+  // decreasing-interval cadence. upstream: World::ShutdownMsg.
+  SHUTDOWN_PHASE_COUNTDOWN = 2;
+  // The countdown elapsed: every session has been kicked and the maps are persisting their players.
+  // upstream: the KickAll(true) that opens World::CleanupsBeforeStop.
+  SHUTDOWN_PHASE_DRAINING = 3;
+  // Terminal. Every map drained, every player persisted, the persistence queue flushed; the process
+  // is exiting. The only phase a caller should treat as a successful shutdown.
+  SHUTDOWN_PHASE_COMPLETE = 4;
+  // Terminal. A concurrent `Shutdown` with `cancel` called the countdown off; the server keeps
+  // running. upstream: World::ShutdownCancel.
+  SHUTDOWN_PHASE_CANCELLED = 5;
+}
+
+// One step of a shutdown, streamed by `ShutdownAndWait`.
+message ShutdownEvent {
+  ShutdownPhase phase = 1;
+  // Seconds left on the countdown (SCHEDULED and COUNTDOWN only; 0 otherwise).
+  int64 remaining_secs = 2;
+  // The human-readable remaining time exactly as the players' notice rendered it, e.g.
+  // "1 Hour(s) 5 Minute(s) 5 Second(s)." (SCHEDULED and COUNTDOWN only). upstream: secsToTimeString.
+  string message = 3;
+  // Whether the countdown is framed as a restart rather than a shutdown.
+  bool restart = 4;
+  // How many online players were persisted by the drain (COMPLETE only).
+  int32 players_saved = 5;
+  // How many map tasks acknowledged the drain (COMPLETE only).
+  int32 maps_drained = 6;
+}
+
+message RunGmCommandRequest {
+  // The GM command WITHOUT the leading dot, e.g. "additem 1234 5" or "revive".
+  string command = 1;
+  // The online character to run the command on/as.
+  string character_name = 2;
+}
+message RunGmCommandResponse {
+  // Whether the command was parsed and dispatched to the character's map.
+  bool ok = 1;
+  // The failure reason when `ok` is false (unknown command, usage, or no such online character).
+  string message = 2;
+}
+
+message SaveAllRequest {}
+message SaveAllResponse {
+  // How many online players were persisted.
+  int32 saved = 1;
+}
+
+message GetMotdRequest {}
+message SetMotdRequest { string text = 1; }
+message MotdResponse {
+  // The message of the day after the call (the lines are separated by '@', as the client expects).
+  string motd = 1;
+}
+
+message InstallPluginRequest {
+  // The plugin's manifest name — also its `<name>.wasm` file in the plugins directory.
+  string name = 1;
+  // Ignored. The server reads the version from the component's own `metadata()` export, which the
+  // `#[plugin(..)]` macro stamps from CARGO_PKG_VERSION. Retained so an older client still talks to a
+  // newer server; the field number stays reserved either way.
+  string version = 2 [deprecated = true];
+}
+message InstallPluginResponse {
+  // The component file that was installed (`<plugins.dir>/<name>.wasm`).
+  string component_path = 1;
+  // How many loaded maps were hot-reloaded so the plugin takes effect immediately (0 if the
+  // plugin layer is disabled at runtime, so no map is dispatching).
+  int32 maps_reloaded = 2;
+}
+
+message ListPluginsRequest {}
+// One plugin's combined state: what's on disk (available) merged with the registry (installed).
+message PluginInfo {
+  // The install name — the `<name>.wasm` file stem in the plugins dir, and the registry name.
+  string name = 1;
+  // A `<name>.wasm` component exists in the plugins dir (installable / re-installable).
+  bool available = 2;
+  // Registered in `plugins.plugin`.
+  bool installed = 3;
+  // Installed and participating in dispatch.
+  bool enabled = 4;
+  // The on-disk component's metadata version, falling back to the registered version when the
+  // component file is gone (installed but no longer deployed).
+  string version = 5;
+  // The on-disk component's metadata description (empty if not available or unset).
+  string description = 6;
+  // Granted capabilities (installed plugins only).
+  repeated string capabilities = 7;
+}
+message ListPluginsResponse { repeated PluginInfo plugins = 1; }
+
+message UninstallPluginRequest {
+  // The installed plugin's registry name.
+  string name = 1;
+}
+message UninstallPluginResponse {
+  // False when no plugin of that name was installed.
+  bool found = 1;
+  // How many loaded maps were hot-reloaded so the plugin stops dispatching immediately (0 if it
+  // was not found, or the plugin layer is disabled at runtime).
+  int32 maps_reloaded = 2;
+}
+
+message ReloadPluginsRequest {}
+message ReloadPluginsResponse {
+  // How many loaded maps were signalled to rebuild their plugin set.
+  int32 maps = 1;
+}
+
+message ListPluginSettingsRequest {
+  // The installed plugin's registry name.
+  string name = 1;
+}
+// One operator-editable setting, as the plugin declared it plus whatever the operator set.
+message PluginSetting {
+  // The plugin's own key, e.g. `offer.boost`.
+  string key = 1;
+  // The declared type: `bool` | `int` | `string` | `string-list`. What a `set` is validated against.
+  string value_kind = 2;
+  // The plugin's declared default, as text.
+  string declared_value = 3;
+  // The plugin's one-line description of what the setting does.
+  string doc = 4;
+  // The operator's override, if they set one. Empty when `overridden` is false.
+  string value = 5;
+  // Whether the operator has overridden the default. Distinguishes "set to the same value as the
+  // default" from "not set", which matters for `reset`.
+  bool overridden = 6;
+}
+message ListPluginSettingsResponse {
+  // False when no plugin of that name is installed.
+  bool found = 1;
+  // The plugin's settings, in key order. Empty for a plugin that declares none.
+  repeated PluginSetting settings = 2;
+}
+
+message SetPluginSettingRequest {
+  // The installed plugin's registry name.
+  string name = 1;
+  // The setting key. Must be one the plugin declared.
+  string key = 2;
+  // The new value, as the operator typed it. Validated against the declared type.
+  string value = 3;
+  // Clear the override and fall back to the plugin's declared default, ignoring `value`.
+  bool reset = 4;
+}
+message SetPluginSettingResponse {
+  // False when the plugin is not installed or never declared that key.
+  bool found = 1;
+  // Set when the value did not parse as the setting's declared type; nothing was written.
+  string type_error = 2;
+  // The value in force after the call (the declared default when `reset`).
+  string effective_value = 3;
+  // How many loaded maps were hot-reloaded so the new value takes effect immediately.
+  int32 maps_reloaded = 4;
+}
+
+// Read-only runtime inspection of one world server: its live maps, the entities on them, and the
+// server-side player-bot "brains". Gated behind the world server's `inspect` build feature plus the
+// `[inspect] enabled` runtime toggle; a build/deploy without either exposes no inspection surface.
+// Every op names its subject explicitly (map id/instance, entity guid, bot guid) — no session or
+// selection. Mutation is out of scope: this service only observes. Its DTOs mirror the neutral
+// `world-core` inspection projections one-for-one.
+service WorldInspectService {
+  // A one-line summary of every live map (id/instance, name, entity census).
+  rpc ListMaps        (ListMapsRequest)        returns (ListMapsResponse);
+  // The detailed census of one live map (entity counts by kind, tick latency, queue depth).
+  // NOT_FOUND when no such (map_id, instance_id) is loaded.
+  rpc GetMapDetail    (GetMapDetailRequest)    returns (MapDetail);
+  // A full read-only view of one live entity (vitals, position, auras, threat, in-flight cast).
+  // NOT_FOUND when no live map holds the guid.
+  rpc InspectEntity   (InspectEntityRequest)   returns (EntityView);
+  // The entities within `radius` world-units of unit `guid`. NOT_FOUND when no live map holds it.
+  rpc EntitiesNear    (EntitiesNearRequest)    returns (EntitiesNearResponse);
+  // The three bot-brain RPCs below need a server built with the default-OFF `bot-debug` cargo
+  // feature; a build without it (the production default) compiles the bot debug capture out and
+  // answers each of them FAILED_PRECONDITION with a message starting "built without bot-debug".
+  //
+  // A cheap directory row for every server-side bot across every live map.
+  rpc ListBots        (ListBotsRequest)        returns (ListBotsResponse);
+  // A sectioned point-in-time snapshot of one bot's brain. `sections` is a `BotSection` bitmask;
+  // each optional section of the response is set iff its bit was requested. NOT_FOUND when no live
+  // map owns the bot.
+  rpc InspectBotBrain (InspectBotBrainRequest) returns (BotBrainSnapshot);
+  // Subscribe to a bot's brain: one `BotBrainSnapshot` frame per bot tick (~5 Hz) for as long as a
+  // live map owns it. The stream ends when the bot's map drops it (or no live map owns it at
+  // subscribe time). `sections` selects the per-frame detail (defaults to the cheap core tier).
+  rpc WatchBotBrain   (WatchBotBrainRequest)   returns (stream BotBrainSnapshot);
+}
+
+// The bot-brain section bits, mirroring `world_core::inspect::BotSections`. Combine them into the
+// `sections` bitmask of InspectBotBrain/WatchBotBrain; unknown bits are ignored. The optional
+// sections of a `BotBrainSnapshot` are populated iff their bit is set; the core identity, FSM,
+// current target, active leaf and vitals are always present.
+enum BotSection {
+  BOT_SECTION_UNSPECIFIED = 0;     // 0: request nothing extra (still yields the core tier).
+  BOT_SECTION_FSM         = 1;     // 1 << 0: macro-FSM state + World sub-state.
+  BOT_SECTION_BDI         = 2;     // 1 << 1: BDI desire/intention layer.
+  BOT_SECTION_GOAP        = 4;     // 1 << 2: GOAP plan step + strategy flags.
+  BOT_SECTION_BLACKBOARD  = 8;     // 1 << 3: the per-bot blackboard.
+  BOT_SECTION_BT_TRACE    = 16;    // 1 << 4: the live behavior-tree trace.
+  BOT_SECTION_THREAT      = 32;    // 1 << 5: the bot's threat table.
+  BOT_SECTION_ENCOUNTER   = 64;    // 1 << 6: the active encounter FSM.
+  BOT_SECTION_GROUP       = 128;   // 1 << 7: group/raid coordination.
+  BOT_SECTION_VITALS      = 256;   // 1 << 8: vitals (always present in the core tier too).
+  BOT_SECTION_SPATIAL     = 2048;  // 1 << 11: the spatial overlay view (SpatialView, design D32).
+}
+
+message ListMapsRequest {}
+// One live map's one-line summary. Mirrors `world_core::inspect::MapSummary`.
+message MapSummary {
+  uint32 map_id         = 1;
+  uint32 instance_id    = 2;   // 0 for the open-world/continent map
+  bool   is_overworld   = 3;
+  string name           = 4;   // internal map name, lowercased; empty if unknown
+  uint32 player_count   = 5;
+  uint32 creature_count = 6;
+  uint32 bot_count      = 7;
+}
+message ListMapsResponse { repeated MapSummary maps = 1; }
+
+message GetMapDetailRequest {
+  uint32 map_id      = 1;
+  uint32 instance_id = 2;
+}
+// A detailed census of one live map. Mirrors `world_core::inspect::MapDetail`.
+message MapDetail {
+  uint32 map_id           = 1;
+  uint32 instance_id      = 2;
+  uint32 player_count     = 3;
+  uint32 creature_count   = 4;
+  uint32 gameobject_count = 5;
+  uint32 dynobject_count  = 6;
+  uint32 corpse_count     = 7;
+  uint32 bot_count        = 8;
+  double tick_p50_ms      = 9;
+  double tick_p99_ms      = 10;
+  double tick_max_ms      = 11;
+  uint32 queue_depth      = 12;
+  // Memory-heft signals (the Rust DTO carries per-field rationale): a monotonic climb on a
+  // stable-population map flags a leak in the named table.
+  uint32 dormant_creatures   = 13;
+  uint32 dormant_objects     = 14;
+  uint32 creature_variants   = 15;
+  uint32 gameobject_variants = 16;
+  uint32 loot_entries        = 17;
+}
+
+message InspectEntityRequest { uint64 guid = 1; }
+// One active aura on an entity. Mirrors `world_core::inspect::AuraView`.
+message AuraView {
+  uint32 spell_id    = 1;
+  uint32 duration_ms = 2;   // 0 = permanent
+  uint32 stacks      = 3;
+  uint64 caster      = 4;
+  bool   is_harmful  = 5;
+  // No visible aura slot at all: a passive (talent, worn-item proc) or an aura that arrived with
+  // its half of the visible range full. Neither a buff nor a debuff row — render it as neither.
+  bool   is_passive  = 6;
+}
+// One row of a threat table: an attacker and the threat it holds. Mirrors
+// `world_core::inspect::ThreatEntry`.
+message ThreatEntry {
+  uint64 attacker = 1;
+  float  threat   = 2;
+}
+// A full read-only view of one live entity. Mirrors `world_core::inspect::EntityView`.
+// `kind`: 0 player, 1 creature, 2 gameobject, 3 dynobject, 4 corpse.
+message EntityView {
+  uint64            guid          = 1;
+  string            name          = 2;
+  uint32            kind          = 3;
+  uint32            class         = 4;
+  uint32            level         = 5;
+  uint32            health        = 6;
+  uint32            max_health    = 7;
+  uint32            power         = 8;
+  uint32            max_power     = 9;
+  uint32            power_type    = 10;  // 0 mana, 1 rage, 3 energy
+  bool              alive         = 11;
+  bool              in_combat     = 12;
+  float             x             = 13;
+  float             y             = 14;
+  float             z             = 15;
+  float             orientation   = 16;
+  uint32            map_id        = 17;
+  uint64            target        = 18;
+  uint32            cast_spell_id = 19;
+  float             cast_progress = 20;  // 0.0..=1.0
+  bool              channeling    = 21;
+  repeated AuraView auras         = 22;
+  repeated ThreatEntry threat     = 23;  // living attackers, highest threat first
+}
+
+message EntitiesNearRequest {
+  uint64 guid   = 1;
+  float  radius = 2;   // world units
+}
+// A lightweight spatial-query entry. Mirrors `world_core::inspect::NearbyEntity`.
+message NearbyEntity {
+  uint64 guid       = 1;
+  string name       = 2;
+  uint32 kind       = 3;   // see EntityView.kind
+  float  distance   = 4;   // world units from the query origin
+  uint32 health_pct = 5;   // 0..=100
+  bool   alive      = 6;
+  bool   hostile    = 7;
+}
+message EntitiesNearResponse { repeated NearbyEntity entities = 1; }
+
+message ListBotsRequest {}
+// A one-line bot directory row. Mirrors `world_core::inspect::BotSummary`.
+message BotSummary {
+  uint64 handle      = 1;   // raw player guid (the inspection handle)
+  string name        = 2;
+  uint32 map_id      = 3;
+  uint32 instance_id = 4;
+  uint32 class       = 5;   // Player.class: Warrior 1 … Druid 11
+  uint32 role        = 6;   // BotRole bitmask: TANK 1 / HEAL 2 / DPS 4
+  string active_fsm  = 7;   // "World" / "Combat" / "Dead"
+  // The plain-language "why" line (design D32): what the bot is doing and what holds it back.
+  string why         = 8;
+}
+message ListBotsResponse { repeated BotSummary bots = 1; }
+
+message InspectBotBrainRequest {
+  uint64 guid     = 1;
+  uint32 sections = 2;   // BotSection bitmask; unknown bits ignored
+}
+message WatchBotBrainRequest {
+  uint64 guid     = 1;
+  uint32 sections = 2;   // BotSection bitmask; defaults to the core tier when 0
+}
+
+// A bot's vitals — the always-present core of a brain snapshot. Mirrors `world_core::inspect::Vitals`.
+message Vitals {
+  uint32 health     = 1;
+  uint32 max_health = 2;
+  uint32 power      = 3;
+  uint32 max_power  = 4;
+  uint32 power_type = 5;   // 0 mana, 1 rage, 3 energy
+  uint32 level      = 6;
+  bool   alive      = 7;
+  bool   in_combat  = 8;
+  float  x          = 9;
+  float  y          = 10;
+  float  z          = 11;
+}
+// One candidate desire scored by the BDI layer. Mirrors `world_core::inspect::DesireScore`.
+message DesireScore {
+  string desire = 1;
+  float  score  = 2;   // 0.0..=1.0
+  bool   chosen = 3;
+}
+// The BDI layer, projected. Mirrors `world_core::inspect::BdiView`.
+message BdiView {
+  string active_desire     = 1;
+  string intention         = 2;
+  bool   intention_changed = 3;
+  bool   forced            = 4;
+  float  urgency           = 5;   // 0.0..=1.0
+  uint64 last_eval_ms      = 6;
+  // Every candidate desire scored at the last evaluation (losing options included),
+  // with the chosen one flagged.
+  repeated DesireScore candidates = 7;
+}
+// The GOAP layer, projected. Mirrors `world_core::inspect::GoapView`.
+message GoapView {
+  string current_action = 1;   // "none" when the plan is empty/complete
+  uint32 plan_step      = 2;
+  uint32 plan_len       = 3;   // 0 = no plan
+  string goal           = 4;
+  uint32 strategy_flags = 5;
+  // The full ordered plan (action labels); `plan_step` indexes into this. Length = plan_len.
+  repeated string steps = 6;
+}
+// One scored child of a UtilitySelector. Mirrors `world_core::inspect::NodeScore`.
+message NodeScore {
+  string node   = 1;
+  float  score  = 2;
+  bool   chosen = 3;
+}
+// The live behavior-tree trace for one tick. Mirrors `world_core::inspect::BtTraceView`.
+message BtTraceView {
+  string          active_leaf = 1;
+  string          path        = 2;
+  repeated string lines       = 3;
+  // Per-child scores of every UtilitySelector evaluated on the active path this tick
+  // (losing options included). Empty when no scored selector is on the live tree.
+  repeated NodeScore utility_scores = 4;
+  // The decision trace of the last traced tick (design D32): every behaviour-tree node visited,
+  // pre-order (`depth` gives the nesting; depth 0 = a tree root), with result, reason and whether
+  // it is on the winning path.
+  repeated DecisionNode decisions = 5;
+  bool decisions_truncated        = 6;   // more nodes were visited than the trace keeps
+  uint64 traced_at_ms             = 7;   // server time of that traced tick; 0 = none yet
+  // The movement arbiter's decision log for that tick: every request, which won, why others lost.
+  repeated ArbiterEntry arbiter   = 8;
+}
+// What a behaviour-tree node returned. Mirrors `world_core::inspect::DecisionResult`.
+enum DecisionResult {
+  DECISION_RESULT_UNSPECIFIED = 0;
+  DECISION_RESULT_SUCCESS     = 1;
+  DECISION_RESULT_FAILURE     = 2;
+  DECISION_RESULT_RUNNING     = 3;
+}
+// One visited behaviour-tree node. Mirrors `world_core::inspect::DecisionNodeView`.
+message DecisionNode {
+  uint32         depth   = 1;
+  string         label   = 2;
+  DecisionResult result  = 3;
+  string         reason  = 4;   // empty when the node stated none
+  bool           on_path = 5;   // on the winning path
+}
+// One row of the movement arbiter's decision log. Mirrors `world_core::inspect::ArbiterEntryView`.
+message ArbiterEntry {
+  string class   = 1;   // movement class: "Follow" / "Combat" / "Coordinator" …
+  string goal    = 2;   // the requested goal, as a phrase
+  string source  = 3;   // the BT node / tick phase that asked; empty when unknown
+  string outcome = 4;   // "applied" / "already in effect" / "held by commitment" / "outranked" / "superseded"
+  string detail  = 5;   // e.g. "by Coordinator", "Combat goal held 400ms"
+  bool   won     = 6;   // this request is the tick's winner (applied or not)
+}
+// The active encounter FSM, projected. Mirrors `world_core::inspect::EncounterView`.
+message EncounterView {
+  uint32 boss_entry     = 1;   // 0 if none
+  uint32 phase_id       = 2;   // 0 = pre-pull
+  bool   active         = 3;
+  bool   done           = 4;
+  uint32 safe_zone_hint = 5;   // 1..=4; 0 = not applicable
+}
+// The bot's group/raid coordination state, projected. Mirrors `world_core::inspect::GroupView`.
+message GroupView {
+  uint64 group_key          = 1;   // 0 when solo
+  uint32 member_count       = 2;
+  uint64 main_tank          = 3;   // 0 if unassigned
+  uint64 off_tank           = 4;
+  uint64 active_tank        = 5;
+  uint64 main_assist_target = 6;   // 0 if none
+  bool   encounter_active   = 7;
+  uint64 master             = 8;   // the human this bot serves; 0 if solo/autonomous
+  uint32 assigned_role      = 9;   // coordinator-assigned BotRole bitmask (TANK 1/HEAL 2/DPS 4); 0 if unassigned
+}
+// One `(key, value)` blackboard pair. Mirrors a tuple of `world_core::inspect`'s blackboard vec.
+message BlackboardEntry {
+  string key   = 1;
+  string value = 2;
+}
+// The per-bot blackboard, as an ordered list of pairs. Wrapped so the snapshot can distinguish
+// "section not requested" (field absent) from "requested but empty" (present, no entries).
+message Blackboard { repeated BlackboardEntry entries = 1; }
+// The bot's threat table, wrapped for the same not-requested-vs-empty distinction as Blackboard.
+message ThreatTable { repeated ThreatEntry entries = 1; }
+
+// A sectioned, point-in-time snapshot of one bot's "brain". Mirrors
+// `world_core::inspect::BotBrainSnapshot`. The optional section fields are set iff the matching
+// `BotSection` bit was requested; the rest is the always-present core tier.
+message BotBrainSnapshot {
+  uint64 handle         = 1;   // raw player guid (the inspection handle)
+  string name           = 2;
+  uint32 class          = 3;
+  uint32 role           = 4;
+  string active_fsm     = 5;   // "World" / "Combat" / "Dead"
+  string world_sub      = 6;   // World sub-state label; empty outside the World macro-state
+  string purpose        = 17;  // out-of-combat purpose: "quest_hub"/"gather"/"travel"/"town" (core tier)
+  uint64 current_target = 7;   // 0 if none (core tier)
+  string active_leaf    = 8;   // active BT leaf label (core tier)
+  // The plain-language "why" line (design D32; core tier). Numbered high to leave the low range
+  // to other additions.
+  string why            = 30;
+  Vitals vitals         = 9;   // always present (core tier)
+  optional BdiView       bdi        = 10;
+  optional GoapView      goap       = 11;
+  optional Blackboard    blackboard = 12;
+  optional BtTraceView   bt_trace   = 13;
+  optional ThreatTable   threat     = 14;
+  optional EncounterView encounter  = 15;
+  optional GroupView     group      = 16;
+  // Field 25 (not 18) leaves room for the decision-trace fields added alongside it.
+  optional SpatialView   spatial    = 25;
+}
+
+// ---- The spatial overlay section (design D32: the 3D overlay of targets, paths, leash and
+// formation slots). Mirrors `world_core::inspect::SpatialView` and its parts. Server frame:
+// x north, y west, z up.
+
+// A world-space point. Mirrors `world_core::inspect::Point3`.
+message SpatialPoint {
+  float x = 1;
+  float y = 2;
+  float z = 3;
+}
+// A related unit and its position. Mirrors `world_core::inspect::SpatialUnit`.
+message SpatialUnit {
+  uint64       guid = 1;
+  SpatialPoint pos  = 2;
+}
+// The movement arbiter's winning goal. Mirrors `world_core::inspect::SpatialMoveGoal`.
+message SpatialMoveGoal {
+  string       class  = 1;   // "Idle"/"Loot"/"Follow"/"Combat"/"Coordinator"/"Flee"/"Commanded"
+  string       kind   = 2;   // "MoveTo"/"MoveAvoiding"/"Follow"/"Chase"/"Stop"/"Travel"
+  SpatialPoint point  = 3;   // destination (point/travel) or resolved heel point (follow/chase)
+  uint64       target = 4;   // followed/chased unit; 0 for a point goal
+  float        dist   = 5;
+  float        angle  = 6;   // radians, relative to the target's facing
+  uint32       map    = 7;   // travel destination map; 0 otherwise
+}
+// The core travel route. Mirrors `world_core::inspect::SpatialTravel`.
+message SpatialTravel {
+  uint32                dest_map  = 1;
+  SpatialPoint          dest      = 2;
+  repeated SpatialPoint waypoints = 3;   // the point each planned leg heads for
+  uint32                leg       = 4;   // index of the leg in progress
+}
+// The combat leash around the master. Mirrors `world_core::inspect::SpatialLeash`.
+message SpatialLeash {
+  SpatialPoint center        = 1;
+  float        radius        = 2;
+  float        return_radius = 3;
+  bool         returning     = 4;
+}
+// An active pull. Mirrors `world_core::inspect::SpatialPull`.
+message SpatialPull {
+  SpatialUnit  target       = 1;
+  SpatialPoint return_pos   = 2;   // absent when the pull records none
+  bool         return_after = 3;
+  string       phase        = 4;
+}
+// A nearby hostile with an aggro hint. Mirrors `world_core::inspect::SpatialHostile`.
+message SpatialHostile {
+  uint64       guid       = 1;
+  SpatialPoint pos        = 2;
+  float        threat     = 3;   // the bot's threat on it
+  bool         targets_me = 4;
+  bool         in_combat  = 5;
+}
+// The bot's spatial intent. Mirrors `world_core::inspect::SpatialView`. `captured` is false on the
+// answer that starts the capture lease (the next bot tick fills the map-read fields).
+message SpatialView {
+  bool                    captured       = 1;
+  uint32                  map_id         = 2;
+  SpatialPoint            position       = 3;
+  float                   orientation    = 4;
+  SpatialUnit             target         = 5;
+  SpatialUnit             master         = 6;
+  SpatialUnit             focus          = 7;
+  SpatialPull             pull           = 8;
+  SpatialMoveGoal         move_goal      = 9;
+  repeated SpatialPoint   path           = 10;
+  SpatialTravel           travel         = 11;
+  SpatialLeash            leash          = 12;
+  SpatialPoint            formation_slot = 13;
+  SpatialPoint            flee_dest      = 14;
+  SpatialPoint            hold_spot      = 15;
+  repeated SpatialHostile hostiles       = 16;
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.character_gifts (item_guid, owner_guid, entry, flags) VALUES ($1, $2, $3, $4) ON CONFLICT (item_guid) DO UPDATE SET owner_guid = $2, entry = $3, flags = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9e0ca7bdaffaf625010200162c4b3198d20aaf7a48d93b060b833738ba1ea1f4"
+}

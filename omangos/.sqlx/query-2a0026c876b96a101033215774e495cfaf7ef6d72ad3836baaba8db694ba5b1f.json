@@ -1,0 +1,146 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, name, leader_guid, motd, info, created_unix, emblem_style, emblem_color, border_style, border_color, background_color FROM vanilla.guild ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "leader_guid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "leader_guid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "motd",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "motd"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "info",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "info"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_unix",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "created_unix"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "emblem_style",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "emblem_style"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "emblem_color",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "emblem_color"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "border_style",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "border_style"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "border_color",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "border_color"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "background_color",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.guild",
+            "name": "background_color"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2a0026c876b96a101033215774e495cfaf7ef6d72ad3836baaba8db694ba5b1f"
+}

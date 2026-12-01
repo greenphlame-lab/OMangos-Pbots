@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vanilla.character SET stored_honor = $1, this_week_cp = $2, this_week_kills = $3, lifetime_honorable_kills = $4, lifetime_dishonorable_kills = $5, highest_honor_rank = $6 WHERE guid = $7",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Float4",
+        "Float4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int2",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "90056940a9047d92b89a864b3a05fbca89b730ddcac7002c4f908cd62179419b"
+}

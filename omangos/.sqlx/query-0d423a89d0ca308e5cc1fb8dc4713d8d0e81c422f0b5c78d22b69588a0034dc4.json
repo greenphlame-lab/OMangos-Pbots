@@ -1,0 +1,761 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name, race, class, gender, skin, face, hair_style, hair_color, facial_hair, level, map, zone, position_x, position_y, position_z, orientation, player_flags, at_login_flags, xp, money, explored_zones, rest_bonus, rest_source, rest_trigger, logout_time, bank_bag_slots, action_bar, home_map, home_zone, home_x, home_y, home_z, aboard_transport, aboard_x, aboard_y, aboard_z, aboard_orientation, health, power, corpse_map, corpse_x, corpse_y, corpse_z, taximask, taxi_path, reset_talents_cost, reset_talents_time, cinematic, stored_honor, this_week_cp, this_week_kills, lifetime_honorable_kills, lifetime_dishonorable_kills, highest_honor_rank, last_week_standing, instance, total_played, level_played, watched_faction, death_expire_time, drunk, ammo_id FROM vanilla.character WHERE guid = $1 AND account_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "race",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "race"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "class",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "class"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "gender",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "gender"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "skin",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "skin"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "face",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "face"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "hair_style",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "hair_style"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "hair_color",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "hair_color"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "facial_hair",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "facial_hair"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "zone",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "zone"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "position_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "position_x"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "position_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "position_y"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "position_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "position_z"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "orientation",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "orientation"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "player_flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "player_flags"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "at_login_flags",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "at_login_flags"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "xp",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "xp"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "money",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "money"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "explored_zones",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "explored_zones"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "rest_bonus",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "rest_bonus"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "rest_source",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "rest_source"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "rest_trigger",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "rest_trigger"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "logout_time",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "logout_time"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "bank_bag_slots",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "bank_bag_slots"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "action_bar",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "action_bar"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "home_map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "home_map"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "home_zone",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "home_zone"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "home_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "home_x"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "home_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "home_y"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "home_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "home_z"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "aboard_transport",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "aboard_transport"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "aboard_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "aboard_x"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "aboard_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "aboard_y"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "aboard_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "aboard_z"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "aboard_orientation",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "aboard_orientation"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "health",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "health"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "power",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "power"
+          }
+        }
+      },
+      {
+        "ordinal": 39,
+        "name": "corpse_map",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "corpse_map"
+          }
+        }
+      },
+      {
+        "ordinal": 40,
+        "name": "corpse_x",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "corpse_x"
+          }
+        }
+      },
+      {
+        "ordinal": 41,
+        "name": "corpse_y",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "corpse_y"
+          }
+        }
+      },
+      {
+        "ordinal": 42,
+        "name": "corpse_z",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "corpse_z"
+          }
+        }
+      },
+      {
+        "ordinal": 43,
+        "name": "taximask",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "taximask"
+          }
+        }
+      },
+      {
+        "ordinal": 44,
+        "name": "taxi_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "taxi_path"
+          }
+        }
+      },
+      {
+        "ordinal": 45,
+        "name": "reset_talents_cost",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "reset_talents_cost"
+          }
+        }
+      },
+      {
+        "ordinal": 46,
+        "name": "reset_talents_time",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "reset_talents_time"
+          }
+        }
+      },
+      {
+        "ordinal": 47,
+        "name": "cinematic",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "cinematic"
+          }
+        }
+      },
+      {
+        "ordinal": 48,
+        "name": "stored_honor",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "stored_honor"
+          }
+        }
+      },
+      {
+        "ordinal": 49,
+        "name": "this_week_cp",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "this_week_cp"
+          }
+        }
+      },
+      {
+        "ordinal": 50,
+        "name": "this_week_kills",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "this_week_kills"
+          }
+        }
+      },
+      {
+        "ordinal": 51,
+        "name": "lifetime_honorable_kills",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "lifetime_honorable_kills"
+          }
+        }
+      },
+      {
+        "ordinal": 52,
+        "name": "lifetime_dishonorable_kills",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "lifetime_dishonorable_kills"
+          }
+        }
+      },
+      {
+        "ordinal": 53,
+        "name": "highest_honor_rank",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "highest_honor_rank"
+          }
+        }
+      },
+      {
+        "ordinal": 54,
+        "name": "last_week_standing",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "last_week_standing"
+          }
+        }
+      },
+      {
+        "ordinal": 55,
+        "name": "instance",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "instance"
+          }
+        }
+      },
+      {
+        "ordinal": 56,
+        "name": "total_played",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "total_played"
+          }
+        }
+      },
+      {
+        "ordinal": 57,
+        "name": "level_played",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "level_played"
+          }
+        }
+      },
+      {
+        "ordinal": 58,
+        "name": "watched_faction",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "watched_faction"
+          }
+        }
+      },
+      {
+        "ordinal": 59,
+        "name": "death_expire_time",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "death_expire_time"
+          }
+        }
+      },
+      {
+        "ordinal": 60,
+        "name": "drunk",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "drunk"
+          }
+        }
+      },
+      {
+        "ordinal": 61,
+        "name": "ammo_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "ammo_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0d423a89d0ca308e5cc1fb8dc4713d8d0e81c422f0b5c78d22b69588a0034dc4"
+}

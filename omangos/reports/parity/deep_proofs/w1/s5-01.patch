@@ -1,0 +1,111 @@
+diff --git a/crates/wire/src/server/party_stats.rs b/crates/wire/src/server/party_stats.rs
+index 85688fcd..9b333c0c 100644
+--- a/crates/wire/src/server/party_stats.rs
++++ b/crates/wire/src/server/party_stats.rs
+@@ -92,6 +92,10 @@ pub struct PartyMemberSnapshot {
+     pub x: u16,
+     /// Position y.
+     pub y: u16,
++    /// `UNIT_FIELD_AURA` slots `0..MAX_POSITIVE_AURAS` (32) — `0` is an empty slot.
++    pub positive_auras: [u32; 32],
++    /// `UNIT_FIELD_AURA` slots `MAX_POSITIVE_AURAS..MAX_AURAS` (32..48) — `0` is an empty slot.
++    pub negative_auras: [u32; 16],
+ }
+ 
+ /// `SMSG_PARTY_MEMBER_STATS` — the incremental update: only the fields `mask` names.
+@@ -173,8 +177,26 @@ pub fn party_member_stats_full(
+     body.extend_from_slice(&member.y.to_le_bytes());
+     // Positive aura mask (u32) then negative aura mask (u16). The reference back-patches each
+     // after writing one u16 per set bit; with no auras carried both are zero and no ids follow.
++    let mut aura_mask = 0_u32;
++    let mask_pos = body.len();
+     body.extend_from_slice(&0_u32.to_le_bytes());
++    for (i, &aura) in member.positive_auras.iter().enumerate() {
++        if aura != 0 {
++            aura_mask |= 1 << i;
++            body.extend_from_slice(&(aura as u16).to_le_bytes());
++        }
++    }
++    body[mask_pos..mask_pos + 4].copy_from_slice(&aura_mask.to_le_bytes());
++    let mut negative_mask = 0_u16;
++    let neg_pos = body.len();
+     body.extend_from_slice(&0_u16.to_le_bytes());
++    for (i, &aura) in member.negative_auras.iter().enumerate() {
++        if aura != 0 {
++            negative_mask |= 1 << i;
++            body.extend_from_slice(&(aura as u16).to_le_bytes());
++        }
++    }
++    body[neg_pos..neg_pos + 2].copy_from_slice(&negative_mask.to_le_bytes());
+     // The `else` (no charm) tail, written unconditionally by the reference.
+     body.push(0);
+     body.extend_from_slice(&0_u32.to_le_bytes());
+@@ -214,6 +236,7 @@ mod tests {
+             zone: 1519,
+             x: 1630,
+             y: 240,
++            ..PartyMemberSnapshot::default()
+         }
+     }
+ 
+@@ -290,6 +313,7 @@ mod tests {
+             zone: 0x0C1C,
+             x: 0x1122,
+             y: 0x3344,
++            ..PartyMemberSnapshot::default()
+         };
+         let body = party_member_stats_full(&snap, false).1;
+ 
+@@ -360,4 +384,39 @@ mod tests {
+         want.push(MEMBER_STATUS_OFFLINE);
+         assert_eq!(body, want);
+     }
++
++    /// The full snapshot carries the member's auras: one `u16` spell id per occupied
++    /// `UNIT_FIELD_AURA` slot, behind a back-patched mask.
++    ///
++    /// Derivation from classic/src/game/Groups/GroupHandler.cpp:821-845
++    /// (`HandleRequestPartyMemberStatsOpcode`), after the zone and x/y `u16`s:
++    /// - `auramask` placeholder `u32`; slot 0 holds 1243 (0x04DB) -> `auramask = 1 << 0`,
++    ///   `data << uint16(1243)` -> `DB 04`; `put<uint32>` -> `01 00 00 00`.
++    /// - `negativeauramask` placeholder `u16`; slot 33 holds 0x1234 -> bit 33,
++    ///   `data << uint16(0x1234)` -> `34 12`; `put<uint16>(mask >> 32)` -> `02 00`.
++    /// - no charm: `uint8(0)`, `uint32(0)`.
++    #[test]
++    fn the_full_snapshot_carries_the_members_auras() {
++        let mut snap = PartyMemberSnapshot {
++            guid: 5,
++            status: 0x01,
++            ..PartyMemberSnapshot::default()
++        };
++        snap.positive_auras[0] = 1243;
++        snap.negative_auras[1] = 0x1234; // UNIT_FIELD_AURA + 33
++        let body = party_member_stats_full(&snap, false).1;
++        // 2 guid + 4 mask + 1 status + 2+2 hp + 1 power type + 2+2 power + 2 level + 2 zone
++        // + 2+2 position = 24 bytes before the aura block.
++        assert_eq!(
++            body.get(24..).expect("the body reaches the aura block"),
++            &[
++                0x01, 0x00, 0x00, 0x00, // positive aura mask: slot 0
++                0xDB, 0x04, // spell 1243
++                0x02, 0x00, // negative aura mask: slot 33 >> 32 = bit 1
++                0x34, 0x12, // spell 0x1234
++                0x00, // no-charm pet name
++                0x00, 0x00, 0x00, 0x00, // no-charm pet auras
++            ][..]
++        );
++    }
+ }
+diff --git a/crates/world-core/src/groups.rs b/crates/world-core/src/groups.rs
+index 74ab2668..e8ed13a8 100644
+--- a/crates/world-core/src/groups.rs
++++ b/crates/world-core/src/groups.rs
+@@ -152,6 +152,8 @@ impl PartyStats {
+             zone: self.zone,
+             x: self.x,
+             y: self.y,
++            positive_auras: [0; 32],
++            negative_auras: [0; 16],
+         }
+     }
+ }

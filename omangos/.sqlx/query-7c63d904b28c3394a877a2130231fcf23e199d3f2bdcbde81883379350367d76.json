@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.ghost_loc AS \"ghost_loc!\", g.link_kind AS \"link_kind!\",\n                  l.x AS \"x!\", l.y AS \"y!\", l.z AS \"z!\"\n           FROM vanilla.world_safe_locs l\n           JOIN vanilla.game_graveyard_zone g ON g.id = l.id\n           WHERE l.map = $1 AND (g.faction = 0 OR g.faction = $2) AND g.id <> $3\n           ORDER BY g.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ghost_loc!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_graveyard_zone",
+            "name": "ghost_loc"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "link_kind!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.game_graveyard_zone",
+            "name": "link_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "x!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "y!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "z!",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.world_safe_locs",
+            "name": "z"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7c63d904b28c3394a877a2130231fcf23e199d3f2bdcbde81883379350367d76"
+}

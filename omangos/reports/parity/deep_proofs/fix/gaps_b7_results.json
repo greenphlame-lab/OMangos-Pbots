@@ -1,0 +1,71 @@
+[
+ {
+  "branch": "fix/deep-gap7-content",
+  "head": "69c80108",
+  "fixed": [
+   {
+    "id": "GAP-necropolis-health-zap",
+    "test": "crates/content/src/world_scripts/scourge_invasion.rs necropolis_tests::{a_death_communique_makes_the_health_zap_itself, the_third_zap_is_the_healths_death_whatever_its_health, the_third_zap_fells_the_health_and_its_death_takes_the_necropolis_down}",
+    "red_seen": true,
+    "files": "crates/content/src/world_scripts/scourge_invasion.rs, crates/world-core/src/world.rs",
+    "summary": "Commit 38828602. NecropolisHealthAi now follows upstream NecropolisHealthAI. When a death communique arrives, it self-casts SPELL_ZAP_NECROPOLIS (28386). When a zap hits, ++m_zapped >= 3 makes it kill itself with an instakill (Suicide). JustDied casts SPELL_DESPAWNER_OTHER (28349, castable while dead) at the NPC_NECROPOLIS within ATTACK_DISTANCE and credits the zone through si_necropolis_destroyed. SpellHitTarget for the despawner on NPC_NECROPOLIS runs DespawnNecropolis around the necropolis: every GO_NECROPOLIS_* within 5 yd of it, where the old code took the nearest one within 30 yd of the health. It then despawns the necropolis and the health. The old count-and-despawn form, which never died, is gone. New ScriptCtx::despawn_gameobjects_near_unit; deactivate_gameobjects_near now delegates to it. Before the fix all 3 tests failed on their assertions (health 1000 instead of 920, None instead of Some(0), necropolis not despawned)."
+   },
+   {
+    "id": "GAP-kill-hook-order",
+    "test": "crates/world-core/src/world/lifecycle_tests.rs::the_killer_hears_its_kill_before_the_victim_hears_its_death",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/lifecycle_tests.rs",
+    "summary": "Commit 69c80108. handle_lethal_blow now runs the killer's KilledUnit right after the kill procs, as upstream Unit::Kill does (:1127). This also moves the EventAI KILL event, which still fires only for player victims. Both now come before the duel interruption, kill_player, and kill_creature (whose JustDied upstream runs from JustKilledCreature, :1361). Before the fix the test saw [Died, Killed]. One existing test pinned the old order and was updated: a_creature_that_kills_itself_inside_a_hook_hears_its_own_death now expects [Killed, Died], because the deferred queue keeps firing order. All other tests were unchanged and pass (full workspace: 7605 passed)."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "NecropolisHealthAI's 5 s / 60 s custom action is still unported: respawn dead proxies within 200 yd, adopt and respawn the owned GO_SUMMON_CIRCLEs within 350 yd (m_firstSpawn / living-shard gate), and respawn unspawned GO_NECROPOLIS_* within 20 yd while health > 99%. Its UpdateAI fall-through NearTeleportTo (z < respawn z - 10) is also unported. The GoSummonCircle doc comment (scourge_invasion.rs, 'The Necropolis Health's sustain loop re-spawns a consumed circle') says it exists, but nothing implements it.",
+   "EventAI EVENT_T_KILL: the port fires ai::event::KILL only when the victim is a player (handle_lethal_blow). Upstream CreatureEventAI::KilledUnit fires for every victim, and only rows with kill.playerOnly == 1 skip non-player victims (CreatureEventAI.cpp:323). The playerOnly param does not appear to be honoured in the port either.",
+   "kill_creature_inner dispatches the summoner's on_summon_died / EVENT_T_SUMMONED_JUST_DIED before the victim's JustDied (ai_trigger Death). Upstream JustKilledCreature calls victim JustDied first, then SummonedCreatureJustDied (Unit.cpp:1361 vs :1370).",
+   "Unverified: for the Necropolis Health to take exactly three zaps from its 42 HP, the engine must apply its armor (armor 15 x armormultiplier 55) to the 40-physical zap, giving about 14 per zap. If creature armor or physical spell mitigation differs, the second zap kills it. The Suicide backstop only covers the other direction."
+  ],
+  "checks": "Whole workspace: cargo fmt --check passes. cargo clippy --workspace --all-targets -D warnings exits 0. cargo clippy -p world-core --no-default-features --all-targets -D warnings exits 0. cargo nextest run --workspace: 7605 passed, 0 failed. typos and ast-grep scan are clean. Both commits are SSH-signed (Good signature, ED25519, me@carlg.tech) via /home/cg/.ssh/agent/s.DJazck0stC.local.1819.rlWmofsWwN. The other socket (s.DJazck0stC.sshd.3303491.*) fails with 'communication with agent failed'."
+ },
+ {
+  "branch": "fix/deep-gap7-nav",
+  "head": "43bbbc11",
+  "fixed": [
+   {
+    "id": "GAP-chase contact on ledge victim snapped to wrong layer",
+    "test": "world::pathfinder_route_tests::a_chase_contact_by_a_victim_on_the_ledge_is_on_the_ledge_top",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (chase_contact_point), crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "Confirmed at HEAD: the contact came out at (-25.5,-23,0). The cause was not floor polygons under the block. The ledge top is not on the fixture navmesh at all (it is a small isolated region, so height_at answers None), and chase_contact_point did its own projection and then fell back to the CHASER's z (`unwrap_or(from.z)`). Upstream _getLocation is i_target->GetNearPoint(&owner, ..., owner bounding radius, 0.5*reach, GetAngle(owner)). That starts at the victim's z, snaps through UpdateAllowedPositionZ (left alone when no height answers) and runs the LOS/storey sweep. The contact now goes through near_point exactly that way. Commit 3f747201."
+   },
+   {
+    "id": "GAP-Pet::CanSwim not ported",
+    "test": "world::pathfinder_route_tests::a_pet_swims_wherever_its_owner_can",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs (unit_can_swim, path_filter, is_in_accessible_place_for), crates/world-core/src/world/pathfinder_route_tests.rs",
+    "summary": "unit_can_swim now ports Pet::CanSwim for every Pet object (an owned pet, a GUARDIAN_PET guardian or a companion, via pet_regen_kind). It answers true when the unit is UNIT_FLAG_PLAYER_CONTROLLED, otherwise defers to the owner's CanSwim (a player owner always swims), and uses the template only when there is no owner. The owner walk is bounded. The other virtual CanSwim callers now go through it as well: createFilter's water bit (path_filter) and isInAccessablePlaceFor's water arm. Commit c0906f71."
+   },
+   {
+    "id": "GAP-current_generator_reachable true for Follow top",
+    "test": "world::pathfinder_route_tests::a_follow_is_reachable_by_its_last_paths_type",
+    "red_seen": true,
+    "files": "crates/world-core/src/motion/motion_master.rs, crates/world-core/src/world.rs (PlannedLeg.normal, plan_leg, current_generator_reachable), crates/world-core/src/world/motion_state.rs (apply pass)",
+    "summary": "Added a LegOutcome report from the world's apply pass back to the generator that asked for the leg: Launched{normal}, OutOfReach, or NoPath{owner_reaches}. plan_leg now carries the route's PATHFIND_NORMAL bit (complete route, or the straight line taken by a swimmer, flyer or navmesh-ignoring mover). FollowGenerator stores its last path type, and is_reachable is path_normal.unwrap_or(true), matching i_path ? type & NORMAL : true. A retarget to a different unit resets it. Commit 43bbbc11."
+   },
+   {
+    "id": "GAP-EventAI TARGET_NOT_REACHABLE IsCombatMovement includes rooted test",
+    "test": "world::eventai_tests::target_not_reachable_reads_a_rooted_chasers_stored_reachability",
+    "red_seen": true,
+    "files": "crates/world-core/src/motion/motion_master.rs (ChaseGenerator target_reached/reachable, handle_targeted_movement, leg_planned, ChaseInput.owner_reaches), crates/world-core/src/world.rs (EventAI condition, sweep_unreachable_victim_evades, owner_reaches), crates/world-core/src/world/motion_state.rs",
+    "summary": "Simply dropping the rooted test would have been wrong, because the port derived chase reachability from where the units stand. A rooted chaser beside a victim that then walks off would have fired, while upstream's frozen chase still reads as reachable. The root fix stores i_targetReached/m_reachable on ChaseGenerator, written exactly where upstream writes them: dispatch success or refusal, the IsReachablePositionToTarget fall-back, the `!targetMoved` arm, and the same-frame HandleFinalizedMovement, including after a refused dispatch. IsCombatMovement is now only `!is_movement_disabled`. The same approximation in SelectHostileTarget's evade-timer gate (chase_movement_suppressed) was replaced with IsCombatMovement too. Two existing tests that pinned the derived one-tick answer were updated to run the 250 ms recheck relaunch: a_chaser_refuses_a_leg_that_ends_out_of_reach_of_its_victim and an_unreachable_victim_arms_the_evade_timer_and_then_resets_the_mob. Red was also confirmed by putting the rooted guard back as a mutation. Commit 43bbbc11."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "nav-query route end: for a goal off-mesh but inside the search box, route_filtered returns the REQUESTED goal as the last path point and types the route complete. Example: plain_and_hill, (-70,-23,0) to (-25.5,-23,3) on the ledge, which has no polygon (nearest polygon about 5 yd away at x=-30.5) gives Normal([...,(-28.68,-23,0.53),(-25.5,-23,3.0)]). Upstream BuildPointPath ends on findSmoothPath's closestPointOnPolyBoundary of the end polygon, so the chase relaunch's checkReachable would see (-30.5,-23,~0.5) and refuse the leg. The port launches a leg that climbs the 3-yard block. This is why the item-4 test uses the trench fixture.",
+   "MapState::ground_z (the port's Map::GetHeight / UpdateAllowedPositionZ) reads the navmesh first and then the .map grid. It never reads vmap (collision BVH) geometry, as TerrainInfo::GetHeightStatic + m_dyn_tree.getHeight do. Where a WMO/M2 surface has no navmesh polygon (a small ledge top, a pillar), the port snaps to the ADT ground below it, while upstream finds the model surface. CollisionBvh already has the downward cast that area_info/liquid_level use, so a vmap_height(point, max_search) port of StaticMapTree::getHeight plus the GetHeightStatic combination would be the fix. Separately, nav::NavMap::from_terrain builds no BVH, so the terrain fixtures have no vmap geometry and no LoS occluders.",
+   "route_to_path still launches a short (<=15 yd) straight leg when there is no route at all (PATHFIND_NOPATH). Upstream ChaseMovementGenerator::DispatchSplineToPosition returns false on PATHFIND_NOPATH, so a chase relaunch there should fail (and fall back to the owner-reach test) rather than fly."
+  ],
+  "checks": "All run on the final HEAD 43bbbc11, all green: cargo fmt --check; cargo clippy --workspace --all-targets -- -D warnings; cargo clippy -p world-core --no-default-features --all-targets -- -D warnings; cargo nextest run --workspace (7605 passed, 220 skipped); typos; ast-grep scan. All three commits are SSH-signed (git %G? = G). Each new test was seen red on its assertion before its fix (the item-4 test also by restoring the rooted guard as a mutation). No shipped nav data was touched and no tiles need rebuilding."
+ }
+]

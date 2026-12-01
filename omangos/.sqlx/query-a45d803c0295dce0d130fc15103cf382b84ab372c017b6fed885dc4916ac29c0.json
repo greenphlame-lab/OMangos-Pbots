@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO plugins.owned_resource\n                 (plugin_id, id_kind, logical_name, allocated_id, created_seq)\n             VALUES ($1, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Text",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a45d803c0295dce0d130fc15103cf382b84ab372c017b6fed885dc4916ac29c0"
+}

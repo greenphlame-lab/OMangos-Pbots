@@ -1,0 +1,110 @@
+diff --git a/crates/world-core/src/world/cast_state.rs b/crates/world-core/src/world/cast_state.rs
+index 4057f610..b39436a8 100644
+--- a/crates/world-core/src/world/cast_state.rs
++++ b/crates/world-core/src/world/cast_state.rs
+@@ -1700,6 +1700,12 @@ pub(crate) fn begin_cast(
+     // the whole cast bar and only be taken at completion, and be handed back if the bar is broken.
+     // upstream: classic/src/game/Spells/Spell.cpp `Spell::Prepare` (:3031-3035)
+     world.begin_spell_mod_prepare(caster, spell_id, i64::from(base_cast_ms));
++    // upstream: Spell::Prepare — `if (m_clientCast && m_itemCastSpell)
++    // RemoveAurasOnCast(AURA_INTERRUPT_FLAG_ITEM_USE, m_spellInfo)`.
++    if item.is_some() {
++        const AURA_INTERRUPT_FLAG_ITEM_USE: u32 = 0x2000;
++        aura_state::interrupt_auras(world, caster, AURA_INTERRUPT_FLAG_ITEM_USE);
++    }
+     // Every non-triggered cast announces SMSG_SPELL_START — instants and queued swings
+     // included, with their zero timer. The client hangs visuals AND the trade-skill/craft
+     // window (TRADESPELL-attribute spells like First Aid 3273) off this packet; skipping
+@@ -4972,6 +4978,92 @@ mod tests {
+             "a payable tap passes the gate"
+         );
+     }
++
++    /// Using an item breaks the user's `AURA_INTERRUPT_FLAG_ITEM_USE` (0x2000) auras: Lesser
++    /// Invisibility (3680, `auraInterruptFlags` 80899 = 0x13C03) falls off when the succubus-cloaked
++    /// player drinks a potion whose spell carries no `SPELL_ATTR_EX2_ALLOW_WHILE_INVISIBLE`.
++    ///
++    /// upstream: classic/src/game/Spells/Spell.cpp `Spell::Prepare` (:3042-3043,
++    /// `if (m_clientCast && m_itemCastSpell) RemoveAurasOnCast(AURA_INTERRUPT_FLAG_ITEM_USE, ..)`)
++    /// → classic/src/game/Entities/Unit.cpp `Unit::RemoveAurasOnCast` (:5253)
++    #[tokio::test]
++    async fn using_an_item_breaks_an_item_use_interruptible_aura() {
++        use crate::auras;
++        use crate::entities::{self, Entity};
++        /// Lesser Invisibility.
++        const LESSER_INVISIBILITY: u32 = 3680;
++        /// A potion's instant self-heal.
++        const POTION_HEAL: u32 = 439;
++        let mut invis = SpellTemplate::test_zeroed();
++        invis.id = LESSER_INVISIBILITY;
++        invis.effect = [6, 0, 0];
++        invis.apply_aura = [18, 0, 0];
++        invis.implicit_target_a = [TARGET_UNIT_CASTER, 0, 0];
++        invis.aura_interrupt_flags = 80_899;
++        let mut heal = SpellTemplate::test_zeroed();
++        heal.id = POTION_HEAL;
++        heal.effect = [10, 0, 0];
++        heal.implicit_target_a = [TARGET_UNIT_CASTER, 0, 0];
++        heal.base_points = [69, 0, 0];
++        heal.base_dice = [1, 0, 0];
++        let mut fixture = TestMap::new().with_spells([invis.clone(), heal]);
++        let player = fixture.spawn_player(|character| {
++            character.items.push(entities::OwnedItem::test_dummy(1));
++        });
++        let potion = match fixture.map().sim.map.get(player) {
++            Some(Entity::Player(character)) => character
++                .items
++                .first()
++                .map_or(ObjectGuid::EMPTY, |item| item.guid),
++            _ => ObjectGuid::EMPTY,
++        };
++        fixture.map().sim.aura.book.apply(
++            &auras::Application {
++                target: player,
++                caster: player,
++                spell: &invis,
++                positive: true,
++                duration_ms: 600_000,
++                rolled: [(18, 0), (0, 0), (0, 0)],
++                caster_level: 60,
++                stacks_across_casters: false,
++                cast_item: None,
++                triggered_by: None,
++                diminish_group: spells::DiminishingGroup::None,
++            },
++            std::time::Instant::now(),
++        );
++
++        // Act: CMSG_USE_ITEM of the potion.
++        let _ = begin_cast(
++            fixture.map(),
++            player,
++            POTION_HEAL,
++            Some(player),
++            Some(super::ItemCast {
++                item: potion,
++                base_charges: -1,
++                recovery_override_ms: -1,
++                category_override: 0,
++                category_recovery_override_ms: -1,
++            }),
++            None,
++            None,
++        );
++
++        // Assert
++        assert!(
++            !fixture
++                .map()
++                .sim
++                .aura
++                .book
++                .of(player)
++                .iter()
++                .any(|aura| aura.spell == LESSER_INVISIBILITY),
++            "an item use strips the ITEM_USE-interruptible Lesser Invisibility"
++        );
++    }
+ }
+ 
+ /// The charged-spellmod charge lifecycle: `Spell::m_usedAuraCharges` from the `prepare` that fills

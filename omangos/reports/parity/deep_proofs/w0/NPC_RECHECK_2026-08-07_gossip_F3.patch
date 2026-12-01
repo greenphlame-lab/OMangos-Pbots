@@ -1,0 +1,56 @@
+diff --git a/crates/world-core/src/world/gossip_state.rs b/crates/world-core/src/world/gossip_state.rs
+index 79954ba3..9bb6a93c 100644
+--- a/crates/world-core/src/world/gossip_state.rs
++++ b/crates/world-core/src/world/gossip_state.rs
+@@ -837,6 +837,8 @@ pub(crate) fn build_gossip(
+                 .npc_store
+                 .has_vendor_items(creature.entry, creature.vendor_template),
+             npc::option::TRAINER => trainer_ops::trainer_fits(world, player, creature),
++            // upstream: PrepareGossipMenu's GOSSIP_OPTION_STABLEPET — hunters only.
++            npc::option::STABLEPET => player.class == 3,
+             // Taxi/innkeeper/banker/…: listed like the reference; unported services
+             // close the window on click.
+             _ => true,
+@@ -1719,4 +1721,42 @@ mod tests {
+             "the conversation-ending row credits the speak-to objective"
+         );
+     }
++
++    /// PROVER (NPC_RECHECK gossip#F3): the "stable my pet" row is hidden from a non-hunter.
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::PrepareGossipMenu` (:11607-11609)
++    /// `case GOSSIP_OPTION_STABLEPET: if (getClass() != CLASS_HUNTER) hasMenuItem = false;`
++    #[tokio::test]
++    async fn prover_gossip_f3_a_warrior_is_not_offered_the_stable_row() {
++        const MENU_ID: u32 = 4001;
++        let flags = crate::world::npcflag::GOSSIP | crate::world::npcflag::STABLEMASTER;
++        let mut fixture = TestMap::new().with_gossip_menu_options([(
++            MENU_ID,
++            vec![crate::npc::GossipOption {
++                id: 0,
++                text: crate::locales::LocaleText::new("I'd like to stable my pet here.".to_owned()),
++                option_id: crate::npc::option::STABLEPET,
++                npc_flag: crate::world::npcflag::STABLEMASTER,
++                ..crate::npc::GossipOption::default()
++            }],
++        )]);
++        let warrior = fixture.spawn_player(|player| player.class = 1);
++        let hunter = fixture.spawn_player(|player| player.class = 3);
++        let master = fixture.spawn_creature(|creature| {
++            creature.npc_flags = flags;
++            creature.gossip_menu_id = MENU_ID;
++        });
++
++        super::prepare_gossip(fixture.map(), hunter, master, MENU_ID, true);
++        assert_eq!(
++            gossip_options_sent(&mut fixture, hunter).len(),
++            1,
++            "precondition: a hunter sees the stable row"
++        );
++        super::prepare_gossip(fixture.map(), warrior, master, MENU_ID, true);
++        assert!(
++            gossip_options_sent(&mut fixture, warrior).is_empty(),
++            "a warrior must not be offered the stable row"
++        );
++    }
+ }

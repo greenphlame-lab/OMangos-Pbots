@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT guid, race, stored_honor, this_week_cp, this_week_kills, lifetime_honorable_kills FROM vanilla.character",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "guid",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "guid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "race",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "race"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "stored_honor",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "stored_honor"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "this_week_cp",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "this_week_cp"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "this_week_kills",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "this_week_kills"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "lifetime_honorable_kills",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.\"character\"",
+            "name": "lifetime_honorable_kills"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9a0b55349eb0dfe85a958b6cb9199fde4bc0ab0fa441fe044785f0594cfcc1bc"
+}

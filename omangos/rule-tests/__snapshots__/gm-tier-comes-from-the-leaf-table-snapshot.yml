@@ -1,0 +1,26 @@
+id: gm-tier-comes-from-the-leaf-table
+snapshots:
+  if level > commands::security::PLAYER { announce(text); }:
+    labels:
+    - source: level > commands::security::PLAYER
+      style: primary
+      start: 3
+      end: 37
+  if security_level >= commands::security::MODERATOR { notify(text); }:
+    labels:
+    - source: security_level >= commands::security::MODERATOR
+      style: primary
+      start: 3
+      end: 50
+  if security_level >= world_core::commands::security::ADMINISTRATOR { guild(action); }:
+    labels:
+    - source: security_level >= world_core::commands::security::ADMINISTRATOR
+      style: primary
+      start: 3
+      end: 66
+  if security_level >= world_core::commands::security::GAMEMASTER { set_scourge(on); }:
+    labels:
+    - source: security_level >= world_core::commands::security::GAMEMASTER
+      style: primary
+      start: 3
+      end: 63

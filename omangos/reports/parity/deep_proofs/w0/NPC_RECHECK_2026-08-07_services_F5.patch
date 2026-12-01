@@ -1,0 +1,104 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..7c7c45b0 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -73525,13 +73525,23 @@ impl MapState {
+         if self.map_is_instanceable() {
+             return;
+         }
++        // upstream: EffectBind — `uint32 area_id = player->GetAreaId();` is what the bind
++        // stores and both packets carry (the subzone, not the client-reported parent zone).
++        let area = match self.sim.map.get(player_guid) {
++            Some(Entity::Player(p)) => {
++                let at = p.position;
++                self.area_at(at.x, at.y, at.z).unwrap_or(at.zone)
++            }
++            _ => return,
++        };
+         let Some(Entity::Player(player)) = self.sim.map.get_mut(player_guid) else {
+             return;
+         };
+         if player.is_dead() {
+             return;
+         }
+         player.home = player.position;
++        player.home.zone = area;
+         let home = player.home;
+         let (pool, counter) = (self.sim.pool.clone(), player_guid.counter());
+         crate::persist::submit(u64::from(counter), async move {
+@@ -126455,3 +126465,75 @@ mod convert_item_cap_tests {
+         assert_eq!(carried(&mut map, who), vec![UNIQUE_PRODUCT]);
+     }
+ }
++
++/// Parity proofs for the NPC service handlers (NPC_RECHECK 2026-08-07 services).
++#[cfg(test)]
++mod prover_npc_service_tests {
++    use super::*;
++    use crate::world::harness::TestMap;
++
++    /// PROVER (NPC_RECHECK services#F5): binding at an inn names the AREA the player stands in
++    /// (Goldshire, 87), not the parent zone the client last reported (Elwynn Forest, 12), in both
++    /// `SMSG_BINDPOINTUPDATE` and `SMSG_PLAYERBOUND`.
++    ///
++    /// upstream: classic/src/game/Spells/SpellEffects.cpp `Spell::EffectBind` (:5551-5577) —
++    /// `uint32 area_id = player->GetAreaId();` written to both packets and `SetHomebindToLocation`.
++    #[tokio::test]
++    #[ignore = "requires extracted .map tiles (MANGOS_MAPS_DIR, default the shared wow-data maps)"]
++    async fn prover_services_f5_the_bind_point_names_the_inns_area() {
++        /// Elwynn Forest (the zone `CMSG_ZONEUPDATE` reports) and Goldshire (the area grid).
++        const ELWYNN: u32 = 12;
++        const GOLDSHIRE: u32 = 87;
++        /// Innkeeper Farley, the Lion's Pride Inn.
++        const INN: (f32, f32, f32) = (-9462.66, 16.19, 56.96);
++        let maps = std::env::var("MANGOS_MAPS_DIR")
++            .unwrap_or_else(|_| "/home/cg/Shared/documents/wow-data/maps".to_owned());
++        let mut fixture = TestMap::new().with_dbc(|dbc| {
++            dbc.push_race(1, 49, 50, 1);
++            dbc.push_faction_template(1, 10, 0b01, 0b01, 0);
++        });
++        fixture.map().sim.height = HeightMap::new(&maps, 0);
++        let player = fixture.spawn_player(|player| {
++            player.race = 1;
++            player.position.x = INN.0 + 1.0;
++            player.position.y = INN.1;
++            player.position.z = INN.2;
++            player.position.zone = ELWYNN;
++        });
++        let innkeeper = fixture.spawn_creature(|creature| {
++            creature.faction = 1;
++            creature.npc_flags = npcflag::GOSSIP | npcflag::INNKEEPER;
++            creature.position.x = INN.0;
++            creature.position.y = INN.1;
++            creature.position.z = INN.2;
++        });
++        assert_eq!(
++            fixture.map().area_at(INN.0 + 1.0, INN.1, INN.2),
++            Some(GOLDSHIRE),
++            "precondition: the terrain names the inn's spot Goldshire"
++        );
++
++        fixture.map().binder_activate(player, innkeeper);
++
++        let packets = fixture.drain_packets(player);
++        let area_of = |wanted: wire::ServerOpcode, offset: usize| {
++            packets.iter().find_map(|out| match out {
++                Outgoing::Packet { opcode, body } if *opcode == wanted => body
++                    .get(offset..offset + 4)
++                    .and_then(|b| b.try_into().ok())
++                    .map(u32::from_le_bytes),
++                _ => None,
++            })
++        };
++        assert_eq!(
++            area_of(wire::opcodes::SMSG_BINDPOINTUPDATE, 16),
++            Some(GOLDSHIRE),
++            "SMSG_BINDPOINTUPDATE carries the area id"
++        );
++        assert_eq!(
++            area_of(wire::opcodes::SMSG_PLAYERBOUND, 8),
++            Some(GOLDSHIRE),
++            "SMSG_PLAYERBOUND carries the area id"
++        );
++    }
++}

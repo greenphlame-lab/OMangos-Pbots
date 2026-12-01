@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vanilla.world_event_state (event_key, phase, timer_ms, killed_bosses, counters, phase2_tier) VALUES ('ahn_qiraj', $1, $2, $3, $4, $5) ON CONFLICT (event_key) DO UPDATE SET phase = $1, timer_ms = $2, killed_bosses = $3, counters = $4, phase2_tier = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Int4",
+        "Int4Array",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c2b35fa19fc6a6bb2d7685bef40a60fc38f92a3a8cb01dd2fb2435ef0a3bba28"
+}

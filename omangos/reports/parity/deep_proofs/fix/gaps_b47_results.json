@@ -1,0 +1,129 @@
+[
+ {
+  "branch": "fix/deep-gap47-castorder",
+  "head": "6b327141",
+  "fixed": [
+   {
+    "id": "all-avoided-cast-end-order",
+    "test": "world::cast_pipeline_tests::an_all_avoided_cast_raises_its_cast_end_before_walking_units_then_objects",
+    "red_seen": true,
+    "files": [
+     "crates/world-core/src/world/cast_state.rs",
+     "crates/world-core/src/world/cast_pipeline_tests.rs"
+    ],
+    "summary": "When every unit avoids a cast, finish_all_missed_cast now runs in Spell::cast / _handle_immediate_phase / handle_immediate order: cooldown before OnCast, then dest effects, item effects, TakeCastItem, the caster's own avoided entry, CAST_END (raise_cast_end_outside_the_walk), the other avoiders, and last the GO effects. Removed the trailing CAST_END in execute_cast_inner; unit walk split into walk_all_missed_units."
+   },
+   {
+    "id": "partial-instant-gathering-order",
+    "test": "world::cast_pipeline_tests::a_partially_struck_instant_walks_hits_and_avoiders_in_gathering_order",
+    "red_seen": true,
+    "files": [
+     "crates/world-core/src/world.rs",
+     "crates/world-core/src/world/cast_state.rs",
+     "crates/world-core/src/world/cast_pipeline_tests.rs"
+    ],
+    "summary": "New CastState.landing_walk: a partially struck instant sorts struck/reflected landings by gathering order and slots each avoider between them; apply_unit_landings walks avoider slots before each landing and after the last. CAST_END raised before the walk."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "Confirmed: on an instant, the caster's own STRUCK entry still lands inside the handle_immediate walk, after CAST_END. Upstream processes it in _handle_immediate_phase ('process self immediately', Spell.cpp:3476-3484), before CAST_END. The delayed path already does this.",
+   "Confirmed: ProcSpellAuraTriggers (Spell.cpp:3486) and SendChannelStart (:3489-3493) belong at the end of _handle_immediate_phase, before CAST_END. Their placement in the port was not changed by this fix.",
+   "Confirmed: in the struck path (execute_cast_inner), the cooldown start (SendSpellCooldown at :3272, before TakePower and OnCast) and TakeCastItem (:3469, after the item effects and before the self entry) are not yet ordered as upstream. Only the all-avoided path was reordered.",
+   "In the all-avoided path of a delayed (projectile) spell, the GO effects still run at launch, not when the bolt arrives. Check against handle_delayed's m_UniqueGOTargetInfo timeDelay."
+  ],
+  "checks": "All green on 6b327141 (finished by a follow-up agent after the workflow agent was cut off): fmt, taplo, clippy x3, nextest workspace 8605, bot-debug nextest 6216, typos, ast-grep, parity drift, burndown --check."
+ },
+ {
+  "branch": "fix/deep-gap47-channel",
+  "head": "f912a97e5c795c5989529281854392db0dd754d9",
+  "fixed": [
+   {
+    "id": "GAP-channel-only-cast-never-finishes",
+    "test": "world::cast_pipeline_tests::a_channel_only_cast_runs_its_successful_finish",
+    "red_seen": true,
+    "files": "crates/world-core/src/world/cast_state.rs, crates/world-core/src/world/cast_pipeline_tests.rs",
+    "summary": "Commit 53fc58df. finish_channel_only_cast now takes the cast target and builds a ChannelFinish (Struck, no misses, a fresh flight, keep=false). Through hold_channel_finish, the finish runs at once when no channel opened (a non-channeled cast, or a zero-duration channel). When a channel did open, the finish is held on it and runs when the channel completes (FinishSpell or running its course). So OnSuccessfulFinish, the CANCELS_AUTO_ATTACK_COMBAT swing stop and the ENCOUNTER_CREDIT_CAST_SPELL credit now run for these casts. The test failed before the fix with finishes 0 != 1."
+   },
+   {
+    "id": "GAP-channel-pushback-to-zero-skips-quest-credit",
+    "test": "world::cast_quest_credit_tests::a_channel_pushed_back_to_its_end_credits_its_creature",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/cast_quest_credit_tests.rs",
+    "summary": "Commit f912a97e. Added MapState::complete_spell_channel, which runs credit_completed_channel and then stop_channel(Completed), matching Spell::update's m_timer == 0 arm. It is now used both by tick_spell_channels and by the spell_pushback path where pushback drives the channel to zero. Before, that pushback path stopped the channel without the RewardPlayerAndGroupAtCast walk. The test failed before the fix with credit 0 != 1."
+   }
+  ],
+  "not_fixed": [
+   {
+    "id": "GAP-channeled-spell-with-speed-never-travels",
+    "reason": "No divergence. The `if (GetSpellSpeed() > 0.0f)` arm at Spell.cpp:3708 (Spell::update CHANNELING, m_timer == 0) can never be true for a channel. Spell::GetSpellSpeed (Spell.cpp:7399-7409) returns 0.f for any IsChanneledSpell(m_spellInfo) before it reads m_overridenSpeed or m_spellInfo->speed, and Spell::IsDelayedSpell (:7414) also excludes channels. So upstream always takes the `else finish();` branch, which the port already does. The port's spells::is_delayed (`speed > 0 && !is_channeled`) matches. No code changed."
+   }
+  ],
+  "new_gaps": [
+   "A non-channeled TRIGGERED_CHANNEL_ONLY cast whose spell has speed > 0 (IsDelayedSpell) goes SPELL_STATE_TRAVELING upstream, so finish(true) runs from handle_delayed after the travel delay, and it raises PROC_EX_CAST_END. The port's finish_channel_only_cast finishes it at once and raises no CAST_END proc. Every live channel-only cast (ritual helpers) is channeled, so this is a theoretical edge. The CAST_END part belongs to the agent working on target-processing order."
+  ],
+  "checks": "All green at f912a97e: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, clippy -p world-core --no-default-features, clippy bot-debug set, cargo nextest run --workspace (8605 passed), nextest bot-debug set (6216 passed), typos, ast-grep scan, check_upstream_bug_refs.py (0 mismatches), parity drift (0 errors/0 warnings). Both commits are SSH-signed (good signature verified). Scratch dir /scratch/omangos-agent-2 removed."
+ },
+ {
+  "branch": "fix/deep-gap47-combatexit",
+  "head": "c0980559",
+  "fixed": [],
+  "not_fixed": [
+   {
+    "id": "GAP-live-player-stuck-in-combat-after-creature-leaves-map",
+    "reason": "Not reproducible on any creature-removal teardown at this HEAD, so I changed no code. Upstream path: Creature::ForcedDespawn -> SetDeathState(JUST_DIED) -> Unit::CombatStop -> DeleteThreatList (ThreatManager::clearReferences + HostileRefManager::deleteReferences), and Unit::RemoveFromWorld -> CombatStop. After that the player gets no immediate ClearInCombat. It leaves combat on its next CombatManager::Update tick (COMBAT_MANAGER_TICK 1200 ms, CombatManager.cpp:88-101): the PvE m_combatTimer is 0 and getHostileRefManager().getSize()==0, so HandleExitCombat runs, and that also applies in dungeons because players carry UNIT_FLAG_PLAYER_CONTROLLED. The Rust side matches this. combat_exit_check (world.rs ~50480) drops a player whose deadline has lapsed when holds_hostile_reference is false. Every path that takes a live creature off the map clears its threat both ways through threat_state::clear_threat_for: despawn_creature/despawn_creature_teardown (full combat_stop), unload_creature (combat_stop), remove_event_creature, take_creature_from_world, deactivate_creature, the roll_creature_variant arm of respawn_creature, remove_temp_summon and dismiss_pet. withdraw_group_member does no teardown, but it only runs for load-time stand-downs; the live despawn_group_member runs despawn_creature_teardown first. add_threat_with/can_have_threat_list refuse a holder that is off the map or dead, so no reference can be re-created for a removed creature. Pending forced despawns route through despawn_creature. Red-check: a throwaway test module ran 6 scenarios (player swings at and damages a mob, then the mob goes through despawn_creature, unload_creature, take_creature_from_world, remove_event_creature, deactivate_creature or remove_temp_summon, then combat_exit_check). All 6 PASSED at c0980559: the player was out of combat and not swinging every time. I removed the module afterwards, as the brief says to change no code when there is no divergence. Live forensics: the R10 dl4 logs (/scratch/omangos-bots/live-r10/logs) have no server-side trace of the miner's removal (0xF13000025636EE99, DB guid 3600025, entry 598, a static spawn with no pool, spawn group, linking or movement rows; its EAI is flee-at-15% plus Pierce Armor). On this code, the only thing that can keep a live, master-less player like the paladin flagged for minutes is a living on-map creature whose threat table still holds that player, typically at 0 threat. The bot's view (bot_attackers / unit_threat_list in map_data_reads.rs) filters out threat==0 and dead or absent holders, which would read as 'nothing on any threat list'. Upstream behaves the same way for a live creature holding a reference. Next live step: when the flag sticks, dump threat_state.table for every creature on the instance map and look for the paladin's guid."
+   }
+  ],
+  "new_gaps": [
+   "Combat ENTRY (outside this agent's lane): a beneficial spell that lands on an in-combat friend never puts the caster in combat. Upstream Unit::CasterHitTargetWithSpell (Unit.cpp:6049-6058) calls realCaster->SetInCombatWithAssisted(target) -> SetInCombatState(pvp), which raises UNIT_FLAG_IN_COMBAT on the healer, then threatAssist. The Rust assist arm (world.rs ~44795) only calls flag_pvp_assist (PvP flags) and never arms player_combat_until. A PvE healer who only heals is therefore not flagged in combat (regen, mounting and logout gates all read it), even though threat_assist has put him on the mobs' threat lists.",
+   "Exit cadence: the player's combat-exit check runs only on the 2 s regen beat (regenerate_players, REGEN_EVERY_TICKS=4 x 500 ms). Upstream checks on CombatManager's 1200 ms COMBAT_MANAGER_TICK, and OnCombatStart sets m_combatTick=1200, so the first Update after entering combat runs the check at once (CombatManager.cpp:77-79, 170-173). A player whose last hostile reference goes away therefore leaves combat up to ~0.8 s later than upstream.",
+   "Bot diagnostics (playerbot / map_data_reads area, BOT-BEHAVE): bot_attackers and unit_threat_list hide zero-threat references, but holds_hostile_reference (the thing that keeps a player in combat) counts them. A player held in combat by a zero-threat hostile reference therefore shows 'nothing on any threat list' to bots and the inspector. That is the likely shape of the R10 dl4 paladin. Exposing the holders of the player's hostile references (the reverse of the threat table, any threat) in inspect would name the creature next time.",
+   "withdraw_group_member (world.rs ~32879) takes a resident creature off the map with no combat or threat teardown. Today it is only reached at load-time stand-down, where nothing is in combat, but any future caller that withdraws a live member would leave a dangling threat table, which holds_hostile_reference would then count."
+  ],
+  "checks": "I changed no code: the branch fix/deep-gap47-combatexit is at c0980559 with a clean worktree, so the full workspace gate was not re-run. The only build/test run was `cargo nextest run -p world-core combat_exit_tests` (CARGO_TARGET_DIR=/scratch/omangos-fix-3, SQLX_OFFLINE=true) on a throwaway module: 6/6 passed, which shows there is no red to fix on any teardown path. I deleted that module and the scratch dir /scratch/omangos-agent-3. I ran no ignored or DB tests."
+ },
+ {
+  "branch": "fix/deep-gap47-petai",
+  "head": "66a903a3512ae8315a4bfe6db969fcab859f01de",
+  "fixed": [
+   {
+    "id": "GAP-unit_in_combat counts PetAI melee entry",
+    "test": "world::tests::a_pets_attack_start_raises_no_combat_flag_on_the_pet",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs, crates/world-core/src/world/map_data_reads.rs (only MapData::unit_in_combat)",
+    "summary": "Commit 9b5b1f4b. Added MapData::runs_pet_ai (MapState::runs_pet_ai delegates to it). MapData::unit_in_combat now leaves a PetAI creature's melee entry out of combat, the same way it treats a possessed creature's. A pet's attack start therefore publishes neither UNIT_FLAG_IN_COMBAT nor UNIT_FLAG_PET_IN_COMBAT; its first swing does. has_own_combat is removed because unit_in_combat now gives the same notInCombat answer."
+   },
+   {
+    "id": "GAP-aggressive acquire does not put owner in combat",
+    "test": "world::tests::an_aggressive_pets_charge_on_sight_puts_its_owner_in_combat",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 2a54fdd4. In the tick_pets aggressive-acquire branch, after begin_attack the pet's creator (GetOwner, so never a charmer), if a living player, now gets SetInCombatState(true, who): arm_player_combat_timer with PvP true (the 5 s timer and the non-combat cast interrupt) and refresh_combat_flag. No threat is added. This matches PetAI::MoveInLineOfSight :93-98."
+   },
+   {
+    "id": "GAP-pet creatureNotInCombat block never raised",
+    "test": "world::tests::a_pets_first_swing_runs_its_own_enter_combat_block",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 60c781c2. New controlled_creature_enters_combat runs on a controlled creature's first combat entry inside controlled_enters_combat_with, after the controller arm as upstream orders it. It clears the addon pose, records the combat start position if none is set, calls map_script_on_creature_enter_combat and runs trigger_aggro_linking_event. The script Aggro and EventAI aggro rows do not fire, because PetAI, PossessedAI and TotemAI replace the creature's own AI; CreatureAI::EnterCombat only seeds spell-list cooldowns and sends the guard/civilian zone warning, and neither applies here."
+   },
+   {
+    "id": "GAP-creature-charmed PetAI / ACTION_TRIGGERS_WHILE_CHARMED / creature-master SetInCombatState arms",
+    "test": "world::tests::a_creature_charmed_by_a_creature_engages_on_its_first_swing_and_draws_its_master_in, world::tests::a_creature_master_in_combat_is_put_on_its_thralls_enemys_list, world::tests::a_creature_that_keeps_its_ai_while_charmed_engages_at_its_attack_start",
+    "red_seen": true,
+    "files": "crates/world-core/src/world.rs",
+    "summary": "Commit 66a903a3. runs_pet_ai now covers a plain charm by anyone, player or creature, and leaves out creatures with staticflags2 0x400 (ACTION_TRIGGERS_WHILE_CHARMED, new keeps_own_ai_while_charmed). take_charm_of leaves such a creature its own react state and does not set it retreating. controlled_enters_combat_with now accepts a creature-charmed PetAI creature and calls the new creature_master_joins_combat. That function implements SetInCombatState :7927-7950 for a creature master: if the master is in combat, master and enemy add each other at zero threat and the enemy calls SetInCombatWith(master); otherwise the master's AI calls AttackStart(enemy). set_in_combat_with_aggressor routes PetAI creature charms to that path and runs the master arm for a charm that keeps its own AI; begin_attack's engage block does the same. swing now gives the victim of a creature-charmed PetAI attacker its AttackedBy. select_hostile_targets no longer drops a PetAI creature's pet_combat record when the creature takes a victim."
+   }
+  ],
+  "not_fixed": [],
+  "new_gaps": [
+   "crates/world-core/src/world/npc_interact.rs:42-46 has the two INTERACT_WHILE_DEAD constants swapped. Upstream CreatureTypeFlags::INTERACT_WHILE_DEAD is 0x80 (CreatureDefines.h:290) and CreatureStaticFlags2::INTERACT_WHILE_DEAD is 0x800 (CreatureDefines.h:78), but Rust uses type flag 0x800 (upstream's ALLOW_MOUNTED_COMBAT) and static flag 0x80 (upstream's USE_CREATOR_BONUSES).",
+   "A creature charmed by a player that carries ACTION_TRIGGERS_WHILE_CHARMED is still registered as the player's active pet and driven by tick_pets (PetAI-like follow, assist and autocast). Upstream it keeps its own AI. Fixing this means excluding it from the pet driver and letting the creature AI (select_hostile_targets, aggro) drive it while it is player-controlled.",
+   "take_charm_of clears all of the charmed creature's threat relations (threat_state::clear_threat_for plus a removal from every list). Upstream only deletes the charmer's hostile reference to the charmed creature (getHostileRefManager().deleteReference) and gives it a fresh threat list only when changeAI is set. A creature that keeps its own AI should therefore keep its old threat list, and other units' lists should keep the charmed creature.",
+   "Unit::Uncharm (Unit.cpp:11578) sets changeAI = HasFlag(ACTION_TRIGGERS_WHILE_CHARMED), the inverse of TakeCharmOf's !HasFlag. It then rebuilds the confused/fleeing motion only for flagged creatures. This looks like an upstream bug to check and record in UPSTREAM_BUGS.md, and the Rust uncharm motion rebuild should be checked against the intended reading.",
+   "A creature-charmed creature has no PetAI driver in the port: no follow, no owner-assist or getAttackerForHelper, and no REACT_DEFENSIVE AttackedBy gating. Only select_hostile_targets drives it, from its threat list, which is CreatureAI-style SelectHostileTarget and not PetAI::UpdateAI.",
+   "A mind-controlled player runs PetAI upstream, but attack_start_engages(player) is still true (is_ai_melee && !runs_pet_ai, and runs_pet_ai only covers creatures). Its attack start therefore engages both sides at intent, where PetAI::AttackStart is a bare Unit::Attack."
+  ],
+  "checks": "All green at HEAD 66a903a3: cargo fmt --check, taplo fmt --check, cargo clippy --workspace --all-targets -D warnings, cargo clippy -p world-core --no-default-features --all-targets -D warnings, and cargo clippy for playerbot, playerbot-host, playerbot-world, world-core and vanilla-world with --features bot-debug -D warnings. cargo nextest run --workspace: 8609 passed. cargo nextest run on the same five crates with --features bot-debug: 6220 passed, including the bot_pet_*, pet-assist and pull tests. typos clean; ast-grep scan clean; check_upstream_bug_refs.py: 0 mismatches; parity drift: 0 errors, 0 warnings. No ignored or DB tests were run. All 4 commits are SSH-signed. The scratch directory /scratch/omangos-agent-0 is deleted."
+ }
+]

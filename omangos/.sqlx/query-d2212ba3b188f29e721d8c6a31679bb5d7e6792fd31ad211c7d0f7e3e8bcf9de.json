@@ -1,0 +1,976 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT text0_0, text0_1, lang0, prob0, em0_0, em0_1, em0_2, em0_3, em0_4, em0_5, text1_0, text1_1, lang1, prob1, em1_0, em1_1, em1_2, em1_3, em1_4, em1_5, text2_0, text2_1, lang2, prob2, em2_0, em2_1, em2_2, em2_3, em2_4, em2_5, text3_0, text3_1, lang3, prob3, em3_0, em3_1, em3_2, em3_3, em3_4, em3_5, text4_0, text4_1, lang4, prob4, em4_0, em4_1, em4_2, em4_3, em4_4, em4_5, text5_0, text5_1, lang5, prob5, em5_0, em5_1, em5_2, em5_3, em5_4, em5_5, text6_0, text6_1, lang6, prob6, em6_0, em6_1, em6_2, em6_3, em6_4, em6_5, text7_0, text7_1, lang7, prob7, em7_0, em7_1, em7_2, em7_3, em7_4, em7_5 FROM vanilla.npc_text WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "text0_0",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text0_0"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "text0_1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text0_1"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "lang0",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "lang0"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "prob0",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "prob0"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "em0_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em0_0"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "em0_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em0_1"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "em0_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em0_2"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "em0_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em0_3"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "em0_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em0_4"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "em0_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em0_5"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "text1_0",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text1_0"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "text1_1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text1_1"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "lang1",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "lang1"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "prob1",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "prob1"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "em1_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em1_0"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "em1_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em1_1"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "em1_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em1_2"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "em1_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em1_3"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "em1_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em1_4"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "em1_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em1_5"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "text2_0",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text2_0"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "text2_1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text2_1"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "lang2",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "lang2"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "prob2",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "prob2"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "em2_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em2_0"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "em2_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em2_1"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "em2_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em2_2"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "em2_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em2_3"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "em2_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em2_4"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "em2_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em2_5"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "text3_0",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text3_0"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "text3_1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text3_1"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "lang3",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "lang3"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "prob3",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "prob3"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "em3_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em3_0"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "em3_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em3_1"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "em3_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em3_2"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "em3_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em3_3"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "em3_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em3_4"
+          }
+        }
+      },
+      {
+        "ordinal": 39,
+        "name": "em3_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em3_5"
+          }
+        }
+      },
+      {
+        "ordinal": 40,
+        "name": "text4_0",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text4_0"
+          }
+        }
+      },
+      {
+        "ordinal": 41,
+        "name": "text4_1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text4_1"
+          }
+        }
+      },
+      {
+        "ordinal": 42,
+        "name": "lang4",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "lang4"
+          }
+        }
+      },
+      {
+        "ordinal": 43,
+        "name": "prob4",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "prob4"
+          }
+        }
+      },
+      {
+        "ordinal": 44,
+        "name": "em4_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em4_0"
+          }
+        }
+      },
+      {
+        "ordinal": 45,
+        "name": "em4_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em4_1"
+          }
+        }
+      },
+      {
+        "ordinal": 46,
+        "name": "em4_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em4_2"
+          }
+        }
+      },
+      {
+        "ordinal": 47,
+        "name": "em4_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em4_3"
+          }
+        }
+      },
+      {
+        "ordinal": 48,
+        "name": "em4_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em4_4"
+          }
+        }
+      },
+      {
+        "ordinal": 49,
+        "name": "em4_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em4_5"
+          }
+        }
+      },
+      {
+        "ordinal": 50,
+        "name": "text5_0",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text5_0"
+          }
+        }
+      },
+      {
+        "ordinal": 51,
+        "name": "text5_1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text5_1"
+          }
+        }
+      },
+      {
+        "ordinal": 52,
+        "name": "lang5",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "lang5"
+          }
+        }
+      },
+      {
+        "ordinal": 53,
+        "name": "prob5",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "prob5"
+          }
+        }
+      },
+      {
+        "ordinal": 54,
+        "name": "em5_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em5_0"
+          }
+        }
+      },
+      {
+        "ordinal": 55,
+        "name": "em5_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em5_1"
+          }
+        }
+      },
+      {
+        "ordinal": 56,
+        "name": "em5_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em5_2"
+          }
+        }
+      },
+      {
+        "ordinal": 57,
+        "name": "em5_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em5_3"
+          }
+        }
+      },
+      {
+        "ordinal": 58,
+        "name": "em5_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em5_4"
+          }
+        }
+      },
+      {
+        "ordinal": 59,
+        "name": "em5_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em5_5"
+          }
+        }
+      },
+      {
+        "ordinal": 60,
+        "name": "text6_0",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text6_0"
+          }
+        }
+      },
+      {
+        "ordinal": 61,
+        "name": "text6_1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text6_1"
+          }
+        }
+      },
+      {
+        "ordinal": 62,
+        "name": "lang6",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "lang6"
+          }
+        }
+      },
+      {
+        "ordinal": 63,
+        "name": "prob6",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "prob6"
+          }
+        }
+      },
+      {
+        "ordinal": 64,
+        "name": "em6_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em6_0"
+          }
+        }
+      },
+      {
+        "ordinal": 65,
+        "name": "em6_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em6_1"
+          }
+        }
+      },
+      {
+        "ordinal": 66,
+        "name": "em6_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em6_2"
+          }
+        }
+      },
+      {
+        "ordinal": 67,
+        "name": "em6_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em6_3"
+          }
+        }
+      },
+      {
+        "ordinal": 68,
+        "name": "em6_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em6_4"
+          }
+        }
+      },
+      {
+        "ordinal": 69,
+        "name": "em6_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em6_5"
+          }
+        }
+      },
+      {
+        "ordinal": 70,
+        "name": "text7_0",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text7_0"
+          }
+        }
+      },
+      {
+        "ordinal": 71,
+        "name": "text7_1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "text7_1"
+          }
+        }
+      },
+      {
+        "ordinal": 72,
+        "name": "lang7",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "lang7"
+          }
+        }
+      },
+      {
+        "ordinal": 73,
+        "name": "prob7",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "prob7"
+          }
+        }
+      },
+      {
+        "ordinal": 74,
+        "name": "em7_0",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em7_0"
+          }
+        }
+      },
+      {
+        "ordinal": 75,
+        "name": "em7_1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em7_1"
+          }
+        }
+      },
+      {
+        "ordinal": 76,
+        "name": "em7_2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em7_2"
+          }
+        }
+      },
+      {
+        "ordinal": 77,
+        "name": "em7_3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em7_3"
+          }
+        }
+      },
+      {
+        "ordinal": 78,
+        "name": "em7_4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em7_4"
+          }
+        }
+      },
+      {
+        "ordinal": 79,
+        "name": "em7_5",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.npc_text",
+            "name": "em7_5"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d2212ba3b188f29e721d8c6a31679bb5d7e6792fd31ad211c7d0f7e3e8bcf9de"
+}

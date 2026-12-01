@@ -1,0 +1,70 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index d253b81b..7943f56d 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -44155,6 +44155,15 @@ impl MapState {
+             0
+         };
+         if charge && money < cost {
++            // upstream: `SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, nullptr, 0, 0)` — no creature, so
++            // the vendor guid rides as zero.
++            let (opcode, body) = wire::server::vendor::buy_failed(
++                0,
++                0,
++                wire::server::vendor::buy_result::NOT_ENOUGH_MONEY,
++                0,
++            );
++            self.send_raw(player_guid, opcode, body);
+             return false;
+         }
+         #[cfg_attr(not(feature = "plugins"), allow(unused_variables))]
+@@ -126316,6 +126325,49 @@ mod tests {
+             "and so did Destroy Egg"
+         );
+     }
++    /// A talent reset the player cannot afford answers `SMSG_BUY_FAILED(BUY_ERR_NOT_ENOUGHT_MONEY)`
++    /// before the empty `MSG_TALENT_WIPE_CONFIRM`, so the client shows "not enough money".
++    ///
++    /// upstream: classic/src/game/Entities/Player.cpp `Player::resetTalents` (:3762-3765)
++    /// `SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, nullptr, 0, 0); return false;`, then
++    /// classic/src/game/Entities/SkillHandler.cpp `HandleTalentWipeConfirmOpcode` (:54-60)
++    #[tokio::test]
++    async fn an_unaffordable_talent_reset_says_not_enough_money() {
++        // Arrange: a broke level-10 warrior with one talent rank, at a warrior trainer.
++        let mut fixture = TestMap::new().with_dbc(|dbc| {
++            dbc.push_talent_tab(1, 1 << 0);
++            dbc.push_talent(1, 1, [101, 0, 0, 0, 0]);
++        });
++        let player = fixture.spawn_player(|player| {
++            player.class = 1;
++            player.level = 10;
++            player.money = 0;
++            player.spells = vec![101];
++            player.used_talent_count = 1;
++        });
++        let trainer = fixture.spawn_creature(|creature| {
++            creature.npc_flags = npcflag::TRAINER;
++            creature.trainer_type = 0;
++            creature.trainer_class = 1;
++        });
++        let _ = fixture.drain_packets(player);
++
++        // Act
++        fixture.map().talent_wipe_confirm(player, trainer);
++
++        // Assert
++        let refusal = fixture.drain_packets(player).iter().find_map(|out| match out {
++            Outgoing::Packet { opcode, body } if *opcode == wire::opcodes::SMSG_BUY_FAILED => {
++                body.last().copied()
++            }
++            _ => None,
++        });
++        assert_eq!(
++            refusal,
++            Some(wire::server::vendor::buy_result::NOT_ENOUGH_MONEY),
++            "an unaffordable reset sends SMSG_BUY_FAILED(NOT_ENOUGH_MONEY)"
++        );
++    }
+ }
+ 
+ /// `Player::ConvertItem` replaces an item in place — and its product is a fresh grant that has to

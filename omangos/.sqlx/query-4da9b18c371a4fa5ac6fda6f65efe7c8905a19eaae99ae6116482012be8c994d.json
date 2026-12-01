@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id_kind, logical_name, allocated_id\n         FROM plugins.owned_resource WHERE plugin_id = $1 AND released_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "plugins.owned_resource",
+            "name": "id_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "logical_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "plugins.owned_resource",
+            "name": "logical_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "allocated_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "plugins.owned_resource",
+            "name": "allocated_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4da9b18c371a4fa5ac6fda6f65efe7c8905a19eaae99ae6116482012be8c994d"
+}

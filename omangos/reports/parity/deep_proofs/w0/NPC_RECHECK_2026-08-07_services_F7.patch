@@ -1,0 +1,92 @@
+diff --git a/crates/world-core/src/world/petition_ops.rs b/crates/world-core/src/world/petition_ops.rs
+index fc33da9f..950cde9a 100644
+--- a/crates/world-core/src/world/petition_ops.rs
++++ b/crates/world-core/src/world/petition_ops.rs
+@@ -59,18 +59,36 @@ pub(crate) fn petition_buy(
+     npc: ObjectGuid,
+     name: &str,
+ ) {
+-    // upstream: `MinCharterName` — reject a too-short (or over-long) charter name.
+-    if !valid_petitioner(world, player_guid, npc)
+-        || !petition::name_in_bounds(name, world.sim.config.server.min_charter_name)
+-    {
++    if !valid_petitioner(world, player_guid, npc) {
+         return;
+     }
+     let Some(Entity::Player(player)) = world.sim.map.get(player_guid) else {
+         return;
+     };
+-    // Already in a guild, or can't afford the charter → no sale (the name-taken check happens at
+-    // turn-in, where the guild registry is authoritative).
+-    if player.guild_id != 0 || player.money < petition::CHARTER_COST {
++    // Already in a guild → silent, as upstream.
++    if player.guild_id != 0 {
++        return;
++    }
++    // upstream: `IsValidCharterName` (`MinCharterName`) — answered with
++    // `SendGuildCommandResult(GUILD_CREATE_S, name, ERR_GUILD_NAME_INVALID)` (:107-111).
++    if !petition::name_in_bounds(name, world.sim.config.server.min_charter_name) {
++        let (opcode, body) = wire::server::guild::command_result(
++            u32::from(crate::guilds::GuildCommand::CREATE_S.get()),
++            name,
++            u32::from(crate::guilds::GuildCommandResult::GUILD_NAME_INVALID.get()),
++        );
++        world.send_raw(player_guid, opcode, body);
++        return;
++    }
++    // upstream: `SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, charterid, 0)` (:121-125).
++    if player.money < petition::CHARTER_COST {
++        let (opcode, body) = wire::server::vendor::buy_failed(
++            npc.raw(),
++            petition::GUILD_CHARTER,
++            wire::server::vendor::buy_result::NOT_ENOUGH_MONEY,
++            0,
++        );
++        world.send_raw(player_guid, opcode, body);
+         return;
+     }
+     let Some((bag, slot)) = world.first_free_slot(player_guid) else {
+@@ -739,4 +757,43 @@ mod charter_purchase_tests {
+             "and the refused purchase must not charge for it"
+         );
+     }
++
++    /// PROVER (NPC_RECHECK services#F7): a refused charter purchase is answered, not silent — an
++    /// invalid (too short) name gets `SMSG_GUILD_COMMAND_RESULT` (`GUILD_CREATE_S`,
++    /// `ERR_GUILD_NAME_INVALID`), and an empty purse gets `SMSG_BUY_FAILED`
++    /// (`BUY_ERR_NOT_ENOUGHT_MONEY`).
++    ///
++    /// upstream: classic/src/game/Entities/PetitionsHandler.cpp `HandlePetitionBuyOpcode`
++    /// (:107-111 `SendGuildCommandResult(GUILD_CREATE_S, name, ERR_GUILD_NAME_INVALID)`, :121-125
++    /// `SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, pCreature, charterid, 0)`)
++    #[tokio::test]
++    async fn prover_services_f7_refused_charter_purchases_are_answered() {
++        let mut map = map_with_charter_template();
++        let rich = map.spawn_player(|player: &mut Player| {
++            player.race = 1;
++            player.money = petition::CHARTER_COST * 4;
++        });
++        let poor = map.spawn_player(|player: &mut Player| {
++            player.race = 1;
++            player.money = 0;
++        });
++        let vendor = map.spawn_creature(|creature| {
++            creature.faction = PLAYER_FACTION;
++            creature.npc_flags = npcflag::PETITIONER;
++        });
++
++        petition_buy(map.map(), rich, vendor, "A");
++        petition_buy(map.map(), poor, vendor, "Valid Guild Name");
++
++        assert!(
++            map.sent_opcodes(rich)
++                .contains(&wire::opcodes::SMSG_GUILD_COMMAND_RESULT),
++            "an invalid charter name is answered with ERR_GUILD_NAME_INVALID"
++        );
++        assert!(
++            map.sent_opcodes(poor)
++                .contains(&wire::opcodes::SMSG_BUY_FAILED),
++            "a player who cannot pay is answered with BUY_ERR_NOT_ENOUGHT_MONEY"
++        );
++    }
+ }

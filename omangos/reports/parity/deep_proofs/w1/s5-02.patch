@@ -1,0 +1,76 @@
+diff --git a/crates/world-core/src/world.rs b/crates/world-core/src/world.rs
+index 86122455..324230f7 100644
+--- a/crates/world-core/src/world.rs
++++ b/crates/world-core/src/world.rs
+@@ -57290,9 +57290,10 @@ impl MapState {
+             .get(&player_guid)
+             .copied()
+             .unwrap_or_default();
++        let counter = self.sim.motion_state.next_move_order(player_guid);
+         let (opcode, body) = wire::server::movement_force::teleport_ack(
+             player_guid.raw(),
+-            0,
++            counter,
+             &live,
+             (
+                 destination.x,
+@@ -109510,6 +109511,59 @@ mod tests {
+         );
+     }
+ 
++    /// Two same-map teleports in a row carry consecutive order counters.
++    ///
++    /// Derivation from classic/src/game/Entities/Unit.cpp:10649-10658 `Unit::SendTeleportPacket`:
++    /// `counter = GetOrderCounter(); data << GetPackGUID(); data << uint32(counter); ...
++    /// IncrementOrderCounter();` — so teleport N+1's u32 (the four bytes right after the packed
++    /// guid) is teleport N's plus one. A fixed `00 00 00 00` on both is the defect.
++    #[tokio::test]
++    async fn consecutive_near_teleports_carry_an_advancing_order_counter() {
++        let mut fixture = TestMap::new();
++        let player = fixture.spawn_player(|_| {});
++        let here = Position {
++            map: 0,
++            zone: 0,
++            x: 0.0,
++            y: 0.0,
++            z: 0.0,
++            orientation: 0.0,
++        };
++        let _ = fixture.drain_packets(player);
++        let packed = 1 + player
++            .raw()
++            .to_le_bytes()
++            .iter()
++            .filter(|&&byte| byte != 0)
++            .count();
++        let mut counters = Vec::new();
++        for x in [40.0, 80.0] {
++            fixture
++                .map()
++                .teleport_player(player, Position { x, ..here });
++            let ack = fixture
++                .drain_packets(player)
++                .into_iter()
++                .find_map(|packet| match packet {
++                    Outgoing::Packet { opcode, body } if opcode == wire::MSG_MOVE_TELEPORT_ACK => {
++                        Some(body)
++                    }
++                    _ => None,
++                })
++                .expect("the teleport sends MSG_MOVE_TELEPORT_ACK");
++            let word: [u8; 4] = ack
++                .get(packed..packed + 4)
++                .and_then(|s| s.try_into().ok())
++                .expect("the ack carries the order counter");
++            counters.push(u32::from_le_bytes(word));
++        }
++        assert_eq!(
++            counters.get(1).copied(),
++            counters.first().map(|first| first.wrapping_add(1)),
++            "IncrementOrderCounter after each teleport: {counters:?}"
++        );
++    }
++
+     /// `EffectTriggerSpell` hands the triggered cast a destination ONLY when the triggered spell's
+     /// own `Targets` mask carries `TARGET_FLAG_DEST_LOCATION` (0x40) — and when the parent cast had
+     /// no ground point of its own, that destination is the STRUCK UNIT's position, not the trigger

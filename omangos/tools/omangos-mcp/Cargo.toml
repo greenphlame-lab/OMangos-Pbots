@@ -1,0 +1,23 @@
+[package]
+name        = "omangos-mcp"
+version     = { workspace = true }
+authors     = { workspace = true }
+edition     = { workspace = true }
+description = "Model Context Protocol server that exposes the world server's read-only WorldInspectService (maps, entities, bot brains) as MCP tools over stdio."
+publish     = false
+
+[lints]
+workspace = true
+
+[dependencies]
+admin-proto        = { workspace = true }
+anyhow             = { workspace = true }
+clap               = { workspace = true }
+rmcp               = { version = "1.8", features = ["macros", "server", "transport-io"] }
+schemars           = "1.0"
+serde              = { workspace = true }
+serde_json         = { workspace = true }
+tokio              = { workspace = true }
+tonic              = { workspace = true }
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true }

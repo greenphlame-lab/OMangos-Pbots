@@ -1,0 +1,57 @@
+# rules/creature-template-union.yml
+#
+# A plugin registers an NPC through `InstallCtx::define_creature_template`, and the host writes it to
+# `plugins.creature_template` — a `LIKE vanilla.creature_template INCLUDING ALL` mirror in the schema
+# the plugin migrator owns, so a content re-import never disturbs mods. The canonical read surface is
+# therefore the union view `plugins.creature_template_all` (`crates/db/migrations/plugins/
+# 0005_creature_template_view.sql`), NOT `vanilla.creature_template`.
+#
+# That view landed with 13 sites converted and ~20 left behind, and the ones left behind were the
+# ones an operator actually walks through:
+#
+#   * `SMSG_CREATURE_QUERY_RESPONSE` (`bin/vanilla-world/src/query.rs`) answered `found: None` for
+#     every plugin entry, so a correctly spawned NPC reached the client with no name, no subname and
+#     no model — indistinguishable from an NPC that does not exist;
+#   * `.lookup creature` could not find one by name, and a host-allocated entry has no other
+#     discovery path, so there was no way to learn the id to hand `.npc add`.
+#
+# Both failed silently: no error, no warning, just a plugin's content missing. A `FROM
+# vanilla.creature_template` in a read path re-opens that hole, and only the base table's own writer
+# has a reason to name it.
+#
+# The word-boundary in the pattern is load-bearing: `creature_template_addon`, `_classlevelstats` and
+# `_spells` are separate tables with no plugin mirror, and naming them is correct.
+#
+# `bin/vanilla-world/src/e2e.rs` is exempt: its fixtures INSERT and DELETE creature templates, and a
+# `UNION ALL` view is not writable — a write must name the base table.
+id: creature-template-reads-the-union-view
+language: rust
+severity: error
+message: "read `plugins.creature_template_all`, not `vanilla.creature_template`"
+note: |
+  Plugin-registered creature templates live in `plugins.creature_template`; only
+  the union view `plugins.creature_template_all` sees both halves. Reading
+  `vanilla.creature_template` makes a plugin's NPC silently invisible at this
+  call site.
+
+  Postgres drops NOT NULL across a `UNION ALL`, so a `sqlx::query!` over the view
+  needs an `AS "col!"` override per selected column — sound, because both base
+  tables carry the same constraints. `crates/world-core/src/entities/
+  world_load.rs` is the worked example.
+
+  If this site is genuinely vanilla-only (a write to the base table, or content
+  a plugin cannot author), suppress it with `// ast-grep-ignore:
+  creature-template-reads-the-union-view` and say why on the line above.
+files:
+  - "crates/world-core/**"
+  - "bin/vanilla-world/**"
+ignores:
+  - "bin/vanilla-world/src/e2e.rs"
+rule:
+  all:
+    # SQL lives in string literals; the prose in doc comments is not a call site.
+    - any:
+        - kind: string_literal
+        - kind: raw_string_literal
+    # `[^_a-zA-Z0-9]` is the word boundary — the `regex` crate has no lookahead.
+    - regex: 'vanilla\.creature_template([^_a-zA-Z0-9]|$)'

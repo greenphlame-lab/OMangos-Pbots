@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry, spell1, spell2, spell3, spell4 FROM vanilla.petcreateinfo_spell",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.petcreateinfo_spell",
+            "name": "entry"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "spell1",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.petcreateinfo_spell",
+            "name": "spell1"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "spell2",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.petcreateinfo_spell",
+            "name": "spell2"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "spell3",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.petcreateinfo_spell",
+            "name": "spell3"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "spell4",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vanilla.petcreateinfo_spell",
+            "name": "spell4"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6dd56a713fc364711198ab699d63f739587065790bc605399ec10cc57c8eca92"
+}
