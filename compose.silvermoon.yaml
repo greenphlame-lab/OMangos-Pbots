@@ -93,7 +93,9 @@ services:
       WORLD_DATABASE__URL: postgres://mangos:sandbox-only-change-me@postgres:5432/mangos
       WORLD_DATA_DIR: /data
       WORLD_REALM_ID: "1"
-      WORLD_GRPC_BIND: 127.0.0.1:50052
+      # All interfaces INSIDE the container, so the dashboard on silvermoon-net can read the online
+      # list (OnlineList). The admin API has no authentication: NEVER add a ports: mapping for 50052.
+      WORLD_GRPC_BIND: 0.0.0.0:50052
       WORLD_ADDRESS_SPACE_CAP_GIB: "96"
     volumes:
       - ../data:/data:ro           # extracted client data (dbc/maps/nav), filled in a later step
