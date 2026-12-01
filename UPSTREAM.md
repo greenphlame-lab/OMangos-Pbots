@@ -18,6 +18,7 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | File | Why |
 | --- | --- |
 | `omangos/utf8mb4.cnf` (added) | dbtool image needs a utf8mb4 MariaDB client config, or locale text fails as invalid UTF-8 |
+| `omangos/crates/playerbot/src/host_lock.rs` (added), `random_mgr/host.rs`, `itempool/host.rs`, `lib.rs`, `Cargo.toml` | host singleton locks wait inside `block_in_place` when contended, so map workers stuck on them cannot starve the runtime while the holder waits on a DB read (sandbox freeze during the bot login burst) |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 

@@ -30,6 +30,8 @@ rayon.workspace    = true
 serde.workspace    = true
 shared             = { path = "../shared" }
 strum.workspace    = true
+# Silvermoon: `host_lock` waits on a contended host lock inside `block_in_place`.
+tokio.workspace    = true
 toml.workspace     = true
 tracing.workspace  = true
 world-core         = { path = "../world-core", optional = true }
@@ -47,7 +49,6 @@ dbc              = { path = "../dbc" }
 derive-where    = "1.6"
 playerbot-world = { path = "../playerbot-world", features = ["mock"] }
 sqlx.workspace  = true
-tokio.workspace = true
 
 [lints]
 workspace = true

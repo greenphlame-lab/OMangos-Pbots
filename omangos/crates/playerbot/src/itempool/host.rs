@@ -34,7 +34,7 @@ fn state() -> &'static Mutex<Option<ItemPoolState>> {
 }
 
 fn with_state<R>(default: R, f: impl FnOnce(&ItemPoolState) -> R) -> R {
-    let guard = state().lock();
+    let guard = crate::host_lock::lock_yielding(state());
     match guard.as_ref() {
         Some(st) => f(st),
         None => default,
