@@ -26,6 +26,7 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | `omangos/crates/world-core/src/world/map_data_reads.rs` | brief bug: bots skip corpses they have no loot right on ("no credential" spam) |
 | `omangos/crates/playerbot/src/host_lock.rs` (added), `random_mgr/host.rs`, `itempool/host.rs`, `lib.rs`, `Cargo.toml` | host singleton locks wait inside `block_in_place` when contended, so map workers stuck on them cannot starve the runtime while the holder waits on a DB read (sandbox freeze during the bot login burst) |
 | `omangos/bin/vanilla-world/{Cargo.toml,src/main.rs,Dockerfile}` (sandbox-next only) | diagnosis: parking_lot `deadlock_detection` + a `deadlock-watch` thread logging lock cycles; image built with the `profiling` profile so backtraces have symbols |
+| `omangos/crates/playerbot-host/src/item_world.rs`, `omangos/crates/playerbot/src/itempool/equip_cache.rs` | item pool reads each vendor row's condition as a reputation gate (quartermaster PvP/rep rewards like Sentinel's Medallion were handed to every bot); equip cache builder version 2 |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
