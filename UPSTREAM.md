@@ -18,6 +18,7 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | File | Why |
 | --- | --- |
 | `omangos/utf8mb4.cnf` (added) | dbtool image needs a utf8mb4 MariaDB client config, or locale text fails as invalid UTF-8 |
+| `omangos/crates/playerbot-host/src/item_world.rs`, `omangos/crates/playerbot/src/itempool/equip_cache.rs` | item pool reads each vendor row's condition as a reputation gate (quartermaster PvP/rep rewards like Sentinel's Medallion were handed to every bot); equip cache builder version 2 |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 

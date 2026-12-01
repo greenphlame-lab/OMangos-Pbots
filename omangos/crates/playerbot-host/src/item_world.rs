@@ -62,6 +62,24 @@ impl NativeItemWorld {
     fn block_on<F: std::future::Future>(&self, fut: F) -> F::Output {
         crate::rt_bridge::block_anywhere(&self.rt, fut)
     }
+
+    /// Every `vanilla.conditions` row by entry, for [`vendor_condition_rep_gate`].
+    fn load_vendor_conditions(&self) -> HashMap<u32, ConditionRow> {
+        let sql = "SELECT condition_entry, type, value1, value2, value3, value4 \
+                   FROM vanilla.conditions";
+        self.block_on(async {
+            sqlx::query_as::<_, ConditionRow>(sql)
+                .fetch_all(&self.pool)
+                .await
+        })
+        .unwrap_or_else(|err| {
+            tracing::error!(?err, "loading conditions for the item pool's vendor gates");
+            Vec::new()
+        })
+        .into_iter()
+        .map(|row| (row.condition_entry.unsigned_abs(), row))
+        .collect()
+    }
 }
 
 /// One `vanilla.item_template` row, decoded with its native column types before mapping
@@ -305,6 +323,69 @@ struct VendorRow {
     condition_id: i32,
     faction: i32,
     maxcount: i16,
+}
+
+/// One `vanilla.conditions` row, as far as the vendor reputation gate needs it.
+#[derive(sqlx::FromRow)]
+struct ConditionRow {
+    condition_entry: i32,
+    #[sqlx(rename = "type")]
+    kind: i32,
+    value1: i32,
+    value2: i32,
+    value3: i32,
+    value4: i32,
+}
+
+/// `CONDITION_OR`. upstream: `ConditionType` `CONDITION_OR = -2`.
+const CONDITION_OR: i32 = -2;
+/// `CONDITION_REPUTATION_RANK_MIN`. upstream: `ConditionType` `CONDITION_REPUTATION_RANK_MIN = 5`.
+const CONDITION_REPUTATION_RANK_MIN: i32 = 5;
+/// `REP_EXALTED`, the gate used for a condition the item pool cannot evaluate for a bot.
+const REP_EXALTED: u32 = 7;
+
+/// Silvermoon (our fork): the `(faction, rank)` reputation a bot needs before the item pool may
+/// count a vendor row as a source, from the row's `condition_id`.
+///
+/// Classic gates quartermaster stock (Warsong Gulch, Arathi Basin, Alterac Valley, Argent Dawn,
+/// Cenarion Circle rewards) on the vendor row's condition, not on the item, so without this every
+/// bot of either faction was handed items like Sentinel's Medallion. A reputation-minimum
+/// condition maps directly; an OR of reputation minimums (the Silverwing Sentinels / Warsong
+/// Outriders pair) takes the branch for the vendor's own faction. Any other condition is one the
+/// pool cannot judge for a bot, so it is treated as out of reach (exalted with the vendor).
+fn vendor_condition_rep_gate(
+    conditions: &HashMap<u32, ConditionRow>,
+    condition_id: u32,
+    vendor_faction: u32,
+) -> (u32, u32) {
+    if condition_id == 0 {
+        return (0, 0);
+    }
+    let rep_min = |row: &ConditionRow| {
+        (row.kind == CONDITION_REPUTATION_RANK_MIN)
+            .then(|| (row.value1.unsigned_abs(), row.value2.unsigned_abs()))
+    };
+    let unreachable = (vendor_faction, REP_EXALTED);
+    let Some(row) = conditions.get(&condition_id) else {
+        return unreachable;
+    };
+    if let Some(gate) = rep_min(row) {
+        return gate;
+    }
+    if row.kind != CONDITION_OR {
+        return unreachable;
+    }
+    let branches: Vec<(u32, u32)> = [row.value1, row.value2, row.value3, row.value4]
+        .into_iter()
+        .filter(|&id| id != 0)
+        .filter_map(|id| conditions.get(&id.unsigned_abs()).and_then(rep_min))
+        .collect();
+    branches
+        .iter()
+        .copied()
+        .find(|&(faction, _)| faction == vendor_faction)
+        .or_else(|| branches.first().copied())
+        .unwrap_or(unreachable)
 }
 
 /// One `vanilla.spell_template` row reduced to its reagent item ids (for the crafting reagent map).
@@ -922,7 +1003,8 @@ impl ItemWorld for NativeItemWorld {
     fn query_vendor_items(&self) -> Vec<BotVendorItemRow> {
         // Every (vendor, item) sold, joined to the vendor creature's faction template; the actual
         // reputation faction comes from `FactionTemplate.dbc`. Classic `npc_vendor` has no per-row
-        // rep-rank gate, so those stay zero. upstream: ItemBridge::CB_QueryVendorItems.
+        // rep-rank column; its gate is the row's condition, resolved by
+        // `vendor_condition_rep_gate`. upstream: ItemBridge::CB_QueryVendorItems.
         let sql = "SELECT v.item, v.entry, v.condition_id, c.faction, v.maxcount \
                    FROM vanilla.npc_vendor v \
                    JOIN vanilla.creature_template c ON c.entry = v.entry \
@@ -937,17 +1019,22 @@ impl ItemWorld for NativeItemWorld {
                 tracing::error!(?err, "loading npc_vendor for the item pool");
                 Vec::new()
             });
+        let conditions = self.load_vendor_conditions();
         rows.into_iter()
             .map(|v| {
                 let faction_template = u32i(v.faction);
+                let vendor_faction = self.dbc.faction_template_faction(faction_template);
+                let condition_id = u32i(v.condition_id);
+                let (required_reputation_faction, required_reputation_rank) =
+                    vendor_condition_rep_gate(&conditions, condition_id, vendor_faction);
                 BotVendorItemRow {
                     vendor_entry: u32i(v.entry),
                     item_id: u32i(v.item),
                     vendor_faction_template: faction_template,
-                    vendor_faction: self.dbc.faction_template_faction(faction_template),
-                    required_reputation_rank: 0,
-                    required_reputation_faction: 0,
-                    condition_id: u32i(v.condition_id),
+                    vendor_faction,
+                    required_reputation_rank,
+                    required_reputation_faction,
+                    condition_id,
                     limited_max_count: v.maxcount > 0,
                 }
             })
@@ -1695,4 +1782,65 @@ impl ItemWorld for NativeItemWorld {
 /// the dedicated bot-manager thread).
 pub fn install(pool: PgPool, dbc: Arc<Dbc>, rt: tokio::runtime::Handle) {
     playerbot::itempool::host::install(Arc::new(NativeItemWorld::new(pool, dbc, rt)));
+}
+
+#[cfg(test)]
+mod vendor_condition_tests {
+    use std::collections::HashMap;
+
+    use super::{ConditionRow, vendor_condition_rep_gate};
+
+    fn row(entry: i32, kind: i32, values: [i32; 4]) -> (u32, ConditionRow) {
+        (
+            entry.unsigned_abs(),
+            ConditionRow {
+                condition_entry: entry,
+                kind,
+                value1: values[0],
+                value2: values[1],
+                value3: values[2],
+                value4: values[3],
+            },
+        )
+    }
+
+    fn warsong_conditions() -> HashMap<u32, ConditionRow> {
+        // classic-db 1536: Honored (5) with Silverwing Sentinels (890) OR Warsong Outriders (889).
+        HashMap::from([
+            row(1534, 5, [890, 5, 0, 0]),
+            row(1535, 5, [889, 5, 0, 0]),
+            row(1536, -2, [1534, 1535, 0, 0]),
+            row(9, 8, [1234, 0, 0, 0]),
+        ])
+    }
+
+    #[test]
+    fn unconditioned_rows_have_no_gate() {
+        assert_eq!(
+            vendor_condition_rep_gate(&warsong_conditions(), 0, 890),
+            (0, 0)
+        );
+    }
+
+    #[test]
+    fn or_of_reputations_takes_the_vendors_own_faction() {
+        let conditions = warsong_conditions();
+        assert_eq!(vendor_condition_rep_gate(&conditions, 1536, 890), (890, 5));
+        assert_eq!(vendor_condition_rep_gate(&conditions, 1536, 889), (889, 5));
+    }
+
+    #[test]
+    fn a_single_reputation_minimum_maps_directly() {
+        assert_eq!(
+            vendor_condition_rep_gate(&warsong_conditions(), 1535, 0),
+            (889, 5)
+        );
+    }
+
+    #[test]
+    fn conditions_the_pool_cannot_judge_are_out_of_reach() {
+        let conditions = warsong_conditions();
+        assert_eq!(vendor_condition_rep_gate(&conditions, 9, 890), (890, 7));
+        assert_eq!(vendor_condition_rep_gate(&conditions, 4242, 890), (890, 7));
+    }
 }
