@@ -43,7 +43,7 @@ On Dec 1 the stock AI ran at about 1,720 deaths an hour with 800 bots (old bar u
 | ☐ AH posting and pricing (1.8.25 rules), unsold tagging, trader | `SilvermoonTraderTick`, `SilvermoonTagUnsold` | AH bot (`random_mgr/ahbot`), off by default |
 | ☐ Gear budget, vendor gear (white/vendor level only), weapon upgrade, bags | `SilvermoonVendorGear`, `SilvermoonWeaponUpgrade`, `SilvermoonBuyBag` | item pool (`itempool/`) |
 | ◐ Repair rules and weapon trips | `SilvermoonRepairNearby` | `maintenance/repair.rs`, `engine/bt/town.rs` `tick_repair`, world-core `bot_repair_all`: repairer within 60 yd, any wear repaired in passing, greys sold to the repairer first, weapons then chest/legs/head/shoulders/hands/feet repaired first when money is short, no walk with zero money. Broke go-home trips not yet |
-| ☐ Mail in passing | `SilvermoonMailInPassing` | `return_mail.rs` |
+| ◐ Mail in passing | `SilvermoonMailInPassing` | `maintenance/mail_in_passing.rs`: mail carrying money or items is taken at a mailbox within 40 yd, once a minute, out of combat and outside instances, after sell in passing. The "too little bag room → go sell first" order waits for the goal brain (sell in passing already sells when bags are 3/4 full) |
 | ◐ Training (bots pay trainers, max 1 trip/h, 2/level) | `SilvermoonTrainNearby` | `behaviours/maintenance/train_class.rs` (class trainer within 60 yd, once a level then every 30 min, damage spells first, repair money kept); `world/trainer_ops.rs` `bot_train_at`; free level-up/login trainer spells off (`auto_learn_trainer_spells`); RPG trainer visit pays. Still to do: dedicated trainer trips (1/h, 2/level), profession policies |
 | ☐ Hourly ledger | `silvermoon_ledger` | none |
 

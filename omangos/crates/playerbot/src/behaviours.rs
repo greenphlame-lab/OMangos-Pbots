@@ -188,6 +188,7 @@ pub(crate) mod maintenance {
     pub(crate) mod lfg_leave;
     pub(crate) mod loot_corpses;
     pub(crate) mod mage_conjured_supplies;
+    pub(crate) mod mail_in_passing;
     pub(crate) mod mount_flourish;
     pub(crate) mod mount_up;
     pub(crate) mod paladin_aura;
@@ -346,6 +347,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::skin_corpses::behaviour(),
         maintenance::mount_up::behaviour(),
         maintenance::sell_in_passing::behaviour(),
+        maintenance::mail_in_passing::behaviour(),
         maintenance::sell_to_vendor::behaviour(),
         maintenance::restock_ammo::behaviour(),
         maintenance::restock_supplies::behaviour(),
