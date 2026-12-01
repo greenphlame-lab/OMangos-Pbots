@@ -84,3 +84,17 @@ minted above the target's current max. The old->new map only exists inside the r
   with the incoming RNDBOT accounts) and 10 generated bot characters whose names collide.
 - With `--truncate`: no evictions (everything in the target is cleared first, including the throwaway SANDBOXGM).
 - A dry run stops after pre-flight, so the write path (stages 3-11) and reconciliation are not exercised yet.
+
+## First full sandbox migration (Dec 1, 2026, 8:45 PM CST, commit 2521c64)
+Two earlier real runs rolled back cleanly and led to fixes: `RNDBOT127`'s 62-digit verifier (short bot credentials
+are now zero-padded) and `Hiccup` holding two items in backpack slot 23 (the second now moves to a free slot).
+- `migrate-players --include-bots --truncate --yes`: 78 s, committed. 201 accounts (200 bots + POG), 1,859 characters,
+  59,174 items, 246 mails, 74 guilds, 448 auctions. Reconciliation passed 8,472 checks, every delta 0.
+- Independent `sandbox/verify-migration.sh`: 1,859 vs 1,859 characters, 0 differences in level, XP, money, inventory
+  count, item / equipment / spell / skill / quest / reputation checksums.
+- Report notes: 617 honor-standing carries (see item 8 above), 132 mails whose sender wasn't migrated (sender stubbed,
+  contents intact), 18+2 unreadable UI data blobs skipped, 273 pets lose logout auras, 461 cooldowns lose item links.
+- POG's characters arrived: God 37, Sayrena 33, Kojimbo 27, Guile 25, Mommy 23, Chino 16, Goth 7.
+- Follow-ups fixed after the run: the per-guild "kept N of its members" note fired for every guild even when none were
+  dropped (now only when some were); `.gitattributes` keeps `*.sh` LF so the verify script runs from a Windows checkout.
+- Still to do in Phase B: the `silvermoon_*` tables through the id map, playerbot state decisions, honor standing check.
