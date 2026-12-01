@@ -1,0 +1,202 @@
+//! Cash out: a bot whose gear is broken and who can't pay a full repair sells the loot in its bags at
+//! the nearest vendor, so the repair that follows (the `repair` behaviour, just below) has money to
+//! spend. Before this, the vendor errand only sold grey junk, so a broke bot reached a repairer, could
+//! not pay, and went back out on broken gear (old Silvermoon's Cavol death spiral).
+//!
+//! "Broken" is Silvermoon's: the main-hand weapon at zero durability counts three, any other worn
+//! item at zero counts one, and three or more is broken. What it sells is what it can spare: anything
+//! a vendor buys except quest items, profession tools, rare or better gear, and what the bot still
+//! uses (food, drink, potions, ammo, kept items and equip upgrades).
+//!
+//! upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonRecoveryTick]` (the `cashOut`
+//! state), `[SilvermoonBagSellValue]`; `RequestGoalAction.cpp` (cash-out vendor/repair trip)
+
+use crate::engine::behaviour::{Behaviour, Node, Tree};
+use crate::engine::bt::{BehaviorLeaf, Bt, NPC_FLAG_VENDOR, Setting, approach_and_interact};
+use crate::engine::bt_nodes::BtResult;
+use crate::engine::context::TickContext;
+use crate::item_usage::ItemUsage;
+use playerbot_world::{ItemId, World};
+
+/// Equipment slots `0..=18` (head through tabard). upstream: `EQUIPMENT_SLOT_START..END`.
+const EQUIPMENT_SLOTS: u8 = 19;
+/// `EQUIPMENT_SLOT_MAINHAND`. upstream: `broken += slot == EQUIPMENT_SLOT_MAINHAND ? 3 : 1`.
+const SLOT_MAIN_HAND: u8 = 15;
+/// The broken score at which gear counts as broken. upstream: `broken >= 3`.
+const BROKEN_SCORE: u32 = 3;
+/// How far the bot looks for a vendor.
+const VENDOR_RANGE: f32 = 30.0;
+/// `ITEM_CLASS_WEAPON` / `ITEM_SUBCLASS_WEAPON_FISHING_POLE`.
+const ITEM_CLASS_WEAPON: u32 = 2;
+const SUBCLASS_FISHING_POLE: u32 = 20;
+/// `ITEM_CLASS_QUEST`.
+const ITEM_CLASS_QUEST: u32 = 12;
+/// `BIND_QUEST_ITEM`.
+const BIND_QUEST: u32 = 4;
+/// `ITEM_QUALITY_RARE`: blue and better gear is never cashed out.
+const QUALITY_RARE: u32 = 3;
+
+/// The `cash_out` behaviour.
+pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
+    Behaviour {
+        name: "cash_out",
+        // Just above `repair` (50): sell first, then repair with the proceeds at the same stop.
+        placements: &[(Tree::Maintenance, 51)],
+        build: |_| {
+            Node::new(Bt::Custom(BehaviorLeaf {
+                label: "cash_out",
+                handler: cash_out,
+                display_text: None,
+            }))
+            .when(Bt::InCombat.not())
+            .when(Bt::SettingEnabled(Setting::AutoVendor))
+            .every(10_000)
+        },
+    }
+}
+
+/// Whether gear this broken, with this much money, is a cash-out: a broken score of three or more
+/// and less money than a full repair costs. `broken_slots` lists the equipped slots at zero
+/// durability. upstream: `bool cashOut = broken >= 3 && bot->GetMoney() < reserve`.
+pub(crate) fn cash_out_due(broken_slots: &[u8], money: u32, repair_reserve: u32) -> bool {
+    let score: u32 = broken_slots
+        .iter()
+        .map(|&slot| if slot == SLOT_MAIN_HAND { 3 } else { 1 })
+        .sum();
+    score >= BROKEN_SCORE && money < repair_reserve
+}
+
+/// Whether a bag item may be sold to cash out. upstream: `SilvermoonBagSellValue`'s filter, plus the
+/// bot's own item usage so it keeps what it still eats, drinks, shoots or wears.
+pub(crate) fn sellable_for_cash(
+    item_id: u32,
+    proto: &playerbot_world::BotItemPrototype,
+    usage: ItemUsage,
+) -> bool {
+    if proto.sell_price == 0
+        || proto.class_id == ITEM_CLASS_QUEST
+        || proto.bonding == BIND_QUEST
+        || proto.quality >= QUALITY_RARE
+        || (proto.class_id == ITEM_CLASS_WEAPON && proto.sub_class == SUBCLASS_FISHING_POLE)
+        || crate::item_usage::is_item_needed_for_skill(item_id, |_| true)
+    {
+        return false;
+    }
+    !matches!(
+        usage,
+        ItemUsage::Equip
+            | ItemUsage::Quest
+            | ItemUsage::Use
+            | ItemUsage::Keep
+            | ItemUsage::Ammo
+            | ItemUsage::ForceNeed
+            | ItemUsage::ForceGreed
+            | ItemUsage::GuildTask
+    )
+}
+
+/// Sell the bag loot the bot can spare at the nearest vendor when it is cashing out.
+fn cash_out<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    let broken: Vec<u8> = (0..EQUIPMENT_SLOTS)
+        .filter(|&slot| ctx.interface.factory_bot_equipped_item_broken(slot))
+        .collect();
+    let money = ctx.interface.bot_get_money();
+    let reserve = ctx.interface.bot_max_repair_cost();
+    if !cash_out_due(&broken, money, reserve) {
+        return BtResult::Failure;
+    }
+    let inventory = ctx.interface.bot_get_inventory();
+    let to_sell: Vec<(u32, u32)> = inventory
+        .iter()
+        .filter_map(|item| {
+            let proto = crate::itempool::host::prototype(item.item_id)?;
+            let usage = crate::item_usage::query_item_usage(ctx, item.item_id);
+            sellable_for_cash(item.item_id, &proto, usage).then(|| {
+                (
+                    item.item_id,
+                    proto.sell_price.saturating_mul(item.count.max(1)),
+                )
+            })
+        })
+        .collect();
+    if to_sell.is_empty() {
+        return BtResult::Failure;
+    }
+    let Some(&vendor) = ctx
+        .interface
+        .get_nearby_npcs(VENDOR_RANGE, NPC_FLAG_VENDOR)
+        .first()
+    else {
+        return BtResult::Failure;
+    };
+    approach_and_interact(ctx, vendor, move |ctx| {
+        let mut value = 0u32;
+        for (item_id, worth) in to_sell {
+            if ctx.interface.sell_item(ItemId(item_id)) {
+                value = value.saturating_add(worth);
+            }
+        }
+        if value == 0 {
+            return BtResult::Failure;
+        }
+        ctx.monitor(format_args!(
+            "CASH OUT: broken gear, {money} copper of {reserve} for repairs; sold loot for ~{value}"
+        ));
+        BtResult::Success
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use playerbot_world::BotItemPrototype;
+
+    fn proto(class_id: u32, quality: u32, sell_price: u32) -> BotItemPrototype {
+        BotItemPrototype {
+            class_id,
+            quality,
+            sell_price,
+            ..BotItemPrototype::default()
+        }
+    }
+
+    #[test]
+    fn a_broken_weapon_alone_is_a_cash_out_when_broke() {
+        assert!(cash_out_due(&[SLOT_MAIN_HAND], 10, 500));
+        assert!(!cash_out_due(&[SLOT_MAIN_HAND], 500, 500));
+    }
+
+    #[test]
+    fn two_broken_armour_pieces_are_not_enough() {
+        assert!(!cash_out_due(&[0, 4], 0, 500));
+        assert!(cash_out_due(&[0, 4, 6], 0, 500));
+    }
+
+    #[test]
+    fn loot_sells_but_quest_items_tools_and_blues_do_not() {
+        // Trade goods (cloth) nobody uses: sold.
+        assert!(sellable_for_cash(2589, &proto(7, 1, 13), ItemUsage::None));
+        assert!(sellable_for_cash(2589, &proto(7, 1, 13), ItemUsage::Ah));
+        // A quest item, a blue, a mining pick, something unsellable: kept.
+        assert!(!sellable_for_cash(
+            1,
+            &proto(ITEM_CLASS_QUEST, 1, 10),
+            ItemUsage::None
+        ));
+        assert!(!sellable_for_cash(
+            1,
+            &proto(4, QUALITY_RARE, 500),
+            ItemUsage::None
+        ));
+        assert!(!sellable_for_cash(2901, &proto(2, 1, 20), ItemUsage::None));
+        assert!(!sellable_for_cash(1, &proto(7, 1, 0), ItemUsage::None));
+    }
+
+    #[test]
+    fn what_the_bot_still_uses_is_kept() {
+        let food = proto(0, 1, 5);
+        assert!(!sellable_for_cash(4540, &food, ItemUsage::Use));
+        assert!(!sellable_for_cash(1, &proto(4, 2, 300), ItemUsage::Equip));
+        assert!(sellable_for_cash(1, &proto(4, 2, 300), ItemUsage::BadEquip));
+    }
+}
