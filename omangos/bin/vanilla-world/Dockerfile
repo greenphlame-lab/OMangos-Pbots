@@ -45,9 +45,9 @@ RUN --mount=type=cache,target=/src/target,sharing=locked \
     --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
     OMANGOS_GIT_SHA="${GIT_SHA}" \
     RUSTFLAGS="-Cforce-frame-pointers=yes" \
-    cargo build --release \
+    cargo build --profile profiling \
       --target x86_64-unknown-linux-musl -p vanilla-world \
-    && cp target/x86_64-unknown-linux-musl/release/vanilla-world /vanilla-world
+    && cp target/x86_64-unknown-linux-musl/profiling/vanilla-world /vanilla-world
 
 FROM scratch
 COPY --from=builder /vanilla-world /vanilla-world

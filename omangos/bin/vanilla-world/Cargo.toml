@@ -61,7 +61,8 @@ jiff            = { workspace = true }
 md-5            = { workspace = true }
 metrics         = { workspace = true, optional = true }
 observability   = { workspace = true }
-parking_lot     = { workspace = true }
+# Silvermoon sandbox diagnosis: `deadlock_detection` lets `deadlock_watch` name a parking_lot lock cycle.
+parking_lot     = { workspace = true, features = ["deadlock_detection"] }
 playerbot       = { path = "../../crates/playerbot", optional = true }
 playerbot-host  = { path = "../../crates/playerbot-host", optional = true }
 playerbot-world = { path = "../../crates/playerbot-world", optional = true }

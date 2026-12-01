@@ -109,6 +109,10 @@ async fn run() -> Result<()> {
 
     telemetry::init();
 
+    // Silvermoon sandbox diagnosis: the world froze during the bot login burst with every thread in
+    // futex wait. Name any parking_lot lock cycle with its threads' backtraces.
+    spawn_deadlock_watch();
+
     // On `heap-prof` builds, dump a jemalloc heap profile on each SIGUSR1 (`kill -USR1 <pid>`) so a
     // profiling session can snapshot at a window's start and end and diff with `jeprof --base`.
     #[cfg(feature = "heap-prof")]
@@ -795,4 +799,30 @@ fn dump_heap_profile() -> Result<(), tikv_jemalloc_ctl::Error> {
     // (null = use the configured `prof_prefix`). We pass a null pointer of exactly that type, so the
     // value's type and `size_of` match what the mallctl reads.
     unsafe { tikv_jemalloc_ctl::raw::write::<*const c_char>(b"prof.dump\0", std::ptr::null()) }
+}
+
+/// Silvermoon sandbox diagnosis: every 10 s, ask `parking_lot` for lock cycles and log each thread's
+/// backtrace in one. A plain OS thread, so it still runs when every runtime worker is stuck.
+fn spawn_deadlock_watch() {
+    let spawned = std::thread::Builder::new()
+        .name("deadlock-watch".to_owned())
+        .spawn(|| {
+            loop {
+                std::thread::sleep(Duration::from_secs(10));
+                let cycles = parking_lot::deadlock::check_deadlock();
+                for (index, threads) in cycles.iter().enumerate() {
+                    for thread in threads {
+                        tracing::error!(
+                            cycle = index,
+                            thread_id = ?thread.thread_id(),
+                            backtrace = ?thread.backtrace(),
+                            "deadlock detected"
+                        );
+                    }
+                }
+            }
+        });
+    if let Err(err) = spawned {
+        tracing::error!(?err, "starting the deadlock watch thread");
+    }
 }
