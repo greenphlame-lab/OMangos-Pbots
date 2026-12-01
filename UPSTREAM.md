@@ -24,6 +24,7 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | `omangos/crates/world-core/src/world.rs` | brief bug: creatures publish `UNIT_FIELD_TARGET` so mobs face their target; `tap_view` passes `&self.sim` to `can_loot` |
 | `omangos/crates/world-core/src/world/loot_state.rs` | `can_loot` takes `&MapData` so bot reads can call it |
 | `omangos/crates/world-core/src/world/map_data_reads.rs` | brief bug: bots skip corpses they have no loot right on ("no credential" spam) |
+| `omangos/crates/playerbot/src/host_lock.rs` (added), `random_mgr/host.rs`, `itempool/host.rs`, `lib.rs`, `Cargo.toml` | host singleton locks wait inside `block_in_place` when contended, so map workers stuck on them cannot starve the runtime while the holder waits on a DB read (sandbox freeze during the bot login burst) |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
