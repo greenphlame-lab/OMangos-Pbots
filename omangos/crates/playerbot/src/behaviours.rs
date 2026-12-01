@@ -215,6 +215,7 @@ pub(crate) mod maintenance {
     pub(crate) mod use_meeting_stone;
     pub(crate) mod warlock_soulstones;
     pub(crate) mod warrior_stance;
+    pub(crate) mod weapon_upgrade;
 }
 
 /// Every behaviour declaration. Order here is only for reading; a tree's order is its behaviours'
@@ -350,6 +351,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::sell_in_passing::behaviour(),
         maintenance::mail_in_passing::behaviour(),
         maintenance::buy_bag::behaviour(),
+        maintenance::weapon_upgrade::behaviour(),
         maintenance::sell_to_vendor::behaviour(),
         maintenance::restock_ammo::behaviour(),
         maintenance::restock_supplies::behaviour(),
