@@ -2479,6 +2479,18 @@ pub trait World: Send {
         OwnedList::empty()
     }
 
+    /// [`find_travel_dests`](World::find_travel_dests), but fitted to `level` instead of the bot's
+    /// own level — a struggling bot asks for an easier area. The default ignores `level`.
+    fn find_travel_dests_at_level(
+        &self,
+        purpose_flags: u32,
+        max_range: f32,
+        max_results: u32,
+        _level: u8,
+    ) -> TravelDestList {
+        self.find_travel_dests(purpose_flags, max_range, max_results)
+    }
+
     /* ── World buffs ────────────────────────────────────────────────── */
 
     /// Directly apply aura `spell_id` to the bot (bypasses normal casting).

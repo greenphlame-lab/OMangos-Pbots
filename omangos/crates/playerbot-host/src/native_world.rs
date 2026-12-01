@@ -395,6 +395,21 @@ impl World for NativeWorld {
         max_range: f32,
         max_results: u32,
     ) -> playerbot_world::TravelDestList {
+        self.find_travel_dests_at_level(
+            purpose_flags,
+            max_range,
+            max_results,
+            self.get_unit_level(self.bot),
+        )
+    }
+
+    fn find_travel_dests_at_level(
+        &self,
+        purpose_flags: u32,
+        max_range: f32,
+        max_results: u32,
+        level: u8,
+    ) -> playerbot_world::TravelDestList {
         let pos = self.unit_position(self.bot);
         crate::travel::find(
             purpose_flags,
@@ -403,7 +418,7 @@ impl World for NativeWorld {
             pos.y,
             max_range,
             max_results,
-            self.get_unit_level(self.bot),
+            level,
             self.unit_team(self.bot),
         )
         .into()

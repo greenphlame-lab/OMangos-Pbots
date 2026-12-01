@@ -27,6 +27,7 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | `omangos/crates/playerbot/src/host_lock.rs` (added), `random_mgr/host.rs`, `itempool/host.rs`, `lib.rs`, `Cargo.toml` | host singleton locks wait inside `block_in_place` when contended, so map workers stuck on them cannot starve the runtime while the holder waits on a DB read (sandbox freeze during the bot login burst) |
 | `omangos/bin/vanilla-world/{Cargo.toml,src/main.rs,Dockerfile}` (sandbox-next only) | diagnosis: parking_lot `deadlock_detection` + a `deadlock-watch` thread logging lock cycles; image built with the `profiling` profile so backtraces have symbols |
 | `omangos/crates/playerbot-host/src/item_world.rs`, `omangos/crates/playerbot/src/itempool/equip_cache.rs` | item pool reads each vendor row's condition as a reputation gate (quartermaster PvP/rep rewards like Sentinel's Medallion were handed to every bot); equip cache builder version 2 |
+| `omangos/crates/playerbot/src/bot/recovery.rs` (added), `bot.rs`, `bot/state.rs`, `bot/tick.rs`, `engine/blackboard.rs`, `engine/bt.rs`, `engine/bt/travel_select.rs`, `behaviours/free_time/quest_hub.rs`, `playerbot-world/src/world.rs`, `playerbot-host/src/native_world.rs` (phase-c-brain) | Silvermoon Brain slice 1: death-loop / struggling recovery; struggling bots pick travel and quest spots 4 levels lower |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 

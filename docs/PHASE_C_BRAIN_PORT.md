@@ -29,8 +29,8 @@ On Dec 1 the stock AI ran at about 1,720 deaths an hour with 800 bots (old bar u
 
 | System | Silvermoon source | OMaNGOS counterpart | Gap |
 | --- | --- | --- | --- |
-| ☐ Death loop rescue (5 deaths in an hour → struggling, hearth or relocate) | `Recovery.cpp` `SilvermoonRecoveryTick`, `SilvermoonMarkStruggling` | `death_recovery/spirit_heal_when_worthwhile.rs` only heals faster after 8 deaths | No relocation, no struggling state |
-| ☐ Zone fit (bot level vs zone level, struggle level drop) | `RelocateGoal.cpp`, `Hubs.cpp`, `SilvermoonStruggleLevelDrop` | `free_time/travel.rs`, `quest_hub.rs` | No level-fit relocation |
+| ◐ Death loop rescue (5 deaths in an hour, or 3 while losing money → struggling for 2h) | `Recovery.cpp` `SilvermoonRecoveryTick`, `SilvermoonMarkStruggling` | `bot/recovery.rs` (ticked from `bot/tick.rs`) | Struggling state ported; travel leg dropped when a struggle starts. Hearth home deferred until PvP death data exists. Not measured yet |
+| ◐ Zone fit (bot level vs zone level, struggle level drop) | `RelocateGoal.cpp`, `Hubs.cpp`, `SilvermoonStruggleLevelDrop` | `travel_select.rs` `level_fit_travel_dests`, `quest_hub.rs`, `World::find_travel_dests_at_level` | 4-level struggle drop ported; the stock travel index already fits level. Hub table not ported |
 | ☐ Cash-out when broke with broken gear | `SilvermoonCashOut`, `SilvermoonBagSellValue` | `maintenance/sell_to_vendor.rs` (greys/whites only) | No cash-out mode |
 | ☐ Ground guard, disengage, ghost rescue, fall-through rescue | `SilvermoonGroundGuard`, `SilvermoonDisengage`, `SilvermoonGhostRescue` | `step_out_of_collision.rs`, death recovery | Partial |
 | ☐ Food and water restock | `SilvermoonBuySupplies` | `use_consumables.rs` | No buying |

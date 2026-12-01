@@ -640,6 +640,7 @@ pub fn tick<W: World + 'static>(bot: &mut BotState<W>, elapsed_ms: u32, minimal:
     // Track the death-count progress signals (XP gain / honorable kills) every tick; the death edge
     // itself is counted in `on_fsm_enter(Dead)`.
     track_death_count(bot);
+    recovery_tick(bot);
 
     // 5a. Derive World sub-state when in World FSM.
     if active_fsm == ActiveFsm::World {
@@ -1758,6 +1759,10 @@ fn on_fsm_enter<W: World + 'static>(bot: &mut BotState<W>, new: ActiveFsm) {
                 bot.interface.factory_has_real_player_master(),
             );
             bot.blackboard.set(Key::DeathCount, Value::U32(next));
+            // Silvermoon recovery counts the same free-bot deaths (rolling hour, not reset on XP).
+            if next != count {
+                bot.recovery.note_death(bot.server_time_ms);
+            }
             // A dead bot has no target. The selection outlives the death — it was the mob that
             // killed it — and a selected, attackable mob holds the Combat FSM, so the revived bot
             // went straight back for its killer (the live capture: a level-1 bot reclaimed its
@@ -1776,6 +1781,33 @@ fn on_fsm_enter<W: World + 'static>(bot: &mut BotState<W>, new: ActiveFsm) {
             // death then looked "long dead" and force-spirit-healed instead of corpse-running.
             bot.blackboard.clear(Key::DeathTimestampMs);
         }
+    }
+}
+
+/// Silvermoon recovery: feed the rolling death/money window, publish the struggling level drop for
+/// the travel chooser, and on the start of a struggle drop the current travel leg so the chooser
+/// re-picks with the easier level right away.
+/// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonRecoveryTick]`
+fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
+    use crate::engine::blackboard::{Key, Value};
+    let now = bot.server_time_ms;
+    let money = bot.interface.bot_get_money();
+    let reserve = bot.interface.bot_max_repair_cost();
+    if bot.recovery.tick(now, money, reserve) {
+        tracing::info!(
+            bot = bot.interface.factory_bot_guid_low(),
+            deaths = bot.recovery.deaths_last_hour(),
+            level = bot.interface.unit_level(bot.handle),
+            "silvermoon recovery: bot is struggling, aiming for easier zones"
+        );
+        crate::travel::planner::clear_travel_dest(&mut bot.blackboard);
+        bot.travel_target.clear();
+    }
+    match bot.recovery.level_drop(now) {
+        0 => bot.blackboard.clear(Key::StruggleLevelDrop),
+        drop => bot
+            .blackboard
+            .set(Key::StruggleLevelDrop, Value::U32(u32::from(drop))),
     }
 }
 

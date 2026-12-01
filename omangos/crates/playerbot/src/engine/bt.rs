@@ -97,7 +97,7 @@ pub(crate) use rpg_economy::{
     tick_random_emote,
 };
 
-mod travel_select;
+pub(crate) mod travel_select;
 pub(crate) use travel_select::{tick_apply_world_buffs, tick_choose_travel_target};
 
 mod travel;
