@@ -1384,10 +1384,14 @@ pub struct Cheats {
 }
 
 impl Default for Cheats {
+    /// Silvermoon: no `item` cheat by default. Upstream grants `taxi,item,breath`, and `item` hands
+    /// bots free consumables at every login, free ammo, and (with the login gear fill) free gear from
+    /// the item pool. Silvermoon's economy rule is that bots only own what they loot, quest, craft or
+    /// buy, so the default drops it; an operator can still list it here.
     fn default() -> Self {
         Self {
-            bot: vec!["taxi".to_owned(), "item".to_owned(), "breath".to_owned()],
-            rnd_bot: vec!["taxi".to_owned(), "item".to_owned(), "breath".to_owned()],
+            bot: vec!["taxi".to_owned(), "breath".to_owned()],
+            rnd_bot: vec!["taxi".to_owned(), "breath".to_owned()],
         }
     }
 }
@@ -2687,9 +2691,9 @@ mod tests {
     }
 
     #[test]
-    fn default_cheats_match_the_upstream_mask() {
+    fn default_cheats_leave_out_the_item_cheat() {
         let cfg = flat();
-        let expected = 1 | (1 << 5) | (1 << 10); // taxi | item | breath
+        let expected = 1 | (1 << 10); // taxi | breath (Silvermoon: no free items)
         assert_eq!(cfg.bot_cheat_mask, expected);
         assert_eq!(cfg.rnd_bot_cheat_mask, expected);
     }

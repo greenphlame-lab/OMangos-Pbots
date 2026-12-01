@@ -105,6 +105,7 @@ impl TickConfig {
     pub fn from_bot_config(cfg: &BotConfig) -> Self {
         let process_context = ProcessContext {
             disable_random_levels: cfg.disable_random_levels,
+            free_items: cfg.rnd_bot_cheat_mask & crate::factory::BOT_CHEAT_ITEM != 0,
         };
         Self {
             random_bot_autologin: cfg.random_bot_autologin,

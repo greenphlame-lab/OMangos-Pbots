@@ -1232,12 +1232,7 @@ fn apply_bot_event_side_effects<W: World + 'static>(
             item,
             quantity,
             load_as_ammo,
-        } => {
-            bot.interface.inventory_add_item(*item, *quantity);
-            if *load_as_ammo {
-                bot.interface.bot_set_ammo(item.raw());
-            }
-        }
+        } => restock_ammo(bot, *item, *quantity, *load_as_ammo),
         // One-shot re-orientation when the authoritative group leader changes. A prior leader's
         // target or travel job must never survive the hand-off: it can strand an expelled bot or pull
         // the survivors back toward a departed human. The next decision either follows the new leader
@@ -1776,6 +1771,23 @@ fn on_fsm_enter<W: World + 'static>(bot: &mut BotState<W>, new: ActiveFsm) {
             // death then looked "long dead" and force-spirit-healed instead of corpse-running.
             bot.blackboard.clear(Key::DeathTimestampMs);
         }
+    }
+}
+
+/// The ammo restock for [`BotEvent::RangedAmmoLow`]. Silvermoon: the restock is a free grant, so it
+/// needs the `item` cheat (off by default); without it the bot buys ammo like a player.
+fn restock_ammo<W: World + 'static>(
+    bot: &mut BotState<W>,
+    item: playerbot_world::ItemId,
+    quantity: u32,
+    load_as_ammo: bool,
+) {
+    if bot.interface.bot_cheat_mask() & crate::factory::BOT_CHEAT_ITEM == 0 {
+        return;
+    }
+    bot.interface.inventory_add_item(item, quantity);
+    if load_as_ammo {
+        bot.interface.bot_set_ammo(item.raw());
     }
 }
 
