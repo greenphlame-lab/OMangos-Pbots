@@ -761,8 +761,16 @@ impl MapBotHost {
         // Fresh login: a random bot whose level has outrun its gear gets its empty slots filled,
         // once (never touching what it wears). See `factory::fill_empty_gear`.
         if fill_gear {
+            // Silvermoon: the empty-slot gear fill and the free repair are factory gifts, so they
+            // only run when the bot holds the matching cheat (`item` / `repair`, both off by
+            // default). Without them a bot keeps exactly what it looted, quested, crafted or bought.
+            let cheats = state.interface.bot_cheat_mask();
             let mut tx = FactoryTransaction::new(&mut state.interface);
-            let filled = factory::fill_empty_gear(&mut tx);
+            let filled = if cheats & factory::BOT_CHEAT_ITEM != 0 {
+                factory::fill_empty_gear(&mut tx)
+            } else {
+                0
+            };
             // Restock the consumables a bot burns through — healing / mana potions, food, drink,
             // ammo, reagents — as upstream refreshes a random bot each time it is (re)placed in the
             // world. Without it a bot drank its randomize-day potions once and fought every fight
@@ -779,7 +787,11 @@ impl MapBotHost {
             // with nine of fifteen items at zero durability — no armour, no weapon damage — and
             // the run wiped on every pull). upstream: `RandomPlayerbotMgr::Refresh` →
             // `bot->DurabilityRepairAll(false, 1.0f)`.
-            let mended = state.interface.factory_repair_all_free();
+            let mended = if cheats & factory::BOT_CHEAT_REPAIR != 0 {
+                state.interface.factory_repair_all_free()
+            } else {
+                0
+            };
             if mended > 0 {
                 tracing::debug!(guid, mended, "playerbot: repaired gear at login");
             }
