@@ -62,6 +62,7 @@ pub mod dungeon_route;
 pub mod encounters;
 pub mod engine;
 pub mod factory;
+pub(crate) mod host_lock;
 pub mod human_presence;
 pub mod item_usage;
 pub mod itempool;

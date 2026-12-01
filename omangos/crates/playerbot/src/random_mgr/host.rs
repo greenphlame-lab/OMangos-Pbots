@@ -42,14 +42,14 @@ fn with_state<F, R>(default: R, f: F) -> R
 where
     F: FnOnce(&RandomMgrHostState) -> R,
 {
-    match state().lock().as_ref() {
+    match crate::host_lock::lock_yielding(state()).as_ref() {
         Some(st) => f(st),
         None => default,
     }
 }
 
 fn lock_cache(st: &RandomMgrHostState) -> MutexGuard<'_, EventCache> {
-    st.cache_snapshot.lock()
+    crate::host_lock::lock_yielding(&st.cache_snapshot)
 }
 
 fn now_epoch_s() -> u32 {
