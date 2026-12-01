@@ -1561,7 +1561,7 @@ pub(crate) fn show_content_to(
         .loot
         .get(&target)
         .is_some_and(|target_loot| !target_loot.items.is_empty());
-    if has_items && !can_loot(world, viewer, target) {
+    if has_items && !can_loot(&world.sim, viewer, target) {
         send_release_for(world, viewer, target);
         // upstream logs this as an error: reaching it means the client asked for a window it was
         // never offered (a cheat, or loot rights out of step with what the client was shown).
@@ -1953,11 +1953,11 @@ pub(crate) fn loot_is_done(world: &MapState, corpse: ObjectGuid, releaser: Objec
 /// it.
 ///
 /// upstream: classic/src/game/Loot/LootMgr.cpp `Loot::CanLoot` + `Loot::GetLootStatusFor`
-pub(crate) fn can_loot(world: &MapState, viewer: ObjectGuid, corpse: ObjectGuid) -> bool {
-    let Some(corpse_loot) = world.sim.loot_state.loot.get(&corpse) else {
+pub(crate) fn can_loot(world: &MapData, viewer: ObjectGuid, corpse: ObjectGuid) -> bool {
+    let Some(corpse_loot) = world.loot_state.loot.get(&corpse) else {
         return false;
     };
-    let context = world.sim.loot_state.context.get(&corpse);
+    let context = world.loot_state.context.get(&corpse);
     // `m_ownerSet`, in the three shapes the port stores it: the group's eligible looters; the one
     // player a single-owner loot class was rolled for (pickpocket, skinning, an opened or
     // disenchanted item, a fishing catch, battleground bones); or — for a solo kill, which this
@@ -1969,14 +1969,14 @@ pub(crate) fn can_loot(world: &MapState, viewer: ObjectGuid, corpse: ObjectGuid)
         (Some(ctx), _) => ctx.owners.contains(&viewer),
         (None, Some(owner)) => owner == viewer,
         (None, None) => matches!(
-            world.sim.map.get(corpse),
+            world.map.get(corpse),
             Some(Entity::Creature(creature)) if creature.tapper == Some(viewer)
         ),
     };
     if !is_owner {
         return false;
     }
-    let Some(view) = loot_view(&world.sim, viewer, corpse) else {
+    let Some(view) = loot_view(world, viewer, corpse) else {
         return false;
     };
     // `GetLootStatusFor`, as its three port-expressible bits.
@@ -6015,7 +6015,7 @@ mod summoned_corpse_loot_tests {
             "the summon's own loot template is rolled at death"
         );
         assert!(
-            can_loot(map.map(), killer, summon),
+            can_loot(&map.map().sim, killer, summon),
             "and the tapper holds the credential that opens the window"
         );
     }

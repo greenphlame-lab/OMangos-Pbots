@@ -313,7 +313,17 @@ pub(crate) fn trainer_buy_spell(
         // wrapper that teaches several spells (e.g. Paladin Judgement → 20271 + 21084) teaches
         // them all, not just the first. upstream: HandleTrainerBuySpellOpcode casts
         // `trainer_spell->spell` → Spell::EffectLearnSpell per effect index.
-        for taught in world.sim.spell_store.wrapper_learned_spells(row.spell) {
+        let taught = world.sim.spell_store.wrapper_learned_spells(row.spell);
+        // Upstream really casts a learn-wrapper (`_player->CastSpell(_player, spell, ...)`), and
+        // that cast's `SMSG_SPELL_GO` is what plays the "learned a spell" glow on the player for
+        // everyone nearby. Learning directly skipped it, so the glow never showed (Silvermoon
+        // sandbox bug, Nov 30). A non-wrapper row is learned directly upstream too, with no cast.
+        // upstream: `HandleTrainerBuySpellOpcode` (`if (trainer_spell->IsCastable())
+        // _player->CastSpell(...) else _player->learnSpell(...)`) → `Spell::SendSpellGo`
+        if taught != [row.spell] {
+            world.play_spell_go_self(player_guid, row.spell);
+        }
+        for taught in taught {
             world.learn_spell(player_guid, taught);
         }
     }
