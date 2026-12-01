@@ -48,6 +48,9 @@ pub struct ProcessContext {
     /// `sPlayerbotAIConfig.disableRandomLevels` — when true, the
     /// randomize branch short-circuits.
     pub disable_random_levels: bool,
+    /// Whether random bots hold the `item` cheat. Silvermoon: without it the first-login randomize
+    /// (a fresh level, gear, consumables and gold) is a gift, so the bot only learns its spells.
+    pub free_items: bool,
 }
 
 /// What is left of the first half of the C++ `ProcessBot(uint32 bot)`: a bot that is not in the
@@ -116,7 +119,7 @@ pub fn step_first_randomize(
     // and don't gate.
     let max_level = world.world_max_level();
     let at_max_level = max_level > 0 && world.bot_level(bot).is_some_and(|lvl| lvl >= max_level);
-    if at_max_level {
+    if at_max_level || !ctx.free_items {
         // An established max-level character keeps its gear + player gifts; it still learns its
         // spells/skills (a warrior with no stances just auto-attacks).
         world.dispatch_learn_spells(bot);
@@ -151,6 +154,7 @@ mod tests {
     fn ctx() -> ProcessContext {
         ProcessContext {
             disable_random_levels: false,
+            free_items: true,
         }
     }
 
@@ -247,6 +251,30 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, MockRandomMgrEvent::Randomize(7))),
             "a still-levelling bot should keep the incremental randomize pass"
+        );
+    }
+
+    #[test]
+    fn without_the_item_cheat_the_first_randomize_only_learns_spells() {
+        let world = MockRandomMgrWorld::new();
+        world.set_owned_guids(vec![7]);
+        world.set_world_max_level(60);
+        world.set_bot_levels(std::collections::HashMap::from([(7, 40)]));
+        let mut events = EventCache::new();
+        events.set_value(7, "add", 1, 10_000, "", 0, &world);
+
+        let no_gifts = ProcessContext {
+            free_items: false,
+            ..ctx()
+        };
+        let outcome = process_bot(&mut events, &world, 7, no_gifts, 100);
+        assert_eq!(outcome, ProcessOutcome::Randomized);
+        assert!(
+            !world
+                .events()
+                .iter()
+                .any(|e| matches!(e, MockRandomMgrEvent::Randomize(7))),
+            "no free gear, gold or consumables without the item cheat"
         );
     }
 

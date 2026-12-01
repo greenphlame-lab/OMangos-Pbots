@@ -2048,10 +2048,10 @@ debug_filter = ["add gathering loot", "check mount state", "check values", "emot
 # Bot cheat toggles (named flags).
 [playerbots.cheats]
 # Cheats granted to player bots (`bot_cheats`).
-bot = ["breath", "item", "taxi"]
+bot = ["breath", "taxi"]
 
 # Cheats granted to random bots (`rnd_bot_cheats`).
-rnd_bot = ["breath", "item", "taxi"]
+rnd_bot = ["breath", "taxi"]
 
 # Large-language-model RPG chat integration.
 [playerbots.llm]

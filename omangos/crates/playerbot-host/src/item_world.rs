@@ -1453,8 +1453,26 @@ impl ItemWorld for NativeItemWorld {
             )
             .fetch_all(&self.pool)
             .await?;
+            // Silvermoon: only creatures a bot can actually meet count as a drop source: one with a
+            // world spawn (directly, through a random-entry spawn, or in a spawn group) that is not
+            // tied to a game event. Every creature with a loot table used to count, so event bosses
+            // that never spawn outside their event (Scorn during the Scourge Invasion, Stitches)
+            // put their loot in the item pool and bots were geared with Scorn's Icy Choker while the
+            // invasion was off. Script-summoned creatures with no spawn row drop out too, which only
+            // narrows the pool.
             let creatures = sqlx::query_as::<_, CreatureLootIdRow>(
-                "SELECT entry, lootid FROM vanilla.creature_template WHERE lootid <> 0",
+                "SELECT ct.entry, ct.lootid FROM vanilla.creature_template ct \
+                 WHERE ct.lootid <> 0 AND ( \
+                   EXISTS (SELECT 1 FROM vanilla.creature c \
+                           WHERE c.id = ct.entry AND NOT EXISTS ( \
+                             SELECT 1 FROM vanilla.game_event_creature g \
+                             WHERE g.guid = c.guid AND g.event > 0)) \
+                   OR EXISTS (SELECT 1 FROM vanilla.creature_spawn_entry se \
+                           WHERE se.entry = ct.entry AND NOT EXISTS ( \
+                             SELECT 1 FROM vanilla.game_event_creature g \
+                             WHERE g.guid = se.guid AND g.event > 0)) \
+                   OR EXISTS (SELECT 1 FROM vanilla.spawn_group_entry sge \
+                           WHERE sge.entry = ct.entry))",
             )
             .fetch_all(&self.pool)
             .await?;

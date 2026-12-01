@@ -82,7 +82,8 @@ const BODY_TABARD_FIXED_LEVEL: u32 = 60;
 /// bump forces every persisted `ai_playerbot_equip_cache` to be rebuilt on the
 /// next boot.
 /// Silvermoon: 2 = vendor rows carry their condition's reputation gate (item pool classifier).
-pub const EQUIP_CACHE_BUILDER_VERSION: u32 = 2;
+/// 3 = creature drop sources only count creatures with a non-event spawn.
+pub const EQUIP_CACHE_BUILDER_VERSION: u32 = 3;
 
 // ── Cache types ────────────────────────────────────────────────────────────
 

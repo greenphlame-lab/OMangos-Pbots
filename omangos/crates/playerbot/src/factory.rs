@@ -94,6 +94,10 @@ impl ConsumableKind {
 /// `refresh` — mirrors `BotCheatMask::item` in `cpp_wrapper/BotConfig.h`.
 pub const BOT_CHEAT_ITEM: u32 = 1 << 5;
 
+/// Bit 7 of the `BotCheats` config mask (`BotCheatMask::repair`). Gates the free full repair a bot
+/// gets when it logs in.
+pub const BOT_CHEAT_REPAIR: u32 = 1 << 7;
+
 /// `PLAYER_FLAGS_HIDE_HELM` — matches Player.h in the CMaNGOS.
 pub const PLAYER_FLAGS_HIDE_HELM: u32 = 0x0000_0400;
 
