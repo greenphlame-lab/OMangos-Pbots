@@ -49916,7 +49916,21 @@ impl MapState {
             .insert(attacker, now);
         let (opcode, body) = update::attack_start(attacker, target);
         self.broadcast_near_raw(attacker, opcode, &body);
+        self.publish_creature_victim(attacker, target);
         self.refresh_combat_flag(previous);
+    }
+
+    /// Publishes a creature's victim in its `UNIT_FIELD_TARGET` (an empty guid clears it). The 1.12
+    /// client turns a unit that is not moving to face the unit in that field, so a creature that
+    /// never set it fought with its back turned whenever its victim stepped around it without
+    /// leaving melee reach (no chase leg, so no arrival facing either; Silvermoon sandbox bug,
+    /// Nov 30). Players publish their own selection instead, so they are left alone here.
+    /// upstream: classic/src/game/Entities/Unit.cpp `Unit::Attack` (`SetTargetGuid(victim->
+    /// GetObjectGuid())`) and `Unit::AttackStop` (`SetTargetGuid(ObjectGuid())`)
+    fn publish_creature_victim(&self, attacker: ObjectGuid, target: ObjectGuid) {
+        if !attacker.is_player() {
+            self.broadcast_target_field(attacker, target);
+        }
     }
 
     /// Starts `attacker` swinging at `target` (no-op if already engaged), announcing it to onlookers.
@@ -50072,6 +50086,7 @@ impl MapState {
                 self.send_raw(observer, opcode, body.clone());
             }
         }
+        self.publish_creature_victim(attacker, target);
         if attacker_enters_combat {
             self.creature_combat_entry_resets(attacker, now);
             // `Unit::EngageInCombatWith` is `AddThreat(enemy)` and *then* `SetInCombatWith(enemy)`,
@@ -50231,6 +50246,7 @@ impl MapState {
                 self.send_raw(observer, opcode, body.clone());
             }
         }
+        self.publish_creature_victim(attacker, ObjectGuid::default());
         // Take the attacker back off its victim's attacker set. `begin_attack` put it there
         // (`Unit::Attack` → `victim->_addAttacker(this)`), and upstream's `AttackStop` is the
         // symmetric `m_attacking->_removeAttacker(this)` — without it `m_attackers` only ever grows
@@ -109640,7 +109656,7 @@ impl MapState {
                 tapped_by_other: self.tapped_by_other(unit, observer),
                 // `creature->m_loot && creature->m_loot->CanLoot(target)` — no loot rolled means no
                 // sparkle for anyone, which is what the missing map entry expresses.
-                observer_can_loot: loot_state::can_loot(self, observer, unit),
+                observer_can_loot: loot_state::can_loot(&self.sim, observer, unit),
             };
         }
         if creature.unit_flags & UNIT_FLAG_IN_COMBAT == 0 {
