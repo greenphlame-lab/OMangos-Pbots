@@ -41,13 +41,27 @@ pub fn init_talents_tree(tx: &mut FactoryTransaction<'_>, incremental: bool) {
 /// the one-shot factory (via [`FactoryTransaction`]) and the live BT tick
 /// (`tick_apply_talent_build`) share one faithful allocation path.
 pub fn init_talents_in(world: &mut dyn World, spec_no: u32) {
+    let budget = world.bot_free_talent_points();
+    spend_talents(world, spec_no, budget);
+}
+
+/// Spend at most `budget` talent points in the `spec_no` tab and return what is left.
+///
+/// The budget is counted here, one point per rank learned, instead of re-reading the world's free
+/// points after each learn. On the live map the two agree, but a bot's level-up runs in the parallel
+/// decide phase, where a learn is only queued and the free points read from the tick's snapshot
+/// never go down: every rank of every talent in every row was learned, so a level-10 rogue came out
+/// with 31 max-rank talents across all three trees (Silvermoon, Dec 1). A rank the bot already holds
+/// (it or a higher one) costs nothing and is skipped.
+/// upstream: `PlayerbotFactory::InitTalents` (the `freePoints - GetFreeTalentPoints() < 5` loop)
+fn spend_talents(world: &mut dyn World, spec_no: u32, mut budget: u32) -> u32 {
     // `spec_no` is bounded to 0..=2 by the caller, but the C++ source and the
     // FFI both take it as u32 / u8. Clamp defensively.
     let spec = u8::try_from(spec_no.min(u32::from(u8::MAX))).unwrap_or(u8::MAX);
 
     let talents = world.get_class_talents(spec);
     if talents.is_empty() {
-        return;
+        return budget;
     }
 
     // Group by row so we can drain rows independently.
@@ -56,52 +70,56 @@ pub fn init_talents_in(world: &mut dyn World, spec_no: u32) {
         rows.entry(t.row).or_default().push(t);
     }
 
-    // The C++ source caches `freePoints` before each row to determine when
-    // it has spent 5 points inside that row. We mirror the same loop.
-    let mut free_points = world.bot_free_talent_points();
     for (_row, mut pool) in rows {
-        if free_points == 0 {
+        if budget == 0 {
             break;
         }
-        let start_points = free_points;
+        let start = budget;
         let mut attempts: u32 = 0;
         while !pool.is_empty()
-            && start_points.saturating_sub(free_points) < POINTS_PER_ROW
+            && start.saturating_sub(budget) < POINTS_PER_ROW
             && attempts < ATTEMPTS_PER_ROW
-            && free_points > 0
+            && budget > 0
         {
             attempts += 1;
             let idx =
                 world.random_u32(0, u32::try_from(pool.len() - 1).unwrap_or(u32::MAX)) as usize;
             let talent = pool.swap_remove(idx);
 
-            for &spell_id in &talent.rank_ids {
+            // Ranks already held (this one or a higher one) are paid for: start above the highest.
+            let held = talent
+                .rank_ids
+                .iter()
+                .rposition(|&id| id != 0 && world.bot_has_spell(id))
+                .map_or(0, |top| top + 1);
+            for &spell_id in talent.rank_ids.iter().skip(held) {
                 if spell_id == 0 {
                     continue;
                 }
-                if world.bot_free_talent_points() == 0 {
+                if budget == 0 {
                     break;
                 }
                 world.bot_learn_spell(spell_id);
                 world.bot_update_free_talent_points();
+                budget -= 1;
             }
-
-            free_points = world.bot_free_talent_points();
         }
     }
+    budget
 }
 
 /// Core of [`init_talents_tree`] operating directly on the `World` seam.
 pub fn init_talents_tree_in(world: &mut dyn World, incremental: bool) {
     let spec_no = world.bot_pick_spec_no(incremental);
-    init_talents_in(world, spec_no);
+    let budget = world.bot_free_talent_points();
+    let left = spend_talents(world, spec_no, budget);
 
-    if world.bot_free_talent_points() > 0 {
+    if left > 0 {
         // Dump any leftover points into the complementary tab. The C++
         // source computes `2 - specNo`; `saturating_sub` keeps us safe if
         // the picker ever returns a value > 2.
         let other = 2u32.saturating_sub(spec_no);
-        init_talents_in(world, other);
+        spend_talents(world, other, left);
     }
 }
 
@@ -138,6 +156,20 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The decide phase's snapshot never shows the free points going down; the budget passed in is
+    /// what bounds the spend (a level-10 rogue once came out with 31 max-rank talents).
+    #[test]
+    fn the_budget_bounds_the_spend_whatever_the_world_reports() {
+        let ranks = [300u32, 301, 302, 303, 304];
+        let mut w = MockWorld::builder()
+            .class_talents(0, vec![talent(0, ranks), talent(1, [310, 311, 312, 0, 0])])
+            .free_talent_points(30)
+            .build();
+        let left = spend_talents(&mut w, 0, 1);
+        assert_eq!(left, 0);
+        assert_eq!(learned(&w).len(), 1, "one point buys one rank");
     }
 
     #[test]

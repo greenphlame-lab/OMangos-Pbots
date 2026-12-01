@@ -2681,6 +2681,11 @@ impl World for NativeWorld {
         self.access_mut().bot_update_free_talent_points(bot);
     }
 
+    fn bot_reset_talents_if_over_budget(&mut self) {
+        let bot = self.bot;
+        self.access_mut().bot_reset_talents_if_over_budget(bot);
+    }
+
     fn get_class_talents(&self, spec_no: u8) -> TalentList {
         self.access()
             .bot_class_talents(self.bot, spec_no)

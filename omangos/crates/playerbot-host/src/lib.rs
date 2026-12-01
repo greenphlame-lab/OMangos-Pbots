@@ -808,6 +808,12 @@ impl MapBotHost {
             } else {
                 state.interface.bot_learn_class_quest_spells();
             }
+            // Talents: a bot holding more talent ranks than its level allows (the decide-phase
+            // level-up once spent its points over and over; Silvermoon, Dec 1) has them wiped and
+            // spends its real budget again along its spec. A bot within budget is untouched.
+            // upstream: `Player::UpdateFreeTalentPoints(true)`, then `PlayerbotFactory::InitTalentsTree`
+            state.interface.bot_reset_talents_if_over_budget();
+            playerbot::factory::talents::init_talents_tree_in(&mut state.interface, true);
         }
         // NOTE: no factory pass here. Randomization is owned solely by the random-bot manager,
         // which gates it on the durable `randomize` row in `ai_playerbot_random_bots` (absent/expired

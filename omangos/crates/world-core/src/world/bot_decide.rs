@@ -578,6 +578,9 @@ pub enum BotIntent {
     BotUpdateFreeTalentPoints {
         guid: u64,
     },
+    BotResetTalentsIfOverBudget {
+        guid: u64,
+    },
     BotKvSet {
         guid_low: u32,
         event: String,
@@ -2342,6 +2345,10 @@ impl MapAccess for DecideAccess<'_> {
         self.intents
             .push(BotIntent::BotRewardQuestComplete { guid, quest_id });
     }
+    fn bot_reset_talents_if_over_budget(&mut self, guid: u64) {
+        self.intents
+            .push(BotIntent::BotResetTalentsIfOverBudget { guid });
+    }
     fn bot_update_free_talent_points(&mut self, guid: u64) {
         self.intents
             .push(BotIntent::BotUpdateFreeTalentPoints { guid });
@@ -3121,6 +3128,9 @@ pub fn apply_bot_intent(map: &mut dyn MapAccess, intent: BotIntent) {
         }
         BotIntent::BotUpdateFreeTalentPoints { guid } => {
             map.bot_update_free_talent_points(guid);
+        }
+        BotIntent::BotResetTalentsIfOverBudget { guid } => {
+            map.bot_reset_talents_if_over_budget(guid);
         }
         BotIntent::BotKvSet {
             guid_low,
