@@ -50,6 +50,11 @@ pub enum BotIntent {
     BotRepairAll {
         guid: u64,
     },
+    BotTrainAt {
+        guid: u64,
+        trainer: u64,
+        reserve: u32,
+    },
     BotSellMultiplier {
         guid: u64,
     },
@@ -493,6 +498,9 @@ pub enum BotIntent {
     BotLearnClassLevelSpells {
         guid: u64,
         include_quest_rewards: bool,
+    },
+    BotLearnClassQuestSpells {
+        guid: u64,
     },
     BotResetSpells {
         guid: u64,
@@ -1039,6 +1047,9 @@ impl MapAccess for DecideAccess<'_> {
     fn bot_died_to_player(&self, guid: u64) -> bool {
         self.md.bot_died_to_player(guid)
     }
+    fn bot_class_trainer_near(&self, guid: u64, range: f32) -> Option<u64> {
+        self.md.bot_class_trainer_near(guid, range)
+    }
     fn bot_food_drink_count(&self, guid: u64, category: u32) -> u32 {
         self.md.bot_food_drink_count(guid, category)
     }
@@ -1443,6 +1454,14 @@ impl MapAccess for DecideAccess<'_> {
     fn bot_repair_all(&mut self, guid: u64) -> bool {
         self.intents.push(BotIntent::BotRepairAll { guid });
         true
+    }
+    fn bot_train_at(&mut self, guid: u64, trainer: u64, reserve: u32) -> u32 {
+        self.intents.push(BotIntent::BotTrainAt {
+            guid,
+            trainer,
+            reserve,
+        });
+        0
     }
     fn bot_sell_multiplier(&mut self, guid: u64) -> u32 {
         self.intents.push(BotIntent::BotSellMultiplier { guid });
@@ -2235,6 +2254,10 @@ impl MapAccess for DecideAccess<'_> {
             include_quest_rewards,
         });
     }
+    fn bot_learn_class_quest_spells(&mut self, guid: u64) {
+        self.intents
+            .push(BotIntent::BotLearnClassQuestSpells { guid });
+    }
     fn bot_reset_spells(&mut self, guid: u64) {
         self.intents.push(BotIntent::BotResetSpells { guid });
     }
@@ -2612,6 +2635,13 @@ pub fn apply_bot_intent(map: &mut dyn MapAccess, intent: BotIntent) {
         }
         BotIntent::BotRepairAll { guid } => {
             map.bot_repair_all(guid);
+        }
+        BotIntent::BotTrainAt {
+            guid,
+            trainer,
+            reserve,
+        } => {
+            map.bot_train_at(guid, trainer, reserve);
         }
         BotIntent::BotSellMultiplier { guid } => {
             map.bot_sell_multiplier(guid);
@@ -3013,6 +3043,9 @@ pub fn apply_bot_intent(map: &mut dyn MapAccess, intent: BotIntent) {
             include_quest_rewards,
         } => {
             map.bot_learn_class_level_spells(guid, include_quest_rewards);
+        }
+        BotIntent::BotLearnClassQuestSpells { guid } => {
+            map.bot_learn_class_quest_spells(guid);
         }
         BotIntent::BotResetSpells { guid } => {
             map.bot_reset_spells(guid);

@@ -550,6 +550,12 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// whether a repair vendor was found. upstream: `HandleRepairItemOpcode` (repair-all).
     fn bot_repair_all(&mut self, guid: u64) -> bool;
 
+    /// Buy every green spell the class or profession trainer `trainer` teaches that the bot can pay for while
+    /// keeping `reserve` copper, paying the trainer for each. Returns the copper spent (the decide
+    /// view queues it and answers `0`). upstream: greenbots
+    /// `playerbot/strategy/actions/TrainerAction.cpp` `[TrainerAction::Iterate]`
+    fn bot_train_at(&mut self, guid: u64, trainer: u64, reserve: u32) -> u32;
+
     /// Repair everything "Repair All" covers on the bot for free, no vendor needed — the random-bot
     /// refresh's repair (live map only; the decide view answers `0`). Returns how many items it
     /// mended. upstream: `RandomPlayerbotMgr::Refresh` → `Player::DurabilityRepairAll(false, …)`.
@@ -1175,6 +1181,10 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// upstream: the bots' `FindFoodDrink` bag scan.
     fn bot_find_food_drink(&self, guid: u64, category: u32) -> u32;
 
+    /// The nearest living trainer of the bot's class within `range`, if any. upstream: greenbots
+    /// `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonTrainNearby]`
+    fn bot_class_trainer_near(&self, guid: u64, range: f32) -> Option<u64>;
+
     /// Whether the bot's last death was to a player. upstream: greenbots
     /// `playerbot/silvermoon/SilvermoonMgr.cpp` (the `killer_is_player` death row)
     fn bot_died_to_player(&self, guid: u64) -> bool;
@@ -1610,6 +1620,11 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// Teach the bot its race/class starter spells (`playercreateinfo_spell`). upstream:
     /// `Player::learnDefaultSpells`.
     fn bot_learn_default_spells(&mut self, guid: u64);
+
+    /// Teach the bot only its class quests' reward spells (Defensive Stance, the first totems, the
+    /// hunter's pet kit, ...), not the trainer spells it must pay for. upstream: the quest half of
+    /// `PlayerbotFactory::InitAvailableSpells`
+    fn bot_learn_class_quest_spells(&mut self, guid: u64);
 
     /// Teach the bot every class-trainer spell available at its level, plus the class-quest reward
     /// spells it qualifies for (`include_quest_rewards` folds in the level-60+ ones). upstream:

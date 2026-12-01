@@ -337,6 +337,113 @@ pub(crate) fn trainer_buy_spell(
     send_trainer_list(world, player_guid, trainer);
 }
 
+/// Which of a trainer's spells a bot buys first: `0` deals damage, `1` heals, `2` anything else,
+/// judged by the taught spell's effects. upstream: greenbots
+/// `playerbot/strategy/actions/TrainerAction.cpp` `[SilvermoonSpellPriority]`
+pub(crate) fn bot_spell_priority(effect: &[i32; 3], apply_aura: &[u32; 3]) -> u8 {
+    /// `SPELL_EFFECT_SCHOOL_DAMAGE`, `WEAPON_DAMAGE_NOSCHOOL`, `WEAPON_PERCENT_DAMAGE`,
+    /// `WEAPON_DAMAGE`, `NORMALIZED_WEAPON_DMG`.
+    const DAMAGE_EFFECTS: [i32; 5] = [2, 17, 31, 58, 121];
+    /// `SPELL_EFFECT_APPLY_AURA`.
+    const APPLY_AURA: i32 = 6;
+    /// `SPELL_EFFECT_HEAL`.
+    const HEAL: i32 = 10;
+    /// `SPELL_AURA_PERIODIC_DAMAGE`.
+    const PERIODIC_DAMAGE: u32 = 3;
+    /// `SPELL_AURA_PERIODIC_HEAL`.
+    const PERIODIC_HEAL: u32 = 8;
+    let mut best = 2;
+    for (&kind, &aura) in effect.iter().zip(apply_aura) {
+        if DAMAGE_EFFECTS.contains(&kind) || (kind == APPLY_AURA && aura == PERIODIC_DAMAGE) {
+            return 0;
+        }
+        if kind == HEAL || (kind == APPLY_AURA && aura == PERIODIC_HEAL) {
+            best = 1;
+        }
+    }
+    best
+}
+
+/// A bot trains at a class or profession trainer: it buys every green spell it can pay for without
+/// dipping into `reserve` (its full repair cost), damage spells first, then heals, then the rest,
+/// cheapest first within each. At a profession trainer it never takes up a new primary profession
+/// (that choice is the bot's profession plan's, not a passing visit's). Each purchase goes through
+/// [`trainer_buy_spell`], so the bot pays the trainer exactly as a player does. Returns the copper
+/// spent.
+///
+/// upstream: greenbots `playerbot/strategy/actions/TrainerAction.cpp` `[TrainerAction::Iterate]`
+/// (the Silvermoon priority sort) and `[TrainerAction::Learn]` (`spare = money - max repair cost`)
+pub(crate) fn bot_train_at(
+    world: &mut MapState,
+    player_guid: ObjectGuid,
+    trainer: ObjectGuid,
+    reserve: u32,
+) -> u32 {
+    let (start_money, mut rows) = {
+        let Some(Entity::Player(player)) = world.sim.map.get(player_guid) else {
+            return 0;
+        };
+        let Some(Entity::Creature(creature)) = world.sim.map.get(trainer) else {
+            return 0;
+        };
+        // TRAINER_TYPE_CLASS or TRAINER_TYPE_TRADESKILLS; mount and pet trainers are not errands.
+        if !matches!(creature.trainer_type, 0 | 2) || !trainer_fits(world, player, creature) {
+            return 0;
+        }
+        let tradeskill = creature.trainer_type == 2;
+        let rows: Vec<(u8, npc::TrainerSpellRow)> = world
+            .sim
+            .npc_store
+            .trainer_spells(creature.entry, creature.trainer_template)
+            .filter(|row| {
+                !tradeskill
+                    || !world.primary_profession_first_rank(
+                        world.sim.spell_store.learned_spell(row.spell),
+                    )
+            })
+            .map(|row| {
+                let store = &world.sim.spell_store;
+                let taught = store
+                    .wrapper_learned_spells(row.spell)
+                    .last()
+                    .copied()
+                    .unwrap_or(row.spell);
+                let priority = store
+                    .get(taught)
+                    .or_else(|| store.get(row.spell))
+                    .map_or(2, |spell| {
+                        bot_spell_priority(&spell.effect, &spell.apply_aura)
+                    });
+                (priority, *row)
+            })
+            .collect();
+        (player.money, rows)
+    };
+    rows.sort_by_key(|(priority, row)| (*priority, row.spell_cost));
+    for (_, row) in rows {
+        let affordable = {
+            let Some(Entity::Player(player)) = world.sim.map.get(player_guid) else {
+                return 0;
+            };
+            let Some(Entity::Creature(creature)) = world.sim.map.get(trainer) else {
+                return 0;
+            };
+            let discount = world.reputation_price_discount(player_guid, creature.faction);
+            resolve_trainer_spell(world, player, &row, discount).is_some_and(|resolved| {
+                resolved.state == trainer_state::GREEN
+                    && player.money.saturating_sub(reserve) >= resolved.spell_cost
+            })
+        };
+        if affordable {
+            trainer_buy_spell(world, player_guid, trainer, row.spell);
+        }
+    }
+    match world.sim.map.get(player_guid) {
+        Some(Entity::Player(player)) => start_money.saturating_sub(player.money),
+        _ => 0,
+    }
+}
+
 /// Whether this trainer teaches the player's class/race — the silent menu-filter variant.
 ///
 /// upstream: `Creature::IsTrainerOf` (`msg = false`).
@@ -385,6 +492,79 @@ mod tests {
     use crate::world::harness::TestMap;
 
     use super::{trainer_spell_state, trainer_state};
+
+    /// A bot at its class trainer buys the damage spell before a cheaper buff, never spends its
+    /// repair reserve, and pays the trainer for what it learns.
+    ///
+    /// upstream: greenbots `playerbot/strategy/actions/TrainerAction.cpp` `[TrainerAction::Iterate]`
+    #[tokio::test]
+    async fn a_bot_trains_damage_first_and_keeps_its_repair_money() {
+        const WARRIOR: u8 = 1;
+        const TRAINER_ENTRY: u32 = 914;
+        const STRIKE: u32 = 90_301;
+        const SHOUT: u32 = 90_302;
+        let mut strike = crate::spells::SpellTemplate::test_zeroed();
+        strike.id = STRIKE;
+        strike.effect = [2, 0, 0];
+        let mut shout = crate::spells::SpellTemplate::test_zeroed();
+        shout.id = SHOUT;
+        shout.effect = [6, 0, 0];
+        shout.apply_aura = [29, 0, 0];
+        let row = |spell: u32, spell_cost: u32| TrainerSpellRow {
+            spell,
+            spell_cost,
+            req_skill: 0,
+            req_skill_value: 0,
+            req_level: 1,
+            req_abilities: [0; 3],
+            condition_id: 0,
+        };
+        let build = |money: u32| {
+            let mut fixture = TestMap::new()
+                .with_spells([strike.clone(), shout.clone()])
+                .with_trainer_spells([(TRAINER_ENTRY, vec![row(SHOUT, 10), row(STRIKE, 100)])]);
+            let bot = fixture.spawn_player(|player| {
+                player.class = WARRIOR;
+                player.level = 10;
+                player.money = money;
+            });
+            let trainer = fixture.spawn_creature(|creature| {
+                creature.entry = TRAINER_ENTRY;
+                creature.npc_flags = super::npcflag::GOSSIP | super::npcflag::TRAINER;
+                creature.trainer_type = 0;
+                creature.trainer_class = WARRIOR;
+                creature.position.x = 1.0;
+            });
+            (fixture, bot, trainer)
+        };
+        let known = |fixture: &mut TestMap, bot| match fixture.map().sim.map.get(bot) {
+            Some(crate::entities::Entity::Player(player)) => (player.spells.clone(), player.money),
+            _ => (Vec::new(), 0),
+        };
+
+        // 105 copper: the strike (100) goes first, the shout (10) no longer fits.
+        let (mut fixture, bot, trainer) = build(105);
+        assert_eq!(super::bot_train_at(fixture.map(), bot, trainer, 0), 100);
+        let (spells, money) = known(&mut fixture, bot);
+        assert!(spells.contains(&STRIKE) && !spells.contains(&SHOUT));
+        assert_eq!(money, 5);
+
+        // 105 copper but 50 kept for repairs: only the shout fits what is spare.
+        let (mut fixture, bot, trainer) = build(105);
+        assert_eq!(super::bot_train_at(fixture.map(), bot, trainer, 50), 10);
+        let (spells, money) = known(&mut fixture, bot);
+        assert!(spells.contains(&SHOUT) && !spells.contains(&STRIKE));
+        assert_eq!(money, 95);
+    }
+
+    #[test]
+    fn damage_outranks_heals_outrank_the_rest() {
+        assert_eq!(super::bot_spell_priority(&[2, 0, 0], &[0; 3]), 0);
+        assert_eq!(super::bot_spell_priority(&[6, 0, 0], &[3, 0, 0]), 0);
+        assert_eq!(super::bot_spell_priority(&[10, 0, 0], &[0; 3]), 1);
+        assert_eq!(super::bot_spell_priority(&[6, 2, 0], &[8, 0, 0]), 0);
+        assert_eq!(super::bot_spell_priority(&[6, 0, 0], &[29, 0, 0]), 2);
+    }
 
     /// A trainer's skill requirement reads the skill's BASE value — trained value plus the
     /// permanent bonus: a gnome engineer at 210 with Engineering Specialization's +15 meets a

@@ -1214,13 +1214,18 @@ fn apply_bot_event_side_effects<W: World + 'static>(
         // the bot is not following), so it is always said; a "Wait for me" is narration and waits
         // for high verbosity (D12).
         BotEvent::CoreNotice { kind, to, text } => whisper_core_notice(bot, *kind, *to, text),
-        // Event-driven training: on a ding, learn the new level's class spells (incl. quest-reward
-        // spells) and spend the freed talent points along the fixed spec build — once, replacing the
-        // 60 s LearnTrainerSpells/ApplyTalentBuild polls. Both calls are self-gating (learn only when
-        // the level is new, talents only when points are free), so a redundant event is harmless.
-        // NEVER touches gear (law §7.3). (Round 2.)
+        // Event-driven training: on a ding, learn the new level's class-quest spells (and, only with
+        // `auto_learn_trainer_spells`, the trainer spells too — Silvermoon bots pay their trainers
+        // instead, see the `train_class` behaviour) and spend the freed talent points along the
+        // fixed spec build — once, replacing the 60 s LearnTrainerSpells/ApplyTalentBuild polls. Both
+        // calls are self-gating, so a redundant event is harmless. NEVER touches gear (law §7.3).
+        // upstream: greenbots `playerbot/strategy/actions/TrainerAction.cpp` `[TrainerAction::Learn]`
         BotEvent::LeveledUp { .. } => {
-            bot.interface.bot_learn_class_level_spells(true);
+            if crate::config::get().auto_learn_trainer_spells {
+                bot.interface.bot_learn_class_level_spells(true);
+            } else {
+                bot.interface.bot_learn_class_quest_spells();
+            }
             crate::factory::talents::init_talents_tree_in(&mut bot.interface, true);
         }
         // Event-driven ammo: a bot that shot itself dry restocks as it leaves combat, so its next

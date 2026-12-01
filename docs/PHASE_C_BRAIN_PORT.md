@@ -44,7 +44,7 @@ On Dec 1 the stock AI ran at about 1,720 deaths an hour with 800 bots (old bar u
 | ☐ Gear budget, vendor gear (white/vendor level only), weapon upgrade, bags | `SilvermoonVendorGear`, `SilvermoonWeaponUpgrade`, `SilvermoonBuyBag` | item pool (`itempool/`) |
 | ☐ Repair rules and weapon trips | `SilvermoonRepairNearby` | `maintenance/repair.rs` |
 | ☐ Mail in passing | `SilvermoonMailInPassing` | `return_mail.rs` |
-| ☐ Training (bots pay trainers, max 1 trip/h, 2/level) | `SilvermoonTrainNearby` | factory learn spells |
+| ◐ Training (bots pay trainers, max 1 trip/h, 2/level) | `SilvermoonTrainNearby` | `behaviours/maintenance/train_class.rs` (class trainer within 60 yd, once a level then every 30 min, damage spells first, repair money kept); `world/trainer_ops.rs` `bot_train_at`; free level-up/login trainer spells off (`auto_learn_trainer_spells`); RPG trainer visit pays. Still to do: dedicated trainer trips (1/h, 2/level), profession policies |
 | ☐ Hourly ledger | `silvermoon_ledger` | none |
 
 ### 3. Professions

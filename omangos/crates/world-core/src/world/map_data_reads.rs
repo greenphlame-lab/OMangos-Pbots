@@ -2547,6 +2547,35 @@ impl MapData {
             .max_by(|a, b| a.3.cmp(&b.3).then(b.2.cmp(&a.2)))
             .map(|(item, buy_count, buy_price, _)| (item, buy_count, buy_price))
     }
+    /// The nearest living class trainer within `range` of the bot that teaches the bot's class, if
+    /// any. upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonTrainNearby]`
+    /// (`isTrainer()`, `TrainerType == TRAINER_TYPE_CLASS`, `IsTrainerOf(bot, false)`)
+    pub(crate) fn bot_class_trainer_near(&self, guid: u64, range: f32) -> Option<u64> {
+        let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
+            return None;
+        };
+        let origin = player.position;
+        self.map
+            .entities_near(&origin)
+            .into_iter()
+            .filter_map(|entity| match entity {
+                Entity::Creature(creature)
+                    if creature.health > 0
+                        && creature.npc_flags & npcflag::TRAINER != 0
+                        && creature.trainer_type == 0
+                        && creature.trainer_class == player.class
+                        && self
+                            .npc_store
+                            .has_trainer_spells(creature.entry, creature.trainer_template) =>
+                {
+                    let distance = horizontal_distance(&creature.position, &origin);
+                    (distance <= range).then_some((creature.guid, distance))
+                }
+                _ => None,
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(guid, _)| guid.raw())
+    }
     /// Whether the bot's last death was to a player (`Player::pvp_death`).
     /// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` (the `killer_is_player` death row)
     pub(crate) fn bot_died_to_player(&self, guid: u64) -> bool {

@@ -914,21 +914,27 @@ Sel
   Seq
     Not
       InCombat
+    SettingEnabled(AutoVendor)
+    Throttle(60000ms) T90
+      Custom(BehaviorLeaf { label: "train_class", display_text: None, .. })
+  Seq
+    Not
+      InCombat
     Not
       ServesHumanGroup
-    Throttle(5000ms) T90
+    Throttle(5000ms) T91
       BroadcastChatter
   Seq
     Not
       InCombat
-    Throttle(30000ms) T91
+    Throttle(30000ms) T92
       RandomEmote
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(20000ms) T92
+    Throttle(20000ms) T93
       GreetNearbyPlayer
   Seq
     Not
@@ -938,5 +944,5 @@ Sel
     Not
       Recovering
     Custom(BehaviorLeaf { label: "not_meeting_at_a_stone", display_text: None, .. })
-    Throttle(2000ms) T93
+    Throttle(2000ms) T94
       Follow

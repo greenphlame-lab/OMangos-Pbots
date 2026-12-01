@@ -170,6 +170,11 @@ pub enum Key {
     // each tick from `bot::recovery::RecoveryState::level_drop`.
     // upstream: greenbots playerbot/silvermoon/Recovery.cpp [SilvermoonRecoveryTick]
     StruggleLevelDrop, // u32
+    // Silvermoon training: the level the bot last trained at and when, so it walks to its class
+    // trainer once per level and again only every half hour (to spend money it has since earned).
+    // upstream: greenbots playerbot/silvermoon/SilvermoonMgr.cpp [SilvermoonTrainNearby]
+    TrainedAtLevel, // u32
+    TrainedAtMs,    // u64
     // Where (and on which map) the current struggle began, and when the struggle hearth was last
     // tried. upstream: greenbots playerbot/silvermoon/Recovery.cpp [SilvermoonMarkStruggling]
     StruggleStartPos,    // vec3
@@ -399,6 +404,8 @@ impl Key {
         Key::SupplyHourStartMs,
         Key::SupplySpentCopper,
         Key::StruggleLevelDrop,
+        Key::TrainedAtLevel,
+        Key::TrainedAtMs,
         Key::StruggleStartPos,
         Key::StruggleStartMap,
         Key::StruggleHearthTryMs,
