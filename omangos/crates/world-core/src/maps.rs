@@ -739,6 +739,7 @@ mod tests {
             honor: crate::honor::HonorState::default(),
             guid: ObjectGuid::from_high_counter(HighGuid::Player, counter),
             is_bot: false,
+            owned_character: false,
             bot_ai: crate::bot_host::BotAiSlot::default(),
             name: format!("P{counter}"),
             race: 1,

@@ -207,6 +207,10 @@ pub struct Player {
     /// A server-side playerbot (`playerbots`), as opposed to a real client. Set by the bot login
     /// path; the map task uses it to register the player with its in-map [`crate::bot_host::BotHost`].
     pub is_bot: bool,
+    /// A server-side bot playing a player's own character (always-online), not a random bot. Set by
+    /// the bot login path from the account's kind. Its owner decides its talents, so the bot never
+    /// spends or resets them.
+    pub owned_character: bool,
     /// The bot's AI state while this `Player` is in flight between two maps (a far teleport): the
     /// map it left puts it in, the map it enters takes it out. Empty otherwise, and on every clone
     /// (see [`crate::bot_host::BotAiSlot`]).
@@ -1219,6 +1223,7 @@ impl Player {
         Self {
             guid: ObjectGuid::from_high_counter(HighGuid::Player, 1),
             is_bot: false,
+            owned_character: false,
             bot_ai: crate::bot_host::BotAiSlot::default(),
             name: "Dummy".to_owned(),
             race: 1,

@@ -3824,6 +3824,12 @@ impl MapData {
     pub(crate) fn unit_is_bot(&self, guid: u64) -> bool {
         matches!(self.map.get(ObjectGuid::from_raw(guid)), Some(Entity::Player(p)) if p.is_bot)
     }
+    pub(crate) fn bot_is_owned_character(&self, guid: u64) -> bool {
+        matches!(
+            self.map.get(ObjectGuid::from_raw(guid)),
+            Some(Entity::Player(p)) if p.is_bot && p.owned_character
+        )
+    }
     pub(crate) fn bot_group_members(&self, guid: u64) -> Vec<u64> {
         self.group_rosters
             .get(&ObjectGuid::from_raw(guid))

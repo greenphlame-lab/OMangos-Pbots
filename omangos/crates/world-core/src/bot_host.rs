@@ -229,6 +229,12 @@ pub trait MapAccess: crate::world::LiveMapAccess {
         self.sim_data().unit_is_bot(guid)
     }
 
+    /// Whether bot `guid` is playing a player's own character (always-online) rather than a random
+    /// bot. Its talents are its owner's to choose.
+    fn bot_is_owned_character(&self, guid: u64) -> bool {
+        self.sim_data().bot_is_owned_character(guid)
+    }
+
     /// `guid`'s master in its group: a human leader, else (a bot leading) the human of `guid`'s
     /// party, else the leader (`guid` itself when it leads); `None` ungrouped.
     /// upstream: `PlayerbotAI::UpdateAI`'s master pick over `GetGroupMaster()`.

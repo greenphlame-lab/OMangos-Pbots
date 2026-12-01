@@ -2357,6 +2357,12 @@ pub trait World: Send {
     /// Wipe the bot's talents when it holds more than its level allows (`UpdateFreeTalentPoints(true)`).
     fn bot_reset_talents_if_over_budget(&mut self) {}
 
+    /// Whether this bot plays a player's own character (always-online) rather than a random bot.
+    /// Its owner chooses its talents: the bot never spends or resets them.
+    fn self_is_owned_character(&self) -> bool {
+        false
+    }
+
     /// Pick (or recall) the bot's talent spec tab (0..=2). See the matching
     /// doc comment on `bot_pick_spec_no` in `botffi.h` for the full policy.
     fn bot_pick_spec_no(&mut self, _incremental: bool) -> u32 {

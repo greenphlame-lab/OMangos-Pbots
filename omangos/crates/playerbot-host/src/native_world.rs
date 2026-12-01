@@ -2691,6 +2691,10 @@ impl World for NativeWorld {
         self.access_mut().bot_reset_talents_if_over_budget(bot);
     }
 
+    fn self_is_owned_character(&self) -> bool {
+        self.access().bot_is_owned_character(self.bot)
+    }
+
     fn get_class_talents(&self, spec_no: u8) -> TalentList {
         self.access()
             .bot_class_talents(self.bot, spec_no)

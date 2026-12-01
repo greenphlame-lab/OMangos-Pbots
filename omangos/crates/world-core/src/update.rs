@@ -1215,6 +1215,7 @@ mod tests {
             honor: crate::honor::HonorState::default(),
             guid: ObjectGuid::from_high_counter(HighGuid::Player, 4),
             is_bot: false,
+            owned_character: false,
             bot_ai: crate::bot_host::BotAiSlot::default(),
             name: "Thrall".to_owned(),
             race: 1,  // Human
