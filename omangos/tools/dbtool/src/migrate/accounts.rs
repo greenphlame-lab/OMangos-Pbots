@@ -58,6 +58,25 @@ pub fn hex_to_le_bytes(hex: &str, field: &str, username: &str) -> Result<Vec<u8>
     Ok(bytes)
 }
 
+/// Silvermoon (our fork): decodes a pool bot's credential, left-padding a short one to full width.
+///
+/// Playerbots log in in-process and never through SRP6, so a bot account's verifier is never checked.
+/// The Silvermoon realm holds one bot (`RNDBOT127`) whose verifier `BN_bn2hex` printed at 62 digits;
+/// refusing it would block the whole bot pool. Padding keeps the same number; whether it would still
+/// authenticate a password login does not matter for an account nobody logs in to. Returns the bytes
+/// and whether padding was needed, so the run report can say which bots were touched.
+///
+/// # Errors
+/// Returns an error if the text is not hex or is wider than [`KEY_LEN`] bytes.
+pub fn bot_hex_to_le_bytes(hex: &str, field: &str, username: &str) -> Result<(Vec<u8>, bool)> {
+    let hex = hex.trim();
+    if hex.len() >= KEY_LEN * 2 {
+        return Ok((hex_to_le_bytes(hex, field, username)?, false));
+    }
+    let padded = format!("{hex:0>width$}", width = KEY_LEN * 2);
+    Ok((hex_to_le_bytes(&padded, field, username)?, true))
+}
+
 /// Validates an upstream IP string for the target's `inet` column, dropping anything unparseable.
 ///
 /// `realmd` stores these as `varchar(30)`, so there is no guarantee they are addresses at all.
@@ -91,8 +110,28 @@ async fn insert(
     account: &SourceAccount,
     report: &mut Report,
 ) -> Result<i32> {
-    let salt = hex_to_le_bytes(&account.salt_hex, "salt", &account.username)?;
-    let verifier = hex_to_le_bytes(&account.verifier_hex, "verifier", &account.username)?;
+    let (salt, verifier) = if account.is_bot {
+        let (salt, salt_padded) =
+            bot_hex_to_le_bytes(&account.salt_hex, "salt", &account.username)?;
+        let (verifier, verifier_padded) =
+            bot_hex_to_le_bytes(&account.verifier_hex, "verifier", &account.username)?;
+        if salt_padded || verifier_padded {
+            report.note(
+                Topic::Notes,
+                format!(
+                    "`{}`: bot account's short SRP6 credential zero-padded to full width \
+                     (bots never log in by password)",
+                    account.username
+                ),
+            );
+        }
+        (salt, verifier)
+    } else {
+        (
+            hex_to_le_bytes(&account.salt_hex, "salt", &account.username)?,
+            hex_to_le_bytes(&account.verifier_hex, "verifier", &account.username)?,
+        )
+    };
 
     let last_ip = valid_inet(account.last_ip.as_ref());
     if account.last_ip.is_some() && last_ip.is_none() {
@@ -161,6 +200,33 @@ fn account_kind(is_bot: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A short bot credential is padded (same number, full width) and reported as padded; a
+    /// full-width one passes through untouched. Players still get the strict decoder.
+    #[test]
+    fn a_short_bot_credential_is_zero_padded_and_flagged() {
+        let short = "58204F49B0206D56243DAB85E5586DF0E5D3EC9EC29B04A3B65C1B0753B430";
+        assert_eq!(short.len(), 62);
+
+        let (bytes, padded) = bot_hex_to_le_bytes(short, "verifier", "RNDBOT127").expect("pads");
+
+        assert!(padded);
+        assert_eq!(bytes.len(), 32);
+        assert_eq!(
+            bytes.last(),
+            Some(&0x00),
+            "the padded high byte lands last in little-endian"
+        );
+        assert!(hex_to_le_bytes(short, "verifier", "PSIL").is_err());
+
+        let full = "0158204F49B0206D56243DAB85E5586DF0E5D3EC9EC29B04A3B65C1B0753B430";
+        let (bytes, padded) = bot_hex_to_le_bytes(full, "verifier", "RNDBOT1").expect("full width");
+        assert!(!padded);
+        assert_eq!(
+            bytes,
+            hex_to_le_bytes(full, "verifier", "RNDBOT1").expect("strict")
+        );
+    }
 
     #[test]
     fn pool_bots_become_bot_accounts_and_everyone_else_stays_a_player() {
