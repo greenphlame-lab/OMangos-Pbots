@@ -103,7 +103,14 @@ pub(crate) fn tick_smart_destroy<W: World + 'static>(ctx: &mut TickContext<'_, W
 }
 
 pub(crate) fn tick_repair<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    let npcs = ctx.interface.get_nearby_npcs(30.0, NPC_FLAG_REPAIR);
+    // A repairer within 60 yards is worth the walk. upstream: greenbots
+    // `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonRepairNearby]` (the 60-yard search)
+    // Nothing to pay with, nothing to walk over for. upstream: `[SilvermoonRepairNearby]`
+    // (`!bot->GetMoney()`)
+    if ctx.interface.bot_get_money() == 0 {
+        return BtResult::Failure;
+    }
+    let npcs = ctx.interface.get_nearby_npcs(60.0, NPC_FLAG_REPAIR);
     if let Some(&vendor) = npcs.first() {
         return approach_and_interact(ctx, vendor, |ctx| {
             use crate::engine::blackboard::{Key, Value};

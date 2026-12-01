@@ -917,10 +917,45 @@ impl crate::bot_host::MapAccess for MapState {
     }
 
     fn bot_repair_all(&mut self, guid: u64) -> bool {
+        /// Repaired first, one by one, when the money will not cover everything: main hand, ranged,
+        /// off hand, chest, legs, head, shoulders, hands, feet. upstream: greenbots
+        /// `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonRepairNearby]` (1.6.20)
+        const PRIORITY_SLOTS: [u8; 9] = [15, 17, 16, 4, 6, 0, 2, 9, 7];
         let bot = ObjectGuid::from_raw(guid);
         let Some(vendor) = self.bot_nearest_npc_with_flag(bot, npcflag::REPAIR) else {
             return false;
         };
+        // Every repairer is a vendor too: sell the greys to it first, so the repair has that money
+        // behind it. upstream: `[SilvermoonRepairNearby]` (1.8.24, "vend all greys before they
+        // repair")
+        let is_vendor = matches!(
+            self.sim.map.get(vendor),
+            Some(Entity::Creature(creature)) if creature.npc_flags & npcflag::VENDOR != 0
+        );
+        if is_vendor {
+            let _ = self.bot_sell_grey_items(guid);
+        }
+        let damaged: Vec<ObjectGuid> = match self.sim.map.get(bot) {
+            Some(Entity::Player(player)) => PRIORITY_SLOTS
+                .iter()
+                .filter_map(|&slot| {
+                    player
+                        .items
+                        .iter()
+                        .find(|item| {
+                            item.bag == crate::inventory::BUILTIN_BAG
+                                && item.slot == slot
+                                && item.max_durability > 0
+                                && item.durability < item.max_durability
+                        })
+                        .map(|item| item.guid)
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        for item in damaged {
+            self.repair_items(bot, vendor, item);
+        }
         // The zero (empty) item guid repairs every damaged equipped/backpack item.
         self.repair_items(bot, vendor, ObjectGuid::from_raw(0));
         true

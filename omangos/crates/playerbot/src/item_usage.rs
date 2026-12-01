@@ -736,7 +736,7 @@ pub fn is_more_profitable_to_sell_to_ah_than_to_vendor(
 /// the listing runs 8h (4 × the 2h deposit block) at a 15% rate tripled, i.e. `sell_price × count ×
 /// 1.8`. The server's `Auction.Deposit.Min` / `Rate.Auction.Deposit` are not modelled here (the real
 /// charge is applied by `auction_sell`).
-fn ah_deposit_cost(sell_price: u32, count: u32) -> u32 {
+pub(crate) fn ah_deposit_cost(sell_price: u32, count: u32) -> u32 {
     // 4 deposit blocks × (15% × 3) = ×1.8.
     num::truncate_u64_u32(u64::from(sell_price) * u64::from(count) * 4 * 45 / 100)
 }

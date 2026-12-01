@@ -19,9 +19,13 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
                 // Repair when the gear is broadly worn (average <30%) OR when a single item is near-broken
                 // (<10%) even though the average looks fine — a dead weapon does almost no damage and makes
                 // the bot look bugged.
+                // Or, Silvermoon's repair in passing: any wear at all once a repairer is within 60
+                // yards (`tick_repair` fails without one, so this never sends a bot off on a trip).
+                // upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonRepairNearby]`
                 .when(Sel!(
                     Bt::DurabilityBelow(0.30),
-                    Bt::LowestItemDurabilityBelow(0.10)
+                    Bt::LowestItemDurabilityBelow(0.10),
+                    Bt::LowestItemDurabilityBelow(1.0)
                 ))
                 .every(60_000)
         },
