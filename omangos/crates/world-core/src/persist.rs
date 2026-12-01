@@ -141,6 +141,32 @@ pub async fn flush() {
     }
 }
 
+/// Awaits until every write submitted for `key` before this call has completed.
+///
+/// The one-key form of [`flush`]: the barrier goes only behind `key`'s shard, so it waits for that
+/// character's queued saves (and whatever else shares the shard) rather than the whole realm's. A
+/// character handed from one session to another — a server-side bot stepping aside for its owner —
+/// reads its row back only after this, so it never loads the state from before its last save.
+pub async fn flush_key(key: u64) {
+    let Some(senders) = SHARD_SENDERS.get() else {
+        return; // no write was ever submitted — nothing to wait for
+    };
+    let shard = usize::try_from(key % SHARDS as u64).unwrap_or(0);
+    let Some(sender) = senders.get(shard) else {
+        return;
+    };
+    let (done, wait) = oneshot::channel();
+    if sender
+        .send(Box::pin(async move {
+            let _ = done.send(());
+        }))
+        .is_ok()
+    {
+        shard_depth(shard).fetch_add(1, Ordering::Relaxed);
+        let _ = wait.await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,5 +210,25 @@ mod tests {
             settled = queue_depths().iter().sum();
         }
         assert_eq!(settled, baseline, "depths did not settle back to baseline");
+
+        // `flush_key` returns only once the write queued before it for the same key has run. Kept
+        // in this test: the shard workers live on the runtime of the first test that submits.
+        let (written_tx, written_rx) = oneshot::channel::<()>();
+        let (release, gate) = oneshot::channel::<()>();
+        submit(1_000_003, async move {
+            let _ = gate.await;
+            let _ = written_tx.send(());
+        });
+        let waiter = tokio::spawn(flush_key(1_000_003));
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert!(
+            !waiter.is_finished(),
+            "flush_key returned before the write ran"
+        );
+        let _ = release.send(());
+        waiter.await.expect("flush_key task");
+        written_rx
+            .await
+            .expect("the write ran before flush_key returned");
     }
 }

@@ -984,7 +984,7 @@ drive the server-side AuctionHouseBot. The raw subcommand tail travels to the ma
 
 ### `.bot always <name>`
 
-toggle "offline player ai" on the named character: it stays logged in as a bot regardless of the population target, persisted across restarts.
+toggle "offline player ai" on the named character: it stays logged in as a bot regardless of the population target, persisted across restarts. A player's own character plays as a bot whenever its owner is not playing it, and steps aside when they log it in.
 
 **Arguments:**
 

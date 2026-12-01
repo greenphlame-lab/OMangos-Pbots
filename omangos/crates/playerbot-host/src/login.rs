@@ -24,6 +24,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use playerbot_world::{BotCandidateInfo, HolderState, LoginSpot, LoginWorld, TownAnchor, WildSpot};
@@ -143,6 +144,8 @@ struct LiveBot {
     guid: ObjectGuid,
     /// The sink task draining the bot's outbound packet channel.
     sink: JoinHandle<()>,
+    /// Which login this entry is, so a sink ending one login never drops a later login's entry.
+    id: u64,
 }
 
 /// Why [`HostLoginWorld::take_ready_holder`] could not hand over a pre-loaded character.
@@ -179,6 +182,8 @@ struct Inner {
     live: Mutex<HashMap<u32, LiveBot>>,
     /// guid → pre-load slot (`send_holder`/`holder_state`/`clear_holder`).
     holders: Mutex<HashMap<u32, HolderSlot>>,
+    /// The next [`LiveBot::id`].
+    next_live_id: AtomicU64,
 }
 
 /// Native [`LoginWorld`] driving real bot logins through [`WorldHandle`].
@@ -206,6 +211,7 @@ impl HostLoginWorld {
                 rt,
                 live: Mutex::new(HashMap::new()),
                 holders: Mutex::new(HashMap::new()),
+                next_live_id: AtomicU64::new(0),
             }),
         }
     }
@@ -759,12 +765,27 @@ impl LoginWorld for HostLoginWorld {
         // by re-logging the in-memory player onto the destination map with a fresh sink channel (the
         // destination map's host re-adopts it via `bot_entered`). Without this the bot would leave
         // the source map and never arrive — it would simply vanish from the world.
+        //
+        // A `Disconnect` ends the bot's session: its owner is logging that character in, and the world
+        // has already logged the bot out (`WorldHandle::hand_character_to_player`). The sink drops
+        // the bot from the live roster so no later logout of this guid reaches the owner's session.
         let world = self.inner.world.clone();
+        let inner = Arc::clone(&self.inner);
+        let id = self.inner.next_live_id.fetch_add(1, Ordering::Relaxed);
         let sink = self.inner.rt.spawn(async move {
             let mut rx = session_rx;
             while let Some(message) = rx.recv().await {
-                let Outgoing::TransferToMap { player } = message else {
-                    continue;
+                let player = match message {
+                    Outgoing::TransferToMap { player } => player,
+                    Outgoing::Disconnect => {
+                        let mut live = inner.live.lock();
+                        if live.get(&guid).is_some_and(|bot| bot.id == id) {
+                            live.remove(&guid);
+                        }
+                        tracing::info!(guid, "bot session ended: its owner logged it in");
+                        break;
+                    }
+                    _ => continue,
                 };
                 let (next_tx, next_rx) =
                     world_core::session_channel::session_channel(player.account_id, "bot");
@@ -780,6 +801,7 @@ impl LoginWorld for HostLoginWorld {
             LiveBot {
                 guid: player_guid,
                 sink,
+                id,
             },
         );
         // Stamp the random-bot manager's in-world timer (`add`) with a random in-world duration so its

@@ -330,9 +330,16 @@ pub struct RandomBots {
     pub quest_ids: Vec<u32>,
     /// Spell ids bots are immune to (`immune_spell_ids`).
     pub immune_spell_ids: Vec<u32>,
-    /// Account names kept always-online (`toggle_always_online_accounts`); uppercased.
+    /// Player accounts whose characters are all kept always-online
+    /// (`toggle_always_online_accounts`; uppercased): each plays as a bot whenever its owner is not
+    /// playing it, and steps aside when they log it in. From the environment, a comma-separated
+    /// list.
     pub toggle_always_online_accounts: Vec<String>,
-    /// Character names kept always-online (`toggle_always_online_chars`); capitalised.
+    /// Player characters kept always-online (`toggle_always_online_chars`; capitalised): each plays
+    /// as a bot whenever its owner is not playing it (also beside them while they play another
+    /// character of the account), and steps aside when they log it in.
+    /// `.bot always <name>` switches a character on or off at runtime, and switched off wins over
+    /// this list. From the environment, a comma-separated list.
     pub toggle_always_online_chars: Vec<String>,
     /// Enable periodic random teleports (`enable_random_teleports`).
     pub enable_random_teleports: bool,

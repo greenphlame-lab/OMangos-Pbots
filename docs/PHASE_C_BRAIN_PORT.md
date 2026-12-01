@@ -57,8 +57,12 @@ hubs and bot memory (`Hubs.cpp`), choose / recheck / request goal actions, quest
 (`QuestItems.cpp`), stale quest drop. Counterpart: bot purpose + `quest_hub.rs` + travel index.
 
 ### 5. Your characters
-☐ Auto mode, policies (`Policies.cpp`), action queue (`ActionQueue.cpp`), mercenaries (`Mercenary.cpp`), always-online
-alts, own-character idle watch, away log and market messages.
+◐ Always-online alts ported (`ToggleAlwaysOnlineChars`, `.bot always`, old dashboard `set_always`): `AlwaysOnline` in
+`bin/vanilla-world/src/playerbots.rs` logs each one in as a bot a minute after its owner last played it;
+`WorldHandle::hand_character_to_player` logs the bot out and waits for its save when the owner logs that character in; bots play beside their owner on the same account. They play with the
+random-bot brain until auto mode is ported.
+☐ Auto mode, policies (`Policies.cpp`), action queue (`ActionQueue.cpp`), mercenaries (`Mercenary.cpp`), own-character
+idle watch, away log and market messages.
 
 ### 6. Dungeons
 ☐ `.rndbot dungeon` parties, commitment, boss routes, LFG.

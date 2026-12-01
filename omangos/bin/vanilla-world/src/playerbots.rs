@@ -283,6 +283,8 @@ fn run_manager(
     let mut selfbot_reattached: std::collections::HashSet<u32> = std::collections::HashSet::new();
     // When each (human, dungeon) meeting-stone queue last had bots logged in for it.
     let mut queue_fill = QueueFill::default();
+    // The players' always-online characters, kept in the world as bots while nobody plays them.
+    let mut always_online = AlwaysOnline::default();
 
     let interval = Duration::from_millis(u64::from(config::get().random_bot_update_interval))
         .max(MIN_TICK_INTERVAL);
@@ -352,6 +354,7 @@ fn run_manager(
         // sound here on this (non-Tokio) manager thread, same as `perform_login`.
         let rows = rt.block_on(world.population_snapshot());
         queue_fill.run(&login, mgr_world.as_ref(), &rows);
+        always_online.run(&login, world, &control_pool, rt);
         let snapshot = population_snapshot(&rows);
         if !login.send_snapshot(snapshot) {
             tracing::error!("playerbot login worker exited; stopping the manager");
@@ -449,6 +452,145 @@ impl QueueFill {
                 "get a group: the meeting-stone queue is short; logging bots in to fill it"
             );
             self.asked.insert(key, now);
+        }
+    }
+}
+
+/// How often the always-online keeper looks at its characters.
+const ALWAYS_ONLINE_INTERVAL_S: u32 = 30;
+/// How long after its owner last played it an always-online character logs back in as a bot. Long
+/// enough for the owner's logout save to land before the bot reads the character, and for a quick
+/// relog to find the character still free.
+const ALWAYS_ONLINE_GRACE_S: u32 = 60;
+
+/// Keeps the always-online characters in the world as bots: each character named in
+/// `toggle_always_online_chars`, every character of each account in
+/// `toggle_always_online_accounts`, and each character switched on with `.bot always` (its
+/// `always` value 1). A character switched off with `.bot always` (value 2) is left alone, whatever
+/// the config says. Only characters on player accounts: the random-bot pool has its own login
+/// manager. Bots are not sessions of the account, so they play beside their owner.
+///
+/// A character logs in once it has been out of its owner's hands for [`ALWAYS_ONLINE_GRACE_S`].
+/// Its owner logging it in takes it out again (`WorldHandle::hand_character_to_player`), and it
+/// comes back once they have gone.
+///
+/// upstream: classic/src/modules/PlayerBots/playerbot/RandomPlayerbotMgr.cpp — the
+/// `ToggleAlwaysOnlineChars` / `ToggleAlwaysOnlineAccounts` login of offline player characters
+/// (`BotAlwaysOnline`)
+#[derive(Default)]
+struct AlwaysOnline {
+    last_pass_s: u32,
+    /// character → when its owner was last seen playing it.
+    last_played_s: std::collections::HashMap<u32, u32>,
+}
+
+impl AlwaysOnline {
+    fn run(
+        &mut self,
+        login: &LoginWorkerHandle,
+        world: &WorldHandle,
+        pool: &PgPool,
+        rt: &tokio::runtime::Handle,
+    ) {
+        let now = now_epoch_s();
+        if now.saturating_sub(self.last_pass_s) < ALWAYS_ONLINE_INTERVAL_S {
+            return;
+        }
+        self.last_pass_s = now;
+        let cfg = config::get();
+        let Some(chars) = load_always_online_chars(
+            pool,
+            rt,
+            &cfg.toggle_always_online_chars,
+            &cfg.toggle_always_online_accounts,
+        ) else {
+            return;
+        };
+        if chars.is_empty() {
+            return;
+        }
+        let humans: std::collections::HashSet<u32> = rt
+            .block_on(world.online_real_player_guids())
+            .into_iter()
+            .collect();
+        let bots: std::collections::HashSet<u32> =
+            rt.block_on(world.online_bot_guids()).into_iter().collect();
+        for &(guid, _) in &chars {
+            if humans.contains(&guid) {
+                self.last_played_s.insert(guid, now);
+            }
+        }
+        for (guid, account) in due_logins(&chars, &humans, &bots, &self.last_played_s, now) {
+            if login.login_character(account, guid) {
+                tracing::info!(guid, "an always-online character logged in as a bot");
+            } else {
+                tracing::warn!(guid, "an always-online character could not log in");
+            }
+            // Either way, wait out the grace before the next try.
+            self.last_played_s.insert(guid, now);
+        }
+    }
+}
+
+/// The always-online characters (`(guid, account)`) to log in now: in the world neither as a bot
+/// nor as their owner, and out of the owner's hands for the grace period (or not seen played since
+/// the server started).
+fn due_logins(
+    chars: &[(u32, u32)],
+    humans: &std::collections::HashSet<u32>,
+    bots: &std::collections::HashSet<u32>,
+    last_played_s: &std::collections::HashMap<u32, u32>,
+    now: u32,
+) -> Vec<(u32, u32)> {
+    chars
+        .iter()
+        .filter(|(guid, _)| {
+            !humans.contains(guid)
+                && !bots.contains(guid)
+                && last_played_s
+                    .get(guid)
+                    .is_none_or(|&at| now.saturating_sub(at) >= ALWAYS_ONLINE_GRACE_S)
+        })
+        .copied()
+        .collect()
+}
+
+/// The always-online characters, as `(guid, account)`. `None` on a database error (already
+/// logged).
+fn load_always_online_chars(
+    pool: &PgPool,
+    rt: &tokio::runtime::Handle,
+    names: &[String],
+    accounts: &[String],
+) -> Option<Vec<(u32, u32)>> {
+    let names: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+    let accounts: Vec<String> = accounts.iter().map(|a| a.to_uppercase()).collect();
+    let sql = "SELECT c.guid, c.account_id \
+               FROM vanilla.character c \
+               JOIN realm.account a ON a.id = c.account_id \
+               LEFT JOIN vanilla.ai_playerbot_random_bots r \
+                   ON r.owner = 0 AND r.bot = c.guid AND r.event = 'always' \
+               WHERE a.kind <> 'bot' \
+                 AND COALESCE(r.value, 0) <> 2 \
+                 AND (r.value = 1 OR lower(c.name) = ANY($1) OR upper(a.username) = ANY($2))";
+    let rows = rt.block_on(async {
+        sqlx::query_as::<_, (i32, i32)>(sql)
+            .bind(&names)
+            .bind(&accounts)
+            .fetch_all(pool)
+            .await
+    });
+    match rows {
+        Ok(rows) => Some(
+            rows.into_iter()
+                .filter_map(|(guid, account)| {
+                    Some((u32::try_from(guid).ok()?, u32::try_from(account).ok()?))
+                })
+                .collect(),
+        ),
+        Err(err) => {
+            tracing::error!(?err, "reading the always-online characters");
+            None
         }
     }
 }
@@ -582,8 +724,16 @@ fn handle_control_request(
             reply(world, commander, &format!("Bot {name}: {op:?} applied."));
         }
         BotControlRequest::Always { commander, name } => {
-            let Some(guid) = resolve_bot_or_reply(world, pool, rt, commander, &name) else {
-                return;
+            // Any character, not only the pool's: `.bot always` on a player's character is how it
+            // becomes always-online (`AlwaysOnline` logs it in while nobody plays its account).
+            let (guid, pooled) = match resolve_character_by_name(pool, rt, &name) {
+                Ok(Some(found)) => found,
+                Ok(None) => {
+                    return reply(world, commander, &format!("No character named {name}."));
+                }
+                Err(()) => {
+                    return reply(world, commander, &format!("Could not look up {name}."));
+                }
             };
             // Toggle the persisted `always` flag (sticky, no TTL). `BotAlwaysOnline`: DISABLED 0 /
             // ACTIVE 1 / DISABLED_BY_COMMAND 2 — disabling keeps a 2 so the population loop can tell
@@ -607,8 +757,15 @@ fn handle_control_request(
                 state
                     .events
                     .set_value(guid, "always", ALWAYS_ACTIVE, 0, "", now, mgr_world);
-                let _ = login.force_login(guid);
-                format!("Enabled offline player ai for {name}.")
+                if pooled {
+                    let _ = login.force_login(guid);
+                    format!("Enabled offline player ai for {name}.")
+                } else {
+                    format!(
+                        "Enabled offline player ai for {name}: it logs in as a bot within a \
+                         minute or two whenever you are not playing it."
+                    )
+                }
             };
             reply(world, commander, &msg);
         }
@@ -726,6 +883,34 @@ fn resolve_bot_by_name(
     }
 }
 
+/// Resolve any character's name (case-insensitive) to its low guid and whether it is on a
+/// `bot`-kind account (a random bot) rather than a player's. `Ok(None)` = no such character;
+/// `Err(())` = a DB error (already logged).
+fn resolve_character_by_name(
+    pool: &PgPool,
+    rt: &tokio::runtime::Handle,
+    name: &str,
+) -> Result<Option<(u32, bool)>, ()> {
+    let row = rt.block_on(async {
+        sqlx::query_as::<_, (i32, bool)>(
+            "SELECT c.guid, a.kind = 'bot' FROM vanilla.character c \
+             JOIN realm.account a ON a.id = c.account_id \
+             WHERE lower(c.name) = lower($1)",
+        )
+        .bind(name)
+        .fetch_optional(pool)
+        .await
+    });
+    match row {
+        Ok(Some((guid, pooled))) => Ok(u32::try_from(guid).ok().map(|guid| (guid, pooled))),
+        Ok(None) => Ok(None),
+        Err(err) => {
+            tracing::error!(?err, name, "resolving a character by name for .bot always");
+            Err(())
+        }
+    }
+}
+
 /// How many bots the `Bot roster:` line carries. Bounded on purpose: the addon REPLACES its whole
 /// table on every `Bot roster:` message, so the line cannot be split across several messages, and a
 /// 1.12 chat line is length-capped — an unbounded roster (this server runs hundreds of bots) would
@@ -793,6 +978,72 @@ fn class_name(class: i16) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use super::{ALWAYS_ONLINE_GRACE_S, due_logins};
+    use std::collections::{HashMap, HashSet};
+
+    const GUILE: (u32, u32) = (10, 1);
+    const KOJIMBO: (u32, u32) = (11, 1);
+
+    /// Characters of the account its owner is playing on log in beside them; one already in the
+    /// world, as a bot or as its owner, does not.
+    #[test]
+    fn always_online_characters_log_in_beside_their_owner() {
+        let none = HashMap::new();
+        // The owner plays God (guid 1) on the same account.
+        let humans = HashSet::from([1]);
+        assert_eq!(
+            due_logins(&[GUILE, KOJIMBO], &humans, &HashSet::new(), &none, 1_000),
+            vec![GUILE, KOJIMBO]
+        );
+        assert_eq!(
+            due_logins(
+                &[GUILE, KOJIMBO],
+                &humans,
+                &HashSet::from([10]),
+                &none,
+                1_000
+            ),
+            vec![KOJIMBO]
+        );
+        assert!(
+            due_logins(
+                &[GUILE],
+                &HashSet::from([10]),
+                &HashSet::new(),
+                &none,
+                1_000
+            )
+            .is_empty()
+        );
+    }
+
+    /// After its owner played it, a character waits out the grace before it logs back in.
+    #[test]
+    fn a_character_its_owner_just_left_waits_out_the_grace() {
+        let played = HashMap::from([(10, 1_000)]);
+        let (humans, bots) = (HashSet::new(), HashSet::new());
+        assert!(
+            due_logins(
+                &[GUILE],
+                &humans,
+                &bots,
+                &played,
+                1_000 + ALWAYS_ONLINE_GRACE_S - 1
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            due_logins(
+                &[GUILE],
+                &humans,
+                &bots,
+                &played,
+                1_000 + ALWAYS_ONLINE_GRACE_S
+            ),
+            vec![GUILE]
+        );
+    }
+
     /// A manager wedged in a `block_on` that never returns does not hold the shutdown: the stop
     /// gives up after its budget and returns.
     #[test]

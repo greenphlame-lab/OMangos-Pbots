@@ -549,7 +549,39 @@ impl RandomMgrWorld for NativeRandomMgrWorld {
     }
 
     fn owned_bot_guids(&self) -> Vec<u32> {
-        crate::rt_bridge::block_anywhere(&self.rt, self.world.online_bot_guids())
+        // Only the random-bot pool: characters on `bot`-kind accounts. A player's always-online
+        // character plays as a bot too, but it is theirs — the first-randomize pass would re-roll
+        // its level and gear. upstream: `RandomPlayerbotMgr::IsRandomBot` (the random-account test).
+        let online = crate::rt_bridge::block_anywhere(&self.rt, self.world.online_bot_guids());
+        if online.is_empty() {
+            return online;
+        }
+        let ids: Vec<i32> = online
+            .iter()
+            .filter_map(|&guid| i32::try_from(guid).ok())
+            .collect();
+        let pooled: Result<Vec<i32>, sqlx::Error> =
+            crate::rt_bridge::block_anywhere(&self.rt, async {
+                sqlx::query_scalar::<_, i32>(
+                    "SELECT c.guid FROM vanilla.character c \
+                     JOIN realm.account a ON a.id = c.account_id \
+                     WHERE c.guid = ANY($1) AND a.kind = 'bot'",
+                )
+                .bind(&ids)
+                .fetch_all(&self.pool)
+                .await
+            });
+        match pooled {
+            Ok(rows) => rows
+                .into_iter()
+                .filter_map(|guid| u32::try_from(guid).ok())
+                .collect(),
+            Err(err) => {
+                // Process nobody this tick rather than risk re-rolling a player's character.
+                tracing::error!(?err, "reading which online bots are random bots");
+                Vec::new()
+            }
+        }
     }
 
     fn bot_level(&self, guid: u32) -> Option<u32> {

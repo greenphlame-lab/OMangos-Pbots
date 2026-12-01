@@ -90,6 +90,11 @@ services:
       WORLD_PLAYERBOTS__BEHAVIOR__ACCOUNT_COUNT: "200"
       WORLD_PLAYERBOTS__RANDOM_BOTS__AUTO_CREATE: "false"
       WORLD_PLAYERBOTS__RANDOM_BOTS__MAX_LOGINS_PER_INTERVAL: "40"
+      # Always-online characters (S, Dec 1): S's alts play as bots whenever S is not playing them,
+      # beside S on the same account. Old Silvermoon had Sayrena in ToggleAlwaysOnlineChars and
+      # `always` rows for Guile, Kojimbo, Mommy and Chino. God and Goth are never bots.
+      # `.bot always <name>` (or the dashboard toggle) switches one off; that wins over this list.
+      WORLD_PLAYERBOTS__RANDOM_BOTS__TOGGLE_ALWAYS_ONLINE_CHARS: "Sayrena,Guile,Kojimbo,Mommy,Chino"
       WORLD_DATABASE__URL: postgres://mangos:sandbox-only-change-me@postgres:5432/mangos
       WORLD_DATA_DIR: /data
       WORLD_REALM_ID: "1"
