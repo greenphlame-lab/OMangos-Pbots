@@ -4,7 +4,7 @@ One row per Silvermoon system (MIGRATION_PLAN.md phase C). Status: not started |
 
 | System | Silvermoon source | Rust location | Status | Parity notes |
 | --- | --- | --- | --- | --- |
-| Player data sweep (phase B) | characters + realmd dumps | `omangos/tools/dbtool` migrate-players | not started | |
+| Player data sweep (phase B) | characters + realmd dumps | `omangos/tools/dbtool` migrate-players | mapping | Audit in docs/PHASE_B_MIGRATE_AUDIT.md: bots out of scope upstream, ids renumbered, silvermoon_*/ai_playerbot_* not carried |
 | Economy: sell-in-passing, junk trips, greys | SellAction, LootAction, ItemUsageValue | | not started | |
 | Economy: AH posting and pricing (1.8.25 rules) | ItemUsageValue.cpp | | not started | |
 | Economy: gear budget | BudgetValues | | not started | |
