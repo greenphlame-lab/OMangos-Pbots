@@ -310,6 +310,7 @@ pub async fn load(
         instance_save_pending: false,
         guid: ObjectGuid::from_high_counter(HighGuid::Player, guid),
         is_bot: false,
+        owned_character: false,
         bot_ai: crate::bot_host::BotAiSlot::default(),
         name: row.name,
         race,

@@ -1226,7 +1226,10 @@ fn apply_bot_event_side_effects<W: World + 'static>(
             } else {
                 bot.interface.bot_learn_class_quest_spells();
             }
-            crate::factory::talents::init_talents_tree_in(&mut bot.interface, true);
+            // A player's own always-online character leaves its new points for its owner.
+            if !bot.interface.self_is_owned_character() {
+                crate::factory::talents::init_talents_tree_in(&mut bot.interface, true);
+            }
         }
         // Event-driven ammo: a bot that shot itself dry restocks as it leaves combat, so its next
         // ranged pull can actually fire. Grants the ammo the same way the factory's `InitAmmo` step

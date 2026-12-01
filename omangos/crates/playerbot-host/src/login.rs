@@ -390,6 +390,15 @@ impl LoginWorld for HostLoginWorld {
                     &loot_store,
                 )
                 .await;
+                // A character on a player account (always-online) rather than the random-bot pool.
+                // A failed read counts as the player's: their talents are then left alone too.
+                let owned = sqlx::query_scalar::<_, bool>(
+                    "SELECT kind <> 'bot' FROM realm.account WHERE id = $1",
+                )
+                .bind(i32::try_from(account).unwrap_or(0))
+                .fetch_optional(&inner.pool)
+                .await
+                .map_or(true, |kind| kind.unwrap_or(true));
                 let mut holders = inner.holders.lock();
                 if !matches!(holders.get(&guid), Some(HolderSlot::Loading)) {
                     return; // cleared while loading — discard.
@@ -399,6 +408,7 @@ impl LoginWorld for HostLoginWorld {
                         // Mark it a server-side bot so the map task registers it with its in-map
                         // host on entry (and skips it from real-client-only paths).
                         player.is_bot = true;
+                        player.owned_character = owned;
                         holders.insert(guid, HolderSlot::Ready(Box::new(player)));
                     }
                     Ok(None) => {
