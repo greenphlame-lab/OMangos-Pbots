@@ -56,9 +56,29 @@ pub(super) fn tick_should_flee<W: World + 'static>(ctx: &mut TickContext<'_, W>)
                 out_of_mana(ctx),
             )
         });
-    // Self-flee only runs under the `flee` strategy (the wild back-off aside). upstream:
-    // `FleeStrategy` is gated on the `flee` strategy.
+    // Silvermoon's disengage: a wild solo bot out in the open world runs from three attackers, from
+    // two once under 35% health, and from a mob four or more levels up once under half health — a
+    // fight it cannot win, whatever its strategies say. upstream: greenbots
+    // `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonDisengage]`
+    let disengage = wild && !ctx.in_instance() && {
+        let my_level = i16::from(ctx.self_level());
+        let live: Vec<_> = ctx
+            .attackers
+            .iter()
+            .copied()
+            .filter(|&attacker| ctx.interface.unit_is_alive(attacker))
+            .collect();
+        let top_level_over = live
+            .iter()
+            .map(|&attacker| i16::from(ctx.interface.get_unit_level(attacker)) - my_level)
+            .max()
+            .unwrap_or(i16::MIN);
+        crate::world::wild::disengage_due(live.len(), top_level_over, ctx.self_hp_pct())
+    };
+    // Self-flee only runs under the `flee` strategy (the wild back-off and disengage aside).
+    // upstream: `FleeStrategy` is gated on the `flee` strategy.
     if !wild_back_off
+        && !disengage
         && !ctx
             .settings
             .strategies
@@ -94,6 +114,7 @@ pub(super) fn tick_should_flee<W: World + 'static>(ctx: &mut TickContext<'_, W>)
         });
     let outnumbered = !lone_yellow && flee_outnumbered(ctx, hp);
     let triggered = wild_back_off
+        || disengage
         || flee_panic(ctx, hp)
         || outnumbered
         // Backstop: an explicit command-set HP threshold (`flee_hp_pct` defaults to 0).
