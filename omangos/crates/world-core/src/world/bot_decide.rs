@@ -186,6 +186,9 @@ pub enum BotIntent {
     BotReclaimCorpse {
         guid: u64,
     },
+    BotGhostHearth {
+        guid: u64,
+    },
     BotAcceptResurrect {
         guid: u64,
     },
@@ -1684,6 +1687,10 @@ impl MapAccess for DecideAccess<'_> {
         }
         fresh
     }
+    fn bot_ghost_hearth(&mut self, guid: u64) -> bool {
+        self.intents.push(BotIntent::BotGhostHearth { guid });
+        true
+    }
     fn bot_reclaim_corpse(&mut self, guid: u64) -> bool {
         // Reclaim revives only when the ghost is within the reclaim radius of its corpse (the delay
         // then just makes it wait on the body); out of range, fall through to corpse-run / spirit-heal.
@@ -2755,6 +2762,9 @@ pub fn apply_bot_intent(map: &mut dyn MapAccess, intent: BotIntent) {
         }
         BotIntent::BotReclaimCorpse { guid } => {
             map.bot_reclaim_corpse(guid);
+        }
+        BotIntent::BotGhostHearth { guid } => {
+            map.bot_ghost_hearth(guid);
         }
         BotIntent::BotAcceptResurrect { guid } => {
             map.bot_accept_resurrect(guid);

@@ -910,6 +910,12 @@ pub trait World: Send {
         false
     }
 
+    /// A ghost in a death loop takes its hearth home (a ready Hearthstone's cooldown starts and the
+    /// ghost moves to its home bind). Returns whether it went or, where queued, was asked to.
+    fn ghost_hearth(&mut self) -> bool {
+        false
+    }
+
     /* ── Mount ──────────────────────────────────────────────────────── */
 
     fn is_mounted(&self) -> bool {
