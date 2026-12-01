@@ -18,6 +18,10 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | File | Why |
 | --- | --- |
 | `omangos/utf8mb4.cnf` (added) | dbtool image needs a utf8mb4 MariaDB client config, or locale text fails as invalid UTF-8 |
+| `omangos/crates/world-core/src/world/trainer_ops.rs` | brief bug: learn glow (play the learn-wrapper spell go to the buyer) |
+| `omangos/crates/world-core/src/world.rs` | brief bug: creatures publish `UNIT_FIELD_TARGET` so mobs face their target; `tap_view` passes `&self.sim` to `can_loot` |
+| `omangos/crates/world-core/src/world/loot_state.rs` | `can_loot` takes `&MapData` so bot reads can call it |
+| `omangos/crates/world-core/src/world/map_data_reads.rs` | brief bug: bots skip corpses they have no loot right on ("no credential" spam) |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
