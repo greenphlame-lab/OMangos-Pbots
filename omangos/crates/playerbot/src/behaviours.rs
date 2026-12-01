@@ -154,6 +154,7 @@ pub(crate) mod death_recovery {
     pub(crate) mod run_back_to_corpse;
     pub(crate) mod spirit_heal_last_resort;
     pub(crate) mod spirit_heal_when_worthwhile;
+    pub(crate) mod struggle_ghost_hearth;
     pub(crate) mod wait_for_group_rez;
     pub(crate) mod wait_for_master_rez;
 }
@@ -294,6 +295,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         dead::record_death_time::behaviour(),
         dead::recover_from_death::behaviour(),
         death_recovery::accept_resurrect::behaviour(),
+        death_recovery::struggle_ghost_hearth::behaviour(),
         death_recovery::quiet_recovery::behaviour(),
         death_recovery::run_back_to_corpse::behaviour(),
         death_recovery::dungeon_death_order::behaviour(),

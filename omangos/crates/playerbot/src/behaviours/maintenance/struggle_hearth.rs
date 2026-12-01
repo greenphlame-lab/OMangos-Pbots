@@ -56,7 +56,7 @@ pub(crate) fn still_at_struggle_spot(
 
 /// Whether the bot should hearth out: still at the spot its struggle began, or standing in the
 /// zone it avoids after dying to players there.
-fn wants_out<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
+pub(crate) fn wants_out<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
     if ctx
         .blackboard
         .get_u32(Key::AvoidZone)

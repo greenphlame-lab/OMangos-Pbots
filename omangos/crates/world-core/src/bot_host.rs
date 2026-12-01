@@ -759,6 +759,13 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// Returns whether the bot ended up alive. upstream: `CMSG_RECLAIM_CORPSE`.
     fn bot_reclaim_corpse(&mut self, guid: u64) -> bool;
 
+    /// A ghost caught in a death loop takes its hearth home: when it carries a Hearthstone that is
+    /// ready, the stone's cooldown starts and the ghost is moved to its home bind, where it revives at
+    /// the nearest spirit healer as any ghost does. Returns whether it went. upstream: greenbots
+    /// `playerbot/silvermoon/Recovery.cpp` `[SilvermoonMarkStruggling]` (the struggling hearth), for a
+    /// bot that never lives long enough to cast it
+    fn bot_ghost_hearth(&mut self, guid: u64) -> bool;
+
     /// Accept the bot's pending resurrection offer (from a player's rez spell). Returns whether one
     /// was pending. upstream: `CMSG_RESURRECT_RESPONSE` (accept).
     fn bot_accept_resurrect(&mut self, guid: u64) -> bool;

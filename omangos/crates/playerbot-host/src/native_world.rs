@@ -574,6 +574,11 @@ impl World for NativeWorld {
         self.access_mut().bot_reclaim_corpse(bot)
     }
 
+    fn ghost_hearth(&mut self) -> bool {
+        let bot = self.bot;
+        self.access_mut().bot_ghost_hearth(bot)
+    }
+
     fn accept_resurrect(&mut self) -> bool {
         let bot = self.bot;
         self.access_mut().bot_accept_resurrect(bot)

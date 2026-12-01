@@ -560,6 +560,10 @@ Seq
     RunBackToCorpse
     DungeonDeathOrder
     Seq
+      Not
+        InInstance
+      Custom(BehaviorLeaf { label: "struggle_ghost_hearth", display_text: Some("hearthing home out of a death loop"), .. })
+    Seq
       Custom(BehaviorLeaf { label: "wild_solo", display_text: None, .. })
       Not
         InInstance

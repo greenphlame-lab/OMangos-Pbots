@@ -1763,6 +1763,30 @@ impl crate::bot_host::MapAccess for MapState {
         true
     }
 
+    fn bot_ghost_hearth(&mut self, guid: u64) -> bool {
+        /// The Hearthstone and the spell it casts.
+        const HEARTHSTONE: u32 = 6948;
+        const HEARTHSTONE_SPELL: u32 = 8690;
+        let bot = ObjectGuid::from_raw(guid);
+        let home = match self.sim.map.get(bot) {
+            Some(Entity::Player(player)) if player.is_ghost() => player.home,
+            _ => return false,
+        };
+        if self.sim.bot_item_count_in_bags(guid, HEARTHSTONE) == 0
+            || !self.spell_off_cooldown(bot, HEARTHSTONE_SPELL)
+        {
+            return false;
+        }
+        let Some(spell) = self.sim.spell_store.get(HEARTHSTONE_SPELL).cloned() else {
+            return false;
+        };
+        self.start_cast_cooldowns(bot, HEARTHSTONE_SPELL, &spell, None, Instant::now());
+        // Forget the graveyard it was released at, so its spirit-healer revive resolves the
+        // graveyard nearest home instead of walking it back to the one among the mobs.
+        self.sim.bot_mirror.graveyards.remove(&bot);
+        self.bot_teleport(guid, home.map, home.x, home.y, home.z)
+    }
+
     fn bot_reclaim_corpse(&mut self, guid: u64) -> bool {
         let bot = ObjectGuid::from_raw(guid);
         resurrect_ops::reclaim_corpse(self, bot);
