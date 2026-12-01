@@ -11,7 +11,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use super::idmap::{IdMap, Kind};
+use super::idmap::{ALL_KINDS, IdMap};
 
 /// A named group of report lines, rendered as one Markdown section.
 #[derive(Default)]
@@ -189,14 +189,7 @@ impl Report {
 
         let _ = writeln!(out);
         let _ = writeln!(out, "## Identifier map");
-        for kind in [
-            Kind::Account,
-            Kind::Character,
-            Kind::Guild,
-            Kind::Item,
-            Kind::Mail,
-            Kind::Pet,
-        ] {
+        for kind in ALL_KINDS {
             let entries = map.entries(kind);
             let _ = writeln!(out);
             let _ = writeln!(out, "### {} ({} mapped)", kind.label(), entries.len());
@@ -227,6 +220,7 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::migrate::idmap::Kind;
 
     /// An empty section must say what its emptiness means. A bare heading reads as "this was not
     /// checked", which is the opposite of what it is meant to convey.

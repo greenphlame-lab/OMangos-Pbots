@@ -69,7 +69,7 @@ minted above the target's current max. The old->new map only exists inside the r
 8. **Honor.** Verify standing/rank fields against Silvermoon's weekly honor logic (item above).
 
 ## Next steps
-1. Fork change for (1) and (5) in `omangos/tools/dbtool` (tests in upstream's style), listed in UPSTREAM.md as local changes.
+1. ~~Fork change for (1) and (5)~~ Done Dec 1: `migrate-players --include-bots` and `--id-map <file>` (dbtool tests and clippy pass).
 2. Load `Silvermoon\backups\silvermoon-characters-2026-11-30.sql.gz` and the realmd dump into the **sandbox** MariaDB
    (never the live database), then `migrate-players --dry-run` and read the report. Needs S's go-ahead: it starts the
    sandbox DB containers and builds the dbtool image.

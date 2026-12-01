@@ -127,7 +127,7 @@ async fn insert(
               failed_logins, last_ip, last_login, created_at, locked_ip, kind, mute_until, locale) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CAST($9 AS inet), CAST($10 AS timestamptz), \
                  COALESCE(CAST($11 AS timestamptz), now()), CAST($12 AS inet), \
-                 'player'::realm.account_kind, \
+                 CAST($15 AS realm.account_kind), \
                  CASE WHEN $13::bigint IS NULL THEN NULL ELSE to_timestamp($13::bigint) END, $14) \
          RETURNING id",
     )
@@ -145,15 +145,28 @@ async fn insert(
     .bind(locked_ip)
     .bind(mute_until)
     .bind(&account.locale)
+    .bind(account_kind(account.is_bot))
     .fetch_one(&mut **tx)
     .await
     .with_context(|| format!("inserting account {:?}", account.username))?;
     Ok(id)
 }
 
+/// The `realm.account.kind` a migrated account gets. Silvermoon (our fork): pool bots brought in by
+/// `--include-bots` become `'bot'`, which is what the OMaNGOS random-bot login manager selects on.
+fn account_kind(is_bot: bool) -> &'static str {
+    if is_bot { "bot" } else { "player" }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pool_bots_become_bot_accounts_and_everyone_else_stays_a_player() {
+        assert_eq!(account_kind(true), "bot");
+        assert_eq!(account_kind(false), "player");
+    }
 
     /// The single most consequential conversion in the migration: get the byte order wrong and
     /// every player's password stops working, with no error anywhere — the server simply rejects
