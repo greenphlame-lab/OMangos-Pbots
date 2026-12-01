@@ -1797,6 +1797,13 @@ fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
         );
         crate::travel::planner::clear_travel_dest(&mut bot.blackboard);
         bot.travel_target.clear();
+        // Remember where the struggle began, for the struggle hearth (`struggle_hearth.rs`).
+        let pos = bot.interface.unit_position(bot.handle);
+        bot.blackboard
+            .set(Key::StruggleStartPos, Value::Vec3(pos.x, pos.y, pos.z));
+        bot.blackboard
+            .set(Key::StruggleStartMap, Value::U32(pos.map_id));
+        bot.blackboard.clear(Key::StruggleHearthTryMs);
     }
     match bot.recovery.level_drop(now) {
         0 => bot.blackboard.clear(Key::StruggleLevelDrop),

@@ -613,6 +613,10 @@ Seq
     Noop
 == maintenance ==
 Sel
+  Seq
+    Not
+      InCombat
+    Custom(BehaviorLeaf { label: "struggle_hearth", display_text: None, .. })
   Throttle(1000ms) T45
     Seq
       Custom(BehaviorLeaf { label: "summoned_by_master_leader_or_gm", display_text: None, .. })

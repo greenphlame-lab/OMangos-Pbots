@@ -32,6 +32,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | `omangos/crates/playerbot/src/bot/recovery.rs` (added), `bot.rs`, `bot/state.rs`, `bot/tick.rs`, `engine/blackboard.rs`, `engine/bt.rs`, `engine/bt/travel_select.rs`, `behaviours/free_time/quest_hub.rs`, `playerbot-world/src/world.rs`, `playerbot-host/src/native_world.rs` (phase-c-brain) | Silvermoon Brain slice 1: death-loop / struggling recovery; struggling bots pick travel and quest spots 4 levels lower |
 | `omangos/crates/playerbot/src/behaviours/maintenance/restock_supplies.rs` (added), `behaviours.rs`, `engine/blackboard.rs`, `playerbot-world/src/{world,mock}.rs`, `playerbot-host/src/native_world.rs`, `world-core/src/{bot_host.rs,world/bot_ops.rs,world/bot_decide.rs,world/map_data_reads.rs}`, tree goldens | Silvermoon Brain slice 2: bots buy their own food and water at vendors (no free consumables) |
 | `omangos/crates/playerbot/src/behaviours/maintenance/cash_out.rs` (added), `behaviours.rs`, tree goldens | Silvermoon Brain slice 3: broke bots with broken gear sell spare loot so they can repair |
+| `omangos/crates/playerbot/src/behaviours/maintenance/struggle_hearth.rs` (added), `behaviours.rs`, `bot/tick.rs`, `engine/blackboard.rs`, tree goldens | Silvermoon recovery: a struggling bot hearths home out of its death loop |
+| `omangos/crates/playerbot-host/src/item_world.rs` | vendor-condition loader widens `conditions.type` (smallint) to int4 so it decodes (it loaded nothing) |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
