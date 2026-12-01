@@ -1,0 +1,17 @@
+# OMaNGOS client-data extractor, built and run inside Docker (sandbox: nothing runs on the Windows host).
+# Same builder image and cargo cache mounts as the upstream server Dockerfiles, so dependencies are reused.
+#   (from the repo root) docker build -f sandbox/Dockerfile.extractor -t omangos-sandbox-extractor:5f73e373 ./omangos
+#   docker run --rm --network none -v "C:\Users\pogfather\Documents\wow:/client:ro" -v "%CD%\..\data:/data" \
+#     omangos-sandbox-extractor:5f73e373 all --client /client --out /data
+# --network none: the extractor only reads the client MPQs and writes /data, so it gets no network at all.
+FROM messense/rust-musl-cross:x86_64-musl AS builder
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/src/target,sharing=locked \
+    --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
+    cargo build --release --target x86_64-unknown-linux-musl -p extractor \
+    && cp target/x86_64-unknown-linux-musl/release/extractor /extractor
+
+FROM scratch
+COPY --from=builder /extractor /extractor
+ENTRYPOINT ["/extractor"]

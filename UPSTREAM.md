@@ -1,0 +1,28 @@
+# Upstream pins
+
+| What | Source | Pinned commit | Date | Where |
+| --- | --- | --- | --- | --- |
+| OMaNGOS | https://tangled.org/carl.tngl.sh/OMaNGOS | `5f73e373406a83dc6d7374afcda120db4e7cbd59` | 2026-11-04 | `omangos/` (squashed subtree, imported Dec 1, 2026) |
+| cmangos classic-db | https://github.com/cmangos/classic-db | `13e933726f386399d9820138fbd1123e7cda86c8` | 2026-11-21 | not vendored; checkout at `Smoon Rust\classic-db` |
+
+## Why classic-db is held at 13e9337
+Newer classic-db commits add core revisions z2837/z2839 (`creature_template.immunityflags`), which the pinned OMaNGOS
+schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both together.
+
+## How the subtree was made
+`omangos/` holds the upstream tree at 5f73e373 exactly (fetched with `--depth 1` from the local checkout and added with
+`git read-tree --prefix=omangos/`), no upstream history. The import commit carries `git-subtree-dir: omangos` and
+`git-subtree-split: 5f73e373...` trailers, so `git subtree pull --prefix=omangos --squash <upstream> <commit>` works later.
+
+## Local changes inside omangos/ (keep this list complete)
+| File | Why |
+| --- | --- |
+| `omangos/utf8mb4.cnf` (added) | dbtool image needs a utf8mb4 MariaDB client config, or locale text fails as invalid UTF-8 |
+
+Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
+
+## Updating upstream (deliberate, reviewed)
+1. Pick the new commit and read its changes (upstream is unreviewed: see MIGRATION_PLAN.md section 0).
+2. `git subtree pull --prefix=omangos --squash https://tangled.org/carl.tngl.sh/OMaNGOS <commit>`
+3. Re-check the classic-db pin, rebuild sandbox images in Docker, run `just check` in a container.
+4. Update this table.
