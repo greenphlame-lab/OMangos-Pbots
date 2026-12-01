@@ -81,7 +81,8 @@ const BODY_TABARD_FIXED_LEVEL: u32 = 60;
 /// a previously-persisted cache wrong. It is folded into [`fingerprint`], so a
 /// bump forces every persisted `ai_playerbot_equip_cache` to be rebuilt on the
 /// next boot.
-pub const EQUIP_CACHE_BUILDER_VERSION: u32 = 1;
+/// Silvermoon: 2 = vendor rows carry their condition's reputation gate (item pool classifier).
+pub const EQUIP_CACHE_BUILDER_VERSION: u32 = 2;
 
 // ── Cache types ────────────────────────────────────────────────────────────
 
