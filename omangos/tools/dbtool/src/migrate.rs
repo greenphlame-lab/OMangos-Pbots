@@ -350,6 +350,10 @@ const PLAYER_TABLES: &[&str] = &[
     "vanilla.gm_ticket_comment",
     "vanilla.gm_ticket",
     "vanilla.character",
+    // Silvermoon (our fork): the random-bot event store is keyed by character guid, and the
+    // migration renumbers every guid, so rows left from an earlier run would land on unrelated
+    // characters. Emptied with the rest; the migration writes fresh `randomize` rows for its bots.
+    "vanilla.ai_playerbot_random_bots",
     "realm.character_count",
     "realm.account_banned",
     "realm.account",

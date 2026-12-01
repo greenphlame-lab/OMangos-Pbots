@@ -91,15 +91,24 @@ pub async fn migrate(
     let lines = source.query_lines(&format!(
         "SELECT {CHARACTER_COLUMNS} FROM characters WHERE guid IN ({guids}) ORDER BY guid"
     ))?;
+    let mut bot_characters: Vec<i32> = Vec::new();
     for row in Row::parse_all(&lines, CHARACTER_FIELDS)? {
         let old_guid = row.int(0)?;
-        let account = map.require(Kind::Account, row.int(1)?)?;
+        let source_account = row.int(1)?;
+        let account = map.require(Kind::Account, source_account)?;
         let home = homebinds
             .iter()
             .find(|(guid, _)| *guid == old_guid)
             .map(|(_, h)| h);
         let new_guid = insert_character(tx, &row, account, home, report).await?;
         map.insert(Kind::Character, old_guid, new_guid)?;
+        if scope
+            .accounts
+            .iter()
+            .any(|a| a.id == source_account && a.is_bot)
+        {
+            bot_characters.push(new_guid);
+        }
 
         let stable_slots = row.int(30)?;
         if stable_slots > 0 {
@@ -115,6 +124,7 @@ pub async fn migrate(
         }
     }
 
+    mark_bots_randomized(tx, &bot_characters).await?;
     dependents(source, tx, scope, plan, map, ids, report).await?;
     tracing::info!(characters = scope.characters.len(), "migrated characters");
     Ok(())
@@ -149,6 +159,32 @@ fn read_homebinds(source: &MariaDb, guids: &str) -> Result<Vec<(i64, Homebind)>>
             ))
         })
         .collect()
+}
+
+/// Silvermoon (our fork): records every migrated bot character as already randomized.
+///
+/// The random-bot manager runs one "first randomize" for any bot with no `randomize` event, and
+/// that re-rolls its level and gear (a sandbox boot took Kaaha from 1 to 60). A migrated bot is an
+/// established character that keeps its level, gear and money, so it gets the same never-expiring
+/// row (`value = 1`, `valid_in = 0`) the manager writes after its own first pass.
+async fn mark_bots_randomized(tx: &mut Transaction<'_, Postgres>, bots: &[i32]) -> Result<()> {
+    if bots.is_empty() {
+        return Ok(());
+    }
+    let guids: Vec<i64> = bots.iter().map(|&g| i64::from(g)).collect();
+    sqlx::query(
+        "INSERT INTO vanilla.ai_playerbot_random_bots \
+             (owner, bot, event, value, last_change_time, valid_in) \
+         SELECT 0, guid, 'randomize', 1, EXTRACT(EPOCH FROM now())::bigint, 0 FROM UNNEST($1::bigint[]) AS t(guid) \
+         ON CONFLICT (owner, bot, event) DO UPDATE SET \
+             value = 1, last_change_time = EXCLUDED.last_change_time, valid_in = 0",
+    )
+    .bind(&guids)
+    .execute(&mut **tx)
+    .await
+    .context("marking migrated bots as already randomized")?;
+    tracing::info!(bots = bots.len(), "marked migrated bots as randomized");
+    Ok(())
 }
 
 #[expect(clippy::too_many_lines)] // one wide INSERT; splitting it would only hide the mapping
