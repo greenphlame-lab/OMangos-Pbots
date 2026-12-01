@@ -877,30 +877,36 @@ Sel
   Seq
     Not
       InCombat
+    SettingEnabled(AutoVendor)
+    Throttle(10000ms) T88
+      Custom(BehaviorLeaf { label: "cash_out", display_text: None, .. })
+  Seq
+    Not
+      InCombat
     SettingEnabled(AutoRepair)
     Sel
       DurabilityBelow(0.3)
       LowestItemDurabilityBelow(0.1)
-    Throttle(60000ms) T88
+    Throttle(60000ms) T89
       RepairEquipment
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(5000ms) T89
+    Throttle(5000ms) T90
       BroadcastChatter
   Seq
     Not
       InCombat
-    Throttle(30000ms) T90
+    Throttle(30000ms) T91
       RandomEmote
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(20000ms) T91
+    Throttle(20000ms) T92
       GreetNearbyPlayer
   Seq
     Not
@@ -910,5 +916,5 @@ Sel
     Not
       Recovering
     Custom(BehaviorLeaf { label: "not_meeting_at_a_stone", display_text: None, .. })
-    Throttle(2000ms) T92
+    Throttle(2000ms) T93
       Follow
