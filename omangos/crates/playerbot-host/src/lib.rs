@@ -800,7 +800,14 @@ impl MapBotHost {
             // pass — or that levelled while the pass missed a spell — is whole again without waiting
             // for its next ding. Gear-free and idempotent. upstream: the `InitAvailableSpells` half
             // of `RandomPlayerbotMgr::UpdateGearSpells` (`learnClassLevelSpells(true)`).
-            state.interface.bot_learn_class_level_spells(true);
+            // Trainer spells are only handed out with `auto_learn_trainer_spells`; otherwise the bot
+            // buys them from its trainer (the `train_class` behaviour) and only the class-quest kit
+            // is topped up here.
+            if playerbot::config::get().auto_learn_trainer_spells {
+                state.interface.bot_learn_class_level_spells(true);
+            } else {
+                state.interface.bot_learn_class_quest_spells();
+            }
         }
         // NOTE: no factory pass here. Randomization is owned solely by the random-bot manager,
         // which gates it on the durable `randomize` row in `ai_playerbot_random_bots` (absent/expired

@@ -1297,6 +1297,19 @@ pub trait World: Send {
         None
     }
 
+    /// The nearest living trainer of the bot's own class within `range`, if any.
+    fn class_trainer_near(&self, _range: f32) -> Option<UnitHandle> {
+        None
+    }
+
+    /// Buy, from the class or profession trainer `trainer` (within interaction range), every spell
+    /// the bot can learn and pay for while keeping `reserve` copper: damage spells first, then heals,
+    /// then the rest; never a new primary profession. The bot pays the trainer's price for each. Returns the copper spent where the host
+    /// applies it at once, `0` where it is queued.
+    fn train_at(&mut self, _trainer: UnitHandle, _reserve: u32) -> u32 {
+        0
+    }
+
     /// True when the bot's shared potion item cooldown (category 4) is
     /// ready. Cheap gate to run before `UseBuffPotion` action leaves
     /// enter the cast path. Defaults to `true` so stubs don't block
@@ -1628,6 +1641,9 @@ pub trait World: Send {
     /// Teach the bot a spell (`Player::learnSpell` with `dependent=false`).
     /// Used by the factory mount / spell initialization steps.
     fn bot_learn_spell(&mut self, _spell_id: u32) {}
+
+    /// Teach the bot only its class quests' reward spells, not the trainer spells it pays for.
+    fn bot_learn_class_quest_spells(&mut self) {}
 
     /// Remove a learned spell (`Player::removeSpell`). Used by RTSC
     /// `rtsc reset` to unlearn Aedm (spell 30758); mirrors PlayerBots

@@ -416,13 +416,15 @@ fn do_chore_action<W: World + 'static>(
             ctx.interface.bank_deposit();
         }
         ChoreKind::Trainer => {
-            // Face the trainer, then cheat-learn every profession recipe the bot now qualifies for
-            // (free — no cost/purchase). A bot that levelled its skill since the last visit picks up
-            // the newly-available recipes; `learn_trainer_recipes` no-ops when there's nothing new.
+            // Face the trainer, then buy what it teaches that the bot can afford (keeping its repair
+            // money): class spells at its class trainer, new recipes and ranks of professions it
+            // already has at a profession trainer. Nothing is learned for free.
+            // upstream: greenbots `playerbot/strategy/actions/TrainerAction.cpp` `[TrainerAction::Learn]`
             if let Some(npc) = npc {
                 ctx.interface.interact_npc(npc);
+                let reserve = ctx.interface.bot_max_repair_cost();
+                ctx.interface.train_at(npc, reserve);
             }
-            ctx.interface.learn_trainer_recipes();
         }
         ChoreKind::Mailbox => {
             // Collect every mail attachment. The mailbox is a gameobject, so there's no NPC to

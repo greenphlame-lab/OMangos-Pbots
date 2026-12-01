@@ -1168,7 +1168,9 @@ pub struct Quests {
     pub auto_train_spells: String,
     /// Auto-pick talents mode (`auto_pick_talents`).
     pub auto_pick_talents: String,
-    /// Auto-learn trainer spells (`auto_learn_trainer_spells`).
+    /// Hand bots their class-trainer spells for free when they level up and log in. Off (the
+    /// default), a bot buys them from a class trainer of its own when it passes one, paying the
+    /// trainer's price; the class-quest spells are handed out either way.
     pub auto_learn_trainer_spells: bool,
     /// Auto-learn quest-reward spells (`auto_learn_quest_spells`).
     pub auto_learn_quest_spells: bool,

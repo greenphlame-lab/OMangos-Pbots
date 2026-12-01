@@ -926,6 +926,15 @@ impl crate::bot_host::MapAccess for MapState {
         true
     }
 
+    fn bot_train_at(&mut self, guid: u64, trainer: u64, reserve: u32) -> u32 {
+        super::trainer_ops::bot_train_at(
+            self,
+            ObjectGuid::from_raw(guid),
+            ObjectGuid::from_raw(trainer),
+            reserve,
+        )
+    }
+
     fn bot_sell_multiplier(&mut self, guid: u64) -> u32 {
         /// Re-roll the multiplier on a random 2h–48h TTL. upstream defaults: Min/Max
         /// `RandomBotsPriceChangeInterval` = 7200 / 172800 seconds.
@@ -3507,6 +3516,11 @@ impl crate::bot_host::MapAccess for MapState {
     }
 
     /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
+    fn bot_class_trainer_near(&self, guid: u64, range: f32) -> Option<u64> {
+        self.sim.bot_class_trainer_near(guid, range)
+    }
+
+    /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
     fn bot_food_drink_count(&self, guid: u64, category: u32) -> u32 {
         self.sim.bot_food_drink_count(guid, category)
     }
@@ -4071,83 +4085,11 @@ impl crate::bot_host::MapAccess for MapState {
     }
 
     fn bot_learn_class_level_spells(&mut self, guid: u64, include_quest_rewards: bool) {
-        let player_guid = ObjectGuid::from_raw(guid);
-        let Some(Entity::Player(player)) = self.sim.map.get(player_guid) else {
-            return;
-        };
-        let (class, race, level) = (player.class, player.race, player.level);
-        let (class_i, level_i) = (i16::from(class), i16::from(level));
-        let pool = self.sim.pool.clone();
-        // Class-trainer spells available at the bot's level (template-keyed preferred, else the
-        // trainer's own entry rows). A trainer entry is often a "Learn X" spell whose `LEARN_SPELL`
-        // effect (36) grants the real ability — so resolve each to the spell it actually TEACHES
-        // (`effecttriggerspellN`), falling back to the entry itself when it isn't a learn-spell.
-        // Learning the raw teacher id instead left bots knowing "Learn Bloodrage" but not Bloodrage
-        // (its whole trainer kit missing). upstream: `learnClassLevelSpells` learns
-        // `TrainerSpell.learnedSpell`, the loader's resolved taught spell — mirrors the tradeskill
-        // path's `resolve_taught_recipes`.
-        let trainer_sql = "SELECT DISTINCT (CASE \
-              WHEN st.effect1 = 36 AND st.effecttriggerspell1 <> 0 THEN st.effecttriggerspell1 \
-              WHEN st.effect2 = 36 AND st.effecttriggerspell2 <> 0 THEN st.effecttriggerspell2 \
-              WHEN st.effect3 = 36 AND st.effecttriggerspell3 <> 0 THEN st.effecttriggerspell3 \
-              ELSE t.spell END)::int AS spell \
-            FROM ( \
-            SELECT tt.spell, tt.reqlevel FROM vanilla.npc_trainer_template tt \
-              JOIN plugins.creature_template_all c ON c.trainertemplateid = tt.entry \
-              WHERE c.trainertype = 0 AND c.trainerclass = $1 AND c.trainertemplateid <> 0 \
-            UNION ALL \
-            SELECT nt.spell, nt.reqlevel FROM vanilla.npc_trainer nt \
-              JOIN plugins.creature_template_all c ON c.entry = nt.entry \
-              WHERE c.trainertype = 0 AND c.trainerclass = $1 AND c.trainertemplateid = 0 \
-            ) t JOIN vanilla.spell_template st ON st.id = t.spell WHERE t.reqlevel <= $2";
-        let trainer: Vec<i32> = block_on_in_place(async {
-            sqlx::query_scalar::<_, i32>(trainer_sql)
-                .bind(class_i)
-                .bind(level_i)
-                .fetch_all(&pool)
-                .await
-        })
-        .unwrap_or_else(|err| {
-            tracing::error!(?err, guid, "loading class trainer spells");
-            Vec::new()
-        });
-        // Class-quest reward spells the bot qualifies for (the C++ "convenience" set);
-        // `include_quest_rewards` admits the level-60+ ones. Only `RewSpellCast` counts here (the
-        // spell the quest CASTS on the player), and that spell is a "Teach X" wrapper whose
-        // `SPELL_EFFECT_LEARN_SPELL` effects carry the real abilities — so resolve it, never learn
-        // the wrapper itself. Learning the wrapper id is how every warlock bot came to know "Teach
-        // Summon Imp" (7763) but not Summon Imp (688), and why no bot of any class had its quest
-        // kit (Voidwalker, Defensive Stance, Tame Beast, Bear Form, the first totems, Poisons).
-        let class_bit = 1_i32 << u32::from(class.saturating_sub(1));
-        let race_bit = 1_i32 << u32::from(race.saturating_sub(1));
-        let quest_sql = "SELECT rewspellcast FROM vanilla.quest_template \
-            WHERE rewspellcast <> 0 \
-              AND requiredclasses <> 0 AND (requiredclasses & $1) <> 0 \
-              AND (requiredraces = 0 OR (requiredraces & $2) <> 0) \
-              AND minlevel <= $3 AND ($4 OR minlevel < 60)";
-        let quest: Vec<i32> = block_on_in_place(async {
-            sqlx::query_scalar::<_, i32>(quest_sql)
-                .bind(class_bit)
-                .bind(race_bit)
-                .bind(level_i)
-                .bind(include_quest_rewards)
-                .fetch_all(&pool)
-                .await
-        })
-        .unwrap_or_else(|err| {
-            tracing::error!(?err, guid, "loading class quest-reward spells");
-            Vec::new()
-        });
-        for spell in trainer {
-            self.learn_spell(player_guid, u32::try_from(spell).unwrap_or(0));
-        }
-        for reward_cast in quest {
-            let taught = self
-                .quest_reward_taught_spells(player_guid, u32::try_from(reward_cast).unwrap_or(0));
-            for spell in taught {
-                self.learn_spell(player_guid, spell);
-            }
-        }
+        self.learn_class_kit(guid, true, include_quest_rewards);
+    }
+
+    fn bot_learn_class_quest_spells(&mut self, guid: u64) {
+        self.learn_class_kit(guid, false, true);
     }
 
     fn bot_learn_tradeskill_recipes(&mut self, guid: u64) {
@@ -6936,5 +6878,100 @@ mod quest_reward_spell_tests {
                 .quest_reward_taught_spells(bot, 12509)
                 .is_empty()
         );
+    }
+}
+
+impl MapState {
+    /// Teach the bot its class kit: the class-trainer spells its level allows (when `trainer`) and
+    /// the class quests' reward spells. Silvermoon bots pay their trainers, so the free level-up and
+    /// login passes run with `trainer` off and only the quest kit is handed out.
+    /// upstream: `PlayerbotFactory::InitAvailableSpells` (`learnClassLevelSpells`)
+    pub(super) fn learn_class_kit(
+        &mut self,
+        guid: u64,
+        trainer: bool,
+        include_quest_rewards: bool,
+    ) {
+        let player_guid = ObjectGuid::from_raw(guid);
+        let Some(Entity::Player(player)) = self.sim.map.get(player_guid) else {
+            return;
+        };
+        let (class, race, level) = (player.class, player.race, player.level);
+        let (class_i, level_i) = (i16::from(class), i16::from(level));
+        let pool = self.sim.pool.clone();
+        // Class-trainer spells available at the bot's level (template-keyed preferred, else the
+        // trainer's own entry rows). A trainer entry is often a "Learn X" spell whose `LEARN_SPELL`
+        // effect (36) grants the real ability — so resolve each to the spell it actually TEACHES
+        // (`effecttriggerspellN`), falling back to the entry itself when it isn't a learn-spell.
+        // Learning the raw teacher id instead left bots knowing "Learn Bloodrage" but not Bloodrage
+        // (its whole trainer kit missing). upstream: `learnClassLevelSpells` learns
+        // `TrainerSpell.learnedSpell`, the loader's resolved taught spell — mirrors the tradeskill
+        // path's `resolve_taught_recipes`.
+        let trainer_sql = "SELECT DISTINCT (CASE \
+              WHEN st.effect1 = 36 AND st.effecttriggerspell1 <> 0 THEN st.effecttriggerspell1 \
+              WHEN st.effect2 = 36 AND st.effecttriggerspell2 <> 0 THEN st.effecttriggerspell2 \
+              WHEN st.effect3 = 36 AND st.effecttriggerspell3 <> 0 THEN st.effecttriggerspell3 \
+              ELSE t.spell END)::int AS spell \
+            FROM ( \
+            SELECT tt.spell, tt.reqlevel FROM vanilla.npc_trainer_template tt \
+              JOIN plugins.creature_template_all c ON c.trainertemplateid = tt.entry \
+              WHERE c.trainertype = 0 AND c.trainerclass = $1 AND c.trainertemplateid <> 0 \
+            UNION ALL \
+            SELECT nt.spell, nt.reqlevel FROM vanilla.npc_trainer nt \
+              JOIN plugins.creature_template_all c ON c.entry = nt.entry \
+              WHERE c.trainertype = 0 AND c.trainerclass = $1 AND c.trainertemplateid = 0 \
+            ) t JOIN vanilla.spell_template st ON st.id = t.spell WHERE t.reqlevel <= $2";
+        let trainer: Vec<i32> = if trainer {
+            block_on_in_place(async {
+                sqlx::query_scalar::<_, i32>(trainer_sql)
+                    .bind(class_i)
+                    .bind(level_i)
+                    .fetch_all(&pool)
+                    .await
+            })
+            .unwrap_or_else(|err| {
+                tracing::error!(?err, guid, "loading class trainer spells");
+                Vec::new()
+            })
+        } else {
+            Vec::new()
+        };
+        // Class-quest reward spells the bot qualifies for (the C++ "convenience" set);
+        // `include_quest_rewards` admits the level-60+ ones. Only `RewSpellCast` counts here (the
+        // spell the quest CASTS on the player), and that spell is a "Teach X" wrapper whose
+        // `SPELL_EFFECT_LEARN_SPELL` effects carry the real abilities — so resolve it, never learn
+        // the wrapper itself. Learning the wrapper id is how every warlock bot came to know "Teach
+        // Summon Imp" (7763) but not Summon Imp (688), and why no bot of any class had its quest
+        // kit (Voidwalker, Defensive Stance, Tame Beast, Bear Form, the first totems, Poisons).
+        let class_bit = 1_i32 << u32::from(class.saturating_sub(1));
+        let race_bit = 1_i32 << u32::from(race.saturating_sub(1));
+        let quest_sql = "SELECT rewspellcast FROM vanilla.quest_template \
+            WHERE rewspellcast <> 0 \
+              AND requiredclasses <> 0 AND (requiredclasses & $1) <> 0 \
+              AND (requiredraces = 0 OR (requiredraces & $2) <> 0) \
+              AND minlevel <= $3 AND ($4 OR minlevel < 60)";
+        let quest: Vec<i32> = block_on_in_place(async {
+            sqlx::query_scalar::<_, i32>(quest_sql)
+                .bind(class_bit)
+                .bind(race_bit)
+                .bind(level_i)
+                .bind(include_quest_rewards)
+                .fetch_all(&pool)
+                .await
+        })
+        .unwrap_or_else(|err| {
+            tracing::error!(?err, guid, "loading class quest-reward spells");
+            Vec::new()
+        });
+        for spell in trainer {
+            self.learn_spell(player_guid, u32::try_from(spell).unwrap_or(0));
+        }
+        for reward_cast in quest {
+            let taught = self
+                .quest_reward_taught_spells(player_guid, u32::try_from(reward_cast).unwrap_or(0));
+            for spell in taught {
+                self.learn_spell(player_guid, spell);
+            }
+        }
     }
 }

@@ -1249,6 +1249,15 @@ impl World for NativeWorld {
             .bot_vendor_food_drink(self.bot, vendor, category)
     }
 
+    fn class_trainer_near(&self, range: f32) -> Option<UnitHandle> {
+        self.access().bot_class_trainer_near(self.bot, range)
+    }
+
+    fn train_at(&mut self, trainer: UnitHandle, reserve: u32) -> u32 {
+        let bot = self.bot;
+        self.access_mut().bot_train_at(bot, trainer, reserve)
+    }
+
     fn find_potion_in_bags(&self, category: u8) -> ItemId {
         ItemId(self.access().bot_find_potion_in_bags(self.bot, category))
     }
@@ -2641,6 +2650,11 @@ impl World for NativeWorld {
         let bot = self.bot;
         self.access_mut()
             .bot_learn_class_level_spells(bot, include_quest_rewards);
+    }
+
+    fn bot_learn_class_quest_spells(&mut self) {
+        let bot = self.bot;
+        self.access_mut().bot_learn_class_quest_spells(bot);
     }
 
     fn bot_reset_spells(&mut self) {
