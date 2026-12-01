@@ -29,6 +29,7 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | `omangos/crates/playerbot-host/src/item_world.rs`, `omangos/crates/playerbot/src/itempool/equip_cache.rs` | item pool reads each vendor row's condition as a reputation gate (quartermaster PvP/rep rewards like Sentinel's Medallion were handed to every bot); equip cache builder version 2 |
 | `omangos/crates/playerbot/src/config/toml.rs`, `factory.rs`, `bot/tick.rs`, `random_mgr/{process,update_loop}.rs`, `playerbot-host/src/lib.rs`, `docs/config/world.example.toml` | no free items: the `item` cheat is off by default, and the login gear fill, the ammo restock and the first-login re-roll need it; the free login repair needs the `repair` cheat |
 | `omangos/crates/playerbot-host/src/item_world.rs`, `omangos/crates/playerbot/src/itempool/equip_cache.rs` | item pool drop sources only count creatures with a non-event spawn (Scorn's Icy Choker came from the Scourge Invasion boss); equip cache builder version 3 |
+| `omangos/crates/playerbot/src/bot/recovery.rs` (added), `bot.rs`, `bot/state.rs`, `bot/tick.rs`, `engine/blackboard.rs`, `engine/bt.rs`, `engine/bt/travel_select.rs`, `behaviours/free_time/quest_hub.rs`, `playerbot-world/src/world.rs`, `playerbot-host/src/native_world.rs` (phase-c-brain) | Silvermoon Brain slice 1: death-loop / struggling recovery; struggling bots pick travel and quest spots 4 levels lower |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 

@@ -314,6 +314,9 @@ pub struct BotState<W: World + 'static> {
     /// Travel target — per-bot destination lifecycle (`PlayerBots` `TravelTarget`).
     pub travel_target: TravelTarget,
 
+    /// Silvermoon: death-loop / struggling bookkeeping (see [`crate::bot::recovery`]).
+    pub recovery: crate::bot::recovery::RecoveryState,
+
     // ── Throttle timestamps ──────────────────────────────────────────────
     pub last_attackers_refresh_ms: u64,
     pub last_nearby_refresh_ms: u64,
@@ -440,6 +443,7 @@ impl<W: World + 'static> BotState<W> {
             settings,
             pending_commands: Mutex::new(VecDeque::new()),
             travel_target: TravelTarget::default(),
+            recovery: crate::bot::recovery::RecoveryState::default(),
             last_attackers_refresh_ms: 0,
             last_nearby_refresh_ms: 0,
             last_inventory_version: 0,

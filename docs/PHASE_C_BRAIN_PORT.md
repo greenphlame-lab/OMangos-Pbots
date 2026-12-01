@@ -1,0 +1,71 @@
+# Phase C: porting the Silvermoon Brain to OMaNGOS
+
+Source: `greenphlame-lab/Greenbots`, branch `silvermoon` (1.8.28, commit 2893b91), about 16,450 lines in
+`playerbot/silvermoon/` and `playerbot/strategy/silvermoon/`, plus hooks in `RandomPlayerbotMgr.cpp`,
+`PlayerbotFactory.cpp`, `TravelMgr.cpp` and `TravelNode.cpp`. Target: `omangos/crates/playerbot*`.
+
+## How the two engines line up
+
+| Silvermoon (cmangos playerbots) | OMaNGOS (Rust) |
+| --- | --- |
+| Strategies + triggers + actions (`SilvermoonBrainStrategy`, `SurviveStrategy`) | Behaviour modules in priority trees (`playerbot/src/behaviours/<tree>/`, registry in `behaviours.rs`, design D31) |
+| `RandomPlayerbotMgr::SilvermoonUpdate` / `SilvermoonProcessBot` / `SilvermoonFastProcessBot` (manager-thread ticks over every bot) | The random-bot manager (`playerbot/src/random_mgr/`, host in `playerbot-host/src/random_mgr_world.rs`) and per-bot `maintenance/` behaviours |
+| AI values (`ItemUsageValue`, travel targets) | Blackboard + world view (`engine/blackboard.rs`, `engine/world_view.rs`), bot purpose (`bot/purpose`) |
+| `TravelMgr` / `TravelNode` destinations | Travel planner (`playerbot-host/src/travel.rs`, world-core `bot_travel*`) and the quest index behind `free_time/quest_hub.rs` |
+| Reads/writes through the core (`Player*`, `sObjectMgr`) | The `MapAccess` / `PlayerbotWorld` traits (`world-core/src/bot_host.rs`, `playerbot-world`), decided in parallel off a `&MapData` snapshot and applied as intents |
+| `characters.silvermoon_*` tables | A new `silvermoon` Postgres schema (migrated with the id map, see Phase B) |
+| SQL telemetry (`silvermoon_decisions`, `deaths`, `perf`) | Engine hooks still to add; the bot-debug decision trace is the natural source |
+
+Rule for every port: the bot only does what a player could (no free money or items, see the economy rules in project memory),
+it goes through the `MapAccess` seam rather than reaching into world state, and each system gets a test in upstream's style.
+
+## Systems, in porting order
+
+Status: ☐ not started · ◐ in progress · ☑ ported and measured against old Silvermoon.
+
+### 1. Survival and recovery (first: it's the measured gap on the new server)
+On Dec 1 the stock AI ran at about 1,720 deaths an hour with 800 bots (old bar under 1,700), one level 14 bot died 108 times in
+30 minutes in the Badlands, and 10.5% of level 15+ bots sat in starter zones (bar under 5%).
+
+| System | Silvermoon source | OMaNGOS counterpart | Gap |
+| --- | --- | --- | --- |
+| ◐ Death loop rescue (5 deaths in an hour, or 3 while losing money → struggling for 2h) | `Recovery.cpp` `SilvermoonRecoveryTick`, `SilvermoonMarkStruggling` | `bot/recovery.rs` (ticked from `bot/tick.rs`) | Struggling state ported; travel leg dropped when a struggle starts. Hearth home deferred until PvP death data exists. Not measured yet |
+| ◐ Zone fit (bot level vs zone level, struggle level drop) | `RelocateGoal.cpp`, `Hubs.cpp`, `SilvermoonStruggleLevelDrop` | `travel_select.rs` `level_fit_travel_dests`, `quest_hub.rs`, `World::find_travel_dests_at_level` | 4-level struggle drop ported; the stock travel index already fits level. Hub table not ported |
+| ☐ Cash-out when broke with broken gear | `SilvermoonCashOut`, `SilvermoonBagSellValue` | `maintenance/sell_to_vendor.rs` (greys/whites only) | No cash-out mode |
+| ☐ Ground guard, disengage, ghost rescue, fall-through rescue | `SilvermoonGroundGuard`, `SilvermoonDisengage`, `SilvermoonGhostRescue` | `step_out_of_collision.rs`, death recovery | Partial |
+| ☐ Food and water restock | `SilvermoonBuySupplies` | `use_consumables.rs` | No buying |
+| ☐ World PvP avoidance (2 PvP deaths in a zone in 30 min → avoid 1h) | `SilvermoonZoneSafeFor` + deaths table | none | Missing |
+
+### 2. Economy
+| System | Silvermoon source | OMaNGOS counterpart |
+| --- | --- | --- |
+| ☐ Sell in passing, junk trips, grey handling | `SilvermoonSellInPassing` | `sell_to_vendor.rs`, `destroy_junk.rs` |
+| ☐ AH posting and pricing (1.8.25 rules), unsold tagging, trader | `SilvermoonTraderTick`, `SilvermoonTagUnsold` | AH bot (`random_mgr/ahbot`), off by default |
+| ☐ Gear budget, vendor gear (white/vendor level only), weapon upgrade, bags | `SilvermoonVendorGear`, `SilvermoonWeaponUpgrade`, `SilvermoonBuyBag` | item pool (`itempool/`) |
+| ☐ Repair rules and weapon trips | `SilvermoonRepairNearby` | `maintenance/repair.rs` |
+| ☐ Mail in passing | `SilvermoonMailInPassing` | `return_mail.rs` |
+| ☐ Training (bots pay trainers, max 1 trip/h, 2/level) | `SilvermoonTrainNearby` | factory learn spells |
+| ☐ Hourly ledger | `silvermoon_ledger` | none |
+
+### 3. Professions
+☐ Learn/gather orders, craft pass (`SilvermoonCraftPass`), master crafters, gathering milestones, station walking. Source:
+`Professions.cpp`, `SilvermoonMgr.cpp`. Counterpart: `gather_nodes.rs`, factory trade skills.
+
+### 4. The goal brain
+☐ Goal scorer (`GoalScorer.cpp`: XP per minute × risk × variety), crowd counts (`Crowd.cpp`), quest index (`QuestIndex.cpp`),
+hubs and bot memory (`Hubs.cpp`), choose / recheck / request goal actions, quest-first priority, quest items on targets
+(`QuestItems.cpp`), stale quest drop. Counterpart: bot purpose + `quest_hub.rs` + travel index.
+
+### 5. Your characters
+☐ Auto mode, policies (`Policies.cpp`), action queue (`ActionQueue.cpp`), mercenaries (`Mercenary.cpp`), always-online
+alts, own-character idle watch, away log and market messages.
+
+### 6. Dungeons
+☐ `.rndbot dungeon` parties, commitment, boss routes, LFG.
+
+### 7. Addon protocol
+☐ Server side of every SilvermoonBrain.lua message (SMPROF, SMGO and the rest), so the addon works unchanged.
+
+## Measuring
+Every ported system is compared with old Silvermoon's numbers on the running server (deaths/h, starter-zone share, gold
+median and ledger, trips). Results go in `PORTING_STATUS.md`.

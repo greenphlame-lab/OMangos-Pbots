@@ -160,6 +160,11 @@ pub enum Key {
     // memory values.
     LastXpChangeMs,    // u64
     LastHonorChangeMs, // u64
+    // Silvermoon recovery: how many levels below its own the travel chooser should aim while the bot
+    // is "struggling" (a death loop, or dying while losing money). Unset when not struggling. Written
+    // each tick from `bot::recovery::RecoveryState::level_drop`.
+    // upstream: greenbots playerbot/silvermoon/Recovery.cpp [SilvermoonRecoveryTick]
+    StruggleLevelDrop, // u32
 
     // ── Guild meeting (GuildMeetingTrigger / "guild meeting" travel) ──
     // Cached parse of the guild MOTD's `Meeting: <loc> <start> <end>`, refreshed every 60s (the
@@ -374,6 +379,7 @@ impl Key {
         Key::LastHonorKills,
         Key::LastXpChangeMs,
         Key::LastHonorChangeMs,
+        Key::StruggleLevelDrop,
         Key::GuildMeetingEndSecs,
         Key::GuildMeetingMap,
         Key::GuildMeetingPos,

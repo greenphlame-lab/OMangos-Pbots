@@ -133,9 +133,7 @@ fn try_select_travel_dest<W: World + 'static>(
     } else {
         5
     };
-    let dests = ctx
-        .interface
-        .find_travel_dests(purpose.bits(), max_range, query);
+    let dests = level_fit_travel_dests(ctx, purpose.bits(), max_range, query);
     // A quest-objective need (a bot holding quests) goes to ITS quests' objectives; a travel leg
     // to a new questing area (design D23) takes any quest spot the index offers it.
     let own_quests: Vec<u32> = match quests {
@@ -703,6 +701,32 @@ pub(crate) fn tick_apply_world_buffs<W: World + 'static>(ctx: &mut TickContext<'
         ctx.interface.add_aura(spell_id);
     }
     BtResult::Success
+}
+
+/// Travel destinations fitted to the bot's level, or — while Silvermoon recovery has flagged it as
+/// struggling (`Key::StruggleLevelDrop`) — to a level that many below its own, so a bot in a death
+/// loop heads for an easier area instead of back into the one killing it.
+/// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonRecoveryTick]`
+pub(crate) fn level_fit_travel_dests<W: World + 'static>(
+    ctx: &TickContext<'_, W>,
+    purpose_flags: u32,
+    max_range: f32,
+    max_results: u32,
+) -> playerbot_world::TravelDestList {
+    match ctx
+        .blackboard
+        .get_u32(crate::engine::blackboard::Key::StruggleLevelDrop)
+    {
+        Some(drop) if drop > 0 => {
+            let drop = u8::try_from(drop).unwrap_or(u8::MAX);
+            let level = ctx.self_level().saturating_sub(drop).max(1);
+            ctx.interface
+                .find_travel_dests_at_level(purpose_flags, max_range, max_results, level)
+        }
+        _ => ctx
+            .interface
+            .find_travel_dests(purpose_flags, max_range, max_results),
+    }
 }
 
 #[cfg(test)]

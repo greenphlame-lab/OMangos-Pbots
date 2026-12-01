@@ -243,7 +243,8 @@ fn choose_spot<W: World + 'static>(ctx: &mut TickContext<'_, W>, now: u64) -> bo
     let cfg = &crate::config::get().wild;
     let me = ctx.self_pos();
     let last = ctx.blackboard.get_vec3(Key::QuestHubLastSpot);
-    let dests = ctx.interface.find_travel_dests(
+    let dests = crate::engine::bt::travel_select::level_fit_travel_dests(
+        ctx,
         (TravelPurpose::QUEST_ALL_OBJ | TravelPurpose::QUEST_GIVER).bits(),
         cfg.quest_hub_range,
         SPOT_QUERY,

@@ -12,6 +12,7 @@ pub mod lod;
 pub mod policy;
 pub mod population;
 pub mod purpose;
+pub mod recovery;
 pub mod settings;
 pub mod state;
 pub mod tick;
