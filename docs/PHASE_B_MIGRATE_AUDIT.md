@@ -74,3 +74,13 @@ minted above the target's current max. The old->new map only exists inside the r
    (never the live database), then `migrate-players --dry-run` and read the report. Needs S's go-ahead: it starts the
    sandbox DB containers and builds the dbtool image.
 3. Verification script: per-character counts and checksums (items, money, skills, quests, mail), source vs target.
+
+## Dry run results (Dec 1, 2026, Nov 30 dumps, sandbox MariaDB `smoon_characters` / `smoon_realmd`)
+- Source rows: characters 1,859, item_instance 59,174, mail 246, guild 74, auction 448, realmd accounts 205.
+- `--dry-run --include-bots`: 201 of 205 accounts in scope (200 RNDBOT accounts as bots, plus S's account `POG`,
+  id 205, arriving with security_level 3); 1,859 of 1,859 characters. Pre-flight passed in 1.3 s.
+  ContentDrift 0, Unrepresentable 0, Notes 0.
+- Without `--truncate` it would evict 110: the sandbox's 100 generated `rndbot0..99` accounts (their usernames collide
+  with the incoming RNDBOT accounts) and 10 generated bot characters whose names collide.
+- With `--truncate`: no evictions (everything in the target is cleared first, including the throwaway SANDBOXGM).
+- A dry run stops after pre-flight, so the write path (stages 3-11) and reconciliation are not exercised yet.
