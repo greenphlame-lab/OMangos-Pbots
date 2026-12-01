@@ -1281,6 +1281,17 @@ pub trait World: Send {
         ItemId(0)
     }
 
+    /// How many food (`category == 11`) or drink (`category == 59`) items the bot carries.
+    fn food_drink_count(&self, _category: u32) -> u32 {
+        0
+    }
+
+    /// The food or drink `vendor` sells that suits the bot, as `(item, buy_count, buy_price)` per
+    /// purchase click: unlimited and unconditional rows only, the best tier the bot's level allows.
+    fn vendor_food_drink(&self, _vendor: UnitHandle, _category: u32) -> Option<(u32, u32, u32)> {
+        None
+    }
+
     /// True when the bot's shared potion item cooldown (category 4) is
     /// ready. Cheap gate to run before `UseBuffPotion` action leaves
     /// enter the cast path. Defaults to `true` so stubs don't block

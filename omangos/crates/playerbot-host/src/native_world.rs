@@ -1236,6 +1236,15 @@ impl World for NativeWorld {
         ItemId(self.access().bot_find_food_drink(self.bot, category))
     }
 
+    fn food_drink_count(&self, category: u32) -> u32 {
+        self.access().bot_food_drink_count(self.bot, category)
+    }
+
+    fn vendor_food_drink(&self, vendor: UnitHandle, category: u32) -> Option<(u32, u32, u32)> {
+        self.access()
+            .bot_vendor_food_drink(self.bot, vendor, category)
+    }
+
     fn find_potion_in_bags(&self, category: u8) -> ItemId {
         ItemId(self.access().bot_find_potion_in_bags(self.bot, category))
     }

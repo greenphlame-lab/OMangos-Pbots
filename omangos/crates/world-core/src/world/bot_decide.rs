@@ -1036,6 +1036,17 @@ impl MapAccess for DecideAccess<'_> {
     fn bot_find_food_drink(&self, guid: u64, category: u32) -> u32 {
         self.md.bot_find_food_drink(guid, category)
     }
+    fn bot_food_drink_count(&self, guid: u64, category: u32) -> u32 {
+        self.md.bot_food_drink_count(guid, category)
+    }
+    fn bot_vendor_food_drink(
+        &self,
+        guid: u64,
+        vendor: u64,
+        category: u32,
+    ) -> Option<(u32, u32, u32)> {
+        self.md.bot_vendor_food_drink(guid, vendor, category)
+    }
     fn bot_lootable_corpses_near(&self, guid: u64, range: f32) -> Vec<u64> {
         self.md.bot_lootable_corpses_near(guid, range)
     }

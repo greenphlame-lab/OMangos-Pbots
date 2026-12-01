@@ -195,6 +195,7 @@ pub(crate) mod maintenance {
     pub(crate) mod rebind_hearthstone;
     pub(crate) mod repair;
     pub(crate) mod restock_ammo;
+    pub(crate) mod restock_supplies;
     pub(crate) mod return_mail;
     pub(crate) mod reveal_gathering_node;
     pub(crate) mod rogue_poisons;
@@ -340,6 +341,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::mount_up::behaviour(),
         maintenance::sell_to_vendor::behaviour(),
         maintenance::restock_ammo::behaviour(),
+        maintenance::restock_supplies::behaviour(),
         maintenance::destroy_junk::behaviour(),
         maintenance::repair::behaviour(),
         maintenance::general_chatter::behaviour(),

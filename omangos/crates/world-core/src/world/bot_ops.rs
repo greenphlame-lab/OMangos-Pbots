@@ -3502,6 +3502,21 @@ impl crate::bot_host::MapAccess for MapState {
     }
 
     /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
+    fn bot_food_drink_count(&self, guid: u64, category: u32) -> u32 {
+        self.sim.bot_food_drink_count(guid, category)
+    }
+
+    /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
+    fn bot_vendor_food_drink(
+        &self,
+        guid: u64,
+        vendor: u64,
+        category: u32,
+    ) -> Option<(u32, u32, u32)> {
+        self.sim.bot_vendor_food_drink(guid, vendor, category)
+    }
+
+    /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
     fn bot_mail_summary(&self, guid: u64) -> (u32, u32, u32, u32) {
         self.sim.bot_mail_summary(guid)
     }

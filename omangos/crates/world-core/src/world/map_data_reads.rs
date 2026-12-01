@@ -2480,6 +2480,73 @@ impl MapData {
         found.sort_by(|a, b| a.1.total_cmp(&b.1));
         found.into_iter().map(|(guid, _)| guid).collect()
     }
+    /// The food/drink spell category of item `entry` — the on-use slot's category override, else the
+    /// spell's own — or `0` when the item has no on-use spell.
+    fn item_food_drink_category(&self, entry: u32) -> u32 {
+        let Some(on_use) = self
+            .item_store
+            .get(entry)
+            .and_then(|item_use| item_use.spells.first())
+        else {
+            return 0;
+        };
+        if on_use.category != 0 {
+            return on_use.category;
+        }
+        self.spell_store
+            .get(on_use.spell)
+            .map_or(0, |template| template.category)
+    }
+    /// How many food (`category == 11`) or drink (`category == 59`) items the bot carries in all.
+    /// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonSupplies]`
+    pub(crate) fn bot_food_drink_count(&self, guid: u64, category: u32) -> u32 {
+        let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
+            return 0;
+        };
+        player
+            .items
+            .iter()
+            .filter(|item| self.item_food_drink_category(item.entry) == category)
+            .map(|item| item.count)
+            .sum()
+    }
+    /// The food (`category == 11`) or drink (`category == 59`) vendor `vendor` sells that suits the
+    /// bot, as `(item, buy_count, buy_price)`: an unlimited, unconditional row with a price whose
+    /// required level the bot meets; the highest required level wins, then the cheapest. `None` when
+    /// the vendor sells none (or is not a creature on this map).
+    /// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonBuySupplies]`
+    pub(crate) fn bot_vendor_food_drink(
+        &self,
+        guid: u64,
+        vendor: u64,
+        category: u32,
+    ) -> Option<(u32, u32, u32)> {
+        let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
+            return None;
+        };
+        let level = u32::from(player.level);
+        let Some(Entity::Creature(creature)) = self.map.get(ObjectGuid::from_raw(vendor)) else {
+            return None;
+        };
+        self.npc_store
+            .vendor_items(creature.entry, creature.vendor_template)
+            .into_iter()
+            .filter(|row| row.max_count == 0 && row.condition_id == 0)
+            .filter_map(|row| {
+                let info = self.loot_state.store.item_info(row.item)?;
+                (info.buy_price > 0
+                    && info.required_level <= level
+                    && self.item_food_drink_category(row.item) == category)
+                    .then_some((
+                        row.item,
+                        info.buy_count.max(1),
+                        info.buy_price,
+                        info.required_level,
+                    ))
+            })
+            .max_by(|a, b| a.3.cmp(&b.3).then(b.2.cmp(&a.2)))
+            .map(|(item, buy_count, buy_price, _)| (item, buy_count, buy_price))
+    }
     pub(crate) fn bot_find_food_drink(&self, guid: u64, category: u32) -> u32 {
         let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
             return 0;
