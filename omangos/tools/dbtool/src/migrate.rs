@@ -103,6 +103,14 @@ pub struct MigrateArgs {
     /// Skip the interactive confirmation (for non-interactive runs).
     #[arg(long)]
     yes: bool,
+    /// Silvermoon (our fork): also migrate the `RNDBOT<n>` playerbot pool, as `kind = 'bot'`
+    /// accounts that keep their characters' names, gear and progress.
+    #[arg(long)]
+    include_bots: bool,
+    /// Silvermoon (our fork): also write the old->new identifier map as TSV (`kind`, `old`, `new`)
+    /// to this path after a committed run, for migrating tables keyed by the old ids.
+    #[arg(long)]
+    id_map: Option<PathBuf>,
 }
 
 /// Runs the `migrate-players` subcommand.
@@ -141,12 +149,18 @@ async fn run_async(args: &MigrateArgs) -> Result<()> {
     let mut map = IdMap::default();
 
     // Stage 0.
-    let scope = scope::resolve(&source, &args.source_realmd_db)?;
+    let scope = scope::resolve(&source, &args.source_realmd_db, args.include_bots)?;
+    let bots_in_scope = scope.accounts.iter().filter(|a| a.is_bot).count();
     report.summary(format!(
-        "{} of {} accounts in scope (accounts with at least one logon); \
-         {} match the RNDBOT playerbot pattern",
+        "{} of {} accounts in scope (accounts with at least one logon{}); \
+         {} match the RNDBOT playerbot pattern, {bots_in_scope} migrated as bots",
         scope.accounts.len(),
         scope.total_accounts,
+        if args.include_bots {
+            ", plus the RNDBOT pool"
+        } else {
+            ""
+        },
         scope.bot_pattern_accounts
     ));
     report.summary(format!(
@@ -185,6 +199,11 @@ async fn run_async(args: &MigrateArgs) -> Result<()> {
 
     let written = apply(args, &source, &pool, &scope, &plan, &mut map, &mut report).await?;
     report.write(&args.report, &map)?;
+    if let Some(path) = &args.id_map {
+        std::fs::write(path, map.to_tsv())
+            .with_context(|| format!("writing the identifier map to {}", path.display()))?;
+        tracing::info!(id_map = %path.display(), "wrote the identifier map");
+    }
     tracing::info!(
         accounts = scope.accounts.len(),
         characters = written,
@@ -331,6 +350,10 @@ const PLAYER_TABLES: &[&str] = &[
     "vanilla.gm_ticket_comment",
     "vanilla.gm_ticket",
     "vanilla.character",
+    // Silvermoon (our fork): the random-bot event store is keyed by character guid, and the
+    // migration renumbers every guid, so rows left from an earlier run would land on unrelated
+    // characters. Emptied with the rest; the migration writes fresh `randomize` rows for its bots.
+    "vanilla.ai_playerbot_random_bots",
     "realm.character_count",
     "realm.account_banned",
     "realm.account",

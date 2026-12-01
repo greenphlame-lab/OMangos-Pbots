@@ -4,7 +4,7 @@ One row per Silvermoon system (MIGRATION_PLAN.md phase C). Status: not started |
 
 | System | Silvermoon source | Rust location | Status | Parity notes |
 | --- | --- | --- | --- | --- |
-| Player data sweep (phase B) | characters + realmd dumps | `omangos/tools/dbtool` migrate-players | not started | |
+| Player data sweep (phase B) | characters + realmd dumps | `omangos/tools/dbtool` migrate-players | sandbox test | Dec 1: all 1,859 chars migrated into sandbox, reconcile 8,472/8,472, verify 0 diffs. Open: silvermoon_* tables, honor standing |
 | Economy: sell-in-passing, junk trips, greys | SellAction, LootAction, ItemUsageValue | | not started | |
 | Economy: AH posting and pricing (1.8.25 rules) | ItemUsageValue.cpp | | not started | |
 | Economy: gear budget | BudgetValues | | not started | |

@@ -91,15 +91,24 @@ pub async fn migrate(
     let lines = source.query_lines(&format!(
         "SELECT {CHARACTER_COLUMNS} FROM characters WHERE guid IN ({guids}) ORDER BY guid"
     ))?;
+    let mut bot_characters: Vec<i32> = Vec::new();
     for row in Row::parse_all(&lines, CHARACTER_FIELDS)? {
         let old_guid = row.int(0)?;
-        let account = map.require(Kind::Account, row.int(1)?)?;
+        let source_account = row.int(1)?;
+        let account = map.require(Kind::Account, source_account)?;
         let home = homebinds
             .iter()
             .find(|(guid, _)| *guid == old_guid)
             .map(|(_, h)| h);
         let new_guid = insert_character(tx, &row, account, home, report).await?;
         map.insert(Kind::Character, old_guid, new_guid)?;
+        if scope
+            .accounts
+            .iter()
+            .any(|a| a.id == source_account && a.is_bot)
+        {
+            bot_characters.push(new_guid);
+        }
 
         let stable_slots = row.int(30)?;
         if stable_slots > 0 {
@@ -115,6 +124,7 @@ pub async fn migrate(
         }
     }
 
+    mark_bots_randomized(tx, &bot_characters).await?;
     dependents(source, tx, scope, plan, map, ids, report).await?;
     tracing::info!(characters = scope.characters.len(), "migrated characters");
     Ok(())
@@ -149,6 +159,32 @@ fn read_homebinds(source: &MariaDb, guids: &str) -> Result<Vec<(i64, Homebind)>>
             ))
         })
         .collect()
+}
+
+/// Silvermoon (our fork): records every migrated bot character as already randomized.
+///
+/// The random-bot manager runs one "first randomize" for any bot with no `randomize` event, and
+/// that re-rolls its level and gear (a sandbox boot took Kaaha from 1 to 60). A migrated bot is an
+/// established character that keeps its level, gear and money, so it gets the same never-expiring
+/// row (`value = 1`, `valid_in = 0`) the manager writes after its own first pass.
+async fn mark_bots_randomized(tx: &mut Transaction<'_, Postgres>, bots: &[i32]) -> Result<()> {
+    if bots.is_empty() {
+        return Ok(());
+    }
+    let guids: Vec<i64> = bots.iter().map(|&g| i64::from(g)).collect();
+    sqlx::query(
+        "INSERT INTO vanilla.ai_playerbot_random_bots \
+             (owner, bot, event, value, last_change_time, valid_in) \
+         SELECT 0, guid, 'randomize', 1, EXTRACT(EPOCH FROM now())::bigint, 0 FROM UNNEST($1::bigint[]) AS t(guid) \
+         ON CONFLICT (owner, bot, event) DO UPDATE SET \
+             value = 1, last_change_time = EXCLUDED.last_change_time, valid_in = 0",
+    )
+    .bind(&guids)
+    .execute(&mut **tx)
+    .await
+    .context("marking migrated bots as already randomized")?;
+    tracing::info!(bots = bots.len(), "marked migrated bots as randomized");
+    Ok(())
 }
 
 #[expect(clippy::too_many_lines)] // one wide INSERT; splitting it would only hide the mapping
@@ -289,7 +325,7 @@ async fn dependents(
     auras(source, tx, &guids, map, report).await?;
     socials(source, tx, &guids, map, report).await?;
     cooldowns(source, tx, &guids, map, report).await?;
-    honor_cp(source, tx, &guids, map).await?;
+    honor_cp(source, tx, &guids, map, report).await?;
     account_data(source, tx, &guids, &accounts, map, report).await?;
     tutorials(source, tx, &accounts, map, report).await?;
     Ok(())
@@ -764,17 +800,62 @@ async fn cooldowns(
     Ok(())
 }
 
+/// Unix day numbers stay below this until the year 2243, so a larger `date` is not one.
+const MAX_PLAUSIBLE_UNIX_DAY: i64 = 100_000;
+
+/// Silvermoon (our fork): how many days to subtract from a source honor `date` to get a unix day.
+///
+/// Upstream assumes the column already holds unix days, but Silvermoon's rows hold a day count on
+/// another base (`8257858`.. where the target expects about `20776`..), so every migrated kill
+/// would fall outside any honor week. When the source dates are not plausible unix days, the
+/// newest one is anchored to the day of the newest character logout (the realm's last day of
+/// play), which keeps each kill's distance from today and so its honor week.
+fn honor_day_shift(max_date: i64, max_logout_unix: i64) -> i64 {
+    if max_date < MAX_PLAUSIBLE_UNIX_DAY || max_logout_unix <= 0 {
+        return 0;
+    }
+    max_date - max_logout_unix / 86_400
+}
+
 async fn honor_cp(
     source: &MariaDb,
     tx: &mut Transaction<'_, Postgres>,
     guids: &str,
     map: &IdMap,
+    report: &mut Report,
 ) -> Result<()> {
     let lines = source.query_lines(&format!(
         "SELECT guid, victim_type, victim, honor, date, type FROM character_honor_cp \
          WHERE guid IN ({guids})"
     ))?;
-    for row in Row::parse_all(&lines, 6)? {
+    let rows = Row::parse_all(&lines, 6)?;
+    let max_date = rows
+        .iter()
+        .map(|row| row.int(4))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .max()
+        .unwrap_or(0);
+    let shift = if max_date >= MAX_PLAUSIBLE_UNIX_DAY {
+        let logout = source.query_lines("SELECT COALESCE(MAX(logout_time), 0) FROM characters")?;
+        let max_logout = logout
+            .first()
+            .and_then(|line| line.trim().parse::<i64>().ok())
+            .unwrap_or(0);
+        honor_day_shift(max_date, max_logout)
+    } else {
+        0
+    };
+    if shift != 0 {
+        report.note(
+            Topic::Notes,
+            format!(
+                "character_honor_cp: source dates are not unix days (newest {max_date}); shifted by \
+                 {shift} so the newest lands on the day of the last logout"
+            ),
+        );
+    }
+    for row in rows {
         // Upstream's `date` is already days-since-epoch (`GetGameTime() / DAY`), which is exactly
         // what the target calls `cp_day`. `type` is the honor kind; a kill has a victim.
         sqlx::query(
@@ -786,7 +867,7 @@ async fn honor_cp(
         .bind(i32::try_from(row.int(2)?).unwrap_or(0))
         .bind(i16::try_from(row.int(1)?).unwrap_or(0))
         .bind(row.float(3)?)
-        .bind(i32::try_from(row.int(4)?).unwrap_or(0))
+        .bind(i32::try_from(row.int(4)? - shift).unwrap_or(0))
         .bind(row.int(2)? != 0)
         .bind(i16::try_from(row.int(5)?).unwrap_or(1))
         .execute(&mut **tx)
@@ -948,6 +1029,20 @@ async fn tutorials(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn honor_dates_already_in_unix_days_are_kept() {
+        assert_eq!(super::honor_day_shift(20_787, 1_796_000_000), 0);
+    }
+
+    #[test]
+    fn silvermoon_honor_dates_are_anchored_to_the_last_logout() {
+        // Silvermoon stopped Nov 30, 2026 (unix day 20_787); its newest honor date was 8_257_869.
+        let last_logout = 20_787 * 86_400 + 3_600;
+        let shift = super::honor_day_shift(8_257_869, last_logout);
+        assert_eq!(8_257_869 - shift, 20_787);
+        assert_eq!(8_257_858 - shift, 20_776);
+    }
+
     use super::*;
 
     /// `playerBytes` is four packed appearance bytes upstream and four columns here; getting the

@@ -368,6 +368,12 @@ async fn inventory(
         }
     }
 
+    // Silvermoon (our fork): CMaNGOS keys `character_inventory` on the item alone, so two items can
+    // share one (bag, slot). The target keys on (owner, bag, slot), and `ON CONFLICT DO NOTHING`
+    // would silently drop the second item's placement (reconcile then rolls the run back). Every
+    // occupied slot is collected first, then a colliding item moves to a free backpack slot.
+    let empty = HashMap::new();
+    let mut placements = Vec::with_capacity(rows.len());
     let mut skipped = 0_usize;
     for row in &rows {
         let owner_old = row.int(0)?;
@@ -376,15 +382,20 @@ async fn inventory(
             skipped += 1;
             continue;
         };
-        let empty = HashMap::new();
         let bag = translate_bag(row.int(1)?, containers.get(&owner_old).unwrap_or(&empty))?;
+        let slot = i16::try_from(row.int(2)?).unwrap_or(0);
+        placements.push((owner_old, bag, slot, item));
+    }
+    let placements = resolve_slot_collisions(placements, report)?;
+
+    for (owner_old, bag, slot, item) in placements {
         sqlx::query(
             "INSERT INTO vanilla.character_inventory (owner_guid, bag, slot, item_guid) \
-             VALUES ($1, $2, $3, $4) ON CONFLICT (owner_guid, bag, slot) DO NOTHING",
+             VALUES ($1, $2, $3, $4)",
         )
         .bind(map.require(Kind::Character, owner_old)?)
         .bind(bag)
-        .bind(i16::try_from(row.int(2)?).unwrap_or(0))
+        .bind(slot)
         .bind(item)
         .execute(&mut **tx)
         .await
@@ -397,6 +408,58 @@ async fn inventory(
         );
     }
     Ok(())
+}
+
+/// The built-in backpack's item slots (`INVENTORY_SLOT_ITEM_START` .. `INVENTORY_SLOT_ITEM_END`).
+///
+/// upstream: classic/src/game/Entities/Player.h `InventorySlots`
+const BACKPACK_ITEM_SLOTS: std::ops::Range<i16> = 23..39;
+
+/// One placement: source owner guid, target bag, target slot, target item guid.
+type Placement = (i64, i16, i16, i32);
+
+/// Silvermoon (our fork): moves every placement that collides with an earlier one in the same
+/// (owner, bag, slot) to the owner's first backpack slot that no placement uses, and reports it.
+///
+/// # Errors
+/// Returns an error if a colliding item's owner has no free backpack slot left: dropping the item or
+/// guessing a bag slot would lose it silently, so the operator has to decide.
+fn resolve_slot_collisions(
+    placements: Vec<Placement>,
+    report: &mut Report,
+) -> Result<Vec<Placement>> {
+    let mut used: std::collections::HashSet<(i64, i16, i16)> = placements
+        .iter()
+        .map(|&(owner, bag, slot, _)| (owner, bag, slot))
+        .collect();
+    let mut taken: std::collections::HashSet<(i64, i16, i16)> = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(placements.len());
+    for (owner, bag, slot, item) in placements {
+        if taken.insert((owner, bag, slot)) {
+            out.push((owner, bag, slot, item));
+            continue;
+        }
+        let free = BACKPACK_ITEM_SLOTS
+            .clone()
+            .find(|&candidate| !used.contains(&(owner, BUILTIN_BAG, candidate)))
+            .with_context(|| {
+                format!(
+                    "character {owner}: item {item} shares bag {bag} slot {slot} with another item \
+                     and the backpack has no free slot to move it to"
+                )
+            })?;
+        used.insert((owner, BUILTIN_BAG, free));
+        taken.insert((owner, BUILTIN_BAG, free));
+        report.note(
+            Topic::Notes,
+            format!(
+                "character {owner}: item {item} shared bag {bag} slot {slot} with another item in the \
+                 source; moved to backpack slot {free}"
+            ),
+        );
+        out.push((owner, BUILTIN_BAG, free, item));
+    }
+    Ok(out)
 }
 
 /// Loot still sitting inside a lootable container the player owns.
@@ -434,6 +497,47 @@ async fn loot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Silvermoon's `Hiccup` had a Conjured Muffin and a Conjured Water both in backpack slot 23.
+    /// The second must move to the first backpack slot nobody uses, and be reported; nothing drops.
+    #[test]
+    fn two_items_in_one_slot_move_the_second_to_a_free_backpack_slot() {
+        let mut report = Report::new("classic_characters", false);
+        let placements = vec![
+            (2589, BUILTIN_BAG, 23, 100),
+            (2589, BUILTIN_BAG, 23, 101),
+            (2589, BUILTIN_BAG, 24, 102),
+            (7, BUILTIN_BAG, 23, 200),
+        ];
+
+        let resolved =
+            resolve_slot_collisions(placements, &mut report).expect("a free slot exists");
+
+        assert_eq!(resolved.len(), 4, "no placement may be dropped");
+        assert!(resolved.contains(&(2589, BUILTIN_BAG, 23, 100)));
+        assert!(
+            resolved.contains(&(2589, BUILTIN_BAG, 25, 101)),
+            "24 is taken, 25 is the first free"
+        );
+        assert!(
+            resolved.contains(&(7, BUILTIN_BAG, 23, 200)),
+            "other owners are unaffected"
+        );
+        assert_eq!(report.count(Topic::Notes), 1);
+    }
+
+    #[test]
+    fn a_collision_with_a_full_backpack_is_an_error_not_a_drop() {
+        let mut report = Report::new("classic_characters", false);
+        let mut placements: Vec<Placement> = BACKPACK_ITEM_SLOTS
+            .clone()
+            .zip(1..)
+            .map(|(slot, item)| (1, BUILTIN_BAG, slot, item))
+            .collect();
+        placements.push((1, BUILTIN_BAG, 23, 999));
+
+        assert!(resolve_slot_collisions(placements, &mut report).is_err());
+    }
 
     /// The single most consequential transform in this stage. Upstream's `bag` is the container's
     /// ITEM GUID; this port's is the container's SLOT. Copying it straight across would put item

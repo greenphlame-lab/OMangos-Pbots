@@ -86,6 +86,17 @@ pub async fn migrate(
     }
 
     let survivors = in_list(&by_guild.keys().copied().collect::<Vec<_>>());
+    // Silvermoon (our fork): each survivor's full source roster size, so the report only speaks
+    // of dropped members when some actually were (it used to say so for every guild).
+    let mut roster_sizes: BTreeMap<i64, usize> = BTreeMap::new();
+    for row in Row::parse_all(
+        &source.query_lines(&format!(
+            "SELECT guildid, COUNT(*) FROM guild_member WHERE guildid IN ({survivors}) GROUP BY guildid"
+        ))?,
+        2,
+    )? {
+        roster_sizes.insert(row.int(0)?, usize::try_from(row.int(1)?).unwrap_or(usize::MAX));
+    }
     let lines = source.query_lines(&format!(
         "SELECT guildid, name, leaderguid, EmblemStyle, EmblemColor, BorderStyle, BorderColor, \
                 BackgroundColor, COALESCE(info, ''), COALESCE(motd, ''), createdate \
@@ -99,6 +110,17 @@ pub async fn migrate(
         };
         let new_id = guild_ids.next()?;
         migrate_one(source, tx, &row, new_id, members, map, report).await?;
+        let roster = roster_sizes.get(&old_id).copied().unwrap_or(members.len());
+        if members.len() < roster {
+            report.note(
+                Topic::Notes,
+                format!(
+                    "guild {:?} kept {} of its {roster} members; the rest were not migrated",
+                    row.str(1)?,
+                    members.len()
+                ),
+            );
+        }
     }
     tracing::info!(guilds = map.len(Kind::Guild), "migrated guilds");
     Ok(())
@@ -198,13 +220,6 @@ async fn migrate_one(
             ),
         );
     }
-    report.note(
-        Topic::Notes,
-        format!(
-            "guild {name:?} kept {} of its members; the rest were not migrated",
-            members.len()
-        ),
-    );
     Ok(())
 }
 

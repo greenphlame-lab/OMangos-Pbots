@@ -18,6 +18,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | File | Why |
 | --- | --- |
 | `omangos/utf8mb4.cnf` (added) | dbtool image needs a utf8mb4 MariaDB client config, or locale text fails as invalid UTF-8 |
+| `omangos/tools/dbtool/src/migrate.rs`, `migrate/{scope,accounts,idmap,report}.rs` | `migrate-players --include-bots` (RNDBOT pool migrates as `kind = 'bot'`) and `--id-map <file>` (old->new ids as TSV). Default behaviour unchanged. |
+| `omangos/tools/dbtool/src/migrate/chars.rs`, `migrate.rs` (PLAYER_TABLES) | migrated bot characters get a never-expiring `randomize` event so the random-bot manager does not re-roll their level and gear; `--truncate` also empties `vanilla.ai_playerbot_random_bots` (guid-keyed, so stale rows would hit renumbered characters). |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 

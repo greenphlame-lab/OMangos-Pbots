@@ -5,10 +5,16 @@
 //! accounts — the other 205 are the ike3 playerbot pool (`RNDBOT0`..`RNDBOT199`), four 2006 stock
 //! seed accounts, and one GM account that was created but never used.
 //!
-//! The `RNDBOT` name pattern is deliberately *not* the filter, only a cross-check reported
+//! The `RNDBOT` name pattern is deliberately *not* the default filter, only a cross-check reported
 //! alongside it. `ai_playerbot_random_bots` is not the filter either, and must never become one: it
 //! lists 11 genuine level-60 player characters that the bot system was driving, and filtering on it
 //! would delete real players' alts.
+//!
+//! Silvermoon (our fork): `--include-bots` widens the scope to the playerbot pool as well, because
+//! that realm's bots are its population and keep their names, gear and history across the move.
+//! A bot account is one whose username matches `RNDBOT<n>`; it is written as `kind = 'bot'` so the
+//! OMaNGOS login manager (which selects `kind = 'bot'` accounts by the `rndbot` prefix) drives it.
+//! Accounts with a logon stay in scope exactly as upstream decides, whatever their name.
 
 use anyhow::{Context, Result};
 
@@ -48,6 +54,9 @@ pub struct SourceAccount {
     pub last_ip: Option<String>,
     /// The most recent `account_logons.loginTime`, for the same reason.
     pub last_login: Option<String>,
+    /// Whether this is a playerbot pool account (`RNDBOT<n>`), brought in by `--include-bots`.
+    /// Always `false` without that flag.
+    pub is_bot: bool,
 }
 
 /// One in-scope character's identity, as needed before the full row is read.
@@ -93,29 +102,49 @@ pub fn in_list(ids: &[i64]) -> String {
     ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
 }
 
+/// The `RNDBOT<n>` playerbot pool pattern, as a `MySQL` regular expression.
+const BOT_ACCOUNT_PATTERN: &str = "^RNDBOT[0-9]+$";
+
+/// Builds the in-scope account query. Without `include_bots` it is upstream's evidence-of-a-human
+/// filter (an `account_logons` row); with it, `RNDBOT<n>` accounts join the scope and are flagged.
+/// The logon join is a `LEFT JOIN` either way so bot accounts, which never log on, still read.
+fn account_query(realmd: &str, include_bots: bool) -> String {
+    let (is_bot, filter) = if include_bots {
+        (
+            format!("(a.username REGEXP '{BOT_ACCOUNT_PATTERN}')"),
+            format!("m.accountId IS NOT NULL OR a.username REGEXP '{BOT_ACCOUNT_PATTERN}'"),
+        )
+    } else {
+        ("0".to_owned(), "m.accountId IS NOT NULL".to_owned())
+    };
+    format!(
+        "SELECT a.id, a.username, a.gmlevel, a.v, a.s, COALESCE(a.email, ''), a.joindate, a.lockedIp, \
+                a.locked, a.failed_logins, a.expansion, a.locale, a.mutetime, COALESCE(l.ip, ''), \
+                l.loginTime, {is_bot} \
+         FROM {realmd}.account a \
+         LEFT JOIN (SELECT accountId, MAX(id) AS last_id FROM {realmd}.account_logons GROUP BY accountId) m \
+              ON m.accountId = a.id \
+         LEFT JOIN {realmd}.account_logons l ON l.id = m.last_id \
+         WHERE {filter} \
+         ORDER BY a.id"
+    )
+}
+
 /// Resolves the migration's scope from the source databases.
 ///
 /// # Errors
 /// Returns an error if a source query fails or a row is malformed.
-pub fn resolve(source: &MariaDb, realmd_db: &str) -> Result<Scope> {
+pub fn resolve(source: &MariaDb, realmd_db: &str, include_bots: bool) -> Result<Scope> {
     let realmd = crate::clients::quote_ident_mysql(realmd_db);
 
     // The latest logon per account, joined in so `last_ip`/`last_login` have a source: modern
     // CMaNGOS moved both out of `account` into `account_logons`, and tooling that expects the old
     // columns silently reads nothing.
-    let account_query = format!(
-        "SELECT a.id, a.username, a.gmlevel, a.v, a.s, COALESCE(a.email, ''), a.joindate, a.lockedIp, \
-                a.locked, a.failed_logins, a.expansion, a.locale, a.mutetime, l.ip, l.loginTime \
-         FROM {realmd}.account a \
-         JOIN (SELECT accountId, MAX(id) AS last_id FROM {realmd}.account_logons GROUP BY accountId) m \
-              ON m.accountId = a.id \
-         JOIN {realmd}.account_logons l ON l.id = m.last_id \
-         ORDER BY a.id"
-    );
+    let account_query = account_query(&realmd, include_bots);
     let lines = source
         .query_lines(&account_query)
         .context("reading the in-scope accounts from realmd")?;
-    let rows = Row::parse_all(&lines, 15).context("parsing realmd.account rows")?;
+    let rows = Row::parse_all(&lines, 16).context("parsing realmd.account rows")?;
 
     let mut accounts = Vec::with_capacity(rows.len());
     for row in &rows {
@@ -146,6 +175,7 @@ pub fn resolve(source: &MariaDb, realmd_db: &str) -> Result<Scope> {
                 .filter(|ip| !ip.is_empty())
                 .map(str::to_owned),
             last_login: row.opt_str(14)?.map(str::to_owned),
+            is_bot: row.int(15)? != 0,
         });
     }
 
@@ -168,7 +198,7 @@ pub fn resolve(source: &MariaDb, realmd_db: &str) -> Result<Scope> {
 
     let counts = source.query_lines(&format!(
         "SELECT (SELECT COUNT(*) FROM {realmd}.account), \
-                (SELECT COUNT(*) FROM {realmd}.account WHERE username REGEXP '^RNDBOT[0-9]+$'), \
+                (SELECT COUNT(*) FROM {realmd}.account WHERE username REGEXP '{BOT_ACCOUNT_PATTERN}'), \
                 (SELECT COUNT(*) FROM characters)"
     ))?;
     let counts = Row::parse_all(&counts, 3).context("parsing the source cross-check counts")?;
@@ -197,5 +227,29 @@ mod tests {
     #[test]
     fn ids_render_as_a_comma_list() {
         assert_eq!(in_list(&[5, 206, 214]), "5,206,214");
+    }
+
+    /// Without `--include-bots` the scope must stay upstream's: only accounts with a logon, and no
+    /// account flagged as a bot — otherwise a plain run would quietly start carrying the bot pool.
+    #[test]
+    fn the_default_scope_is_accounts_with_a_logon_and_flags_no_bots() {
+        let query = account_query("`realmd`", false);
+
+        assert!(query.contains("WHERE m.accountId IS NOT NULL ORDER BY"));
+        assert!(query.contains("l.loginTime, 0 FROM"));
+        assert!(!query.contains("RNDBOT"));
+    }
+
+    /// With `--include-bots` the bot pool joins the scope and is flagged, while accounts with a
+    /// logon stay in regardless of their name.
+    #[test]
+    fn include_bots_adds_the_rndbot_pool_and_flags_it() {
+        let query = account_query("`realmd`", true);
+
+        assert!(
+            query.contains("WHERE m.accountId IS NOT NULL OR a.username REGEXP '^RNDBOT[0-9]+$'")
+        );
+        assert!(query.contains("l.loginTime, (a.username REGEXP '^RNDBOT[0-9]+$') FROM"));
+        assert!(query.contains("LEFT JOIN (SELECT accountId"));
     }
 }

@@ -59,6 +59,16 @@ pub struct IdMap {
     pets: HashMap<i64, i32>,
 }
 
+/// Every kind, in the order the report and the TSV export list them.
+pub const ALL_KINDS: [Kind; 6] = [
+    Kind::Account,
+    Kind::Character,
+    Kind::Guild,
+    Kind::Item,
+    Kind::Mail,
+    Kind::Pet,
+];
+
 /// One kind of identifier the map translates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -111,6 +121,26 @@ impl IdMap {
             Kind::Mail => &mut self.mails,
             Kind::Pet => &mut self.pets,
         }
+    }
+
+    /// Renders the whole map as tab-separated `kind`, `old`, `new` lines under a header.
+    ///
+    /// Silvermoon (our fork): the realm's own `silvermoon_*` tables key by character guid and item
+    /// id, and every id is renumbered here, so the follow-on `silvermoon-migrate` step needs this
+    /// map in a form a program can read. The report's markdown tables are for people.
+    pub fn to_tsv(&self) -> String {
+        let mut out = String::from("kind\told\tnew\n");
+        for kind in ALL_KINDS {
+            for (old, new) in self.entries(kind) {
+                out.push_str(kind.label());
+                out.push('\t');
+                out.push_str(&old.to_string());
+                out.push('\t');
+                out.push_str(&new.to_string());
+                out.push('\n');
+            }
+        }
+        out
     }
 
     /// Records a translation.
@@ -174,6 +204,22 @@ impl IdMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The TSV is what the Silvermoon-table step reads, so its shape is a contract: a header, then
+    /// one `kind<TAB>old<TAB>new` line per entry, kinds in `ALL_KINDS` order, sorted by old id.
+    #[test]
+    fn the_tsv_export_lists_every_entry_under_a_header() {
+        let mut map = IdMap::default();
+        map.insert(Kind::Item, 900, 12).expect("item");
+        map.insert(Kind::Character, 1803, 5)
+            .expect("second character");
+        map.insert(Kind::Character, 1, 4).expect("first character");
+
+        assert_eq!(
+            map.to_tsv(),
+            "kind\told\tnew\ncharacter\t1\t4\ncharacter\t1803\t5\nitem\t900\t12\n"
+        );
+    }
 
     #[test]
     fn allocation_starts_one_past_the_targets_high_water_mark() {
