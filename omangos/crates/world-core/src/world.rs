@@ -14687,6 +14687,15 @@ enum WorldCommand {
     /// `playerbots` manager.
     #[cfg(feature = "playerbots")]
     OnlineRealPlayerGuids { reply: oneshot::Sender<Vec<u32>> },
+    /// Whether `player` is in the world as a server-side bot, with the map task it stands on, sent
+    /// by a client about to log that character in. The bot's session is told to end (its login
+    /// host drops it from its live roster). See [`WorldHandle::hand_character_to_player`].
+    #[cfg(feature = "playerbots")]
+    CharacterBot {
+        player: ObjectGuid,
+        /// `(in the world as a bot, the map task it stands on)`.
+        reply: oneshot::Sender<(bool, Option<MapHandle>)>,
+    },
     /// Whether `player` is in the world anywhere. upstream: `ObjectAccessor::FindPlayer`.
     IsOnline {
         player: ObjectGuid,
@@ -15843,6 +15852,54 @@ impl WorldHandle {
             return Vec::new();
         }
         rx.await.unwrap_or_default()
+    }
+
+    /// Takes `player` out of the world if it is playing as a server-side bot, before its owner logs
+    /// it in, and returns once the bot is gone with its last save written.
+    ///
+    /// An always-online character plays as a bot while its owner is elsewhere. When the owner logs
+    /// that character in, the bot logs out first, as upstream's login does for a bot standing on
+    /// the character: its map drains it and saves it, and the character is read from the database
+    /// only after that save has landed. Without this the owner would load the row from before the
+    /// bot's last save, and the bot would keep playing the same character beside them.
+    ///
+    /// upstream: classic/src/modules/PlayerBots/playerbot/PlayerbotMgr.cpp
+    /// `PlayerbotHolder::LogoutPlayerBot`, called for a bot on the character a player logs into
+    #[cfg(feature = "playerbots")]
+    pub async fn hand_character_to_player(&self, player: ObjectGuid) {
+        /// How long to wait for the registry to drop the bot from the directory.
+        const OFFLINE_POLLS: u32 = 100;
+        const POLL: std::time::Duration = std::time::Duration::from_millis(20);
+        let (reply, rx) = oneshot::channel();
+        if self
+            .tx
+            .send(WorldCommand::CharacterBot { player, reply })
+            .is_err()
+        {
+            return;
+        }
+        let Ok((true, map)) = rx.await else {
+            return;
+        };
+        tracing::info!(
+            guid = player.counter(),
+            "an always-online bot steps aside for its owner's login"
+        );
+        // The registry's bot logout also sends the map its `Leave`, so once the bot is out of the
+        // directory the leave is queued on that map ahead of anything sent after.
+        self.logout(player);
+        for _ in 0..OFFLINE_POLLS {
+            if !self.is_online(player).await {
+                break;
+            }
+            tokio::time::sleep(POLL).await;
+        }
+        // The map answers in order, so this reply comes after the leave has run and queued the
+        // logout save.
+        if let Some(map) = map {
+            let _ = map.logout_state(player).await;
+        }
+        crate::persist::flush_key(u64::from(player.counter())).await;
     }
 
     /// A snapshot of the cross-map battleground queue, for the population manager's BG-fill. Empty
@@ -19292,12 +19349,19 @@ async fn run_world(
                 let account_id = player.account_id;
                 // One in-world session per account: a different character already in world on this
                 // account is kicked before the newcomer is registered (each kicked session drains
-                // its map and persists on its own teardown). upstream: World::AddSession_ →
-                // RemoveSession ("kick already loaded player with same account").
+                // its map and persists on its own teardown). Server-side bots are not sessions of
+                // the account: a player's always-online characters play beside them, and a bot
+                // logging in kicks nobody. upstream: World::AddSession_ → RemoveSession ("kick
+                // already loaded player with same account"); playerbot sessions never enter
+                // `World::m_sessions`.
                 let stale: Vec<ObjectGuid> = online
                     .iter()
                     .filter_map(|(&other, entry)| {
-                        (entry.account_id == account_id && other != guid).then_some(other)
+                        (!player.is_bot
+                            && !entry.is_bot
+                            && entry.account_id == account_id
+                            && other != guid)
+                            .then_some(other)
                     })
                     .collect();
                 for other in stale {
@@ -20705,6 +20769,17 @@ async fn run_world(
                     .map(|(guid, _)| guid.counter())
                     .collect();
                 let _ = reply.send(guids);
+            }
+            #[cfg(feature = "playerbots")]
+            WorldCommand::CharacterBot { player, reply } => {
+                let bot = online.get(&player).filter(|entry| entry.is_bot).map_or(
+                    (false, None),
+                    |entry| {
+                        let _ = entry.session.send(Outgoing::Disconnect);
+                        (true, maps.get(&(entry.map_id, entry.instance_id)).cloned())
+                    },
+                );
+                let _ = reply.send(bot);
             }
             WorldCommand::BotInBgQueue { player, reply } => {
                 let _ = reply.send(bg_queue.is_queued_any(player));

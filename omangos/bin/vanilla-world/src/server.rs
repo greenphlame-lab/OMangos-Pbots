@@ -938,6 +938,12 @@ async fn enter_world(
     // Player guids are the bare counter (the player high-guid type is zero in vanilla).
     let low_guid =
         u32::try_from(guid & u64::from(u32::MAX)).context("character guid out of range")?;
+    // An always-online character playing as a server-side bot logs out (and its save lands) before
+    // it is read, so its owner never loads the row from before it.
+    #[cfg(feature = "playerbots")]
+    world
+        .hand_character_to_player(shared::ObjectGuid::from_raw(guid))
+        .await;
     // The shared item-template cache, so the load builds owned items from memory.
     let loot_store = world.loot_store().await;
     let Some(mut player) = load_for_login(

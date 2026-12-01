@@ -192,11 +192,18 @@ fn unknown_keys(file: &toml::Table, known: &toml::Table, prefix: &str) -> Vec<St
 /// coerces env strings into each field's scalar type; without it every `WORLD_*` value stays a
 /// string, so `bool`/numeric fields (e.g. `plugins.enabled`, the rate multipliers) fail to
 /// deserialize — only `String`/path fields worked.
+///
+/// The always-online name lists are the only list-valued keys set from the environment; each
+/// takes a comma-separated value (`WORLD_PLAYERBOTS__RANDOM_BOTS__TOGGLE_ALWAYS_ONLINE_CHARS=
+/// Sayrena,Guile`). Every other key stays a plain string.
 fn env_source() -> Environment {
     Environment::with_prefix("WORLD")
         .prefix_separator("_")
         .separator("__")
         .try_parsing(true)
+        .list_separator(",")
+        .with_list_parse_key("playerbots.random_bots.toggle_always_online_chars")
+        .with_list_parse_key("playerbots.random_bots.toggle_always_online_accounts")
 }
 
 #[cfg(test)]
@@ -252,6 +259,35 @@ mod tests {
             .expect("deserialize config");
 
         assert!(!config.game.plugins.enabled);
+    }
+
+    /// The always-online name list comes from the environment as a comma-separated value, while
+    /// the other string keys stay plain strings.
+    #[cfg(feature = "playerbots")]
+    #[test]
+    fn env_always_online_chars_is_a_comma_separated_list() {
+        let env = std::collections::HashMap::from([
+            (
+                "WORLD_PLAYERBOTS__RANDOM_BOTS__TOGGLE_ALWAYS_ONLINE_CHARS".to_owned(),
+                "Sayrena,Guile".to_owned(),
+            ),
+            (
+                "WORLD_DATABASE__URL".to_owned(),
+                "postgres://a,b@host/db".to_owned(),
+            ),
+        ]);
+
+        let config: WorldConfig = Config::builder()
+            .add_source(Config::try_from(&WorldConfig::default()).expect("seed defaults"))
+            .add_source(env_source().source(Some(env)))
+            .build()
+            .expect("build config")
+            .try_deserialize()
+            .expect("deserialize config");
+
+        assert_eq!(config.database.url, "postgres://a,b@host/db");
+        let flat = config.playerbots.into_flat();
+        assert_eq!(flat.toggle_always_online_chars, vec!["Sayrena", "Guile"]);
     }
 
     /// A misspelled key must be *named*, not silently dropped. `skip_cinematic` for

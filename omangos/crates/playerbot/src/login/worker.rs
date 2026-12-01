@@ -170,6 +170,21 @@ impl LoginWorkerHandle {
         self.world.perform_login(guid)
     }
 
+    /// Log a character of `account` in as a bot now, outside the random-bot pool: an always-online
+    /// character its owner is not playing. Loads its holder first (the pool's holders are only
+    /// loaded for pool candidates), then logs it in on the stored `LoginWorld`, on the manager
+    /// thread like [`force_login`](Self::force_login). It is not pinned: the login manager only
+    /// ever logs out the pool, so nothing but its owner's login or `.bot always` takes it out.
+    /// Returns whether the login succeeded. upstream: `RandomPlayerbotMgr`'s always-online login
+    /// (`AiPlayerbot.ToggleAlwaysOnlineChars`).
+    #[must_use]
+    pub fn login_character(&self, account: u32, guid: u32) -> bool {
+        if self.world.holder_state(guid) == playerbot_world::HolderState::Empty {
+            let _ = self.world.send_holder(account, guid);
+        }
+        self.world.perform_login(guid)
+    }
+
     /// Log one specific bot out immediately, on demand (the `.bot remove` path). Runs
     /// `perform_logout` directly on the stored `LoginWorld`, on the manager thread like
     /// [`dispatch_commands`](LoginWorkerHandle::dispatch_commands). Returns whether the logout

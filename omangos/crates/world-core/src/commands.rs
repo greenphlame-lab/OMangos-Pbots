@@ -2794,7 +2794,9 @@ pub enum BotAction {
         name: String,
     },
     /// `.bot always <name>` — toggle "offline player ai" on the named character: it stays logged in
-    /// as a bot regardless of the population target, persisted across restarts. upstream: the
+    /// as a bot regardless of the population target, persisted across restarts. A player's own
+    /// character plays as a bot whenever its owner is not playing it, and steps aside when they log
+    /// it in. upstream: the
     /// `always` arm of `PlayerbotMgr::HandlePlayerbotCommand` (`BotAlwaysOnline` + `freeAltBots`).
     Always {
         /// The character's name (resolved on the manager thread).
