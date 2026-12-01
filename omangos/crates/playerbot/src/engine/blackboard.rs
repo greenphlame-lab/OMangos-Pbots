@@ -160,6 +160,11 @@ pub enum Key {
     // memory values.
     LastXpChangeMs,    // u64
     LastHonorChangeMs, // u64
+    // Silvermoon supply budget: when the bot's current hour of supply buying began, and the copper
+    // it has spent on food/water in it (at most a tenth of its money per hour).
+    // upstream: greenbots playerbot/silvermoon/Recovery.cpp [SilvermoonSupplyBudget]
+    SupplyHourStartMs, // u64
+    SupplySpentCopper, // u32
     // Silvermoon recovery: how many levels below its own the travel chooser should aim while the bot
     // is "struggling" (a death loop, or dying while losing money). Unset when not struggling. Written
     // each tick from `bot::recovery::RecoveryState::level_drop`.
@@ -379,6 +384,8 @@ impl Key {
         Key::LastHonorKills,
         Key::LastXpChangeMs,
         Key::LastHonorChangeMs,
+        Key::SupplyHourStartMs,
+        Key::SupplySpentCopper,
         Key::StruggleLevelDrop,
         Key::GuildMeetingEndSecs,
         Key::GuildMeetingMap,

@@ -867,6 +867,12 @@ Sel
       InCombat
     SettingEnabled(AutoVendor)
     Throttle(60000ms) T86
+      Custom(BehaviorLeaf { label: "restock_supplies", display_text: None, .. })
+  Seq
+    Not
+      InCombat
+    SettingEnabled(AutoVendor)
+    Throttle(60000ms) T87
       RestockAmmo
   Seq
     Not
@@ -875,26 +881,26 @@ Sel
     Sel
       DurabilityBelow(0.3)
       LowestItemDurabilityBelow(0.1)
-    Throttle(60000ms) T87
+    Throttle(60000ms) T88
       RepairEquipment
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(5000ms) T88
+    Throttle(5000ms) T89
       BroadcastChatter
   Seq
     Not
       InCombat
-    Throttle(30000ms) T89
+    Throttle(30000ms) T90
       RandomEmote
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(20000ms) T90
+    Throttle(20000ms) T91
       GreetNearbyPlayer
   Seq
     Not
@@ -904,5 +910,5 @@ Sel
     Not
       Recovering
     Custom(BehaviorLeaf { label: "not_meeting_at_a_stone", display_text: None, .. })
-    Throttle(2000ms) T91
+    Throttle(2000ms) T92
       Follow

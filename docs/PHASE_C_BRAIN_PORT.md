@@ -33,7 +33,7 @@ On Dec 1 the stock AI ran at about 1,720 deaths an hour with 800 bots (old bar u
 | ◐ Zone fit (bot level vs zone level, struggle level drop) | `RelocateGoal.cpp`, `Hubs.cpp`, `SilvermoonStruggleLevelDrop` | `travel_select.rs` `level_fit_travel_dests`, `quest_hub.rs`, `World::find_travel_dests_at_level` | 4-level struggle drop ported; the stock travel index already fits level. Hub table not ported |
 | ☐ Cash-out when broke with broken gear | `SilvermoonCashOut`, `SilvermoonBagSellValue` | `maintenance/sell_to_vendor.rs` (greys/whites only) | No cash-out mode |
 | ☐ Ground guard, disengage, ghost rescue, fall-through rescue | `SilvermoonGroundGuard`, `SilvermoonDisengage`, `SilvermoonGhostRescue` | `step_out_of_collision.rs`, death recovery | Partial |
-| ☐ Food and water restock | `SilvermoonBuySupplies` | `use_consumables.rs` | No buying |
+| ◐ Food and water restock | `SilvermoonBuySupplies`, `SilvermoonSupplies`, `SilvermoonSupplyBudget` | `maintenance/restock_supplies.rs` (world-core `bot_vendor_food_drink`, `bot_food_drink_count`) | Ported: buys from a vendor in 30y, water first for mana users, 10% of money per hour, never the repair fund. Grouped bots also shop (Silvermoon skipped them). Not measured yet |
 | ☐ World PvP avoidance (2 PvP deaths in a zone in 30 min → avoid 1h) | `SilvermoonZoneSafeFor` + deaths table | none | Missing |
 
 ### 2. Economy

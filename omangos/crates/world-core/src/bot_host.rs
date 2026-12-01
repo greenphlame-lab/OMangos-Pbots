@@ -1175,6 +1175,19 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// upstream: the bots' `FindFoodDrink` bag scan.
     fn bot_find_food_drink(&self, guid: u64, category: u32) -> u32;
 
+    /// How many food (`category == 11`) or drink (`category == 59`) items the bot carries.
+    /// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonSupplies]`
+    fn bot_food_drink_count(&self, guid: u64, category: u32) -> u32;
+
+    /// The food or drink `vendor` sells that suits the bot, as `(item, buy_count, buy_price)`, or
+    /// `None`. upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonBuySupplies]`
+    fn bot_vendor_food_drink(
+        &self,
+        guid: u64,
+        vendor: u64,
+        category: u32,
+    ) -> Option<(u32, u32, u32)>;
+
     /// Dead creatures within `range` of the bot that still carry loot, nearest first. upstream: the
     /// bots' lootable-corpse scan (`UNIT_DYNFLAG_LOOTABLE`).
     fn bot_lootable_corpses_near(&self, guid: u64, range: f32) -> Vec<u64>;

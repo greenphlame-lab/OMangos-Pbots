@@ -593,6 +593,10 @@ pub struct MockState {
     /// default) means the bot carries no food/drink, so `tick_consumables`
     /// falls through instead of pretending to eat with an empty bag.
     pub food_drink_in_bags: u32,
+    /// What `food_drink_count` returns for any category.
+    pub food_drink_count: u32,
+    /// What `vendor_food_drink` returns for any vendor and category.
+    pub vendor_food_drink: Option<(u32, u32, u32)>,
     pub item_max_stack: HashMap<u32, u32>,
     pub item_quality: HashMap<u32, u32>,
     pub item_info: HashMap<u32, (String, u8)>,
@@ -915,6 +919,8 @@ impl Default for MockState {
             av_endgame_target: None,
             bag_items: HashMap::new(),
             food_drink_in_bags: 0,
+            food_drink_count: 0,
+            vendor_food_drink: None,
             item_max_stack: HashMap::new(),
             item_quality: HashMap::new(),
             item_info: HashMap::new(),
@@ -3450,6 +3456,14 @@ impl World for MockWorld {
 
     fn find_food_drink_in_bags(&self, _category: u32) -> ItemId {
         ItemId(self.0.food_drink_in_bags)
+    }
+
+    fn food_drink_count(&self, _category: u32) -> u32 {
+        self.0.food_drink_count
+    }
+
+    fn vendor_food_drink(&self, _vendor: UnitHandle, _category: u32) -> Option<(u32, u32, u32)> {
+        self.0.vendor_food_drink
     }
 
     fn item_max_stack_size(&self, item_id: ItemId) -> u32 {
