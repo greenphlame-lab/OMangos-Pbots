@@ -2515,6 +2515,51 @@ impl MapData {
     /// required level the bot meets; the highest required level wins, then the cheapest. `None` when
     /// the vendor sells none (or is not a creature on this map).
     /// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonBuySupplies]`
+    pub(crate) fn bot_vendor_item_price(&self, vendor: u64, item: u32) -> Option<u32> {
+        let Some(Entity::Creature(creature)) = self.map.get(ObjectGuid::from_raw(vendor)) else {
+            return None;
+        };
+        self.npc_store
+            .vendor_items(creature.entry, creature.vendor_template)
+            .into_iter()
+            .find(|row| row.item == item && row.max_count == 0 && row.condition_id == 0)
+            .and_then(|_| self.loot_state.store.item_info(item))
+            .map(|info| info.buy_price)
+            .filter(|&price| price > 0)
+    }
+    pub(crate) fn bot_bag_slots(&self, guid: u64) -> (u8, u8, u8) {
+        /// `ITEM_CLASS_CONTAINER` and its plain-bag subclass. upstream: ItemPrototype.h.
+        const ITEM_CLASS_CONTAINER: u8 = 1;
+        const SUBCLASS_CONTAINER: u8 = 0;
+        let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
+            return (0, 0, 0);
+        };
+        let mut occupied = 0u8;
+        let mut smallest = 0u8;
+        let mut spare = 0u8;
+        for item in &player.items {
+            if item.bag != inventory::BUILTIN_BAG {
+                continue;
+            }
+            if (inventory::FIRST_BAG_SLOT..=inventory::LAST_BAG_SLOT).contains(&item.slot) {
+                occupied += 1;
+                if item.item_class == ITEM_CLASS_CONTAINER
+                    && item.item_subclass == SUBCLASS_CONTAINER
+                    && (smallest == 0 || item.container_slots < smallest)
+                {
+                    smallest = item.container_slots;
+                }
+            } else if (inventory::BACKPACK_START..inventory::BACKPACK_END).contains(&item.slot)
+                && item.item_class == ITEM_CLASS_CONTAINER
+                && item.container_slots > 0
+            {
+                spare += 1;
+            }
+        }
+        let empty =
+            (inventory::LAST_BAG_SLOT - inventory::FIRST_BAG_SLOT + 1).saturating_sub(occupied);
+        (empty, smallest, spare)
+    }
     pub(crate) fn bot_vendor_food_drink(
         &self,
         guid: u64,

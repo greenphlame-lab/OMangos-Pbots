@@ -908,20 +908,28 @@ Sel
   Seq
     Not
       InCombat
+    Not
+      OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T88
-      Custom(BehaviorLeaf { label: "restock_supplies", display_text: None, .. })
+    Throttle(300000ms) T88
+      Custom(BehaviorLeaf { label: "buy_bag", display_text: None, .. })
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
     Throttle(60000ms) T89
+      Custom(BehaviorLeaf { label: "restock_supplies", display_text: None, .. })
+  Seq
+    Not
+      InCombat
+    SettingEnabled(AutoVendor)
+    Throttle(60000ms) T90
       RestockAmmo
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(10000ms) T90
+    Throttle(10000ms) T91
       Custom(BehaviorLeaf { label: "cash_out", display_text: None, .. })
   Seq
     Not
@@ -931,32 +939,32 @@ Sel
       DurabilityBelow(0.3)
       LowestItemDurabilityBelow(0.1)
       LowestItemDurabilityBelow(1.0)
-    Throttle(60000ms) T91
+    Throttle(60000ms) T92
       RepairEquipment
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T92
+    Throttle(60000ms) T93
       Custom(BehaviorLeaf { label: "train_class", display_text: None, .. })
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(5000ms) T93
+    Throttle(5000ms) T94
       BroadcastChatter
   Seq
     Not
       InCombat
-    Throttle(30000ms) T94
+    Throttle(30000ms) T95
       RandomEmote
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(20000ms) T95
+    Throttle(20000ms) T96
       GreetNearbyPlayer
   Seq
     Not
@@ -966,5 +974,5 @@ Sel
     Not
       Recovering
     Custom(BehaviorLeaf { label: "not_meeting_at_a_stone", display_text: None, .. })
-    Throttle(2000ms) T96
+    Throttle(2000ms) T97
       Follow
