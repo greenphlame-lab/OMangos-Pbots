@@ -24,8 +24,10 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use russh::client::{self, Handle, Handler};
 use russh::keys::agent::AgentIdentity;
 use russh::keys::agent::client::AgentClient;
-use russh::keys::ssh_key::{self, PublicKey};
-use russh::keys::{HashAlg, PrivateKeyWithHashAlg, known_hosts, load_secret_key};
+use russh::keys::ssh_key;
+use russh::keys::{
+    HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, known_hosts, load_secret_key,
+};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
@@ -241,8 +243,14 @@ impl Handler for HostKeyChecker {
 
     async fn check_server_key(
         &mut self,
-        server_public_key: &PublicKey,
+        server_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
+        // russh 0.65 can present an OpenSSH host certificate. `known_hosts` pins plain keys only,
+        // so a certificate is refused rather than trusted without a CA check.
+        let server_public_key = match server_key {
+            PublicKeyOrCertificate::PublicKey { key, .. } => key,
+            PublicKeyOrCertificate::Certificate(_) => return Ok(false),
+        };
         match known_hosts::check_known_hosts(&self.host, self.port, server_public_key) {
             // Known host, key matches.
             Ok(true) => Ok(true),

@@ -18,6 +18,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | File | Why |
 | --- | --- |
 | `omangos/utf8mb4.cnf` (added) | dbtool image needs a utf8mb4 MariaDB client config, or locale text fails as invalid UTF-8 |
+| `omangos/Cargo.lock`, `omangos/Cargo.toml` (russh 0.65, russh-config 0.65), `omangos/tools/omangos-mcp/Cargo.toml` (rmcp 3.12) | Clear the 14 RustSec advisories `cargo deny` flagged (wasmtime 49.0.7, url 2.5.9, russh, rmcp, curve25519-dalek) |
+| `omangos/bin/mangos-admin/src/ssh.rs`, `omangos/tools/omangos-mcp/src/main.rs` | API changes for russh 0.65 (host key may be a certificate: refused) and rmcp 3 (`Content` -> `ContentBlock`) |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 

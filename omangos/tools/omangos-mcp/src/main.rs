@@ -21,7 +21,7 @@ use clap::Parser;
 use rmcp::ServerHandler;
 use rmcp::ServiceExt as _;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, Content, ErrorData};
+use rmcp::model::{CallToolResult, ContentBlock, ErrorData};
 use rmcp::transport::stdio;
 use rmcp::{tool, tool_handler, tool_router};
 use serde::Serialize;
@@ -410,7 +410,7 @@ fn ok_list<T: Serialize>(key: &'static str, items: &[T]) -> Result<CallToolResul
 /// treat as a protocol error.
 fn rpc_error(status: &Status) -> Result<CallToolResult, ErrorData> {
     if status.code() == Code::NotFound || admin_proto::is_bot_debug_unavailable(status) {
-        Ok(CallToolResult::error(vec![Content::text(
+        Ok(CallToolResult::error(vec![ContentBlock::text(
             status.message().to_owned(),
         )]))
     } else {
