@@ -1175,6 +1175,10 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// upstream: the bots' `FindFoodDrink` bag scan.
     fn bot_find_food_drink(&self, guid: u64, category: u32) -> u32;
 
+    /// Whether the bot's last death was to a player. upstream: greenbots
+    /// `playerbot/silvermoon/SilvermoonMgr.cpp` (the `killer_is_player` death row)
+    fn bot_died_to_player(&self, guid: u64) -> bool;
+
     /// How many food (`category == 11`) or drink (`category == 59`) items the bot carries.
     /// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonSupplies]`
     fn bot_food_drink_count(&self, guid: u64, category: u32) -> u32;

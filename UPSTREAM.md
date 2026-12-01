@@ -34,6 +34,7 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | `omangos/crates/playerbot/src/behaviours/maintenance/cash_out.rs` (added), `behaviours.rs`, tree goldens | Silvermoon Brain slice 3: broke bots with broken gear sell spare loot so they can repair |
 | `omangos/crates/playerbot/src/behaviours/maintenance/struggle_hearth.rs` (added), `behaviours.rs`, `bot/tick.rs`, `engine/blackboard.rs`, tree goldens | Silvermoon recovery: a struggling bot hearths home out of its death loop |
 | `omangos/crates/playerbot-host/src/item_world.rs` | vendor-condition loader widens `conditions.type` (smallint) to int4 so it decodes (it loaded nothing) |
+| `omangos/crates/playerbot/src/bot/{recovery,tick}.rs`, `engine/blackboard.rs`, `engine/bt/travel_select.rs`, `behaviours/maintenance/struggle_hearth.rs`, `playerbot-world/src/world.rs`, `playerbot-host/src/native_world.rs`, `world-core/src/{bot_host.rs,world/bot_ops.rs,world/bot_decide.rs,world/map_data_reads.rs}` | Silvermoon world PvP avoidance: two deaths to players in a zone within 30 minutes → avoid it for an hour (hearth out, skip destinations near the deaths) |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 

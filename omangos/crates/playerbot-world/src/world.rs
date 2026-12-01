@@ -1281,6 +1281,11 @@ pub trait World: Send {
         ItemId(0)
     }
 
+    /// Whether the bot's last death was to a player (a `PvP` death).
+    fn bot_died_to_player(&self) -> bool {
+        false
+    }
+
     /// How many food (`category == 11`) or drink (`category == 59`) items the bot carries.
     fn food_drink_count(&self, _category: u32) -> u32 {
         0

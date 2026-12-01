@@ -12,9 +12,14 @@
 //! fits its destinations to a level 4 below its own ([`RecoveryState::level_drop`]), and on the step
 //! into struggling it drops its current destination so the travel chooser picks an easier one.
 //!
-//! Not yet ported from the source: the hearth-home-first escape and the world-PvP zone check (they
-//! need the PvP death counts, which this server does not record yet), and the gathering catch-up
-//! sessions.
+//! World `PvP` avoidance: a bot killed by players twice in the same zone within 30 minutes avoids that
+//! zone for an hour ([`RecoveryState::note_pvp_death`], [`RecoveryState::avoided`]): it hearths out
+//! if it is still there, and the travel chooser skips destinations near where it died. Silvermoon
+//! knew each destination's zone; this server's travel index does not, so "near" stands in for it
+//! (within [`AVOID_RADIUS`] yards of either death).
+//!
+//! Not yet ported from the source: the server-wide `PvP` deaths per zone (relocation weighting and the
+//! hearth's "home is a hotspot" check), and the gathering catch-up sessions.
 
 use std::collections::VecDeque;
 
@@ -34,6 +39,49 @@ const MONEY_WINDOW_MS: u64 = 70 * MINUTE_MS;
 const MONEY_MIN_SPAN_MS: u64 = 50 * MINUTE_MS;
 /// Levels taken off destination fitting while struggling. Source: `SilvermoonStruggleLevelDrop`.
 pub const STRUGGLE_LEVEL_DROP: u8 = 4;
+/// `PvP` deaths are remembered this long. Source: `30 * MINUTE`.
+const PVP_WINDOW_MS: u64 = 30 * MINUTE_MS;
+/// `PvP` deaths in one zone within the window that start an avoidance. Source: `here >= 2`.
+const PVP_DEATHS_TO_AVOID: usize = 2;
+/// How long a zone is avoided. Source: `st.until = now + HOUR`.
+const AVOID_MS: u64 = HOUR_MS;
+/// Destinations this close to an avoided death spot are skipped (the stand-in for "in that zone").
+pub const AVOID_RADIUS: f32 = 600.0;
+
+/// One death to players. Source: `SilvermoonPvpState::deaths`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PvpDeath {
+    at_ms: u64,
+    zone: u32,
+    map: u32,
+    x: f32,
+    y: f32,
+}
+
+/// A zone the bot avoids after dying to players there, with the spots it died at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Avoidance {
+    /// The zone id.
+    pub zone: u32,
+    /// The map the deaths were on.
+    pub map: u32,
+    /// Where the bot died there, `(x, y)`.
+    pub spots: Vec<(f32, f32)>,
+    /// Server time (ms) the avoidance ends.
+    pub until_ms: u64,
+}
+
+impl Avoidance {
+    /// Whether `(map, x, y)` is within [`AVOID_RADIUS`] of one of the death spots.
+    #[must_use]
+    pub fn covers(&self, map: u32, x: f32, y: f32) -> bool {
+        map == self.map
+            && self
+                .spots
+                .iter()
+                .any(|&(sx, sy)| (x - sx).powi(2) + (y - sy).powi(2) <= AVOID_RADIUS * AVOID_RADIUS)
+    }
+}
 
 /// Per-bot recovery bookkeeping.
 #[derive(Debug, Default, Clone)]
@@ -44,12 +92,61 @@ pub struct RecoveryState {
     money: VecDeque<(u64, u32)>,
     /// Server time (ms) struggling lasts until; 0 = never struggled.
     struggling_until_ms: u64,
+    /// Deaths to players within the last 30 minutes.
+    pvp_deaths: Vec<PvpDeath>,
+    /// The zone being avoided, if any (may have expired; see [`Self::avoided`]).
+    avoid: Option<Avoidance>,
 }
 
 impl RecoveryState {
     /// Records a death at `now_ms`.
     pub fn note_death(&mut self, now_ms: u64) {
         self.deaths.push_back(now_ms);
+    }
+
+    /// Records a death to players at `now_ms` in `zone`, at `(map, x, y)`. Returns `true` when this
+    /// starts avoiding the zone (two such deaths there within 30 minutes, and not already avoiding
+    /// it). Source: `SilvermoonNotePvpDeath`.
+    pub fn note_pvp_death(&mut self, now_ms: u64, zone: u32, map: u32, x: f32, y: f32) -> bool {
+        self.pvp_deaths
+            .retain(|d| now_ms.saturating_sub(d.at_ms) <= PVP_WINDOW_MS);
+        self.pvp_deaths.push(PvpDeath {
+            at_ms: now_ms,
+            zone,
+            map,
+            x,
+            y,
+        });
+        let here: Vec<(f32, f32)> = self
+            .pvp_deaths
+            .iter()
+            .filter(|d| d.zone == zone && d.map == map)
+            .map(|d| (d.x, d.y))
+            .collect();
+        if here.len() < PVP_DEATHS_TO_AVOID {
+            return false;
+        }
+        if let Some(avoid) = self
+            .avoid
+            .as_mut()
+            .filter(|a| a.zone == zone && now_ms < a.until_ms)
+        {
+            avoid.spots = here;
+            return false;
+        }
+        self.avoid = Some(Avoidance {
+            zone,
+            map,
+            spots: here,
+            until_ms: now_ms.saturating_add(AVOID_MS),
+        });
+        true
+    }
+
+    /// The zone avoided at `now_ms`, if any. Source: `SilvermoonAvoidedZone`.
+    #[must_use]
+    pub fn avoided(&self, now_ms: u64) -> Option<&Avoidance> {
+        self.avoid.as_ref().filter(|a| now_ms < a.until_ms)
     }
 
     /// Whether the bot is struggling at `now_ms`.
@@ -123,6 +220,29 @@ impl RecoveryState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_pvp_deaths_in_a_zone_avoid_it_for_an_hour() {
+        let mut state = RecoveryState::default();
+        assert!(!state.note_pvp_death(0, 331, 1, 100.0, 100.0));
+        assert!(state.avoided(0).is_none());
+        assert!(state.note_pvp_death(10 * MINUTE_MS, 331, 1, 150.0, 100.0));
+        let avoid = state.avoided(11 * MINUTE_MS).expect("avoiding");
+        assert_eq!(avoid.zone, 331);
+        assert!(avoid.covers(1, 600.0, 100.0));
+        assert!(!avoid.covers(1, 2000.0, 100.0));
+        assert!(!avoid.covers(0, 100.0, 100.0));
+        assert!(state.avoided(10 * MINUTE_MS + HOUR_MS).is_none());
+    }
+
+    #[test]
+    fn pvp_deaths_in_different_zones_or_far_apart_in_time_do_not() {
+        let mut state = RecoveryState::default();
+        assert!(!state.note_pvp_death(0, 331, 1, 0.0, 0.0));
+        assert!(!state.note_pvp_death(MINUTE_MS, 17, 1, 0.0, 0.0));
+        assert!(!state.note_pvp_death(40 * MINUTE_MS, 331, 1, 0.0, 0.0));
+        assert!(state.avoided(40 * MINUTE_MS).is_none());
+    }
 
     #[test]
     fn five_deaths_in_an_hour_is_a_death_loop() {

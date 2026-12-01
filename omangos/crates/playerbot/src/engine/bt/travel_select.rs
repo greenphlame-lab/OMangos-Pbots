@@ -713,10 +713,8 @@ pub(crate) fn level_fit_travel_dests<W: World + 'static>(
     max_range: f32,
     max_results: u32,
 ) -> playerbot_world::TravelDestList {
-    match ctx
-        .blackboard
-        .get_u32(crate::engine::blackboard::Key::StruggleLevelDrop)
-    {
+    use crate::engine::blackboard::Key;
+    let dests = match ctx.blackboard.get_u32(Key::StruggleLevelDrop) {
         Some(drop) if drop > 0 => {
             let drop = u8::try_from(drop).unwrap_or(u8::MAX);
             let level = ctx.self_level().saturating_sub(drop).max(1);
@@ -726,7 +724,29 @@ pub(crate) fn level_fit_travel_dests<W: World + 'static>(
         _ => ctx
             .interface
             .find_travel_dests(purpose_flags, max_range, max_results),
-    }
+    };
+    // World PvP avoidance: skip destinations near where players killed the bot in the zone it is
+    // avoiding. upstream: greenbots `RelocateGoal.cpp` (`!SilvermoonZoneSafeFor(guid, zoneId)`)
+    let Some(map) = ctx.blackboard.get_u32(Key::AvoidMap) else {
+        return dests;
+    };
+    let spots: Vec<(f32, f32)> = [Key::AvoidSpot1, Key::AvoidSpot2]
+        .into_iter()
+        .filter_map(|key| ctx.blackboard.get_vec3(key))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let radius_sq = crate::bot::recovery::AVOID_RADIUS * crate::bot::recovery::AVOID_RADIUS;
+    dests
+        .iter()
+        .filter(|d| {
+            d.map_id != map
+                || spots
+                    .iter()
+                    .all(|&(x, y)| (d.x - x).powi(2) + (d.y - y).powi(2) > radius_sq)
+        })
+        .copied()
+        .collect::<Vec<_>>()
+        .into()
 }
 
 #[cfg(test)]

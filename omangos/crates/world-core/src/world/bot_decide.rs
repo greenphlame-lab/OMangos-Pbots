@@ -1036,6 +1036,9 @@ impl MapAccess for DecideAccess<'_> {
     fn bot_find_food_drink(&self, guid: u64, category: u32) -> u32 {
         self.md.bot_find_food_drink(guid, category)
     }
+    fn bot_died_to_player(&self, guid: u64) -> bool {
+        self.md.bot_died_to_player(guid)
+    }
     fn bot_food_drink_count(&self, guid: u64, category: u32) -> u32 {
         self.md.bot_food_drink_count(guid, category)
     }

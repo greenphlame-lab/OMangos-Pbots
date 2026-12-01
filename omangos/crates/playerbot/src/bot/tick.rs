@@ -1757,6 +1757,9 @@ fn on_fsm_enter<W: World + 'static>(bot: &mut BotState<W>, new: ActiveFsm) {
             // Silvermoon recovery counts the same free-bot deaths (rolling hour, not reset on XP).
             if next != count {
                 bot.recovery.note_death(bot.server_time_ms);
+                if bot.interface.bot_died_to_player() {
+                    recovery_pvp_death(bot);
+                }
             }
             // A dead bot has no target. The selection outlives the death — it was the mob that
             // killed it — and a selected, attackable mob holds the Combat FSM, so the revived bot
@@ -1810,6 +1813,53 @@ fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
         drop => bot
             .blackboard
             .set(Key::StruggleLevelDrop, Value::U32(u32::from(drop))),
+    }
+    // Publish the avoided zone (and its two latest death spots) for the travel chooser and the hearth.
+    match bot.recovery.avoided(now) {
+        Some(avoid) => {
+            bot.blackboard.set(Key::AvoidZone, Value::U32(avoid.zone));
+            bot.blackboard.set(Key::AvoidMap, Value::U32(avoid.map));
+            let mut spots = avoid.spots.iter().rev();
+            for key in [Key::AvoidSpot1, Key::AvoidSpot2] {
+                match spots.next() {
+                    Some(&(x, y)) => bot.blackboard.set(key, Value::Vec3(x, y, 0.0)),
+                    None => bot.blackboard.clear(key),
+                }
+            }
+        }
+        None => {
+            for key in [
+                Key::AvoidZone,
+                Key::AvoidMap,
+                Key::AvoidSpot1,
+                Key::AvoidSpot2,
+            ] {
+                bot.blackboard.clear(key);
+            }
+        }
+    }
+}
+
+/// Silvermoon world `PvP` avoidance: note a death to players, and on the second in a zone within 30
+/// minutes start avoiding that zone for an hour (drop the current destination; the travel chooser
+/// and the struggle hearth read the avoidance from the blackboard, see [`recovery_tick`]).
+/// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` (the "died to players twice in zone
+/// %u within 30 minutes, avoiding it for an hour" branch) and `TravelNode.cpp` `[SilvermoonNotePvpDeath]`
+fn recovery_pvp_death<W: World + 'static>(bot: &mut BotState<W>) {
+    let now = bot.server_time_ms;
+    let zone = bot.interface.bot_zone_id();
+    let pos = bot.interface.unit_position(bot.handle);
+    if bot
+        .recovery
+        .note_pvp_death(now, zone, pos.map_id, pos.x, pos.y)
+    {
+        tracing::info!(
+            bot = bot.interface.factory_bot_guid_low(),
+            zone,
+            "silvermoon recovery: died to players twice in this zone within 30 minutes, avoiding it for an hour"
+        );
+        crate::travel::planner::clear_travel_dest(&mut bot.blackboard);
+        bot.travel_target.clear();
     }
 }
 

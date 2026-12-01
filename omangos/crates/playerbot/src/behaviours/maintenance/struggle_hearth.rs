@@ -4,8 +4,10 @@
 //! never got a turn between deaths). It tries once a minute while it is still near where the struggle
 //! began, and holds the tree while the cast runs so nothing walks it out of the cast.
 //!
-//! Silvermoon also skipped the hearth when the home zone was a PvP hotspot; that needs the PvP death
-//! table, which is not ported yet, so every home counts as safe here.
+//! The same hearth gets a bot out of a zone it avoids after dying to players there twice (world `PvP`
+//! avoidance, `bot/recovery.rs`). Silvermoon also skipped the hearth when the home zone was a `PvP`
+//! hotspot; that needs the server-wide `PvP` death counts, which are not ported yet, so every home
+//! counts as safe here.
 //!
 //! upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonMarkStruggling]` (the
 //! "hearthed home to zone %u to recover" branch)
@@ -52,18 +54,31 @@ pub(crate) fn still_at_struggle_spot(
     map == start_map && dx * dx + dy * dy <= LEFT_SPOT_YARDS * LEFT_SPOT_YARDS
 }
 
-fn struggle_hearth<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    if ctx.blackboard.get_u32(Key::StruggleLevelDrop).is_none() || !ctx.self_is_alive() {
-        return BtResult::Failure;
+/// Whether the bot should hearth out: still at the spot its struggle began, or standing in the
+/// zone it avoids after dying to players there.
+fn wants_out<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
+    if ctx
+        .blackboard
+        .get_u32(Key::AvoidZone)
+        .is_some_and(|zone| zone == ctx.interface.bot_zone_id())
+    {
+        return true;
+    }
+    if ctx.blackboard.get_u32(Key::StruggleLevelDrop).is_none() {
+        return false;
     }
     let (Some(start), Some(start_map)) = (
         ctx.blackboard.get_vec3(Key::StruggleStartPos),
         ctx.blackboard.get_u32(Key::StruggleStartMap),
     ) else {
-        return BtResult::Failure;
+        return false;
     };
     let p = ctx.self_pos();
-    if !still_at_struggle_spot(start_map, start, p.map_id, (p.x, p.y, p.z)) {
+    still_at_struggle_spot(start_map, start, p.map_id, (p.x, p.y, p.z))
+}
+
+fn struggle_hearth<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    if !ctx.self_is_alive() || !wants_out(ctx) {
         return BtResult::Failure;
     }
     let now = ctx.server_time_ms;

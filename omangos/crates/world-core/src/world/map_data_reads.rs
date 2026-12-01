@@ -2547,6 +2547,14 @@ impl MapData {
             .max_by(|a, b| a.3.cmp(&b.3).then(b.2.cmp(&a.2)))
             .map(|(item, buy_count, buy_price, _)| (item, buy_count, buy_price))
     }
+    /// Whether the bot's last death was to a player (`Player::pvp_death`).
+    /// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` (the `killer_is_player` death row)
+    pub(crate) fn bot_died_to_player(&self, guid: u64) -> bool {
+        matches!(
+            self.map.get(ObjectGuid::from_raw(guid)),
+            Some(Entity::Player(player)) if player.pvp_death
+        )
+    }
     pub(crate) fn bot_find_food_drink(&self, guid: u64, category: u32) -> u32 {
         let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
             return 0;
