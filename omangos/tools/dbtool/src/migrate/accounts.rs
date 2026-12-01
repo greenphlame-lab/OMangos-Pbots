@@ -170,7 +170,7 @@ async fn insert(
                  CASE WHEN $13::bigint IS NULL THEN NULL ELSE to_timestamp($13::bigint) END, $14) \
          RETURNING id",
     )
-    .bind(&account.username)
+    .bind(target_username(&account.username, account.is_bot))
     .bind(&salt)
     .bind(&verifier)
     .bind(account.email.as_ref())
@@ -189,6 +189,19 @@ async fn insert(
     .await
     .with_context(|| format!("inserting account {:?}", account.username))?;
     Ok(id)
+}
+
+/// The username a migrated account is written under. Silvermoon (our fork): pool bots are
+/// lower-cased (`RNDBOT127` -> `rndbot127`), because the OMaNGOS bot factory looks its pool up with
+/// a case-sensitive `username = 'rndbot<n>'`; upper-case names would be invisible to it and it would
+/// try to create clashing accounts. Bots never log in by password, so the SRP binding to the
+/// username does not matter. Players keep their username exactly.
+fn target_username(username: &str, is_bot: bool) -> String {
+    if is_bot {
+        username.to_lowercase()
+    } else {
+        username.to_owned()
+    }
 }
 
 /// The `realm.account.kind` a migrated account gets. Silvermoon (our fork): pool bots brought in by
@@ -226,6 +239,12 @@ mod tests {
             bytes,
             hex_to_le_bytes(full, "verifier", "RNDBOT1").expect("strict")
         );
+    }
+
+    #[test]
+    fn pool_bot_usernames_are_lower_cased_and_player_usernames_are_kept() {
+        assert_eq!(target_username("RNDBOT127", true), "rndbot127");
+        assert_eq!(target_username("POG", false), "POG");
     }
 
     #[test]
