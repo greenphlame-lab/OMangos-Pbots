@@ -90,7 +90,7 @@ Two earlier real runs rolled back cleanly and led to fixes: `RNDBOT127`'s 62-dig
 are now zero-padded) and `Hiccup` holding two items in backpack slot 23 (the second now moves to a free slot).
 - `migrate-players --include-bots --truncate --yes`: 78 s, committed. 201 accounts (200 bots + POG), 1,859 characters,
   59,174 items, 246 mails, 74 guilds, 448 auctions. Reconciliation passed 8,472 checks, every delta 0.
-- Independent `sandbox/verify-migration.sh`: 1,859 vs 1,859 characters, 0 differences in level, XP, money, inventory
+- Independent `silvermoon/verify-migration.sh`: 1,859 vs 1,859 characters, 0 differences in level, XP, money, inventory
   count, item / equipment / spell / skill / quest / reputation checksums.
 - Report notes: 617 honor-standing carries (see item 8 above), 132 mails whose sender wasn't migrated (sender stubbed,
   contents intact), 18+2 unreadable UI data blobs skipped, 273 pets lose logout auras, 461 cooldowns lose item links.

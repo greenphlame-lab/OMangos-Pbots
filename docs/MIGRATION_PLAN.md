@@ -12,7 +12,7 @@ exists today, what the target looks like, the rules, and the order of work. The 
    apply: compile only on S's word, one docker build at a time, no free gold or items for bots ("no economy creep").
    Everything here reads from Silvermoon **copies** (dumps), never the live database.
 2. **The Rust side lives in `C:\Users\pogfather\Documents\Smoon Rust\`.** Nothing of it lives under `Documents\Silvermoon\`.
-3. **Sandbox safety.** Use `Smoon Rust\compose.sandbox.yaml`, never the upstream `docker-compose.yml`. Upstream publishes
+3. **Sandbox safety.** Use `Smoon Rust\compose.silvermoon.yaml`, never the upstream `docker-compose.yml`. Upstream publishes
    Postgres, MariaDB and the unauthenticated gRPC admin ports on 0.0.0.0, and collides with Silvermoon's 3724 and 8085. The
    sandbox binds only 127.0.0.1 (auth 3725, world 8086) and never publishes the gRPC ports.
 4. **Build and run only inside Docker.** Don't run upstream `just`, cargo or scripts on the Windows host.
@@ -77,7 +77,7 @@ Main files are named for each. **PATCHNOTES.md** is the behavioural spec.
   `tools/bot-inspector`, and `tools/parity`.
 
 ### Sandbox state (Nov 30): see `Smoon Rust\HANDOFF.md` for the full log
-- Images built: `omangos-sandbox-vanilla:5f73e373`, `-realmd`, `-extractor`, `-dbtool` (Dockerfiles in `Smoon Rust\`).
+- Images built: `silvermoon-vanilla:5f73e373`, `-realmd`, `-extractor`, `-dbtool` (Dockerfiles in `Smoon Rust\`).
 - Client data extracted to `Smoon Rust\data` (44 maps, 0 failures, 6.5 GB).
 - classic-db pinned to **13e9337** (Nov 21). Newer commits add `creature_template.immunityflags` (core z2839), which the
   pinned schema lacks.
@@ -108,7 +108,7 @@ Main files are named for each. **PATCHNOTES.md** is the behavioural spec.
    overlay with our crates and patches, applied on top of the pinned upstream at build time, the way Silvermoon pins Greenbots
    in its Dockerfile. **Recommended: (a) subtree**, with our code in clearly separate crates (`crates/silvermoon-*`), so
    upstream merges stay mechanical. Record the pin in `UPSTREAM.md`.
-2. **Move the sandbox build into this repo**: compose.sandbox.yaml, the Dockerfiles, HANDOFF.md, and the classic-db pin.
+2. **Move the sandbox build into this repo**: compose.silvermoon.yaml, the Dockerfiles, HANDOFF.md, and the classic-db pin.
 3. **CI-less checks:** upstream's local gate is `just check`. Run it in a container (never on the host) before every commit
    that touches Rust.
 
@@ -179,7 +179,7 @@ realmlist. **Silvermoon is kept (stopped, not deleted) as the rollback.**
   session can resume.
 
 ## 5. Useful commands
-- Sandbox up or down (from `Smoon Rust\`): `docker compose -p omangos-sandbox -f compose.sandbox.yaml up -d postgres realmd vanilla` / `... stop`
+- Sandbox up or down (from `Smoon Rust\`): `docker compose -f compose.silvermoon.yaml up -d postgres realmd vanilla` / `... stop`
 - Silvermoon stays as it is: `Silvermoon\cmangos-deploy-master` (see its CLAUDE.md). **As of this writing its world server is
   stopped** (S stopped it for the sandbox comparison on Nov 30, 7:04 PM CST). Restart it with
   `docker compose up -d --no-deps --force-recreate -t 120 mangosd` in that folder, then write 800 to

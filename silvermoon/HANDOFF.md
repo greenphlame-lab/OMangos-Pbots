@@ -1,8 +1,8 @@
 > **Moved into the repo (Dec 1, 2026):** the sandbox build now lives in `Smoon Rust\OMangos-Pbots\`. Run compose from the
-> repo root (`docker compose -p omangos-sandbox -f compose.sandbox.yaml ...`); the build context is `./omangos` (the pinned
+> repo root (`docker compose -f compose.silvermoon.yaml ...`); the build context is `./omangos` (the pinned
 > subtree) and client data is still `Smoon Rust\data` (mounted as `../data`). Dockerfiles are in `sandbox/`. Image tags,
 > project, network and volume names are unchanged. The old copies in `Smoon Rust\` (and `Smoon Rust\OMaNGOS\`) stay as they
-> were until the repo build is confirmed. Paths below that say `Smoon Rust\compose.sandbox.yaml` or `./OMaNGOS` are the old layout.
+> were until the repo build is confirmed. Paths below that say `Smoon Rust\compose.silvermoon.yaml` or `./OMaNGOS` are the old layout.
 
 # OMaNGOS side realm: handoff notes
 
@@ -42,13 +42,13 @@ S asked for this on Nov 30, 2026: set up an OMaNGOS (Rust port of CMaNGOS Classi
 - [x] Sandbox folder and this note
 - [x] Cloned at the pinned commit (588 MB with vendor/). Commit date 2026-11-04: "parity: record the fifty-fifth gap follow-up..."
 - [x] Reviewed Dockerfiles, upstream compose, .cargo/config.toml and the 4 build.rs files (findings below)
-- [x] Wrote `compose.sandbox.yaml` (validated with `docker compose config`). No port clashes with Silvermoon (it uses 3724, 8085, 127.0.0.1:8090).
-- [x] World image built: `omangos-sandbox-vanilla:5f73e373` (77 MB). Log in `build-vanilla.log`.
-- [x] realmd image built: `omangos-sandbox-realmd:5f73e373` (13 MB). Log in `build-realmd.log`.
+- [x] Wrote `compose.silvermoon.yaml` (validated with `docker compose config`). No port clashes with Silvermoon (it uses 3724, 8085, 127.0.0.1:8090).
+- [x] World image built: `silvermoon-vanilla:5f73e373` (77 MB). Log in `build-vanilla.log`.
+- [x] realmd image built: `silvermoon-realmd:5f73e373` (13 MB). Log in `build-realmd.log`.
       As of Nov 30, 2:5x PM CST: both images are built, NO omangos containers exist, and nothing has been started.
 - [x] Extraction DONE (Nov 30, 2:43 to 3:02 PM CST, 6 threads): 44 maps, 0 failed. data/dbc 28M, maps 475M, nav 6.0G.
       The note about no per-locale DBC is expected for this client.
-- [x] dbtool image `omangos-sandbox-dbtool:5f73e373` built. classic-db cloned at 04bc476 (2026-11-27, 120 MB).
+- [x] dbtool image `silvermoon-dbtool:5f73e373` built. classic-db cloned at 04bc476 (2026-11-27, 120 MB).
 - [x] postgres and mariadb started (sandbox only, not published to the host: ports show as container-only).
 - NOTE: the first import failed on schema drift. classic-db HEAD (Nov 27) adds core revisions z2837 and z2839
   (creature_template.immunityflags), which the pinned OMaNGOS schema doesn't have yet. classic-db is now checked out at
@@ -67,8 +67,8 @@ S asked for this on Nov 30, 2026: set up an OMaNGOS (Rust port of CMaNGOS Classi
       S's `Documents\wow` is untouched.
 - [x] BOOTED on S's word (Nov 30, 6:30 PM CST): `up -d postgres realmd vanilla`. The world server was listening at 6:31:40 PM
       (about 40 seconds to boot), bots auto-populating, 161 spell_scripts not yet ported (expected, per their log).
-      Stop it with: `docker compose -p omangos-sandbox -f compose.sandbox.yaml stop`
-- [ ] (old) NEXT, on S's word only: `docker compose -p omangos-sandbox -f compose.sandbox.yaml up -d postgres realmd vanilla`,
+      Stop it with: `docker compose -f compose.silvermoon.yaml stop`
+- [ ] (old) NEXT, on S's word only: `docker compose -f compose.silvermoon.yaml up -d postgres realmd vanilla`,
       then in the WoW client `set realmlist 127.0.0.1:3725` (S's realmlist.wtf points at Silvermoon; back it up first or
       use a second client copy) and log in as SANDBOXGM.
       Bots: WORLD_PLAYERBOTS__ENABLED is true in the compose file. Check docs/config/world.example.toml in the checkout for
@@ -79,20 +79,20 @@ S asked for this on Nov 30, 2026: set up an OMaNGOS (Rust port of CMaNGOS Classi
   build. The config now lives in `OMaNGOS\utf8mb4.cnf` (an untracked file added to the pinned checkout, since it's in the build
   context) and is COPY'd to /etc/mysql/conf.d. Log: `import.log`. If it's interrupted, re-run the command below. If MariaDB already
       holds the consolidated content, add `--skip-consolidate`.
-- [ ] Import command: Start only the two DBs: `docker compose -p omangos-sandbox -f compose.sandbox.yaml up -d postgres mariadb`
+- [ ] Import command: Start only the two DBs: `docker compose -f compose.silvermoon.yaml up -d postgres mariadb`
       (neither is published to the host). Then:
-      `docker run --rm --network omangos-sandbox-net -e MYSQL_PWD=sandbox-only-change-me -e PGPASSWORD=sandbox-only-change-me
+      `docker run --rm --network silvermoon-net -e MYSQL_PWD=sandbox-only-change-me -e PGPASSWORD=sandbox-only-change-me
        -v "C:\Users\pogfather\Documents\Smoon Rust\classic-db:/classic-db:ro" -v "C:\Users\pogfather\Documents\Silvermoon\playerbots:/playerbots:ro"
-       omangos-sandbox-dbtool:5f73e373 import --classic-db /classic-db --schema vanilla --mysql-host mariadb --pg-host postgres`
+       silvermoon-dbtool:5f73e373 import --classic-db /classic-db --schema vanilla --mysql-host mariadb --pg-host postgres`
       (check `dbtool import --help` for the pg password flag/env name; /playerbots is optional: it's the bot text catalog).
 - (old note) Extract client data into `Smoon Rust\data`. The client is at `C:\Users\pogfather\Documents\wow` (S, Nov 30).
       Extractor image: `Dockerfile.extractor` (sandbox folder), built with
-      `docker build -f Dockerfile.extractor -t omangos-sandbox-extractor:5f73e373 ./OMaNGOS` (log `build-extractor.log`).
+      `docker build -f Dockerfile.extractor -t silvermoon-extractor:5f73e373 ./OMaNGOS` (log `build-extractor.log`).
       Run it with no network, client read-only:
-      `docker run --rm --network none -v "C:\Users\pogfather\Documents\wow:/client:ro" -v "C:\Users\pogfather\Documents\Smoon Rust\data:/data" omangos-sandbox-extractor:5f73e373 all --client /client --out /data`
+      `docker run --rm --network none -v "C:\Users\pogfather\Documents\wow:/client:ro" -v "C:\Users\pogfather\Documents\Smoon Rust\data:/data" silvermoon-extractor:5f73e373 all --client /client --out /data`
       (log to `extract.log`). Expected output: data/dbc, data/cameras, data/maps, data/nav.
 - [ ] Import classic-db: start only postgres and mariadb (`up -d postgres mariadb`), then run `dbtool import` in a container
-      on `omangos-sandbox-net`. Needs a cmangos classic-db checkout (`CLASSIC_DB=`).
+      on `silvermoon-net`. Needs a cmangos classic-db checkout (`CLASSIC_DB=`).
 - [ ] `dbtool bootstrap` a throwaway GM account and realm #1. Set the realm address to 127.0.0.1:8086.
 - [ ] Optional: `dbtool migrate-players` from a COPY of Silvermoon's characters (dump with mysqldump, load into the sandbox
       MariaDB). Never point it at the live database.
@@ -101,7 +101,7 @@ S asked for this on Nov 30, 2026: set up an OMaNGOS (Rust port of CMaNGOS Classi
 ## Findings
 - Upstream `docker-compose.yml` is NOT safe to use as-is here. It publishes Postgres 5432, MariaDB 3306, auth 3724 and
   world 8085 on 0.0.0.0 (the last two clash with Silvermoon), and it binds both unauthenticated gRPC admin ports on 0.0.0.0
-  (50051, 50052). Use `compose.sandbox.yaml` only.
+  (50051, 50052). Use `compose.silvermoon.yaml` only.
 - Dockerfiles: a multi-stage build on `messense/rust-musl-cross:x86_64-musl`. It downloads protoc 29.3 from the official
   protocolbuffers GitHub release and builds with cargo (crates.io, using cache mounts). The final image is `scratch` with one
   static binary, running as `nobody` (65534). That's reasonable.
@@ -127,7 +127,7 @@ S asked for this on Nov 30, 2026: set up an OMaNGOS (Rust port of CMaNGOS Classi
   deliberate perf shortcuts. Fix idea: no teleport-hop or coarse snap within sight of a real player.
 - Bot ramp (Nov 30, 7:04 PM CST): Silvermoon mangosd STOPPED for a fair comparison (clean exit; restart it with
   `docker compose up -d --no-deps mangosd` in cmangos-deploy-master and write 800 to bot-ramp.applied). The sandbox is set to 200 bots via
-  WORLD_PLAYERBOTS__RANDOM_BOTS__MIN/MAX_RANDOM_BOTS in compose.sandbox.yaml, and vanilla was recreated.
+  WORLD_PLAYERBOTS__RANDOM_BOTS__MIN/MAX_RANDOM_BOTS in compose.silvermoon.yaml, and vanilla was recreated.
 - Bug (S, screenshot): mobs in melee face the wrong way (a Defias Bandit fighting S with its back turned). The server likely
   isn't sending a facing update when a creature engages or its target moves (cmangos does SetFacingTo / a spline facing on attack).
 - Bug (S): a critter kept moving briefly after dying. On death the server likely doesn't stop the creature's active spline

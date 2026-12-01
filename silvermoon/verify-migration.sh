@@ -4,10 +4,10 @@
 # Independent of dbtool's own reconcile stage: it compares content (checksums), not just row counts.
 #
 # Read-only on both sides. Run inside the dbtool image on the sandbox network, e.g. from the repo root:
-#   docker run --rm --network omangos-sandbox-net --entrypoint bash \
+#   docker run --rm --network silvermoon-net --entrypoint bash \
 #     -e MYSQL_PWD=<mariadb root pw> -e PGPASSWORD=sandbox-only-change-me \
 #     -v "%CD%\sandbox:/scripts:ro" -v "C:\Users\pogfather\Documents\Smoon Rust\migration-runs:/out" \
-#     omangos-sandbox-dbtool:phase-b /scripts/verify-migration.sh
+#     silvermoon-dbtool:phase-b /scripts/verify-migration.sh
 #
 # Env overrides: SRC_HOST (mariadb) SRC_USER (root) SRC_DB (smoon_characters) PG_HOST (postgres) PG_USER (mangos)
 #                PG_DB (mangos) OUT (/out)

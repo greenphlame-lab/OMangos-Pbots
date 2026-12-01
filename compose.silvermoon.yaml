@@ -1,22 +1,18 @@
-# OMaNGOS side realm: locked-down sandbox for S (Nov 30, 2026).
-# Run from the OMangos-Pbots repo root:  docker compose -p omangos-sandbox -f compose.sandbox.yaml <cmd>
+# Silvermoon on OMaNGOS (the Rust server). Renamed from the "sandbox" stack on Dec 1, 2026 (S).
+# Run from the OMangos-Pbots repo root:  docker compose -f compose.silvermoon.yaml <cmd>
 #
-# How it differs from the upstream OMaNGOS/docker-compose.yml:
-# - It's its own compose project and network, with its own named volumes. It shares nothing with
-#   the live Silvermoon stack (cmangos-deploy-master).
-# - Every published port is bound to 127.0.0.1 and moved off Silvermoon's ports:
-#     auth 3725 (Silvermoon uses 3724), world 8086 (Silvermoon 8085), portal 8091 (Silvermoon's dashboard is 8090).
-#   Postgres and MariaDB aren't published at all; tools reach them over the sandbox network.
-# - The gRPC admin services stay on the containers' own loopback (upstream binds them to 0.0.0.0).
-#   They're unauthenticated, so they're never published.
+# - Its own compose project and network. It shares nothing with old Silvermoon (cmangos-deploy-master).
+# - Every published port is bound to 127.0.0.1 and kept off old Silvermoon's ports:
+#     auth 3725 (old 3724), world 8086 (old 8085), dashboard 8091 (old 8090).
+#   Postgres and MariaDB aren't published; tools reach them over the silvermoon network.
+# - The gRPC admin services stay on the containers' own loopback. They're unauthenticated, never published.
 # - Restart policy is "no", so nothing comes back on its own after a reboot.
-# - Throwaway passwords only. Change them before anyone else can reach this machine.
+# - The data volumes keep their original names (pinned below), so the rename moved no data.
+# - The database passwords are still the throwaway ones from the sandbox days. Change them before
+#   anyone else can reach this machine.
 # - Client data is mounted read-only.
-#
-# The servers are NOT started yet (S: "don't boot the server yet"). Build only:
-#   docker compose -p omangos-sandbox -f compose.sandbox.yaml build vanilla realmd
 
-name: omangos-sandbox
+name: silvermoon
 
 services:
   postgres:
@@ -33,7 +29,7 @@ services:
       timeout: 5s
       retries: 5
     restart: "no"
-    networks: [sandbox]
+    networks: [silvermoon]
 
   mariadb:   # staging copy of cmangos classic-db for `dbtool import` only
     image: mariadb:11
@@ -45,13 +41,13 @@ services:
     volumes:
       - omangos_mariadata:/var/lib/mysql
     restart: "no"
-    networks: [sandbox]
+    networks: [silvermoon]
 
   realmd:
     build:
       context: ./omangos
       dockerfile: bin/realmd/Dockerfile
-    image: omangos-sandbox-realmd:5f73e373
+    image: silvermoon-realmd:5f73e373
     depends_on:
       postgres:
         condition: service_healthy
@@ -63,7 +59,7 @@ services:
     ports:
       - "127.0.0.1:3725:3724"
     restart: "no"
-    networks: [sandbox]
+    networks: [silvermoon]
 
   vanilla:
     build:
@@ -71,7 +67,7 @@ services:
       dockerfile: bin/vanilla-world/Dockerfile
       args:
         GIT_SHA: 5f73e373406a
-    image: omangos-sandbox-vanilla:5f73e373
+    image: silvermoon-vanilla:5f73e373
     depends_on:
       postgres:
         condition: service_healthy
@@ -104,12 +100,15 @@ services:
     ports:
       - "127.0.0.1:8086:8085"     # the realm.list row must advertise 127.0.0.1:8086
     restart: "no"
-    networks: [sandbox]
+    networks: [silvermoon]
 
 networks:
-  sandbox:
-    name: omangos-sandbox-net
+  silvermoon:
+    name: silvermoon-net
 
 volumes:
+  # Pinned to the names the sandbox project created, so the rename kept the data in place.
   omangos_pgdata:
+    name: omangos-sandbox_omangos_pgdata
   omangos_mariadata:
+    name: omangos-sandbox_omangos_mariadata

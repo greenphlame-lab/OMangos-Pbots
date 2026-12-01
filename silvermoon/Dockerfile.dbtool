@@ -1,0 +1,19 @@
+# OMaNGOS dbtool (classic-db import, GM/realm bootstrap, player migration), run inside Docker only.
+# dbtool shells out to the `mariadb` and `psql` clients and reads content-fixes/ and crates/db/postload/
+# from its source tree (default paths are baked relative to /src), so the image keeps /src.
+#   (from the repo root) docker build -f silvermoon/Dockerfile.dbtool -t silvermoon-dbtool:5f73e373 ./omangos
+# Run it on the sandbox network only (see HANDOFF.md for the exact commands).
+FROM messense/rust-musl-cross:x86_64-musl
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends mariadb-client postgresql-client ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+# The distro mariadb client defaults to latin1, so locale text (broadcast_text_locale) came out as invalid UTF-8.
+# Force utf8mb4 like upstream's MariaDB 11 client.
+COPY --chmod=644 utf8mb4.cnf /etc/mysql/conf.d/utf8mb4.cnf
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/src/target,sharing=locked \
+    --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
+    cargo build --release --target x86_64-unknown-linux-musl -p dbtool \
+    && cp target/x86_64-unknown-linux-musl/release/dbtool /usr/local/bin/dbtool
+ENTRYPOINT ["dbtool"]
