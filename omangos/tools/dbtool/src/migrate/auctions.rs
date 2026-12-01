@@ -65,11 +65,11 @@ pub async fn migrate(
         sqlx::query(
             "INSERT INTO vanilla.auction \
                  (id, house, item_guid, item_entry, item_count, owner_guid, start_bid, \
-                  current_bid, buyout, bidder_guid, deposit, expire_time) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+                  current_bid, buyout, bidder_guid, deposit, expire_time, house_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(new_id)
-        .bind(i16::try_from(row.int(1)?).unwrap_or(0))
+        .bind(house_pool(row.int(1)?))
         .bind(i64::from(item))
         .bind(i32::try_from(row.int(3)?).unwrap_or(0))
         .bind(i32::try_from(row.int(4)?).unwrap_or(1))
@@ -80,6 +80,7 @@ pub async fn migrate(
         .bind(i64::from(bidder))
         .bind(i32::try_from(row.int(10)?).unwrap_or(0))
         .bind(row.int(11)?)
+        .bind(i16::try_from(row.int(1)?).unwrap_or(0))
         .execute(&mut **tx)
         .await
         .context("inserting auction")?;
@@ -89,6 +90,18 @@ pub async fn migrate(
     refund_orphaned_bids(source, tx, &guids, map, ids, report).await?;
     tracing::info!(listings = listed, "migrated auctions");
     Ok(())
+}
+
+/// Silvermoon (our fork): the pool (`house`: 0 Alliance, 1 Horde, 2 neutral) an `AuctionHouse.dbc`
+/// house lists into. The source's `houseid` is the dbc house and belongs in `house_id`; copying it
+/// into `house` put listings in pools 3-7 that no auctioneer shows, and the world never settled them.
+/// upstream: world-core `auction::HouseType::for_house_id` (1-3 Alliance, 4-6 Horde, else neutral).
+fn house_pool(house_id: i64) -> i16 {
+    match house_id {
+        1..=3 => 0,
+        4..=6 => 1,
+        _ => 2,
+    }
 }
 
 /// Mails back every bid a migrated character holds on an auction that is not coming across.
@@ -148,4 +161,15 @@ async fn refund_orphaned_bids(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn dbc_houses_map_to_their_pools() {
+        assert_eq!(super::house_pool(1), 0);
+        assert_eq!(super::house_pool(3), 0);
+        assert_eq!(super::house_pool(6), 1);
+        assert_eq!(super::house_pool(7), 2);
+    }
 }
