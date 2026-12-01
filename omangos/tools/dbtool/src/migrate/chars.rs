@@ -325,7 +325,7 @@ async fn dependents(
     auras(source, tx, &guids, map, report).await?;
     socials(source, tx, &guids, map, report).await?;
     cooldowns(source, tx, &guids, map, report).await?;
-    honor_cp(source, tx, &guids, map).await?;
+    honor_cp(source, tx, &guids, map, report).await?;
     account_data(source, tx, &guids, &accounts, map, report).await?;
     tutorials(source, tx, &accounts, map, report).await?;
     Ok(())
@@ -800,17 +800,62 @@ async fn cooldowns(
     Ok(())
 }
 
+/// Unix day numbers stay below this until the year 2243, so a larger `date` is not one.
+const MAX_PLAUSIBLE_UNIX_DAY: i64 = 100_000;
+
+/// Silvermoon (our fork): how many days to subtract from a source honor `date` to get a unix day.
+///
+/// Upstream assumes the column already holds unix days, but Silvermoon's rows hold a day count on
+/// another base (`8257858`.. where the target expects about `20776`..), so every migrated kill
+/// would fall outside any honor week. When the source dates are not plausible unix days, the
+/// newest one is anchored to the day of the newest character logout (the realm's last day of
+/// play), which keeps each kill's distance from today and so its honor week.
+fn honor_day_shift(max_date: i64, max_logout_unix: i64) -> i64 {
+    if max_date < MAX_PLAUSIBLE_UNIX_DAY || max_logout_unix <= 0 {
+        return 0;
+    }
+    max_date - max_logout_unix / 86_400
+}
+
 async fn honor_cp(
     source: &MariaDb,
     tx: &mut Transaction<'_, Postgres>,
     guids: &str,
     map: &IdMap,
+    report: &mut Report,
 ) -> Result<()> {
     let lines = source.query_lines(&format!(
         "SELECT guid, victim_type, victim, honor, date, type FROM character_honor_cp \
          WHERE guid IN ({guids})"
     ))?;
-    for row in Row::parse_all(&lines, 6)? {
+    let rows = Row::parse_all(&lines, 6)?;
+    let max_date = rows
+        .iter()
+        .map(|row| row.int(4))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .max()
+        .unwrap_or(0);
+    let shift = if max_date >= MAX_PLAUSIBLE_UNIX_DAY {
+        let logout = source.query_lines("SELECT COALESCE(MAX(logout_time), 0) FROM characters")?;
+        let max_logout = logout
+            .first()
+            .and_then(|line| line.trim().parse::<i64>().ok())
+            .unwrap_or(0);
+        honor_day_shift(max_date, max_logout)
+    } else {
+        0
+    };
+    if shift != 0 {
+        report.note(
+            Topic::Notes,
+            format!(
+                "character_honor_cp: source dates are not unix days (newest {max_date}); shifted by \
+                 {shift} so the newest lands on the day of the last logout"
+            ),
+        );
+    }
+    for row in rows {
         // Upstream's `date` is already days-since-epoch (`GetGameTime() / DAY`), which is exactly
         // what the target calls `cp_day`. `type` is the honor kind; a kill has a victim.
         sqlx::query(
@@ -822,7 +867,7 @@ async fn honor_cp(
         .bind(i32::try_from(row.int(2)?).unwrap_or(0))
         .bind(i16::try_from(row.int(1)?).unwrap_or(0))
         .bind(row.float(3)?)
-        .bind(i32::try_from(row.int(4)?).unwrap_or(0))
+        .bind(i32::try_from(row.int(4)? - shift).unwrap_or(0))
         .bind(row.int(2)? != 0)
         .bind(i16::try_from(row.int(5)?).unwrap_or(1))
         .execute(&mut **tx)
@@ -984,6 +1029,20 @@ async fn tutorials(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn honor_dates_already_in_unix_days_are_kept() {
+        assert_eq!(super::honor_day_shift(20_787, 1_796_000_000), 0);
+    }
+
+    #[test]
+    fn silvermoon_honor_dates_are_anchored_to_the_last_logout() {
+        // Silvermoon stopped Nov 30, 2026 (unix day 20_787); its newest honor date was 8_257_869.
+        let last_logout = 20_787 * 86_400 + 3_600;
+        let shift = super::honor_day_shift(8_257_869, last_logout);
+        assert_eq!(8_257_869 - shift, 20_787);
+        assert_eq!(8_257_858 - shift, 20_776);
+    }
+
     use super::*;
 
     /// `playerBytes` is four packed appearance bytes upstream and four columns here; getting the
