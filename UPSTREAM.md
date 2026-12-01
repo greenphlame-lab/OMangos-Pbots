@@ -20,6 +20,10 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | `omangos/utf8mb4.cnf` (added) | dbtool image needs a utf8mb4 MariaDB client config, or locale text fails as invalid UTF-8 |
 | `omangos/tools/dbtool/src/migrate.rs`, `migrate/{scope,accounts,idmap,report}.rs` | `migrate-players --include-bots` (RNDBOT pool migrates as `kind = 'bot'`) and `--id-map <file>` (old->new ids as TSV). Default behaviour unchanged. |
 | `omangos/tools/dbtool/src/migrate/chars.rs`, `migrate.rs` (PLAYER_TABLES) | migrated bot characters get a never-expiring `randomize` event so the random-bot manager does not re-roll their level and gear; `--truncate` also empties `vanilla.ai_playerbot_random_bots` (guid-keyed, so stale rows would hit renumbered characters). |
+| `omangos/crates/world-core/src/world/trainer_ops.rs` | brief bug: learn glow (play the learn-wrapper spell go to the buyer) |
+| `omangos/crates/world-core/src/world.rs` | brief bug: creatures publish `UNIT_FIELD_TARGET` so mobs face their target; `tap_view` passes `&self.sim` to `can_loot` |
+| `omangos/crates/world-core/src/world/loot_state.rs` | `can_loot` takes `&MapData` so bot reads can call it |
+| `omangos/crates/world-core/src/world/map_data_reads.rs` | brief bug: bots skip corpses they have no loot right on ("no credential" spam) |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 

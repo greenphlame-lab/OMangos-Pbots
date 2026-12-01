@@ -2391,6 +2391,12 @@ impl MapData {
                 // so a corpse that rolled nothing would otherwise be walked to by every bot that
                 // killed it. This is the sparkle's own test — `Loot::CanLoot`'s
                 // `if (!lootStatus) return false;` over coin plus unlooted items.
+                //
+                // The bot must also hold the loot right: without it `open_loot` refuses the window
+                // and every bot near a corpse someone else tapped retried it each tick, spamming
+                // "loot window refused: no credential". `can_loot` is the same gate the sparkle
+                // and the window use. upstream: `Loot::CanLoot` (the client never offers a
+                // corpse whose sparkle is dark, so a real player never sends this request).
                 Entity::Creature(creature)
                     if creature.health == 0
                         && self
@@ -2399,7 +2405,12 @@ impl MapData {
                             .get(&creature.guid)
                             .is_some_and(|window| {
                                 window.gold != 0 || window.items.iter().any(|slot| !slot.looted)
-                            }) =>
+                            })
+                        && loot_state::can_loot(
+                            self,
+                            ObjectGuid::from_raw(guid),
+                            creature.guid,
+                        ) =>
                 {
                     let distance = horizontal_distance(&creature.position, &origin);
                     (distance <= range).then_some((creature.guid.raw(), distance))
