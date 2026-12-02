@@ -80,7 +80,14 @@ const CLASSIFY_INTERVAL_MS: u64 = 1_000;
 /// seconds and up), which is the point — nobody is watching them closely, so they only need to stay
 /// loosely alive. WS3 replaces this full coarse tick with a cheap lazy-progression pass for a further
 /// cut; until then coarse bots still act, just rarely.
-const COARSE_PER_CALL: usize = 4;
+///
+/// Silvermoon: 32, not upstream's 4. Silvermoon's bots are meant to level on their own, not only
+/// near a player, and at 4 a continent of ~400 far bots got one decision each every ~20 seconds:
+/// they drifted to "idle, go to town" over and over and hardly fought (Dec 2: 1 level-up in the 20
+/// minutes after a restart, 43 of 60 sampled bots holding `town`). A bot decision costs well under
+/// a tenth of a millisecond since the map-thread DB caches, so 32 adds ~2 ms to a tick and cycles
+/// the far population every ~2.5 s; the decide deadline still sheds the coarse tail first.
+const COARSE_PER_CALL: usize = 32;
 
 /// How many best-effort ROTATION-tier bots (Live/just-hot, away from any human) are selected per
 /// call, round-robin via `resume_after`. Under the old serial tick this tier was bounded by the
@@ -646,6 +653,9 @@ impl MapBotHost {
                 aoi.push((d2, guid));
             }
         }
+        if !in_instance {
+            self.bring_down_off_ironforge_roof(map);
+        }
         // Keep only the nearest LIVE_AOI_CAP AOI bots; they form the reactive tier and are Live.
         cap_nearest(&mut aoi, LIVE_AOI_CAP);
         for (_, guid) in &aoi {
@@ -671,6 +681,38 @@ impl MapBotHost {
             }
             self.ticked_since_log = 0;
             self.next_liveliness_log_ms = now_ms.saturating_add(5_000);
+        }
+    }
+
+    /// Puts any bot standing on the Ironforge mountain top back down in the city
+    /// ([`world_core::ironforge_roof`]): `bot_teleport` to its own spot lands it on the floor under
+    /// it, or the nearest city floor point. A bot in combat, dead, on a flight, or driving its own
+    /// player's character (`.bot self`) is left alone. Once a classify sweep, so a bot already up
+    /// there (saved there, or carried up before the hop guard) comes down within a second, and an
+    /// owner taking an always-online alt over is not handed it on the mountain.
+    fn bring_down_off_ironforge_roof(&self, map: &mut dyn MapAccess) {
+        for &guid in self.bots.keys() {
+            if self.self_bots.contains(&guid) {
+                continue;
+            }
+            let Some((x, y, z, _)) = map.unit_position(guid) else {
+                continue;
+            };
+            if !world_core::ironforge_roof::on_roof(self.map_id, x, y, z)
+                || map.unit_in_combat(guid)
+                || !map.unit_is_alive(guid)
+                || map.unit_on_taxi(guid)
+            {
+                continue;
+            }
+            tracing::info!(
+                guid,
+                x,
+                y,
+                z,
+                "a bot on the Ironforge mountain top is put back down in the city"
+            );
+            map.bot_teleport(guid, self.map_id, x, y, z);
         }
     }
 

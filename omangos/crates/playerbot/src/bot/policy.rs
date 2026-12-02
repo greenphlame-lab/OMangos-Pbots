@@ -364,6 +364,15 @@ pub(crate) fn can_repair<W: World + ?Sized>(
     if money == 0 {
         return false;
     }
+    // No repairer it can use in reach (the travel chooser's finding, `Key::ServiceFutileUntilMs`):
+    // held as town business, that kept broke bots standing in town for good after #34 (18 of the 43
+    // sampled town bots carried the mark).
+    if bb
+        .get_u64(Key::ServiceFutileUntilMs)
+        .is_some_and(|until| now_ms < until)
+    {
+        return false;
+    }
     let cooling = bb
         .get_u64(Key::RepairVisitMs)
         .is_some_and(|at| now_ms.saturating_sub(at) < REPAIR_VISIT_COOLDOWN_MS)

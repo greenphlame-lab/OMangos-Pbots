@@ -867,6 +867,14 @@ mod tests {
             can_repair(&bot.interface, &bot.blackboard, later),
             "half an hour on"
         );
+
+        // No repairer it can use in reach: no trip, and no town visit held open for one.
+        bot.blackboard
+            .set(Key::ServiceFutileUntilMs, Value::U64(later + 1_000));
+        assert!(
+            !can_repair(&bot.interface, &bot.blackboard, later),
+            "nothing in reach"
+        );
     }
 
     #[test]

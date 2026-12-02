@@ -258,6 +258,17 @@ impl crate::bot_host::MapAccess for MapState {
                 nav.height_at(x, y, z)
             })
             .unwrap_or(z);
+        // Silvermoon: never onto the Ironforge mountain top — the floor under the spot, or the
+        // nearest city floor point (`crate::ironforge_roof`).
+        let (x, y, gz) = if crate::ironforge_roof::on_roof(map, x, y, gz) {
+            let under = self
+                .nav
+                .as_mut()
+                .and_then(|nav| nav.height_at(x, y, crate::ironforge_roof::FLOOR_HINT_Z));
+            crate::ironforge_roof::off_roof(map, x, y, gz, under).unwrap_or((x, y, gz))
+        } else {
+            (x, y, gz)
+        };
         // Same-map hop. `teleport_player` cancels any in-flight leg and re-aims a live follow from the
         // new spot.
         self.teleport_player(
