@@ -2571,6 +2571,18 @@ pub trait World: Send {
     }
 
     /// Buy `qty` of `item_id` from a nearby vendor.
+    /// List one stack of `item_id` from the bags at the auctioneer in reach: an 8-hour auction at
+    /// `start_bid` / `buyout`, the deposit charged as for a player. upstream: `AhAction::PostItem`.
+    fn auction_post(&mut self, _item_id: u32, _start_bid: u32, _buyout: u32) -> bool {
+        false
+    }
+
+    /// How many live listings of `item_id` the auction house `house` holds (0 Alliance, 1 Horde,
+    /// 2 neutral), from the market snapshot the manager republishes every minute.
+    fn ah_listings_of(&self, _item_id: u32, _house: u8) -> usize {
+        0
+    }
+
     fn buy_from_vendor(&mut self, _item_id: u32, _qty: u32) -> bool {
         false
     }

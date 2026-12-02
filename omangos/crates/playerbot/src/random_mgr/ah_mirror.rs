@@ -73,6 +73,7 @@ pub fn into_mirror_entry(row: &AhMirrorRow) -> Option<AhMirrorEntry> {
         buyout: row.buyout,
         count: row.count,
         owner: row.owner,
+        house: row.house,
     })
 }
 
@@ -149,6 +150,16 @@ impl MarketSnapshot {
         }
     }
 
+    /// How many live listings of `item_id` the auction house `house` holds (0 Alliance, 1 Horde,
+    /// 2 neutral). upstream: greenbots `IsMoreProfitableToSellToAHThanToVendor`'s Silvermoon
+    /// "3 or more unsold listings of the same item" walk over the faction house.
+    #[must_use]
+    pub fn listings_of(&self, item_id: u32, house: u8) -> usize {
+        self.by_item.get(&item_id).map_or(0, |entries| {
+            entries.iter().filter(|entry| entry.house == house).count()
+        })
+    }
+
     /// True when no auctions are mirrored — e.g. before the manager's first `RefreshAh`.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -205,6 +216,7 @@ mod tests {
             buyout: 100,
             count: 1,
             owner: 1,
+            house: 0,
         }]);
         // First call only seeds the timer (no scan), like the BG/LFG checks.
         assert_eq!(refresh_ah_mirror(&mut state, &world, 1000), None);
@@ -232,18 +244,21 @@ mod tests {
                 buyout: 100,
                 count: 1,
                 owner: 1,
+                house: 0,
             },
             AhMirrorRow {
                 item_id: 6948,
                 buyout: 150,
                 count: 2,
                 owner: 1,
+                house: 0,
             },
             AhMirrorRow {
                 item_id: 2589,
                 buyout: 50,
                 count: 20,
                 owner: 1,
+                house: 0,
             },
         ]);
         let n = mirror_ah(&mut state, &world);
@@ -269,18 +284,21 @@ mod tests {
                 buyout: 0,
                 count: 5,
                 owner: 1,
+                house: 0,
             },
             AhMirrorRow {
                 item_id: 2,
                 buyout: 100,
                 count: 0,
                 owner: 1,
+                house: 0,
             },
             AhMirrorRow {
                 item_id: 3,
                 buyout: 100,
                 count: 5,
                 owner: 1,
+                house: 0,
             },
         ]);
         let n = mirror_ah(&mut state, &world);
@@ -298,6 +316,7 @@ mod tests {
             buyout: 1,
             count: 1,
             owner: 1,
+            house: 0,
         });
         let world = MockRandomMgrWorld::new();
         let _ = mirror_ah(&mut state, &world);
@@ -316,12 +335,14 @@ mod tests {
                     buyout: 100,
                     count: 1,
                     owner: 1,
+                    house: 0,
                 },
                 AhMirrorEntry {
                     item_id: 2589,
                     buyout: 80,
                     count: 1,
                     owner: 2,
+                    house: 0,
                 },
             ],
         );
@@ -343,6 +364,7 @@ mod tests {
                     buyout: 50,
                     count: 1,
                     owner: 9,
+                    house: 0,
                 },
                 // A different stack size — ignored.
                 AhMirrorEntry {
@@ -350,6 +372,7 @@ mod tests {
                     buyout: 60,
                     count: 5,
                     owner: 1,
+                    house: 0,
                 },
             ],
         );
@@ -370,6 +393,7 @@ mod tests {
                 buyout: 100,
                 count: 1,
                 owner: 1,
+                house: 0,
             }],
         );
 

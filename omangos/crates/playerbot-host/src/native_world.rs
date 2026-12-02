@@ -2532,6 +2532,16 @@ impl World for NativeWorld {
         self.access().bot_has_grey_items(self.bot)
     }
 
+    fn auction_post(&mut self, item_id: u32, start_bid: u32, buyout: u32) -> bool {
+        let bot = self.bot;
+        self.access_mut()
+            .bot_auction_post(bot, item_id, start_bid, buyout)
+    }
+
+    fn ah_listings_of(&self, item_id: u32, house: u8) -> usize {
+        crate::market::current().listings_of(item_id, house)
+    }
+
     fn buy_from_vendor(&mut self, item_id: u32, qty: u32) -> bool {
         let bot = self.bot;
         self.access_mut().bot_buy_from_vendor(bot, item_id, qty)

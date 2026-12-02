@@ -147,6 +147,8 @@ pub struct AhMirrorEntry {
     /// The auction owner's low guid, so a bot never undercuts its own listing. upstream:
     /// `AuctionEntry::owner`.
     pub owner: u32,
+    /// The auction house (0 Alliance, 1 Horde, 2 neutral).
+    pub house: u8,
 }
 
 impl RandomMgrState {
@@ -269,6 +271,7 @@ mod tests {
                 buyout: 1000,
                 count: 1,
                 owner: 1,
+                house: 0,
             }],
         );
 

@@ -547,6 +547,12 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// range. Returns whether an item was sold. upstream: `HandleSellItemOpcode`.
     fn bot_sell_item(&mut self, guid: u64, item_id: u32) -> bool;
 
+    /// List one stack of item template `item_id` from the bot's bags at an auctioneer within
+    /// interaction range, for an 8-hour auction at `start_bid` / `buyout` (the deposit is charged as
+    /// for a player). Returns whether the listing was submitted. upstream: playerbot
+    /// `AhAction::PostItem` → `WorldSession::HandleAuctionSellItem`.
+    fn bot_auction_post(&mut self, guid: u64, item_id: u32, start_bid: u32, buyout: u32) -> bool;
+
     /// Sell every grey-quality (poor) item from the bot's bags to a nearby vendor, **holding back any
     /// stack the town-economy policy wants auctioned** (a whitelisted or trade-good grey). Returns the
     /// count sold. upstream: the bot "sell trash" routine over `HandleSellItemOpcode`.

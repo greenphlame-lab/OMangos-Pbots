@@ -706,6 +706,41 @@ impl crate::bot_host::MapAccess for MapState {
         true
     }
 
+    fn bot_auction_post(&mut self, guid: u64, item_id: u32, start_bid: u32, buyout: u32) -> bool {
+        /// A bot's listings run 8 hours, the vanilla client's middle choice. upstream:
+        /// `AhAction::GetPostTime` (`8 * HOUR / MINUTE` on `MANGOSBOT_ZERO`).
+        const POST_MINUTES: u32 = 8 * 60;
+        let bot = ObjectGuid::from_raw(guid);
+        let Some(auctioneer) = self.bot_nearest_npc_with_flag(bot, npcflag::AUCTIONEER) else {
+            return false;
+        };
+        let Some(Entity::Player(player)) = self.sim.map.get(bot) else {
+            return false;
+        };
+        let Some(item_guid) = player
+            .items
+            .iter()
+            .find(|item| {
+                item.entry == item_id
+                    && !(item.bag == inventory::BUILTIN_BAG
+                        && item.slot <= inventory::LAST_EQUIPMENT_SLOT)
+            })
+            .map(|item| item.guid)
+        else {
+            return false;
+        };
+        super::auction_state::auction_sell(
+            self,
+            bot,
+            auctioneer,
+            item_guid,
+            start_bid,
+            buyout,
+            POST_MINUTES,
+        );
+        true
+    }
+
     fn bot_sell_grey_items(&mut self, guid: u64) -> u32 {
         let bot = ObjectGuid::from_raw(guid);
         let Some(vendor) = self.bot_nearest_npc_with_flag(bot, npcflag::VENDOR) else {

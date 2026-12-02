@@ -52,6 +52,7 @@ mod tests {
                 buyout: 100,
                 count: 1,
                 owner: 1,
+                house: 0,
             }],
         );
 
