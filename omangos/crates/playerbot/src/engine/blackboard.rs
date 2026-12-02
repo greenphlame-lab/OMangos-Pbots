@@ -314,6 +314,9 @@ pub enum Key {
     AhTripUntilMs,
     /// u64: no new auction house trip is planned before this.
     AhTripNextMs,
+    /// u32: stacks the bot would list at its auction house, counted by `post_auctions` each minute,
+    /// so the purpose can call a town trip for them without walking the bags itself.
+    AhStacks,
 
     // Add new keys above this line. Keep count accurate.
     _Count,
@@ -466,6 +469,7 @@ impl Key {
         Key::MealSeated,
         Key::AhTripUntilMs,
         Key::AhTripNextMs,
+        Key::AhStacks,
     ];
 }
 
