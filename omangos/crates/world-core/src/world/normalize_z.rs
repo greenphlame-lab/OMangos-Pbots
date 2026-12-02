@@ -28,6 +28,10 @@ const AURA_WATER_WALK: u32 = 104;
 /// `ChaseMovementGenerator::DispatchSplineToPosition` (`std::abs(path[i].z - path[i + 1].z) > 1.f`)
 const STRAIGHT_MAX_Z_STEP: f32 = 1.0;
 
+/// How far below the bare `.map` grid a walker may stand before a height read made without the
+/// static models leaves it there instead of lifting it onto the grid ([`unit_allowed_position_z`]).
+const BLIND_LIFT_YARDS: f32 = 5.0;
+
 /// What `Unit::UpdateAllowedPositionZ` reads off the unit it is called on.
 ///
 /// upstream: classic/src/game/Entities/Unit.cpp `Unit::UpdateAllowedPositionZ` (`CanFly()`,
@@ -124,6 +128,15 @@ pub(crate) fn unit_allowed_position_z(
     let Some(ground) = terrain.height(x, y, z, shape.can_swim) else {
         return z;
     };
+    // Silvermoon: without the static models under the point (its tile not resident yet, or evicted
+    // under a continent-wide bot load) the ground read is the `.map` grid alone. A walker well under
+    // that grid is inside a city, a cave or under a bridge whose floor only the models know, so it
+    // keeps its height rather than being lifted onto the terrain above (bots walked Ironforge 150
+    // yards up, inside the mountain, and an owner taking one over fell from there). Upstream always
+    // has its vmaps loaded, so this never arises there.
+    if z < ground - BLIND_LIFT_YARDS && !terrain.los.vmap_resident(x, y) {
+        return z;
+    }
     let max_z = if shape.can_swim {
         terrain.water_or_ground_level((x, y), ground, !shape.water_walk, shape.collision_height)
     } else {
@@ -342,6 +355,18 @@ mod tests {
             reground(&dry, flyer, -0.5).abs() < 1e-4,
             "but not under ground"
         );
+    }
+
+    /// Without the static models under it, a walker far under the bare grid (inside a city or a
+    /// cave the models would show) keeps its height; one just under it is still lifted.
+    #[test]
+    fn a_walker_far_under_the_grid_is_not_lifted_without_the_models() {
+        let dry = flooded("normalize-blind", None);
+        assert!(
+            (reground(&dry, walker(), -20.0) + 20.0).abs() < 1e-4,
+            "kept under a terrain it may be inside"
+        );
+        assert!(reground(&dry, walker(), -4.0).abs() < 1e-4, "lifted a step");
     }
 
     /// A swimmer in water ten yards deep may hold any height between the bed and the surface less
