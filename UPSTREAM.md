@@ -61,6 +61,7 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | `omangos/crates/world-core/src/ironforge_roof.rs`, `world-core/src/world/bot_ops.rs`, `playerbot-host/src/lib.rs` | Bots off the Ironforge mountain top: a bot travel hop that would land on the mountain over the city lands on the floor under it, or the nearest city floor point, and each classify sweep puts any bot already up there (not fighting, dead, flying or a `.bot self`) back down in the city. 109 of 121 characters in Ironforge stood on the mountain, and taking one over crashed the client. |
 | `omangos/crates/playerbot-host/src/lib.rs` | `COARSE_PER_CALL` 4 → 32: far-from-player bots get a decision every ~2.5 s instead of ~20 s, so they level on their own instead of drifting to town idle. |
 | `omangos/crates/playerbot/src/bot/policy.rs` | `can_repair` is also false while no usable repairer is in reach (`ServiceFutileUntilMs`), so a broke bot isn't held in town for a repair it can't reach. |
+| `omangos/crates/playerbot-host/src/lib.rs` | `OMANGOS_BOT_COARSE_PER_CALL` env override for the far-bot thinking budget (default 32), so it can be tuned against tick times with a restart instead of a rebuild. |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
