@@ -967,9 +967,9 @@ impl RandomMgrWorld for NativeRandomMgrWorld {
         // Scrape every live buyout auction so the manager's price mirror reflects the market. The
         // `mirror_ah` builder drops rows with no buyout/count, but filtering here keeps the scan
         // tight. upstream: RandomPlayerbotMgr::RefreshAh (walks every AuctionHouseObject's map).
-        let rows: Vec<(i32, i32, i32, i64)> = crate::rt_bridge::block_anywhere(&self.rt, async {
-            sqlx::query_as::<_, (i32, i32, i32, i64)>(
-                "SELECT item_entry, buyout, item_count, owner_guid \
+        let rows: Vec<(i32, i32, i32, i64, i16)> = crate::rt_bridge::block_anywhere(&self.rt, async {
+            sqlx::query_as::<_, (i32, i32, i32, i64, i16)>(
+                "SELECT item_entry, buyout, item_count, owner_guid, house \
                      FROM vanilla.auction WHERE buyout > 0",
             )
             .fetch_all(&self.pool)
@@ -980,11 +980,12 @@ impl RandomMgrWorld for NativeRandomMgrWorld {
             Vec::new()
         });
         rows.into_iter()
-            .map(|(item_entry, buyout, count, owner)| AhMirrorRow {
+            .map(|(item_entry, buyout, count, owner, house)| AhMirrorRow {
                 item_id: u32::try_from(item_entry).unwrap_or(0),
                 buyout: u32::try_from(buyout).unwrap_or(0),
                 count: u32::try_from(count).unwrap_or(0),
                 owner: u32::try_from(owner).unwrap_or(0),
+                house: u8::try_from(house).unwrap_or(0),
             })
             .collect()
     }

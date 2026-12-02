@@ -36,6 +36,12 @@ pub enum BotIntent {
         guid: u64,
         item_id: u32,
     },
+    BotAuctionPost {
+        guid: u64,
+        item_id: u32,
+        start_bid: u32,
+        buyout: u32,
+    },
     BotSellGreyItems {
         guid: u64,
     },
@@ -1444,6 +1450,15 @@ impl MapAccess for DecideAccess<'_> {
         self.intents.push(BotIntent::BotSellItem { guid, item_id });
         true
     }
+    fn bot_auction_post(&mut self, guid: u64, item_id: u32, start_bid: u32, buyout: u32) -> bool {
+        self.intents.push(BotIntent::BotAuctionPost {
+            guid,
+            item_id,
+            start_bid,
+            buyout,
+        });
+        true
+    }
     fn bot_sell_grey_items(&mut self, guid: u64) -> u32 {
         self.intents.push(BotIntent::BotSellGreyItems { guid });
         0
@@ -2637,6 +2652,14 @@ pub fn apply_bot_intent(map: &mut dyn MapAccess, intent: BotIntent) {
         }
         BotIntent::BotSellItem { guid, item_id } => {
             map.bot_sell_item(guid, item_id);
+        }
+        BotIntent::BotAuctionPost {
+            guid,
+            item_id,
+            start_bid,
+            buyout,
+        } => {
+            map.bot_auction_post(guid, item_id, start_bid, buyout);
         }
         BotIntent::BotSellGreyItems { guid } => {
             map.bot_sell_grey_items(guid);

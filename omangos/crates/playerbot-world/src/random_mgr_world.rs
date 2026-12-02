@@ -121,6 +121,9 @@ pub struct AhMirrorRow {
     /// The auction owner's low guid, so a bot never undercuts its own listing. upstream:
     /// `AuctionEntry::owner`.
     pub owner: u32,
+    /// The auction house (0 Alliance, 1 Horde, 2 neutral), so a bot counts only its own faction's
+    /// listings.
+    pub house: u8,
 }
 
 /// One live auction as the server-side AuctionHouseBot's buy phase sees it. Unlike [`AhMirrorRow`]

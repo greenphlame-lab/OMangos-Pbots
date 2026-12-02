@@ -195,6 +195,7 @@ pub(crate) mod maintenance {
     pub(crate) mod paladin_aura;
     pub(crate) mod paladin_blessings;
     pub(crate) mod pet_care;
+    pub(crate) mod post_auctions;
     pub(crate) mod random_emote;
     pub(crate) mod rebind_hearthstone;
     pub(crate) mod repair;
@@ -352,6 +353,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::mail_in_passing::behaviour(),
         maintenance::buy_bag::behaviour(),
         maintenance::weapon_upgrade::behaviour(),
+        maintenance::post_auctions::behaviour(),
         maintenance::sell_to_vendor::behaviour(),
         maintenance::restock_ammo::behaviour(),
         maintenance::restock_supplies::behaviour(),
