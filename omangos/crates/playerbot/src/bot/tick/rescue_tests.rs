@@ -1,0 +1,107 @@
+//! The death-loop rescue (`death_loop_rescue`).
+
+use super::death_loop_rescue;
+use crate::bot::state::{BotState, BotTrees, PlayerClass, PlayerSpec};
+use crate::engine::bt::Bt;
+use playerbot_world::{BotRole, BotTravelDest, MockEvent, MockUnit, MockWorld, MockWorldBuilder};
+
+fn trees() -> BotTrees<MockWorld> {
+    BotTrees {
+        combat: Bt::Noop,
+        world: Bt::Noop,
+        dead: Bt::Noop,
+        maintenance: Bt::Noop,
+    }
+}
+
+fn dest(x: f32) -> BotTravelDest {
+    BotTravelDest {
+        entry: 0,
+        quest_id: 0,
+        purpose: crate::travel::destination::TravelPurpose::GRIND.bits(),
+        map_id: 0,
+        x,
+        y: 0.0,
+        z: 0.0,
+        required_skill: 0,
+    }
+}
+
+fn bot(level: u8) -> BotState<MockWorld> {
+    let world = MockWorldBuilder::default()
+        .self_snap(MockUnit {
+            is_alive: true,
+            level,
+            ..MockUnit::default()
+        })
+        .build();
+    let mut bot = BotState::new(
+        1,
+        world,
+        PlayerClass::Warrior,
+        PlayerSpec::WarriorArms,
+        BotRole::DPS,
+        trees(),
+    );
+    bot.interface.with_state(|s| {
+        s.world_snap.is_overworld = true;
+        s.travel_dests = vec![dest(100.0), dest(2_000.0)];
+    });
+    bot
+}
+
+fn teleports(bot: &BotState<MockWorld>) -> Vec<(f32, f32)> {
+    bot.interface
+        .events()
+        .into_iter()
+        .filter_map(|e| match e {
+            MockEvent::Teleport { x, y, .. } => Some((x, y)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Brohvynlu (level 25, Arathi Highlands) died 52 times in 20 minutes: the spirit healer put him
+/// back beside the mobs that killed him. Five deaths in an hour move a free bot to an easier area
+/// away from the spot, and the count starts over.
+#[test]
+fn five_deaths_in_an_hour_move_the_bot_away_to_an_easier_area() {
+    let mut bot = bot(25);
+    for t in 0..4 {
+        bot.recovery.note_death(t * 1_000);
+    }
+    death_loop_rescue(&mut bot);
+    assert!(teleports(&bot).is_empty(), "four deaths: no rescue yet");
+
+    bot.recovery.note_death(5_000);
+    death_loop_rescue(&mut bot);
+    assert_eq!(
+        teleports(&bot),
+        vec![(2_000.0, 0.0)],
+        "to the easier area away from the death spot, not the one next to it"
+    );
+    assert_eq!(bot.recovery.deaths_last_hour(), 0, "the count starts over");
+    death_loop_rescue(&mut bot);
+    assert_eq!(teleports(&bot).len(), 1, "one rescue per five deaths");
+}
+
+/// A bot playing with its human, in a battleground or an instance, or too young, is never moved.
+#[test]
+fn no_rescue_for_a_young_bot_or_one_in_an_instance() {
+    let mut young = bot(5);
+    for t in 0..5 {
+        young.recovery.note_death(t * 1_000);
+    }
+    death_loop_rescue(&mut young);
+    assert!(teleports(&young).is_empty());
+
+    let mut inside = bot(25);
+    inside
+        .interface
+        .with_state(|s| s.world_snap.is_overworld = false);
+    for t in 0..5 {
+        inside.recovery.note_death(t * 1_000);
+    }
+    death_loop_rescue(&mut inside);
+    assert!(teleports(&inside).is_empty());
+}

@@ -30,7 +30,7 @@ const MINUTE_MS: u64 = 60 * 1000;
 /// How long struggling lasts after the last qualifying hour. Source: `strugglingUntil = now + 2 * HOUR`.
 const STRUGGLE_MS: u64 = 2 * HOUR_MS;
 /// Deaths within an hour that make a bot struggling on their own. Source: the death-loop rescue.
-const DEATH_LOOP_DEATHS: usize = 5;
+pub const DEATH_LOOP_DEATHS: usize = 5;
 /// Deaths within an hour that make a bot struggling when it is also losing money.
 const LOSING_DEATHS: usize = 3;
 /// Money samples kept (a little over an hour). Source: `70 * MINUTE`.
@@ -163,6 +163,12 @@ impl RecoveryState {
         } else {
             0
         }
+    }
+
+    /// Forgets the deaths counted so far (struggling stays as it is): the death-loop rescue has
+    /// moved the bot, and the next rescue needs five fresh deaths. Source: `SilvermoonClearDeaths`.
+    pub fn clear_deaths(&mut self) {
+        self.deaths.clear();
     }
 
     /// Deaths within the last hour, as of the last [`Self::tick`].
