@@ -720,6 +720,15 @@ impl<'a> LosView<'a> {
         self.bvh_at(x, y)?.vmap_height((x, y, z), max_search)
     }
 
+    /// Whether the static models (vmap) under `(x, y)` are resident, so a height read there sees
+    /// city floors, caves and bridges and not only the `.map` grid. Silvermoon: with the tile not
+    /// (yet, or no longer) resident, a height read falls back to the grid alone, which inside
+    /// Ironforge is the mountain top 150 yards above the city floor.
+    #[must_use]
+    pub fn vmap_resident(&self, x: f32, y: f32) -> bool {
+        self.bvh_at(x, y).is_some()
+    }
+
     /// The nearest placed game-object model surface below `(x, y, z)` within `max_search`, or
     /// `None`. upstream: classic/src/game/vmap/DynamicTree.cpp `DynamicMapTree::getHeight`
     #[must_use]
