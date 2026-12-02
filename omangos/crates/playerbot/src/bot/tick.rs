@@ -1790,6 +1790,68 @@ fn on_fsm_enter<W: World + 'static>(bot: &mut BotState<W>, new: ActiveFsm) {
     }
 }
 
+/// How far the death-loop rescue looks for an easier area.
+const RESCUE_RANGE: f32 = 5_000.0;
+/// The rescue's destination is at least this far from where the bot keeps dying.
+const RESCUE_MIN_YARDS: f32 = crate::bot::recovery::AVOID_RADIUS;
+
+/// Silvermoon's death-loop rescue: a free bot of level 6 or more that died five times within the
+/// hour is moved, alive and out of combat, to an area fitted four levels below its own, and its
+/// death count starts over. Walking out was not enough: Brohvynlu (level 25, Arathi Highlands) was
+/// resurrected by the spirit healer beside the Highland Striders that killed him, ran back into
+/// them, and died 52 times in 20 minutes with his hearthstone on cooldown. Not for a bot with a
+/// human master, in a group, a battleground or an instance.
+/// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` (the death-loop rescue:
+/// `SilvermoonRecentDeaths(bot, HOUR) >= 5` → `SilvermoonClearDeaths`, `SilvermoonMarkStruggling`,
+/// `SilvermoonHubTeleport` or `RandomTeleportForLevel`)
+fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
+    use crate::travel::destination::TravelPurpose;
+    if bot.recovery.deaths_last_hour() < crate::bot::recovery::DEATH_LOOP_DEATHS
+        || bot.self_level() < 6
+        || !bot.self_is_alive()
+        || bot.self_in_combat()
+        || bot.self_on_taxi()
+        || bot.group_size() > 1
+        || bot.interface.factory_has_real_player_master()
+        || bot.interface.is_in_battleground()
+        || !bot.interface.bot_is_overworld()
+    {
+        return;
+    }
+    let level = bot
+        .self_level()
+        .saturating_sub(crate::bot::recovery::STRUGGLE_LEVEL_DROP)
+        .max(1);
+    let here = bot.self_pos();
+    let dests = bot.interface.find_travel_dests_at_level(
+        (TravelPurpose::GRIND | TravelPurpose::QUEST_ALL_OBJ).bits(),
+        RESCUE_RANGE,
+        20,
+        level,
+    );
+    let Some(dest) = dests.iter().copied().find(|d| {
+        d.map_id == here.map_id && (d.x - here.x).hypot(d.y - here.y) >= RESCUE_MIN_YARDS
+    }) else {
+        return;
+    };
+    tracing::info!(
+        bot = bot.interface.factory_bot_guid_low(),
+        deaths = bot.recovery.deaths_last_hour(),
+        level = bot.self_level(),
+        to_x = dest.x,
+        to_y = dest.y,
+        "silvermoon recovery: death-loop rescue, moving the bot to an easier area"
+    );
+    if bot
+        .interface
+        .teleport_to(dest.map_id, dest.x, dest.y, dest.z, 0.0)
+    {
+        bot.recovery.clear_deaths();
+        crate::travel::planner::clear_travel_dest(&mut bot.blackboard);
+        bot.travel_target.clear();
+    }
+}
+
 /// Silvermoon recovery: feed the rolling death/money window, publish the struggling level drop for
 /// the travel chooser, and on the start of a struggle drop the current travel leg so the chooser
 /// re-picks with the easier level right away.
@@ -1816,6 +1878,7 @@ fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
             .set(Key::StruggleStartMap, Value::U32(pos.map_id));
         bot.blackboard.clear(Key::StruggleHearthTryMs);
     }
+    death_loop_rescue(bot);
     match bot.recovery.level_drop(now) {
         0 => bot.blackboard.clear(Key::StruggleLevelDrop),
         drop => bot
@@ -2316,3 +2379,6 @@ fn retire_ended_pull_order<W: World + 'static>(bot: &mut BotState<W>) {
         bot.bdi.intention_changed = true;
     }
 }
+
+#[cfg(test)]
+mod rescue_tests;

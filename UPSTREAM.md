@@ -62,6 +62,7 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 | `omangos/crates/playerbot-host/src/lib.rs` | `COARSE_PER_CALL` 4 → 32: far-from-player bots get a decision every ~2.5 s instead of ~20 s, so they level on their own instead of drifting to town idle. |
 | `omangos/crates/playerbot/src/bot/policy.rs` | `can_repair` is also false while no usable repairer is in reach (`ServiceFutileUntilMs`), so a broke bot isn't held in town for a repair it can't reach. |
 | `omangos/crates/playerbot-host/src/lib.rs` | `OMANGOS_BOT_COARSE_PER_CALL` env override for the far-bot thinking budget (default 32), so it can be tuned against tick times with a restart instead of a rebuild. |
+| `omangos/crates/playerbot/src/bot/{tick.rs,tick/rescue_tests.rs,recovery.rs}` | Death-loop rescue: a free bot of level 6+ that died 5 times in an hour is moved, alive and out of combat, to a grind/quest area fitted 4 levels below it at least 600 yards away, and its death count starts over (not with a human master, in a group, a battleground or an instance). Port of greenbots `SilvermoonMgr.cpp` death-loop rescue; Brohvynlu died 52 times in 20 minutes beside his graveyard. |
 
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
