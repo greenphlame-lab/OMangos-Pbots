@@ -1590,6 +1590,11 @@ async fn run_in_world(
             // reference-verified layouts; the rest fall back to the typed crate.
             match wire::read_client_message(&mut *reader, decrypter).await {
                 Ok(message) => {
+                    if socket_trace() {
+                        let mut seen = format!("{message:?}");
+                        seen.truncate(SOCKET_TRACE_IN_CHARS);
+                        tracing::info!(dir = "in", packet = %seen, "socket trace");
+                    }
                     if client_tx.send(message).is_err() {
                         return Ok(InWorldExit::Disconnected);
                     }
@@ -4501,6 +4506,14 @@ async fn write_raw_unencrypted(
     body: &[u8],
 ) -> Result<()> {
     let size = u16::try_from(body.len() + 2).context("raw server packet too large")?;
+    if socket_trace() {
+        tracing::info!(
+            dir = "out-clear",
+            opcode = opcode.get(),
+            len = body.len(),
+            "socket trace"
+        );
+    }
     let mut header = Vec::with_capacity(4 + body.len());
     header.extend_from_slice(&size.to_be_bytes());
     header.extend_from_slice(&opcode.get().to_le_bytes());
@@ -4526,6 +4539,14 @@ async fn write_raw_server(
         None => (opcode, body),
     };
     let size = u16::try_from(body.len() + 2).context("raw server packet too large")?;
+    if socket_trace() {
+        tracing::info!(
+            dir = "out",
+            opcode = opcode.get(),
+            len = body.len(),
+            "socket trace"
+        );
+    }
     let header = encrypter.encrypt_server_header(size, opcode.get());
     tokio::io::AsyncWriteExt::write_all(&mut *stream, &header)
         .await
@@ -5132,6 +5153,21 @@ async fn whois_account(pool: &PgPool, account_id: u32) -> Result<Option<(String,
             row.last_ip.unwrap_or_default(),
         )
     }))
+}
+
+/// How much of an inbound packet's debug form the socket trace keeps.
+const SOCKET_TRACE_IN_CHARS: usize = 160;
+
+/// Whether every frame on a real client's socket is logged (`OMANGOS_TRACE_SOCKET` set to anything
+/// but empty or `0`): each server packet as it is written, after compression (opcode, length), and
+/// each in-world client packet as it is read. A diagnostic for client crashes the client gives no
+/// reason for: the last frames before the drop say what it choked on. Bots have no socket, so only
+/// human sessions are traced. Read once.
+fn socket_trace() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("OMANGOS_TRACE_SOCKET").is_ok_and(|v| !v.is_empty() && v != "0")
+    })
 }
 
 #[cfg(test)]
