@@ -75,6 +75,38 @@ pub(crate) fn tradeskill_recipes(
     CACHE.get_or_init(|| load_tradeskill_recipes(pool))
 }
 
+/// Every trainer's spell rows (cost, level, required skill) with the trainer's type, class and
+/// race, loaded once and shared for the server's lifetime: trainer data never changes at runtime.
+/// `bot_train_cost` runs on the map thread every time a bot works out its money budget, which the
+/// vendor, repair, bag and weapon errands do often; querying per call stalled the busiest map on a
+/// database round trip each time (Eastern Kingdoms bot ticks went from ~25 ms to ~150 ms with
+/// Postgres at 160% CPU).
+pub(crate) fn trainer_cost_rows(pool: &PgPool) -> &'static [TrainCostRow] {
+    static CACHE: std::sync::OnceLock<Vec<TrainCostRow>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| {
+        let sql = "SELECT DISTINCT t.trainer_type, t.trainer_class, t.trainer_race, \
+                   t.spell, t.spellcost, t.reqlevel, t.reqskill, t.reqskillvalue FROM ( \
+               SELECT c.trainertype::int AS trainer_type, c.trainerclass::int AS trainer_class, \
+                      c.trainerrace::int AS trainer_race, \
+                      tt.spell, tt.spellcost, tt.reqlevel, tt.reqskill, tt.reqskillvalue \
+                 FROM vanilla.npc_trainer_template tt \
+                 JOIN plugins.creature_template_all c ON c.trainertemplateid = tt.entry \
+                 WHERE c.trainertemplateid <> 0 \
+               UNION ALL \
+               SELECT c.trainertype::int, c.trainerclass::int, c.trainerrace::int, \
+                      nt.spell, nt.spellcost, nt.reqlevel, nt.reqskill, nt.reqskillvalue \
+                 FROM vanilla.npc_trainer nt \
+                 JOIN plugins.creature_template_all c ON c.entry = nt.entry \
+                 WHERE c.trainertemplateid = 0 \
+             ) t";
+        block_on_in_place(async { sqlx::query_as::<_, TrainCostRow>(sql).fetch_all(pool).await })
+            .unwrap_or_else(|err| {
+                tracing::error!(?err, "loading trainer costs");
+                Vec::new()
+            })
+    })
+}
+
 pub(crate) fn load_tradeskill_recipes(
     pool: &PgPool,
 ) -> (
@@ -145,9 +177,13 @@ pub(crate) fn load_tradeskill_recipes(
     (rows, chain)
 }
 
-/// One trainer-spell row reduced to its cost and learn requirements, for `bot_train_cost`.
+/// One trainer-spell row reduced to its cost and learn requirements, for `bot_train_cost`, with the
+/// trainer's type (0 class, 1 mount, 2 tradeskill) and the class / race it serves.
 #[derive(sqlx::FromRow)]
 pub(crate) struct TrainCostRow {
+    pub(crate) trainer_type: i32,
+    pub(crate) trainer_class: i32,
+    pub(crate) trainer_race: i32,
     pub(crate) spell: i32,
     pub(crate) spellcost: i64,
     pub(crate) reqlevel: i16,

@@ -506,7 +506,9 @@ pub use summon_state::{TempSpawn, TempSpawnType};
 use talent::{can_reset_talents_of, next_talent_reset_cost};
 use taxi_state::{AboardOffset, nearest_taxi_node, taxi_known, taxi_route};
 use threat_state::ThreatState;
-use tradeskill_state::{TrainCostRow, resolve_taught_recipes, tradeskill_recipes};
+use tradeskill_state::{
+    TrainCostRow, resolve_taught_recipes, tradeskill_recipes, trainer_cost_rows,
+};
 use transport_state::{ElevatorRider, TransportState};
 use wander_state::{Wander, WanderState};
 use worldport::{WorldportDecision, worldport_decision};
