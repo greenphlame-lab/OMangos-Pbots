@@ -147,6 +147,7 @@ pub mod hooks;
 #[cfg(feature = "inspect")]
 pub mod inspect;
 pub mod inventory;
+pub mod ironforge_roof;
 pub mod items;
 pub mod lang;
 pub mod lfg;
