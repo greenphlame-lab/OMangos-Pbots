@@ -1023,6 +1023,7 @@ impl crate::bot_host::MapAccess for MapState {
         if let Err(err) = write {
             tracing::error!(?err, bot = guid, "persisting bot sell multiplier");
         }
+        super::map_data_reads::sell_multiplier_cache::put(guid, value, now + ttl);
         value
     }
 

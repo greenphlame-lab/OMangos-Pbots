@@ -1623,12 +1623,18 @@ impl MapData {
         total
     }
     pub(crate) fn bot_sell_multiplier_read(&self, guid: u64) -> u32 {
-        // The same stored value bot_sell_multiplier rolls; 100 (1.0x) until one exists.
-        let bot_low = i64::from(ObjectGuid::from_raw(guid).counter());
+        // The same stored value bot_sell_multiplier rolls; 100 (1.0x) until one exists. Remembered
+        // until it expires (or re-checked a minute later when none is stored), so the item-usage
+        // checks that price every bag item don't each wait on the database on the map thread.
         let now = now_unix();
-        let stored: Option<i64> = block_on_in_place(async {
-            sqlx::query_scalar::<_, i64>(
-                "SELECT value FROM vanilla.ai_playerbot_random_bots \
+        if let Some(pct) = sell_multiplier_cache::get(guid, now) {
+            return pct;
+        }
+        let bot_low = i64::from(ObjectGuid::from_raw(guid).counter());
+        let stored: Option<(i64, i64)> = block_on_in_place(async {
+            sqlx::query_as::<_, (i64, i64)>(
+                "SELECT value, CASE WHEN valid_in = 0 THEN 0 ELSE last_change_time + valid_in END \
+                 FROM vanilla.ai_playerbot_random_bots \
                  WHERE owner = 0 AND bot = $1 AND event = 'sellmultiplier' \
                    AND (valid_in = 0 OR last_change_time + valid_in > $2)",
             )
@@ -1638,9 +1644,15 @@ impl MapData {
             .await
             .unwrap_or(None)
         });
-        stored
-            .and_then(|v| u32::try_from(v).ok())
-            .map_or(100, |pct| pct.clamp(80, 250))
+        let (pct, until) = match stored {
+            Some((value, expires)) => (
+                u32::try_from(value).map_or(100, |pct| pct.clamp(80, 250)),
+                if expires == 0 { i64::MAX } else { expires },
+            ),
+            None => (100, now + 60),
+        };
+        sell_multiplier_cache::put(guid, pct, until);
+        pct
     }
     pub(crate) fn bot_spell_gives_skill_up(&self, guid: u64, spell_id: u32) -> bool {
         let Some((skill, yellow, gray)) = self.dbc.craft_skill_for_spell(spell_id) else {
@@ -1677,37 +1689,15 @@ impl MapData {
         let level = u32::from(player.level);
         let known: std::collections::HashSet<u32> = player.spells.iter().copied().collect();
         // The trainer-type gate. Class/mount trainers also key on the bot's class/race; tradeskill
-        // trainers serve everyone and are gated by each spell's required skill instead. The
-        // interpolated values are server-controlled small integers. upstream: TrainableSpellsValue.
-        let type_filter = match trainer_type {
-            0 => format!("c.trainertype = 0 AND c.trainerclass = {}", player.class),
-            1 => format!("c.trainertype = 1 AND c.trainerrace = {}", player.race),
-            _ => "c.trainertype = 2".to_owned(),
+        // trainers serve everyone and are gated by each spell's required skill instead.
+        // upstream: TrainableSpellsValue.
+        let (class, race) = (i32::from(player.class), i32::from(player.race));
+        let serves = |row: &&TrainCostRow| match trainer_type {
+            0 => row.trainer_type == 0 && row.trainer_class == class,
+            1 => row.trainer_type == 1 && row.trainer_race == race,
+            _ => row.trainer_type == 2,
         };
-        let sql = format!(
-            "SELECT DISTINCT t.spell, t.spellcost, t.reqlevel, t.reqskill, t.reqskillvalue FROM ( \
-               SELECT tt.spell, tt.spellcost, tt.reqlevel, tt.reqskill, tt.reqskillvalue \
-                 FROM vanilla.npc_trainer_template tt \
-                 JOIN plugins.creature_template_all c ON c.trainertemplateid = tt.entry \
-                 WHERE {type_filter} AND c.trainertemplateid <> 0 \
-               UNION ALL \
-               SELECT nt.spell, nt.spellcost, nt.reqlevel, nt.reqskill, nt.reqskillvalue \
-                 FROM vanilla.npc_trainer nt \
-                 JOIN plugins.creature_template_all c ON c.entry = nt.entry \
-                 WHERE {type_filter} AND c.trainertemplateid = 0 \
-             ) t"
-        );
-        let rows: Vec<TrainCostRow> = block_on_in_place(async {
-            // `AssertSqlSafe`: sqlx 0.9 needs an owned/static SQL string; this one is built only from
-            // server-controlled integers + fixed text, never user input.
-            sqlx::query_as::<_, TrainCostRow>(sqlx::AssertSqlSafe(sql))
-                .fetch_all(&self.pool)
-                .await
-        })
-        .unwrap_or_else(|err| {
-            tracing::error!(?err, guid, trainer_type, "loading trainer costs");
-            Vec::new()
-        });
+        let rows = trainer_cost_rows(&self.pool).iter().filter(serves);
         // Dedup by spell (the same spell may sit on many trainers) and keep only green-trainable:
         // level met, required skill met, and not already known. Sum the costs.
         let mut by_spell: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
@@ -8048,5 +8038,30 @@ mod bot_is_behind_target_tests {
             !fixture.map().sim.bot_is_behind_target(bot.raw(), mob.raw()),
             "nothing is behind the mob that is hitting it"
         );
+    }
+}
+
+/// The bots' sell multipliers as last read or rolled, with when each expires: a cache over the
+/// `sellmultiplier` rows in `ai_playerbot_random_bots`, which stay the source of truth. Shared by
+/// every map (the reads run on the map threads, the rolls in the bot apply phase).
+pub(crate) mod sell_multiplier_cache {
+    use std::collections::HashMap;
+    use std::sync::LazyLock;
+
+    static CACHE: LazyLock<parking_lot::RwLock<HashMap<u64, (u32, i64)>>> =
+        LazyLock::new(|| parking_lot::RwLock::new(HashMap::new()));
+
+    /// The cached multiplier for `guid` if it is still valid at `now`.
+    pub(crate) fn get(guid: u64, now: i64) -> Option<u32> {
+        CACHE
+            .read()
+            .get(&guid)
+            .filter(|&&(_, until)| now < until)
+            .map(|&(pct, _)| pct)
+    }
+
+    /// Remember `pct` for `guid` until `until` (unix seconds).
+    pub(crate) fn put(guid: u64, pct: u32, until: i64) {
+        CACHE.write().insert(guid, (pct, until));
     }
 }
