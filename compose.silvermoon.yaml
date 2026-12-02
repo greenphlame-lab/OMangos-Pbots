@@ -90,6 +90,11 @@ services:
       WORLD_PLAYERBOTS__BEHAVIOR__ACCOUNT_COUNT: "200"
       WORLD_PLAYERBOTS__RANDOM_BOTS__AUTO_CREATE: "false"
       WORLD_PLAYERBOTS__RANDOM_BOTS__MAX_LOGINS_PER_INTERVAL: "40"
+      # Priority bots (S, Dec 1): old Silvermoon kept the same 800 bots online (owner-0 `add` rows with
+      # a 1-year lifetime). The list now lives in owner-0 `priority` rows, which the login manager seats
+      # first; a 1-year dwell stops the 0.5-6 h rotation that swapped them for random low-level bots.
+      WORLD_PLAYERBOTS__RANDOM_BOTS__MIN_IN_WORLD_TIME: "31536000"
+      WORLD_PLAYERBOTS__RANDOM_BOTS__MAX_IN_WORLD_TIME: "31536000"
       # Always-online characters (S, Dec 1): S's alts play as bots whenever S is not playing them,
       # beside S on the same account. Old Silvermoon had Sayrena in ToggleAlwaysOnlineChars and
       # `always` rows for Guile, Kojimbo, Mommy and Chino. God and Goth are never bots.
