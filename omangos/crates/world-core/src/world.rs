@@ -56902,12 +56902,21 @@ impl MapState {
                     );
                 }
             }
-            self.sim
-                .aura
-                .book
-                // A login-restored passive comes from the spellbook: no item, no trigger parent.
-                // upstream: `Player::_LoadSpells` -> `CastSpell(this, spell, TRIGGERED)`.
-                .apply_passive(player_guid, &spell, rolled, now.into_std(), None, None);
+            // A login-restored passive comes from the spellbook: no item, no trigger parent.
+            // upstream: `Player::_LoadSpells` -> `CastSpell(this, spell, TRIGGERED)`.
+            let built = self.sim.aura.book.apply_passive_masked(
+                player_guid,
+                &spell,
+                rolled,
+                spells::ALL_EFFECTS,
+                now.into_std(),
+                None,
+                None,
+            );
+            // Only a holder built now adds its skill bonus: one that rode through death already did.
+            if built {
+                self.passive_skill_bonuses(player_guid, &spell, true);
+            }
             any = true;
         }
         if any {
@@ -90366,16 +90375,20 @@ impl MapState {
                 self.spell_rank_level(player_guid),
                 &mut rand::rng(),
             );
-            self.sim.aura.book.apply_passive(
+            let built = self.sim.aura.book.apply_passive_masked(
                 player_guid,
                 &template,
                 rolled,
+                spells::ALL_EFFECTS,
                 Instant::now().into_std(),
                 // A passive learned into the spellbook belongs to the spellbook, not to an item,
                 // and no trigger effect cast it.
                 None,
                 None,
             );
+            if built {
+                self.passive_skill_bonuses(player_guid, &template, true);
+            }
             aura_state::refresh_aura_modifiers(self, player_guid);
             self.send_spell_mod_updates(player_guid, &template);
         }
@@ -90426,16 +90439,20 @@ impl MapState {
                 self.spell_rank_level(player_guid),
                 &mut rand::rng(),
             );
-            self.sim.aura.book.apply_passive(
+            let built = self.sim.aura.book.apply_passive_masked(
                 player_guid,
                 &template,
                 rolled,
+                spells::ALL_EFFECTS,
                 Instant::now().into_std(),
                 // A passive learned into the spellbook belongs to the spellbook, not to an item,
                 // and no trigger effect cast it.
                 None,
                 None,
             );
+            if built {
+                self.passive_skill_bonuses(player_guid, &template, true);
+            }
             aura_state::refresh_aura_modifiers(self, player_guid);
             self.send_spell_mod_updates(player_guid, &template);
         }
@@ -90501,22 +90518,23 @@ impl MapState {
         let Some(Entity::Player(player)) = self.sim.map.get_mut(player_guid) else {
             return;
         };
-        let index = if let Some(index) = player.skills.iter().position(|rank| rank.skill == skill) {
-            if let Some(rank) = player.skills.get_mut(index) {
-                rank.value = value;
-                rank.max = max;
-            }
-            index
-        } else {
-            player.skills.push(entities::SkillRank {
-                skill,
-                value,
-                max,
-                temp_bonus: 0,
-                perm_bonus: 0,
-            });
-            player.skills.len() - 1
-        };
+        let (index, new_line) =
+            if let Some(index) = player.skills.iter().position(|rank| rank.skill == skill) {
+                if let Some(rank) = player.skills.get_mut(index) {
+                    rank.value = value;
+                    rank.max = max;
+                }
+                (index, false)
+            } else {
+                player.skills.push(entities::SkillRank {
+                    skill,
+                    value,
+                    max,
+                    temp_bonus: 0,
+                    perm_bonus: 0,
+                });
+                (player.skills.len() - 1, true)
+            };
         let step = match self.sim.map.get(player_guid) {
             Some(Entity::Player(player)) => {
                 self.sim
@@ -90529,6 +90547,9 @@ impl MapState {
             update::skill_value_update(player_guid, index, skill, value, max, step)
         {
             self.send_raw(player_guid, opcode, body);
+        }
+        if new_line {
+            self.reapply_skill_auras(player_guid, skill);
         }
         // upstream Eluna: PLAYER_EVENT_ON_SKILL_CHANGE — the profession/gather/craft/learn funnel.
         #[cfg(feature = "plugins")]
@@ -90569,6 +90590,85 @@ impl MapState {
                 self.learn_spell(player_guid, spell);
             } else {
                 self.unlearn_spell(player_guid, spell);
+            }
+        }
+    }
+
+    /// One `SPELL_AURA_MOD_SKILL`(_TALENT) slot of `spell` moving its skill bonus on (`apply`) or
+    /// off: the misc value is the skill line, base points plus dice the amount, and the TALENT
+    /// variant stores it in the permanent half. A slot of another aura kind, or (with `only_skill`)
+    /// for another skill line, is left alone.
+    ///
+    /// upstream: classic/src/game/Spells/SpellAuras.cpp `[Aura::HandleAuraModSkill]` →
+    /// `Player::ModifySkillBonus`
+    fn skill_aura_slot(
+        &mut self,
+        holder: ObjectGuid,
+        spell: &spells::SpellTemplate,
+        slot: usize,
+        only_skill: Option<u16>,
+        apply: bool,
+    ) {
+        let kind = spell.apply_aura.get(slot).copied().unwrap_or(0);
+        if kind != auras::AURA_MOD_SKILL && kind != auras::AURA_MOD_SKILL_TALENT {
+            return;
+        }
+        let skill = u16::try_from(spell.misc_value.get(slot).copied().unwrap_or(0)).unwrap_or(0);
+        if only_skill.is_some_and(|wanted| wanted != skill) {
+            return;
+        }
+        let amount = spell.base_points.get(slot).copied().unwrap_or(0)
+            + spell.base_dice.get(slot).copied().unwrap_or(0);
+        let diff = i16::try_from(if apply { amount } else { -amount }).unwrap_or(if apply {
+            i16::MAX
+        } else {
+            i16::MIN
+        });
+        let permanent = kind == auras::AURA_MOD_SKILL_TALENT;
+        self.modify_skill_bonus(holder, skill, diff, permanent);
+    }
+
+    /// A passive's skill bonuses going on or off with its holder. A passive holder is built
+    /// straight into the aura book (login, learn, the death and resurrection re-cast) without the
+    /// per-aura-kind side effects a landed aura runs, so this is the `HandleAuraModSkill` half of
+    /// that cast: the Gnome's +15 Engineering, the Tauren's +15 Herbalism, the weapon racials.
+    ///
+    /// upstream: classic/src/game/Entities/Player.cpp `Player::addSpell` / `_LoadSpells` →
+    /// `CastSpell(this, passive)` → `[Aura::HandleAuraModSkill]`
+    fn passive_skill_bonuses(
+        &mut self,
+        player_guid: ObjectGuid,
+        spell: &spells::SpellTemplate,
+        apply: bool,
+    ) {
+        for slot in 0..spell.apply_aura.len() {
+            self.skill_aura_slot(player_guid, spell, slot, None, apply);
+        }
+    }
+
+    /// A skill line just added picks up the bonuses its standing auras carry: a racial passive
+    /// applied before the profession was trained gave nothing then (no line to modify).
+    ///
+    /// upstream: classic/src/game/Entities/Player.cpp `Player::SetSkill`'s new-skill arm —
+    /// "apply skill bonuses already present in auras" over `SPELL_AURA_MOD_SKILL` and
+    /// `SPELL_AURA_MOD_SKILL_TALENT`
+    fn reapply_skill_auras(&mut self, player_guid: ObjectGuid, skill: u16) {
+        let standing: Vec<(u32, u8)> = self
+            .sim
+            .aura
+            .book
+            .of(player_guid)
+            .iter()
+            .map(|aura| (aura.spell, aura.effect_mask))
+            .collect();
+        for (spell_id, effect_mask) in standing {
+            let Some(spell) = self.sim.spell_store.get(spell_id).cloned() else {
+                continue;
+            };
+            for slot in 0..spell.apply_aura.len() {
+                if effect_mask & (1 << slot) != 0 {
+                    self.skill_aura_slot(player_guid, &spell, slot, Some(skill), true);
+                }
             }
         }
     }
@@ -90828,6 +90928,7 @@ impl MapState {
                 .remove_spell(player_guid, spell)
                 .is_some()
         {
+            self.passive_skill_bonuses(player_guid, &template, false);
             aura_state::refresh_aura_modifiers(self, player_guid);
             self.send_spell_mod_updates(player_guid, &template);
         }
@@ -107031,18 +107132,8 @@ impl MapState {
                 auras::AURA_EMPATHY => self.handle_empathy(holder, apply),
                 auras::AURA_MOD_DISARM => self.handle_disarm_side_effects(holder, apply),
                 auras::AURA_MOD_SKILL | auras::AURA_MOD_SKILL_TALENT if holder.is_player() => {
-                    // A transient skill bonus: the misc value is the skill line, the rolled effect
-                    // value the amount, added on apply and removed on fade. The TALENT variant
-                    // stores the bonus in the permanent half. upstream: Aura::HandleAuraModSkill →
-                    // Player::ModifySkillBonus.
-                    let skill = u16::try_from(spell.misc_value.get(slot).copied().unwrap_or(0))
-                        .unwrap_or(0);
-                    let amount = spell.base_points.get(slot).copied().unwrap_or(0)
-                        + spell.base_dice.get(slot).copied().unwrap_or(0);
-                    let diff = i16::try_from(if apply { amount } else { -amount })
-                        .unwrap_or(if apply { i16::MAX } else { i16::MIN });
-                    let permanent = kind == auras::AURA_MOD_SKILL_TALENT;
-                    self.modify_skill_bonus(holder, skill, diff, permanent);
+                    // A transient skill bonus, added on apply and removed on fade.
+                    self.skill_aura_slot(holder, spell, slot, None, apply);
                 }
                 // Fade: a one-shot temporary fade of existing threat, restored on remove. Player-only.
                 // upstream: Aura::HandleAuraModTotalThreat → HostileRefManager::threatTemporaryFade.
@@ -169602,6 +169693,71 @@ mod tests {
     /// upstream: classic/src/game/Entities/Player.cpp `Player::_LoadSpells` ->
     /// `CastSpell(this, spell, TRIGGERED)`, whose holders run `Unit::CalculateSpellEffectValue` and
     /// the aura-value spellmods like any cast
+    /// A racial skill passive lands its bonus on the skill line: the Gnome's Engineering
+    /// Specialization (+15, `SPELL_AURA_MOD_SKILL_TALENT`) shows Engineering as 1+15/75 whether
+    /// the line was trained before the login re-cast or after it, a second re-cast (death,
+    /// resurrection) does not add it again, and forgetting the passive takes it away.
+    ///
+    /// upstream: classic/src/game/Entities/Player.cpp `Player::SetSkill`'s new-skill arm and
+    /// `Player::addSpell` → `CastSpell(this, passive)` → `[Aura::HandleAuraModSkill]`
+    #[tokio::test]
+    async fn racial_skill_passives_add_their_bonus_to_the_line() {
+        const SPELL_ATTR_PASSIVE: u32 = 0x40;
+        const ENGINEERING: u16 = 202;
+        let mut racial = spells::SpellTemplate::test_zeroed();
+        racial.id = 20_593;
+        racial.attributes = SPELL_ATTR_PASSIVE;
+        racial.effect[0] = 6;
+        racial.apply_aura[0] = auras::AURA_MOD_SKILL_TALENT;
+        racial.misc_value[0] = i32::from(ENGINEERING);
+        racial.base_points[0] = 14;
+        racial.base_dice[0] = 1;
+        let mut fixture = TestMap::new().with_spells([racial.clone()]);
+        let bonus =
+            |fixture: &mut TestMap, player: ObjectGuid| match fixture.map().sim.map.get(player) {
+                Some(Entity::Player(player)) => player
+                    .skills
+                    .iter()
+                    .find(|rank| rank.skill == ENGINEERING)
+                    .map(|rank| rank.perm_bonus),
+                _ => None,
+            };
+
+        // Trained before the login re-cast.
+        let trained = fixture.spawn_player(|player| {
+            player.race = 7;
+            player.spells.push(racial.id);
+            player.skills.push(entities::SkillRank {
+                skill: ENGINEERING,
+                value: 1,
+                max: 75,
+                temp_bonus: 0,
+                perm_bonus: 0,
+            });
+        });
+        fixture.map().apply_known_passives(trained);
+        assert_eq!(bonus(&mut fixture, trained), Some(15), "login re-cast");
+        fixture.map().apply_known_passives(trained);
+        assert_eq!(
+            bonus(&mut fixture, trained),
+            Some(15),
+            "a re-cast adds nothing"
+        );
+
+        // Trained after it: the new line picks up the standing passive.
+        let learner = fixture.spawn_player(|player| {
+            player.race = 7;
+            player.spells.push(racial.id);
+        });
+        fixture.map().apply_known_passives(learner);
+        assert_eq!(bonus(&mut fixture, learner), None, "arrange: no line yet");
+        fixture.map().set_skill(learner, ENGINEERING, 1, 75);
+        assert_eq!(bonus(&mut fixture, learner), Some(15), "trained later");
+
+        assert!(fixture.map().unlearn_spell(learner, racial.id));
+        assert_eq!(bonus(&mut fixture, learner), Some(0), "forgotten passive");
+    }
+
     #[tokio::test]
     async fn login_passives_take_the_value_spellmods() {
         /// `SPELL_AURA_MOD_ATTACK_POWER`, `SPELL_ATTR_PASSIVE`.
