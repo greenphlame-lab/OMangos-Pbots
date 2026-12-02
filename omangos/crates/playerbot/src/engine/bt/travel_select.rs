@@ -47,7 +47,7 @@ const LOCAL_TRAVEL_RANGE: f32 = 1000.0;
 const SERVICE_FUTILE_MS: u64 = 180_000;
 /// Stacks to list that make an auction house trip worth it. upstream: Silvermoon's
 /// `ahItems.size() >= 6u` in `RequestGoalAction::Execute`.
-const AH_TRIP_STACKS: usize = 6;
+pub(crate) const AH_TRIP_STACKS: usize = 6;
 /// With this many stacks the trip may be long. upstream: `stacks < 8` in `ChooseGoalAction`.
 const AH_TRIP_FAR_STACKS: usize = 8;
 /// How far an auction house trip goes: a nearby town, or further with a full load. upstream:
@@ -368,6 +368,11 @@ fn start_ah_trip<W: World + 'static>(
     if purpose != crate::travel::destination::TravelPurpose::AH {
         return;
     }
+    crate::log_info!(
+        "AUCTION: bot {} heads for the auction house with {} stacks to list",
+        ctx.bot_handle,
+        ctx.blackboard.get_u32(Key::AhStacks).unwrap_or(0)
+    );
     ctx.blackboard.set(
         Key::AhTripUntilMs,
         Value::U64(now.saturating_add(AH_TRIP_MS)),

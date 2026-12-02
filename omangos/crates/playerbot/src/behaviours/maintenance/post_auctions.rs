@@ -155,6 +155,16 @@ pub(crate) fn auction_stacks<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
     count
 }
 
+/// Counts the stacks to list into [`Key::AhStacks`](crate::engine::blackboard::Key::AhStacks)
+/// wherever the bot is, so a loaded bot out questing is called to town for them.
+fn record_load<W: World + 'static>(ctx: &mut TickContext<'_, W>) {
+    let load = u32::try_from(auction_stacks(ctx)).unwrap_or(u32::MAX);
+    ctx.blackboard.set(
+        crate::engine::blackboard::Key::AhStacks,
+        crate::engine::blackboard::Value::U32(load),
+    );
+}
+
 /// Whether the bot is on an auction house trip it hasn't finished.
 pub(crate) fn on_ah_trip<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
     ctx.blackboard
@@ -176,6 +186,7 @@ fn post_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     if ctx.interface.self_is_owned_character() {
         return BtResult::Failure;
     }
+    record_load(ctx);
     let Some(&auctioneer) = ctx
         .interface
         .get_nearby_npcs(AUCTIONEER_RANGE, crate::npc_flags::AUCTIONEER)
@@ -262,6 +273,11 @@ fn post_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         // Posted (or nothing would go up): the trip is over either way.
         ctx.blackboard
             .clear(crate::engine::blackboard::Key::AhTripUntilMs);
+        crate::log_info!(
+            "AUCTION: bot {} listed {listed} of {} stacks",
+            ctx.bot_handle,
+            posts.len()
+        );
         if listed == 0 {
             BtResult::Failure
         } else {

@@ -306,6 +306,7 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     //    Sickness — a sick bot is a fraction of itself and waits it out in town, not out questing.
     if town_ok
         && (crate::bot::policy::has_pressing_town_need(bot)
+            || ah_trip_due(bot, now_ms)
             || bot.wild.stint_kills >= cfg.kills_before_town.max(1)
             || sick(bot))
     {
@@ -430,7 +431,24 @@ pub(crate) fn stands_in_town<W: World + ?Sized>(world: &W) -> bool {
 /// visit open forever, since selling can never bring the bags down.
 fn town_business_remaining<W: World + 'static>(bot: &BotState<W>) -> bool {
     crate::bot::policy::has_pressing_town_need(bot)
+        || bot
+            .blackboard
+            .get_u64(Key::AhTripUntilMs)
+            .is_some_and(|until| bot.server_time_ms < until)
         || (bot.interface.bot_bag_space_pct() > BAG_DONE_PCT && bot.interface.has_sellable_items())
+}
+
+/// Whether the bot carries enough to list ([`Key::AhStacks`], 6 or more stacks) and no auction
+/// house trip was made in the last half hour: a town visit for the auction house. upstream:
+/// Silvermoon's AH goal in `RequestGoalAction::Execute` (`ahItems.size() >= 6u`), which the goal
+/// chooser could pick over questing.
+fn ah_trip_due<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
+    let load = bot.blackboard.get_u32(Key::AhStacks).unwrap_or(0);
+    usize::try_from(load).unwrap_or(usize::MAX) >= crate::engine::bt::travel_select::AH_TRIP_STACKS
+        && bot
+            .blackboard
+            .get_u64(Key::AhTripNextMs)
+            .is_none_or(|next| now_ms >= next)
 }
 
 #[cfg(test)]
