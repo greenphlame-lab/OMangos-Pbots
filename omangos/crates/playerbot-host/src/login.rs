@@ -314,9 +314,14 @@ impl LoginWorld for HostLoginWorld {
         // `group` login criteria compare a candidate's affiliation against the online players', so
         // leaving them hardcoded at 0 made every bot look like it shared a guildless player's
         // (absent) guild and admitted the whole pool at once.
+        // `priority` is Silvermoon's priority list (owner-0 `priority` rows): read once with the
+        // pool, so a list change takes effect on the next world start.
         let sql = "SELECT c.account_id, c.guid, c.race, c.class, c.level, \
                           c.map, c.position_x, c.position_y, c.position_z, c.orientation, \
-                          COALESCE(gm.guild_id, 0), COALESCE(pgm.group_id, 0) \
+                          COALESCE(gm.guild_id, 0), COALESCE(pgm.group_id, 0), \
+                          EXISTS (SELECT 1 FROM vanilla.ai_playerbot_random_bots r \
+                                  WHERE r.owner = 0 AND r.bot = c.guid \
+                                    AND r.event = 'priority' AND r.value <> 0) \
                    FROM vanilla.character c \
                    JOIN realm.account a ON a.id = c.account_id \
                    LEFT JOIN vanilla.guild_member gm ON gm.player_guid = c.guid \
@@ -324,10 +329,27 @@ impl LoginWorld for HostLoginWorld {
                    WHERE a.kind = 'bot' AND lower(a.username) LIKE lower($1) || '%'";
         let inner = &self.inner;
         let rows = inner.rt.block_on(async {
-            sqlx::query_as::<_, (i32, i32, i16, i16, i16, i32, f32, f32, f32, f32, i32, i32)>(sql)
-                .bind(account_prefix)
-                .fetch_all(&inner.pool)
-                .await
+            sqlx::query_as::<
+                _,
+                (
+                    i32,
+                    i32,
+                    i16,
+                    i16,
+                    i16,
+                    i32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    i32,
+                    i32,
+                    bool,
+                ),
+            >(sql)
+            .bind(account_prefix)
+            .fetch_all(&inner.pool)
+            .await
         });
         match rows {
             Ok(rows) => rows
@@ -346,6 +368,7 @@ impl LoginWorld for HostLoginWorld {
                         o,
                         guild_id,
                         group_id,
+                        priority,
                     )| BotCandidateInfo {
                         account_id: u32::try_from(account_id).unwrap_or(0),
                         guid: u32::try_from(guid).unwrap_or(0),
@@ -361,6 +384,7 @@ impl LoginWorld for HostLoginWorld {
                         o,
                         guild_id: u32::try_from(guild_id).unwrap_or(0),
                         group_id: u32::try_from(group_id).unwrap_or(0),
+                        priority,
                     },
                 )
                 .collect(),

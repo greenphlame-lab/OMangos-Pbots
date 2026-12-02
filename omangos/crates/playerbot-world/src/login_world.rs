@@ -708,6 +708,7 @@ mod mock_impl {
                 o: 0.0,
                 guild_id: 0,
                 group_id: 0,
+                priority: false,
             }]);
             let rows = m.query_candidates("rndbot");
             assert_eq!(rows.len(), 1);

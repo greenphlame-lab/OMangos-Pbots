@@ -188,6 +188,9 @@ pub struct BotCandidateInfo {
     pub o: f32,
     pub guild_id: u32,
     pub group_id: u32,
+    /// The bot is on Silvermoon's priority list (an owner-0 `priority` row in
+    /// `ai_playerbot_random_bots` with a non-zero value): the login manager seats these first.
+    pub priority: bool,
 }
 #[derive(Debug, Default, Copy, Clone)]
 pub struct BotRealPlayerInfo {

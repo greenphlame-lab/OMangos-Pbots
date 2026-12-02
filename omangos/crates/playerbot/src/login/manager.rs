@@ -74,6 +74,9 @@ pub struct LoginManager {
     /// The population model (design D19-D22), run instead of the upstream criteria loop when
     /// `[playerbots.population].enabled`.
     planner: PopulationPlanner,
+    /// Silvermoon's priority list (bots holding an owner-0 `priority` row), read with the pool:
+    /// the criteria loop seats these first and only tops up from the rest of the pool.
+    priority: BTreeSet<u32>,
 }
 
 /// How many ticks a queued login is given to appear on the live roster before the manager assumes
@@ -98,6 +101,7 @@ impl LoginManager {
             in_flight_logins: BTreeMap::new(),
             pinned: BTreeSet::new(),
             planner: PopulationPlanner::new(),
+            priority: BTreeSet::new(),
         }
     }
 
@@ -145,6 +149,7 @@ impl LoginManager {
     /// `instant_randomize` correction applied at each row.
     pub fn load_pool(&mut self, rows: &[BotCandidateInfo], cfg: &BotConfig) {
         self.pool.clear();
+        self.priority = rows.iter().filter(|r| r.priority).map(|r| r.guid).collect();
         for row in rows {
             let mut info = PlayerLoginInfo::from_candidate(row);
             // C++ `isNew` computation:
@@ -416,7 +421,8 @@ impl LoginManager {
             world_max_level: world.world_max_level(),
         };
 
-        let (mut space, potential_queue) = self.run_login_attempts(cfg, world, &env, real_players);
+        let (mut space, potential_queue) =
+            self.run_login_attempts(cfg, world, &env, real_players, snapshot);
         self.build_tick_output(cfg, world, &mut space, &potential_queue, snapshot)
     }
 
@@ -430,6 +436,7 @@ impl LoginManager {
         world: &dyn LoginWorld,
         env: &LevelEnv,
         real_players: &[RealPlayerSummary],
+        snapshot: Option<&WorldSnapshot>,
     ) -> (LoginSpace, Vec<u32>) {
         let max_online = world.max_online_bot_count();
         let mut space = LoginSpace::empty();
@@ -459,6 +466,8 @@ impl LoginManager {
         let lookup = RpbmLookupWorld { world };
         let mut login_fails: HashMap<u32, LoginCriterionFailType> = HashMap::new();
         let mut potential_queue: Vec<u32> = Vec::new();
+        let seated =
+            self.seat_priority_bots(world, env, &mut space, &mut potential_queue, snapshot);
 
         // Attempt loop — exactly matches the C++ `for (attempt = 0;
         // attempt <= GetLoginCriteriaSize(); attempt++)` that runs
@@ -472,6 +481,9 @@ impl LoginManager {
             // is deterministic across runs.
             let guids: Vec<u32> = self.pool.keys().copied().collect();
             for guid in guids {
+                if seated.contains(&guid) {
+                    continue;
+                }
                 let prev_fail = login_fails.get(&guid).copied().unwrap_or_default();
                 if criteria_still_valid(prev_fail, &criteria) {
                     continue;
@@ -530,6 +542,71 @@ impl LoginManager {
         }
 
         (space, potential_queue)
+    }
+
+    /// Seat Silvermoon's priority list ahead of the criteria loop: every priority bot that is
+    /// offline is queued for login, and when the server is full an online bot off the list makes
+    /// room for it (the lowest level first, and only one the logout gate would let go). Priority
+    /// bots are never balanced by level or class/race, and never logged out by the criteria loop.
+    /// Returns every bot this decided (priority bots and the bots making room), which the criteria
+    /// loop then leaves alone.
+    ///
+    /// Old Silvermoon's random-bot manager logged in exactly its owner-0 `add` list (one-year
+    /// lifetime), so the same 800 bots stayed online; this port's criteria loop instead spreads
+    /// the population over level brackets and races, which pulled in low-level bots. The list is
+    /// kept under its own `priority` key because this port also writes `add` (the in-world timer)
+    /// for every bot it logs in. With no `priority` rows this does nothing.
+    fn seat_priority_bots(
+        &mut self,
+        world: &dyn LoginWorld,
+        env: &LevelEnv,
+        space: &mut LoginSpace,
+        potential_queue: &mut Vec<u32>,
+        snapshot: Option<&WorldSnapshot>,
+    ) -> BTreeSet<u32> {
+        let mut seated = BTreeSet::new();
+        if self.priority.is_empty() {
+            return seated;
+        }
+        let mut room: Vec<(u32, u32)> = self
+            .pool
+            .iter()
+            .filter(|&(guid, info)| {
+                !self.priority.contains(guid)
+                    && info.login_state == LoginState::Online
+                    && !self.in_flight_logins.contains_key(guid)
+                    && !world.bot_in_battleground(*guid)
+                    && self.legacy_may_log_out(world, *guid, snapshot)
+            })
+            .map(|(&guid, info)| (info.level, guid))
+            .collect();
+        room.sort_unstable();
+        let mut room = room.into_iter();
+        let priority: Vec<u32> = self.priority.iter().copied().collect();
+        for guid in priority {
+            let Some(state) = self.pool.get(&guid).map(|info| info.login_state) else {
+                continue;
+            };
+            seated.insert(guid);
+            if state != LoginState::Offline {
+                continue;
+            }
+            if space.total_space <= 0 {
+                let Some((_, out)) = room.next() else {
+                    continue;
+                };
+                if let Some(info) = self.pool.get_mut(&out) {
+                    apply_set_queue(info, false, space, env);
+                }
+                seated.insert(out);
+                potential_queue.push(out);
+            }
+            if let Some(info) = self.pool.get_mut(&guid) {
+                apply_set_queue(info, true, space, env);
+            }
+            potential_queue.push(guid);
+        }
+        seated
     }
 
     /// Build the login/logout command queue from the criteria-selected
@@ -817,6 +894,7 @@ mod tests {
             o: 0.0,
             guild_id: 0,
             group_id: 0,
+            priority: false,
         }
     }
 
@@ -990,6 +1068,39 @@ mod tests {
         prime_holders(&mut mgr, &cfg, &world, &[1, 2, 3]);
         let out = mgr.tick(&cfg, &world, &[]);
         assert_eq!(out.commands.len(), 1);
+    }
+
+    /// Silvermoon's priority list: a priority bot that is offline takes the seat of the
+    /// lowest-level online bot off the list, and nobody on the list is logged out to make room.
+    #[test]
+    fn a_priority_bot_takes_the_seat_of_the_lowest_level_bot_off_the_list() {
+        let mut mgr = LoginManager::new();
+        let mut cfg = cfg_with_defaults();
+        cfg.free_room_for_non_spare_bots = 1;
+        let mut listed = mk_row(3, 30, false);
+        listed.priority = true;
+        let mut seated = mk_row(4, 2, true);
+        seated.priority = true;
+        mgr.load_pool(
+            &[mk_row(1, 5, true), mk_row(2, 40, true), listed, seated],
+            &cfg,
+        );
+        let world = MockLoginWorld::new();
+        world.set_max_online_bot_count(3);
+        world.set_world_max_level(80);
+        world.set_online_bots(vec![1, 2, 4]);
+
+        // Full: the level-5 bot off the list goes, and the priority bot's holder is sent.
+        let out = mgr.tick(&cfg, &world, &[]);
+        assert_eq!(out.commands, vec![QueuedCommand::Logout(1)]);
+        assert_eq!(world.holder_state(3), HolderState::Sent);
+
+        // Next tick, with the seat free and the holder in: the priority bot logs in, and the
+        // level-40 bot off the list keeps its seat.
+        world.set_online_bots(vec![2, 4]);
+        world.set_holder_state(3, HolderState::Received);
+        let out = mgr.tick(&cfg, &world, &[]);
+        assert_eq!(out.commands, vec![QueuedCommand::Login(3)]);
     }
 
     #[test]
