@@ -686,6 +686,20 @@ fn travel_range_for(purpose: crate::travel::destination::TravelPurpose) -> f32 {
     }
 }
 
+/// How far a town visit with no errand goes for its capital. Silvermoon: the stock loiter walked a
+/// bot from anywhere on the continent to its capital (Arathi to Ironforge), and the walk held the
+/// visit open the whole way: 422 of 800 bots held `town` 45 minutes after a restart, most of them
+/// healthy and on the road. Old Silvermoon's town trips were errands to the nearest vendor or
+/// repairer, never a march across the map.
+pub(crate) const TOWN_LOITER_RANGE: f32 = 1_500.0;
+
+/// Whether a friendly capital of `team` lies within [`TOWN_LOITER_RANGE`] of `(map, x, y)`.
+pub(crate) fn capital_within_reach(team: u8, map: u32, x: f32, y: f32) -> bool {
+    CAPITALS
+        .iter()
+        .any(|c| c.team == team && c.map == map && (c.x - x).hypot(c.y - y) <= TOWN_LOITER_RANGE)
+}
+
 fn try_select_town_loiter_dest<W: World + 'static>(ctx: &mut TickContext<'_, W>, now: u64) -> bool {
     use crate::travel::destination::{TravelDestination, TravelKind, TravelPurpose};
     /// Already within this of the capital square → in town: let `RpgTownChore` loiter, don't re-travel.
@@ -711,7 +725,12 @@ fn try_select_town_loiter_dest<W: World + 'static>(ctx: &mut TickContext<'_, W>,
     let team = ctx.self_team();
     let best = CAPITALS
         .iter()
-        .filter(|c| c.team == team && c.map == pos.map_id && !dest_blacklisted(ctx, c.x, c.y, now))
+        .filter(|c| {
+            c.team == team
+                && c.map == pos.map_id
+                && (c.x - pos.x).hypot(c.y - pos.y) <= TOWN_LOITER_RANGE
+                && !dest_blacklisted(ctx, c.x, c.y, now)
+        })
         .min_by(|a, b| {
             let da = (a.x - pos.x).powi(2) + (a.y - pos.y).powi(2);
             let db = (b.x - pos.x).powi(2) + (b.y - pos.y).powi(2);
@@ -1065,6 +1084,15 @@ mod tests {
                 away.blackboard.get_vec3(Key::TravelDest).is_some(),
                 "out in the wild a Town bot does head for its capital"
             );
+
+            // Across the continent from any capital: no march to one (Arathi to Ironforge held
+            // the visit open the whole way).
+            let mut far = owned_away();
+            far.snap.self_.pos.x = 0.0;
+            far.snap.self_.pos.y = 0.0;
+            let mut ctx = far.ctx();
+            let _ = tick_choose_travel_target(&mut ctx);
+            assert_eq!(far.blackboard.get_vec3(Key::TravelDest), None);
         }
 
         /// The live capture: a Town-purpose bot kept walking to quest objectives and grind spots
@@ -1078,6 +1106,8 @@ mod tests {
             let mut owned = owned(Purpose::Town, vec![quest_spot(100.0), grind]);
             owned.snap.self_.team = 0;
             owned.snap.self_.level = 40;
+            owned.snap.self_.pos.x = -8_033.0;
+            owned.snap.self_.pos.y = 625.0;
             owned.interface.with_state(|s| {
                 s.quest_log = vec![playerbot_world::BotQuestInfo {
                     quest_id: 7,
@@ -1174,10 +1204,13 @@ mod tests {
             );
         }
 
+        /// A Town bot out in Elwynn, 800 yards from Stormwind: within reach of its capital.
         fn owned_away() -> TestCtxOwned {
             let mut owned = owned(Purpose::Town, Vec::new());
             owned.snap.self_.team = 0;
             owned.snap.self_.level = 40;
+            owned.snap.self_.pos.x = -8_033.0;
+            owned.snap.self_.pos.y = 625.0;
             owned
         }
     }

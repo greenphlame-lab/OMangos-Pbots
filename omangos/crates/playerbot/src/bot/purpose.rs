@@ -283,10 +283,11 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
             return Purpose::Town;
         }
         if town_ok
-            && (town_business_remaining(bot)
-                || on_the_way
-                || held_ms < secs(cfg.town_dwell_secs)
-                || sick(bot))
+            && (sick(bot)
+                || (held_ms < TOWN_MAX_HOLD_MS
+                    && (town_business_remaining(bot)
+                        || on_the_way
+                        || held_ms < secs(cfg.town_dwell_secs))))
         {
             return Purpose::Town;
         }
@@ -307,7 +308,7 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     if town_ok
         && (crate::bot::policy::has_pressing_town_need(bot)
             || ah_trip_due(bot, now_ms)
-            || bot.wild.stint_kills >= cfg.kills_before_town.max(1)
+            || (bot.wild.stint_kills >= cfg.kills_before_town.max(1) && town_in_reach(bot))
             || sick(bot))
     {
         return Purpose::Town;
@@ -325,7 +326,7 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     // 3. Idle too long: nothing meaningful done for `idle_secs` (the idle clock is reset by every
     //    meaningful activity, see `observe`). Drift to town, or — too young for town — somewhere new.
     if now_ms.saturating_sub(bot.last_action_ms) > secs(cfg.idle_secs) {
-        if town_ok {
+        if town_ok && town_in_reach(bot) {
             return Purpose::Town;
         }
         return if current == Purpose::Travel {
@@ -372,6 +373,26 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
         }
         Purpose::Town => Purpose::Town,
     }
+}
+
+/// The longest a town visit holds (Resurrection Sickness aside): past it the bot goes back out
+/// whatever is left — a walk still under way, an errand that never completes. Every hold that
+/// "could not end" so far (an unaffordable repair, a capital across the continent) parked bots in
+/// `town` for hours. Silvermoon: no upstream counterpart (its goals expired on their own).
+const TOWN_MAX_HOLD_MS: u64 = 15 * 60 * 1_000;
+
+/// Whether a town is within reach for a visit with no errand: the bot stands in one, or its
+/// capital is within [`crate::engine::bt::travel_select::TOWN_LOITER_RANGE`]. Otherwise an idle
+/// spell or a stint of kills does not send it across the map to town.
+fn town_in_reach<W: World + 'static>(bot: &BotState<W>) -> bool {
+    let me = bot.self_pos();
+    in_town(bot)
+        || crate::engine::bt::travel_select::capital_within_reach(
+            bot.self_team(),
+            me.map_id,
+            me.x,
+            me.y,
+        )
 }
 
 /// Whether the bot carries Resurrection Sickness (`world::wild::is_resurrection_sick`).
@@ -626,7 +647,21 @@ mod tests {
         let mut bot = bot(40, Purpose::QuestHub, 0, 1);
         observe(&mut bot, now);
         assert_eq!(bot.last_action_ms, 1, "idling stamps nothing");
+        assert_eq!(
+            next_purpose(&bot, now),
+            Purpose::Travel,
+            "no town in reach: somewhere new, not a march across the map"
+        );
+        near_stormwind(&mut bot);
         assert_eq!(next_purpose(&bot, now), Purpose::Town);
+    }
+
+    /// Puts the bot in Elwynn, 800 yards from Stormwind: a town within reach.
+    fn near_stormwind(bot: &mut BotState<MockWorld>) {
+        bot.interface.with_state(|s| {
+            s.world_snap.self_.pos.x = -8_033.0;
+            s.world_snap.self_.pos.y = 625.0;
+        });
     }
 
     #[test]
@@ -663,13 +698,17 @@ mod tests {
     #[test]
     fn full_bags_hold_a_bot_in_town_past_its_dwell() {
         let dwell = ms(cfg().town_dwell_secs);
-        let now = 10 * dwell;
+        let now = 2 * dwell;
         let mut bot = bot(40, Purpose::Town, 0, now);
         bot.interface.with_state(|s| {
             s.world_snap.bag_space_pct = 70;
             s.has_sellable_items = true;
         });
         assert_eq!(next_purpose(&bot, now), Purpose::Town);
+        // But no visit holds past its limit: an errand that never completes does not park the bot.
+        let later = super::TOWN_MAX_HOLD_MS + 1;
+        bot.last_action_ms = later;
+        assert_eq!(next_purpose(&bot, later), Purpose::QuestHub);
     }
 
     /// Bags full of things no vendor takes never empty by selling, so they must not hold the visit
@@ -689,6 +728,7 @@ mod tests {
     #[test]
     fn going_to_town_drops_the_leg_the_bot_was_walking() {
         let mut bot = bot(40, Purpose::QuestHub, 0, 10_000);
+        near_stormwind(&mut bot);
         bot.wild.stint_kills = cfg().kills_before_town;
         bot.blackboard
             .set(Key::TravelDest, Value::Vec3(-9441.0, 448.0, 50.0));
@@ -706,6 +746,7 @@ mod tests {
     #[test]
     fn a_stint_of_kills_sends_the_bot_back_to_town() {
         let mut bot = bot(40, Purpose::QuestHub, 0, 10_000);
+        near_stormwind(&mut bot);
         bot.wild.stint_kills = cfg().kills_before_town;
         assert_eq!(next_purpose(&bot, 10_000), Purpose::Town);
         bot.wild.stint_kills -= 1;
