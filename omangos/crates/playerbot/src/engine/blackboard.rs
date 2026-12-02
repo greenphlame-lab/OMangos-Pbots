@@ -309,6 +309,11 @@ pub enum Key {
     /// bool: the bot sat down to eat or drink (`tick_consumables` used food or drink) and has not
     /// stood up since; whatever ends the meal stands it up (`stand_up_after_loiter`).
     MealSeated,
+    /// u64: while > now the bot is on an auction house trip: it waits by the auctioneer until it
+    /// has posted, and posts all it can there instead of stopping at random.
+    AhTripUntilMs,
+    /// u64: no new auction house trip is planned before this.
+    AhTripNextMs,
 
     // Add new keys above this line. Keep count accurate.
     _Count,
@@ -459,6 +464,8 @@ impl Key {
         Key::HoldSpotChosen,
         Key::OrphanedSinceMs,
         Key::MealSeated,
+        Key::AhTripUntilMs,
+        Key::AhTripNextMs,
     ];
 }
 

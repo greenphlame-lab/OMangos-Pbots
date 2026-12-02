@@ -10,8 +10,10 @@
 //! - never below 115% of the vendor price, the starting bid at 95% of the buyout;
 //! - the deposit may come from the free AH money or, failing that, from a purse holding 3 times it.
 //!
-//! After each listing the stock random stop may end the visit. A player's own characters don't post
-//! here: on Silvermoon their "AH trip at" and item rules decide, and policies are not ported yet.
+//! After each listing the stock random stop may end the visit, except on an auction house trip
+//! (`travel_select`'s AH need: 6 or more stacks to list), where the bot lists all it can. A
+//! player's own characters don't post here: on Silvermoon their "AH trip at" and item rules decide,
+//! and policies are not ported yet.
 //!
 //! upstream: playerbot `strategy/actions/AhAction.cpp` `[AhAction::ExecuteCommand]` ("vendor"),
 //! `[AhAction::PostItem]`; greenbots `strategy/values/ItemUsageValue.cpp`
@@ -119,6 +121,47 @@ pub(crate) fn affordable(deposit: u32, free_money: u32, money: u32) -> bool {
     deposit <= free_money || u64::from(money) >= u64::from(deposit) * 3
 }
 
+/// Stacks a random bot would list at its faction's house now: item usage says AH, not soulbound,
+/// and [`listable`] (counting the stacks before it, so a fourth of an item doesn't count). 0 for a
+/// player's own character, which doesn't post. upstream: Silvermoon's `"inventory items", "usage
+/// AH"` count in `RequestGoalAction::Execute`.
+pub(crate) fn auction_stacks<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> usize {
+    if ctx.interface.self_is_owned_character() {
+        return 0;
+    }
+    let house = ctx.interface.unit_team(ctx.bot_handle);
+    let stacks: Vec<(u32, bool)> = ctx
+        .interface
+        .bot_get_inventory()
+        .iter()
+        .map(|item| (item.item_id, item.soulbound != 0))
+        .collect();
+    let mut added: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
+    let mut count = 0;
+    for (item, soulbound) in stacks {
+        if soulbound || item_usage::query_item_usage(ctx, item) != ItemUsage::Ah {
+            continue;
+        }
+        let Some(proto) = itempool::prototype(item) else {
+            continue;
+        };
+        let listings =
+            ctx.interface.ah_listings_of(item, house) + added.get(&item).copied().unwrap_or(0);
+        if listable(&proto, itempool::is_item_sold_by_any_vendor(item), listings) {
+            *added.entry(item).or_default() += 1;
+            count += 1;
+        }
+    }
+    count
+}
+
+/// Whether the bot is on an auction house trip it hasn't finished.
+pub(crate) fn on_ah_trip<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
+    ctx.blackboard
+        .get_u64(crate::engine::blackboard::Key::AhTripUntilMs)
+        .is_some_and(|until| ctx.server_time_ms < until)
+}
+
 /// One listing the bot will make.
 #[derive(Clone, Copy, Debug)]
 struct Post {
@@ -154,6 +197,7 @@ fn post_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         .collect();
     let mut added: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
     let mut posts: Vec<Post> = Vec::new();
+    let trip = on_ah_trip(ctx);
     for (index, &(item, count, soulbound)) in stacks.iter().enumerate() {
         if soulbound || item_usage::query_item_usage(ctx, item) != ItemUsage::Ah {
             continue;
@@ -191,14 +235,17 @@ fn post_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         });
         *added.entry(item).or_default() += 1;
         money = money.saturating_sub(cost);
-        // The stock random stop: each listing may end the visit, less likely with more left.
+        // The stock random stop: each listing may end the visit, less likely with more left. A bot
+        // that came here on purpose lists everything.
         // upstream: `!urand(0, 5 + (items.size() - postedItems) / 10)`.
         let left = u32::try_from(stacks.len() - index - 1).unwrap_or(u32::MAX);
-        if ctx.interface.random_u32(0, 5 + left / 10) == 0 {
+        if !trip && ctx.interface.random_u32(0, 5 + left / 10) == 0 {
             break;
         }
     }
     if posts.is_empty() {
+        ctx.blackboard
+            .clear(crate::engine::blackboard::Key::AhTripUntilMs);
         return BtResult::Failure;
     }
     approach_and_interact(ctx, auctioneer, move |ctx| {
@@ -212,6 +259,9 @@ fn post_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
                 ));
             }
         }
+        // Posted (or nothing would go up): the trip is over either way.
+        ctx.blackboard
+            .clear(crate::engine::blackboard::Key::AhTripUntilMs);
         if listed == 0 {
             BtResult::Failure
         } else {

@@ -45,6 +45,36 @@ const LOCAL_TRAVEL_RANGE: f32 = 1000.0;
 /// How long (ms) an in-town service found unactionable — or a young bot's repair errand with no
 /// repairer in reach — is suppressed before the chooser tries again.
 const SERVICE_FUTILE_MS: u64 = 180_000;
+/// Stacks to list that make an auction house trip worth it. upstream: Silvermoon's
+/// `ahItems.size() >= 6u` in `RequestGoalAction::Execute`.
+const AH_TRIP_STACKS: usize = 6;
+/// With this many stacks the trip may be long. upstream: `stacks < 8` in `ChooseGoalAction`.
+const AH_TRIP_FAR_STACKS: usize = 8;
+/// How far an auction house trip goes: a nearby town, or further with a full load. upstream:
+/// `distance > 600.0f && (stacks < 8 || distance > 3000.0f)` makes the trip "too far".
+const AH_TRIP_NEAR_RANGE: f32 = 600.0;
+const AH_TRIP_FAR_RANGE: f32 = 3_000.0;
+/// How long a bot on an auction house trip waits at the auctioneer to post, at most.
+const AH_TRIP_MS: u64 = 300_000;
+/// How soon a bot with too little to list looks through its bags again.
+const AH_TRIP_RECHECK_MS: u64 = 180_000;
+/// The least time between two auction house trips.
+const AH_TRIP_EVERY_MS: u64 = 1_800_000;
+/// The relevance of an auction house trip: after the repair and sell errands, ahead of quest
+/// objectives and grinding. upstream: the trip's score is 1 minute of XP per stack, up to 25, so
+/// a loaded bot picks it over its quests.
+const AH_TRIP_RELEVANCE: f32 = 6.845;
+
+/// How far a bot holding `stacks` to list goes for an auction house, or `None` for no trip.
+pub(crate) fn ah_trip_range(stacks: usize) -> Option<f32> {
+    if stacks >= AH_TRIP_FAR_STACKS {
+        Some(AH_TRIP_FAR_RANGE)
+    } else if stacks >= AH_TRIP_STACKS {
+        Some(AH_TRIP_NEAR_RANGE)
+    } else {
+        None
+    }
+}
 
 /// The bot's single best gathering profession for a relocation/travel decision, as
 /// `(gather purpose bit, skill value)` — the profession with the highest skill value among the two
@@ -266,6 +296,88 @@ fn try_select_travel_dest<W: World + 'static>(
     false
 }
 
+/// An auction house trip under way: the bot waits by the auctioneer until `post_auctions` has
+/// listed its loot, rather than walking off to the next need first.
+fn waiting_to_post<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> bool {
+    let waiting = crate::behaviours::maintenance::post_auctions::on_ah_trip(ctx)
+        && !ctx
+            .interface
+            .get_nearby_npcs(30.0, crate::npc_flags::AUCTIONEER)
+            .is_empty();
+    if waiting {
+        qtrace(ctx, "at the auction house: posting first");
+    }
+    waiting
+}
+
+/// Loot worth listing makes an auction house trip, at most every half hour: how far it may go.
+fn ah_trip_need<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> Option<f32> {
+    use crate::engine::blackboard::Key;
+    let due = super::interpreter::check_setting(ctx, super::Setting::AutoVendor)
+        && ctx
+            .blackboard
+            .get_u64(Key::AhTripNextMs)
+            .is_none_or(|next| ctx.server_time_ms >= next);
+    if !due {
+        return None;
+    }
+    let range = ah_trip_range(crate::behaviours::maintenance::post_auctions::auction_stacks(ctx));
+    if range.is_none() {
+        // Too little to list: look through the bags again in a few minutes, not every pick.
+        ctx.blackboard.set(
+            Key::AhTripNextMs,
+            crate::engine::blackboard::Value::U64(
+                ctx.server_time_ms.saturating_add(AH_TRIP_RECHECK_MS),
+            ),
+        );
+    }
+    range
+}
+
+/// The auction house need, when loot worth listing calls for a trip.
+fn add_ah_need(
+    needs: &mut Vec<(crate::travel::destination::TravelPurpose, f32)>,
+    ah_range: Option<f32>,
+) {
+    if ah_range.is_some() {
+        needs.push((
+            crate::travel::destination::TravelPurpose::AH,
+            AH_TRIP_RELEVANCE,
+        ));
+        needs.sort_by(|a, b| b.1.total_cmp(&a.1));
+    }
+}
+
+/// How far the bot looks for a need's destination: an auction house trip's own reach, else the
+/// purpose's.
+fn need_range(purpose: crate::travel::destination::TravelPurpose, ah_range: Option<f32>) -> f32 {
+    match ah_range {
+        Some(range) if purpose == crate::travel::destination::TravelPurpose::AH => range,
+        _ => travel_range_for(purpose),
+    }
+}
+
+/// A chosen auction house destination starts the trip: the bot waits there to post, and plans no
+/// other trip soon. Any other purpose leaves the trip state alone.
+fn start_ah_trip<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    purpose: crate::travel::destination::TravelPurpose,
+    now: u64,
+) {
+    use crate::engine::blackboard::{Key, Value};
+    if purpose != crate::travel::destination::TravelPurpose::AH {
+        return;
+    }
+    ctx.blackboard.set(
+        Key::AhTripUntilMs,
+        Value::U64(now.saturating_add(AH_TRIP_MS)),
+    );
+    ctx.blackboard.set(
+        Key::AhTripNextMs,
+        Value::U64(now.saturating_add(AH_TRIP_EVERY_MS)),
+    );
+}
+
 pub(crate) fn tick_choose_travel_target<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
 ) -> BtResult {
@@ -276,8 +388,8 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
         return BtResult::Failure;
     }
 
-    // Don't pick travel targets in combat.
-    if ctx.in_combat() {
+    // Don't pick travel targets in combat, or while waiting to post at the auction house.
+    if ctx.in_combat() || waiting_to_post(ctx) {
         return BtResult::Failure;
     }
 
@@ -305,8 +417,10 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
         .get_u64(Key::TownErrandUntilMs)
         .is_some_and(|t| ctx.server_time_ms < t);
 
+    let ah_range = ah_trip_need(ctx);
+
     let lowest_durability = f32::from(ctx.interface.bot_lowest_item_durability_pct()) / 100.0;
-    let needs = crate::travel::planner::evaluate_needs(
+    let mut needs = crate::travel::planner::evaluate_needs(
         durability,
         lowest_durability,
         bags_full,
@@ -315,6 +429,8 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
         town_errand,
         level,
     );
+
+    add_ah_need(&mut needs, ah_range);
 
     // Try each need in priority order — query FFI for destinations.
     if is_self_bot(ctx) {
@@ -378,19 +494,15 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
         if visiting_town
             && !purpose.intersects(
                 crate::travel::destination::TravelPurpose::REPAIR
-                    | crate::travel::destination::TravelPurpose::VENDOR,
+                    | crate::travel::destination::TravelPurpose::VENDOR
+                    | crate::travel::destination::TravelPurpose::AH,
             )
         {
             continue;
         }
-        if try_select_travel_dest(
-            ctx,
-            *purpose,
-            now,
-            travel_range_for(*purpose),
-            None,
-            QuestFilter::OwnLog,
-        ) {
+        let range = need_range(*purpose, ah_range);
+        if try_select_travel_dest(ctx, *purpose, now, range, None, QuestFilter::OwnLog) {
+            start_ah_trip(ctx, *purpose, now);
             return BtResult::Success;
         }
     }
@@ -751,7 +863,18 @@ pub(crate) fn level_fit_travel_dests<W: World + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{LOITER_SPREAD_YDS, loiter_offset};
+
+    #[test]
+    fn an_auction_house_trip_needs_six_stacks_and_goes_further_with_eight() {
+        assert_eq!(ah_trip_range(5), None);
+        assert_eq!(ah_trip_range(6), Some(AH_TRIP_NEAR_RANGE));
+        assert_eq!(ah_trip_range(7), Some(AH_TRIP_NEAR_RANGE));
+        assert_eq!(ah_trip_range(8), Some(AH_TRIP_FAR_RANGE));
+    }
+
+    use super::{
+        AH_TRIP_FAR_RANGE, AH_TRIP_NEAR_RANGE, LOITER_SPREAD_YDS, ah_trip_range, loiter_offset,
+    };
 
     /// Bots must not all stop on the one hard-coded capital coordinate.
     ///
