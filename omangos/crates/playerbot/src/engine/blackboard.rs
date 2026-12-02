@@ -317,6 +317,12 @@ pub enum Key {
     /// u32: stacks the bot would list at its auction house, counted by `post_auctions` each minute,
     /// so the purpose can call a town trip for them without walking the bags itself.
     AhStacks,
+    /// u64: when (ms) the bot last repaired at a repairer (`tick_repair`); with
+    /// [`Key::RepairVisitMoney`] it holds off the next repair trip while the gear is still failing
+    /// (`bot::policy::can_repair`).
+    RepairVisitMs,
+    /// u32: the money (copper) the bot was left with after that repair (0: a short repair spends it all).
+    RepairVisitMoney,
 
     // Add new keys above this line. Keep count accurate.
     _Count,
@@ -470,6 +476,8 @@ impl Key {
         Key::AhTripUntilMs,
         Key::AhTripNextMs,
         Key::AhStacks,
+        Key::RepairVisitMs,
+        Key::RepairVisitMoney,
     ];
 }
 

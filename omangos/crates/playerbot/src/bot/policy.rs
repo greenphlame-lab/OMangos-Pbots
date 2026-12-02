@@ -323,10 +323,55 @@ fn within_leash<W: World + 'static>(bot: &BotState<W>, mob: UnitHandle) -> bool 
 /// full bags, or gear at/below the repair thresholds. Defence (fighting back when attacked) is
 /// unaffected — this only gates picking up NEW grind pulls. Also consulted by `bot::purpose` to flip
 /// a bot's out-of-combat purpose to `Town`.
+///
+/// Failing gear counts only while the bot can pay for a repair ([`can_repair`]): a broke bot with
+/// broken gear held `Town` for good, since the visit's business (the repair) could never be done.
+/// The live 4-hour count on Dec 2: 302 of 801 bots under a repair threshold with a median of 40
+/// copper, 84 of them parked in capitals, and 49 bots in all gaining any XP.
 pub(crate) fn has_pressing_town_need<W: World + 'static>(bot: &BotState<W>) -> bool {
     bot.interface.bot_bag_space_pct() > 80
-        || bot.interface.get_durability_pct() < 0.25
-        || bot.interface.bot_lowest_item_durability_pct() < 10
+        || (gear_failing(&bot.interface)
+            && can_repair(&bot.interface, &bot.blackboard, bot.server_time_ms))
+}
+
+/// Whether the bot's gear is failing: broadly worn (under 25%) or one item nearly broken (under
+/// 10%). The repair hard triggers of `travel::planner::evaluate_needs`.
+pub(crate) fn gear_failing<W: World + ?Sized>(world: &W) -> bool {
+    world.get_durability_pct() < 0.25 || world.bot_lowest_item_durability_pct() < 10
+}
+
+/// How long (ms) a repair visit that left the gear damaged holds off the next repair trip.
+/// upstream: `RepairOnCooldown` (`30 * MINUTE`).
+pub(crate) const REPAIR_VISIT_COOLDOWN_MS: u64 = 30 * 60 * 1_000;
+/// Money (copper) beyond what the last short visit left it with that makes a new trip worth it
+/// during the cooldown. upstream: `RepairOnCooldown` (`money < it->second.money + 500`).
+pub(crate) const REPAIR_VISIT_MONEY_GAIN: u32 = 500;
+
+/// Whether a repair trip can do anything: the bot has money, and it hasn't just left a repairer
+/// short of money (in the last half hour, without having earned 5 silver since). Asked only about
+/// failing gear, so a visit in the last half hour that left it failing was a short one. A trip that can't
+/// pay is a walk to town and back for nothing, or — held as town business — a visit that never
+/// ends. upstream: greenbots `RequestGoalAction` (`"should repair" && "can repair"`: Taxes, level
+/// 28 with 43 copper, walked between Razor Hill's repairers for an hour) and
+/// `silvermoon::RepairOnCooldown` (Grashnak, 1 silver, five repairers in 15 minutes).
+pub(crate) fn can_repair<W: World + ?Sized>(
+    world: &W,
+    bb: &crate::engine::blackboard::Blackboard,
+    now_ms: u64,
+) -> bool {
+    use crate::engine::blackboard::Key;
+    let money = world.bot_get_money();
+    if money == 0 {
+        return false;
+    }
+    let cooling = bb
+        .get_u64(Key::RepairVisitMs)
+        .is_some_and(|at| now_ms.saturating_sub(at) < REPAIR_VISIT_COOLDOWN_MS)
+        && money
+            < bb.get_u32(Key::RepairVisitMoney)
+                .unwrap_or(0)
+                .saturating_add(REPAIR_VISIT_MONEY_GAIN);
+    !cooling
 }
 
 /// Whether `handle` was recently abandoned as a stalled/unreachable target and is still inside its

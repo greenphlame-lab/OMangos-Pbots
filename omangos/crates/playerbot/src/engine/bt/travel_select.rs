@@ -383,6 +383,20 @@ fn start_ah_trip<W: World + 'static>(
     );
 }
 
+/// The `(average, lowest item)` durability the need table sees. No repair trip the bot can't pay
+/// for (`policy::can_repair`): worn gear reads as sound, and the bot keeps working instead of
+/// walking to a repairer it can't use.
+fn repair_view<W: World + 'static>(ctx: &TickContext<'_, W>, durability: f32) -> (f32, f32) {
+    if crate::bot::policy::can_repair(&*ctx.interface, ctx.blackboard, ctx.server_time_ms) {
+        (
+            durability,
+            f32::from(ctx.interface.bot_lowest_item_durability_pct()) / 100.0,
+        )
+    } else {
+        (1.0, 1.0)
+    }
+}
+
 pub(crate) fn tick_choose_travel_target<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
 ) -> BtResult {
@@ -424,7 +438,7 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
 
     let ah_range = ah_trip_need(ctx);
 
-    let lowest_durability = f32::from(ctx.interface.bot_lowest_item_durability_pct()) / 100.0;
+    let (durability, lowest_durability) = repair_view(ctx, durability);
     let mut needs = crate::travel::planner::evaluate_needs(
         durability,
         lowest_durability,
@@ -1078,6 +1092,37 @@ mod tests {
             assert!(dest.is_some(), "it heads for its capital instead");
         }
 
+        /// No repair trip the bot can't pay for: with failing gear and no money it doesn't head for
+        /// the repairer. upstream: greenbots `RequestGoalAction` (`"should repair" && "can repair"`).
+        #[test]
+        fn a_broke_bot_makes_no_repair_trip() {
+            let repairer = BotTravelDest {
+                entry: 200,
+                quest_id: 0,
+                purpose: TravelPurpose::REPAIR.bits(),
+                map_id: 0,
+                x: 400.0,
+                y: 0.0,
+                z: 0.0,
+                required_skill: 0,
+            };
+            // Under the Town purpose only the town errands are tried (the mock's travel index
+            // answers every purpose with the same list).
+            let mut owned = owned(Purpose::Town, vec![repairer]);
+            owned.snap.self_.team = 0;
+            owned.snap.self_.level = 30;
+            owned
+                .interface
+                .with_state(|s| s.lowest_item_durability_pct = Some(0));
+            let mut ctx = owned.ctx();
+            let _ = tick_choose_travel_target(&mut ctx);
+            assert_ne!(
+                owned.blackboard.get_vec3(Key::TravelDest),
+                Some((400.0, 0.0, 0.0)),
+                "no money: not to the repairer"
+            );
+        }
+
         /// A bot too young for town on a repair errand walks to the nearest repairer, and never to
         /// a capital: with no repairer in reach it marks the errand futile and goes nowhere.
         #[test]
@@ -1096,9 +1141,10 @@ mod tests {
                 let mut owned = owned(Purpose::Town, dests);
                 owned.snap.self_.team = 0;
                 owned.snap.self_.level = 7;
-                owned
-                    .interface
-                    .with_state(|s| s.lowest_item_durability_pct = Some(0));
+                owned.interface.with_state(|s| {
+                    s.lowest_item_durability_pct = Some(0);
+                    s.money = 300;
+                });
                 owned
             };
 

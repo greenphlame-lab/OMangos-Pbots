@@ -114,6 +114,7 @@ pub(crate) fn tick_repair<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
     if let Some(&vendor) = npcs.first() {
         return approach_and_interact(ctx, vendor, |ctx| {
             use crate::engine::blackboard::{Key, Value};
+            note_repair_visit(ctx);
             ctx.interface.repair_all();
             // A repair clears the death-count accumulator. upstream: `RepairAllAction` resets the
             // `"death count"` AI value to 0.
@@ -122,6 +123,18 @@ pub(crate) fn tick_repair<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
         });
     }
     BtResult::Failure
+}
+
+/// Note a repair visit: it spends what the bot has, worst-off gear first, so a bot that still has
+/// failing gear afterwards left short of money, and its next repair trip waits
+/// ([`crate::bot::policy::can_repair`]). The money it is left with is not known until the repair
+/// applies; a short repair spends it all, so the note says 0. upstream: greenbots
+/// `silvermoon::NoteRepairVisit`.
+fn note_repair_visit<W: World + 'static>(ctx: &mut TickContext<'_, W>) {
+    use crate::engine::blackboard::{Key, Value};
+    ctx.blackboard
+        .set(Key::RepairVisitMs, Value::U64(ctx.server_time_ms));
+    ctx.blackboard.set(Key::RepairVisitMoney, Value::U32(0));
 }
 
 /// Work out which ammo to buy and how much, or `None` when restock isn't

@@ -557,6 +557,8 @@ impl<W: World + 'static> BotState<W> {
             Key::LastHonorChangeMs,
             Key::LastVendorVisitMs,
             Key::LastRepairMs,
+            Key::RepairVisitMs,
+            Key::RepairVisitMoney,
             Key::LastConsumeMs,
             Key::ServiceFutileUntilMs,
             Key::TurnInCdQ0,
