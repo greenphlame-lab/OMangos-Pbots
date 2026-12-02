@@ -89,6 +89,20 @@ const CLASSIFY_INTERVAL_MS: u64 = 1_000;
 /// the far population every ~2.5 s; the decide deadline still sheds the coarse tail first.
 const COARSE_PER_CALL: usize = 32;
 
+/// [`COARSE_PER_CALL`], or `OMANGOS_BOT_COARSE_PER_CALL` when set to a whole number (1 or more), so
+/// the far-bot thinking budget can be tuned against tick times on a restart, without a rebuild.
+/// Read once.
+fn coarse_per_call() -> usize {
+    static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        std::env::var("OMANGOS_BOT_COARSE_PER_CALL")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .filter(|&n| n > 0)
+            .unwrap_or(COARSE_PER_CALL)
+    })
+}
+
 /// How many best-effort ROTATION-tier bots (Live/just-hot, away from any human) are selected per
 /// call, round-robin via `resume_after`. Under the old serial tick this tier was bounded by the
 /// wall-clock budget; the parallel decide instead takes a fixed slice each call and reasons about it
@@ -1139,7 +1153,7 @@ impl BotHost for MapBotHost {
             })
             .collect();
         coarse_order.sort_unstable();
-        let t3 = coarse_slice(&coarse_order, self.coarse_cursor, COARSE_PER_CALL);
+        let t3 = coarse_slice(&coarse_order, self.coarse_cursor, coarse_per_call());
         if let Some(&last) = t3.last() {
             self.coarse_cursor = last;
         }
