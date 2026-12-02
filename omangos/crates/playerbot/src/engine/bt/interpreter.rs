@@ -384,6 +384,9 @@ impl<W: World + 'static> Bt<W> {
             Bt::IsFollowingMaster => ok(ctx.settings.mode == BehaviorMode::Follow
                 && ctx.master_guid.is_some_and(|m| m != 0)),
             Bt::HasMaster => ok(ctx.master_guid.is_some_and(|m| m != 0)),
+            Bt::HasOtherMaster => ok(ctx
+                .master_guid
+                .is_some_and(|m| m != 0 && m != ctx.bot_handle)),
             Bt::PurposeIsTown => ok(crate::bot::purpose::Purpose::from_u32(
                 ctx.blackboard
                     .get_u32(crate::engine::blackboard::Key::BotPurpose)

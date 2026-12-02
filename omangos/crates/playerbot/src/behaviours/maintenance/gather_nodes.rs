@@ -11,6 +11,8 @@
 //! skinning knife to work a node. A commanded/grouped bot must never do that: it serves its master and
 //! does no autonomous economy (the pivot in docs/design/bot-role-and-raid-coordination.md). So each is
 //! gated behind having no master, as independent behaviours (a bot with a master falls through both).
+//! A player's own character on Auto (`.bot self`) is its own master and still gathers and skins in
+//! passing, as on Silvermoon.
 
 use crate::Seq;
 use crate::engine::behaviour::{Behaviour, Node, Tree};
@@ -29,7 +31,7 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
                 Bt::GatherNode
             ))
             .moves_as(MoveClass::Loot)
-            .when(Bt::HasMaster.not())
+            .when(Bt::HasOtherMaster.not())
         },
     }
 }

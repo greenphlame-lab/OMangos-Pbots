@@ -807,7 +807,7 @@ Sel
       LootNearest
   Seq
     Not
-      HasMaster
+      HasOtherMaster
     MoveClass(Loot)
       Seq
         Not
@@ -816,7 +816,7 @@ Sel
         GatherNode
   Seq
     Not
-      HasMaster
+      HasOtherMaster
     MoveClass(Loot)
       Seq
         Not

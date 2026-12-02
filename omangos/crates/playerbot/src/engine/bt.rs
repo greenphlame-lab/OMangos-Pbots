@@ -526,6 +526,11 @@ pub enum Bt<W: World + 'static> {
     /// bot with no human commanding it — e.g. an old-raid bot orphaned when its
     /// leader left the group.
     HasMaster,
+    /// A master other than the bot itself is set. A player's own character on Auto (`.bot self`)
+    /// is its own master, so `.not()` holds for it and for a masterless bot alike: the gate for
+    /// errands that a commanded or grouped bot leaves alone but a character on Auto still runs,
+    /// as Silvermoon's Auto mode did.
+    HasOtherMaster,
     /// The bot's committed out-of-combat purpose (see `bot::purpose`) is `Town`.
     /// Reads the `BotPurpose` blackboard discriminant. Used to let an autonomous
     /// bot hanging around town act like a real tradeskiller (craft) even when the
