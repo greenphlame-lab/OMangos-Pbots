@@ -118811,6 +118811,16 @@ impl MapState {
             },
             other => other,
         };
+        if let Outgoing::Packet { opcode, body } = &message
+            && packet_trace_wanted(to)
+        {
+            tracing::info!(
+                to = to.counter(),
+                opcode = ?opcode,
+                len = body.len(),
+                "packet trace"
+            );
+        }
         if session.send(message).is_err() {
             tracing::debug!(?to, "dropping message to a gone session");
         }
@@ -187765,4 +187775,23 @@ mod bot_logout_floor_tests {
         assert_eq!(bot_logout_floor(0.0, Some(-30.0), Some(1.0)), None);
         assert_eq!(bot_logout_floor(669.0, None, None), None);
     }
+}
+
+/// Character low guids whose outgoing packets are logged (`packet trace` lines: opcode and size),
+/// from `OMANGOS_TRACE_PACKETS_TO` (comma-separated). Unset, nothing is traced. Silvermoon: a
+/// debugging aid for a client crash with no stack, off by default.
+fn packet_trace_wanted(to: ObjectGuid) -> bool {
+    static TRACED: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+    TRACED
+        .get_or_init(|| {
+            std::env::var("OMANGOS_TRACE_PACKETS_TO")
+                .ok()
+                .map(|list| {
+                    list.split(',')
+                        .filter_map(|guid| guid.trim().parse().ok())
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .contains(&to.counter())
 }
