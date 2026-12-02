@@ -51699,6 +51699,35 @@ impl MapState {
     ///
     /// upstream: classic/src/game/Maps/Map.cpp `Map::GetHeight` (non-swimming) over
     /// classic/src/game/Maps/GridMap.cpp `TerrainInfo::GetHeightStatic` and `m_dyn_tree.getHeight`
+    /// A server-side bot logging out is saved standing on the walkable floor it walks on, not above
+    /// it. Its owner may log the character in next (an always-online alt steps aside for them), and
+    /// a saved spot high over the floor drops them to their death: in Ironforge bots were saved 50 to
+    /// 200 yards above the city floor, inside the mountain. A bot well above the navmesh layer
+    /// nearest it (more than [`BOT_LOGOUT_FLOAT_YARDS`]) is put down on that layer; one in water or
+    /// on a flight (which resumes from its path) is left alone, as is one off the mesh.
+    ///
+    /// Silvermoon: no upstream counterpart; upstream bots stand where the core's own movement put
+    /// them, which is always on the ground it computed.
+    fn ground_bot_logout(&mut self, player: &mut entities::Player) {
+        if !player.taxi_path.is_empty() {
+            return;
+        }
+        let Position { x, y, z, .. } = player.position;
+        let water = self.sim.height.liquid_at(x, y).map(|(surface, _)| surface);
+        let floor = self.nav.as_mut().and_then(|nav| nav.height_at(x, y, z));
+        if let Some(to) = bot_logout_floor(z, floor, water) {
+            tracing::info!(
+                guid = player.guid.counter(),
+                x,
+                y,
+                from = z,
+                to,
+                "a bot logging out above the floor is saved on it"
+            );
+            player.position.z = to;
+        }
+    }
+
     fn ground_z(&mut self, x: f32, y: f32, near_z: f32) -> Option<f32> {
         let map_height = self.sim.height.height_at(x, y);
         match self.nav.as_mut() {
@@ -117865,6 +117894,9 @@ impl MapState {
             // position persisted below is one you can actually log back into.
             // upstream: `WorldSession::LogoutPlayer`'s `TeleportToHomebind()` arm.
             self.relocate_ineligible_logout(&mut player, logging_out);
+            if logging_out && player.is_bot {
+                self.ground_bot_logout(&mut player);
+            }
             if let Err(err) =
                 entities::save_taxi_path(&self.sim.pool, guid.counter(), &player.taxi_path).await
             {
@@ -187699,5 +187731,38 @@ mod quest_dialog_tests {
 
         assert_eq!(reward.get(30..34), Some(&2000_u32.to_le_bytes()[..]));
         assert_eq!(charge.get(30..34), Some(&[0xD4, 0xFE, 0xFF, 0xFF][..]));
+    }
+}
+
+/// How far above the navmesh floor nearest it a logging-out bot may be saved before it is put
+/// down on that floor ([`MapState::ground_bot_logout`]). A jump or a step off a ledge stays well
+/// under it.
+const BOT_LOGOUT_FLOAT_YARDS: f32 = 8.0;
+
+/// The height a logging-out bot standing at `z` is saved at instead, or `None` to keep `z`: the
+/// navmesh `floor` nearest it when that is more than [`BOT_LOGOUT_FLOAT_YARDS`] below, unless the
+/// bot is in or over `water` (a swimmer floats above the sea bed) or there is no floor (off the
+/// mesh, or its tile not loaded).
+fn bot_logout_floor(z: f32, floor: Option<f32>, water: Option<f32>) -> Option<f32> {
+    if water.is_some_and(|surface| surface > z - BOT_LOGOUT_FLOAT_YARDS) {
+        return None;
+    }
+    floor.filter(|&floor| z - floor > BOT_LOGOUT_FLOAT_YARDS)
+}
+
+#[cfg(test)]
+mod bot_logout_floor_tests {
+    use super::bot_logout_floor;
+
+    #[test]
+    fn a_bot_saved_high_over_the_floor_is_put_down_on_it() {
+        // Ironforge: saved at 669 inside the mountain, the city floor at 510.
+        assert_eq!(bot_logout_floor(669.0, Some(510.0), None), Some(510.0));
+        // On the floor, or a little above it (a jump): kept.
+        assert_eq!(bot_logout_floor(511.0, Some(510.0), None), None);
+        assert_eq!(bot_logout_floor(515.0, Some(510.0), None), None);
+        // A swimmer over the sea bed, or no floor known: kept.
+        assert_eq!(bot_logout_floor(0.0, Some(-30.0), Some(1.0)), None);
+        assert_eq!(bot_logout_floor(669.0, None, None), None);
     }
 }
