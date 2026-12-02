@@ -389,9 +389,8 @@ fn secs(secs: u32) -> u64 {
 /// no recent finding that no repairer is in reach (`Key::ServiceFutileUntilMs`, set by the travel
 /// chooser when it finds none).
 fn repair_errand<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
-    let failing = bot.interface.get_durability_pct() < 0.25
-        || bot.interface.bot_lowest_item_durability_pct() < 10;
-    failing
+    crate::bot::policy::gear_failing(&bot.interface)
+        && crate::bot::policy::can_repair(&bot.interface, &bot.blackboard, now_ms)
         && bot
             .blackboard
             .get_u64(Key::ServiceFutileUntilMs)
@@ -773,8 +772,10 @@ mod tests {
     fn a_young_bot_with_failing_gear_goes_to_have_it_mended() {
         let now = 100_000;
         let mut bot = bot(7, Purpose::QuestHub, 0, now);
-        bot.interface
-            .with_state(|s| s.lowest_item_durability_pct = Some(0));
+        bot.interface.with_state(|s| {
+            s.lowest_item_durability_pct = Some(0);
+            s.money = 300;
+        });
         assert_eq!(
             next_purpose(&bot, now),
             Purpose::Town,
@@ -798,6 +799,74 @@ mod tests {
         assert_eq!(next_purpose(&bot, now), Purpose::QuestHub);
         bot.purpose = Purpose::QuestHub;
         assert_eq!(next_purpose(&bot, now), Purpose::QuestHub);
+    }
+
+    /// The live stall (Dec 2): 302 of 801 bots under a repair threshold with a median of 40 copper,
+    /// held in town by a repair they could never pay for, and almost nobody gaining XP. A bot with
+    /// failing gear and no money is not pulled to town, and one already there goes back out.
+    #[test]
+    fn a_broke_bot_with_failing_gear_is_not_held_in_town() {
+        let now = 100_000;
+        let mut bot = bot(30, Purpose::QuestHub, 0, now);
+        bot.interface
+            .with_state(|s| s.lowest_item_durability_pct = Some(0));
+        assert_eq!(
+            next_purpose(&bot, now),
+            Purpose::QuestHub,
+            "nothing to pay with: no town pull"
+        );
+        let dwell = ms(cfg().town_dwell_secs);
+        let mut visiting = bot;
+        visiting.purpose = Purpose::Town;
+        visiting.purpose_since_ms = 0;
+        let later = dwell + 1;
+        visiting.last_action_ms = later;
+        assert_ne!(
+            next_purpose(&visiting, later),
+            Purpose::Town,
+            "the visit ends once its dwell is up"
+        );
+    }
+
+    /// A repair visit that left the gear failing (short of money) holds off the next repair trip for
+    /// half an hour, unless the bot has earned 5 silver since. upstream: `RepairOnCooldown`.
+    #[test]
+    fn a_short_repair_holds_off_the_next_trip_until_money_or_time() {
+        use crate::bot::policy::{REPAIR_VISIT_COOLDOWN_MS, can_repair};
+        let now = 10_000_000;
+        let mut bot = bot(30, Purpose::QuestHub, 0, now);
+        bot.interface.with_state(|s| {
+            s.lowest_item_durability_pct = Some(0);
+            s.money = 40;
+        });
+        assert!(
+            can_repair(&bot.interface, &bot.blackboard, now),
+            "never tried"
+        );
+        assert_eq!(next_purpose(&bot, now), Purpose::Town);
+
+        bot.blackboard
+            .set(Key::RepairVisitMs, Value::U64(now - 60_000));
+        bot.blackboard.set(Key::RepairVisitMoney, Value::U32(0));
+        assert!(!can_repair(&bot.interface, &bot.blackboard, now));
+        assert_eq!(
+            next_purpose(&bot, now),
+            Purpose::QuestHub,
+            "just tried with what it had"
+        );
+
+        bot.interface.with_state(|s| s.money = 500);
+        assert!(
+            can_repair(&bot.interface, &bot.blackboard, now),
+            "5 silver earned"
+        );
+
+        bot.interface.with_state(|s| s.money = 40);
+        let later = now - 60_000 + REPAIR_VISIT_COOLDOWN_MS;
+        assert!(
+            can_repair(&bot.interface, &bot.blackboard, later),
+            "half an hour on"
+        );
     }
 
     #[test]

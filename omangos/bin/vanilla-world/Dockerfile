@@ -33,6 +33,10 @@ COPY . .
 # build script renders as `dev`. It is read via `cargo:rerun-if-env-changed`, so changing it
 # correctly invalidates the stamp even though the `target` cache mount below survives across builds.
 ARG GIT_SHA=
+# Extra cargo features for the world binary, space-separated; empty by default (the production
+# image). `bot-debug` compiles in the bot-brain capture the inspect service and the `why` whisper
+# read: `docker compose build --build-arg CARGO_FEATURES=bot-debug vanilla`.
+ARG CARGO_FEATURES=
 # `--profile profiling` (identical codegen to release; symbols + line tables kept) + `heap-prof`
 # (jemalloc built with `--enable-prof`, inert until `_RJEM_MALLOC_CONF=prof:true` at runtime) +
 # forced frame pointers (matches the Justfile profiling recipes; also jemalloc-prof's unwind
@@ -47,6 +51,7 @@ RUN --mount=type=cache,target=/src/target,sharing=locked \
     RUSTFLAGS="-Cforce-frame-pointers=yes" \
     cargo build --profile profiling \
       --target x86_64-unknown-linux-musl -p vanilla-world \
+      ${CARGO_FEATURES:+--features "$CARGO_FEATURES"} \
     && cp target/x86_64-unknown-linux-musl/profiling/vanilla-world /vanilla-world
 
 FROM scratch
