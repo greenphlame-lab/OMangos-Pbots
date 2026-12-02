@@ -6188,3 +6188,18 @@ fn in_a_bot_led_run_the_loot_range_is_the_leaders() {
         (LEADER, cfg.loot_distance)
     );
 }
+
+#[test]
+fn a_character_on_auto_is_not_commanded_by_another_master() {
+    // No master, or the bot as its own master (a player's character on Auto): no other master,
+    // so the in-passing gathering gate stays open.
+    let mut owned = TestCtxOwned::new();
+    assert_eq!(Bt::HasOtherMaster.tick(&mut owned.ctx()), BtResult::Failure);
+    let mut ctx = owned.ctx();
+    ctx.master_guid = Some(ctx.bot_handle);
+    assert_eq!(Bt::HasOtherMaster.tick(&mut ctx), BtResult::Failure);
+    assert_eq!(Bt::HasMaster.tick(&mut ctx), BtResult::Success);
+    // A player commanding the bot is another master.
+    ctx.master_guid = Some(0xBEEF);
+    assert_eq!(Bt::HasOtherMaster.tick(&mut ctx), BtResult::Success);
+}
