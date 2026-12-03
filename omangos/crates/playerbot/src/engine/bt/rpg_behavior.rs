@@ -29,6 +29,9 @@ pub(crate) fn tick_rpg_wander<W: World + 'static>(ctx: &mut TickContext<'_, W>) 
     const ARRIVAL_SQ: f32 = 3.0 * 3.0;
     use crate::engine::blackboard::{Key, Value};
 
+    if super::gathering::is_gather_or_cast_busy(ctx) {
+        return BtResult::Failure;
+    }
     maybe_flush_grind_stats(ctx.server_time_ms);
 
     // Resume an in-progress destination if one is saved.
@@ -180,6 +183,9 @@ pub(crate) fn qtrace<W: World + 'static>(ctx: &TickContext<'_, W>, what: &str) {
 }
 
 pub(crate) fn tick_rpg_emote<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    if is_self_bot(ctx) {
+        return BtResult::Failure;
+    }
     // Pick a pseudo-random emote based on server time.
     let idx = (ctx.server_time_ms / 1000) as usize % EMOTES.len();
     if ctx
@@ -254,6 +260,9 @@ pub(crate) const ERRAND_RANGE: f32 = 60.0;
 /// this never loops on a target with nothing to offer. Returns Running while walking, Success after the errand,
 /// Failure when there's nothing to do nearby (caller falls through to wander).
 pub(crate) fn tick_rpg_errands<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    if super::gathering::is_gather_or_cast_busy(ctx) {
+        return BtResult::Failure;
+    }
     // 1) Repair gear that's getting low when a repairer is in town.
     if ctx.settings.auto_repair && ctx.interface.get_durability_pct() < 0.5 {
         let npcs = ctx.interface.get_nearby_npcs(ERRAND_RANGE, NPC_FLAG_REPAIR);
@@ -515,9 +524,8 @@ pub(crate) fn tick_rpg_town_chore<W: World + 'static>(ctx: &mut TickContext<'_, 
     /// its errands and is hanging around — and then picks the round back up, as a player would.
     const CHORE_REST_MS: u64 = 120_000;
 
-    // `[playerbots.town_life].enabled` off: no errand loop (the needs-driven `RpgErrands` repair /
-    // sell still run, and the bot otherwise wanders).
-    if !crate::config::get().town_life.enabled {
+    // `[playerbots.town_life].enabled` off or actively gathering: yield.
+    if !crate::config::get().town_life.enabled || super::gathering::is_gather_or_cast_busy(ctx) {
         return BtResult::Failure;
     }
 
@@ -547,7 +555,9 @@ pub(crate) fn tick_rpg_town_chore<W: World + 'static>(ctx: &mut TickContext<'_, 
             let talk_at = ctx.blackboard.town.dwell_talk_at_ms;
             if talk_at != 0 && ctx.server_time_ms >= talk_at {
                 ctx.blackboard.town.dwell_talk_at_ms = 0;
-                ctx.interface.emote(EMOTE_ONESHOT_TALK);
+                if !is_self_bot(ctx) {
+                    ctx.interface.emote(EMOTE_ONESHOT_TALK);
+                }
             }
             return BtResult::Running;
         }
@@ -633,6 +643,11 @@ pub(crate) fn tick_rpg_town_chore<W: World + 'static>(ctx: &mut TickContext<'_, 
         let Some(&kind) = ChoreKind::ORDER.get((start + off) % order_len) else {
             continue;
         };
+        // Never send a spectated `.bot self` player to a trainer just for decorative RPG loitering
+        // when there is nothing new to train (`train_class` handles real affordable class training).
+        if kind == ChoreKind::Trainer && is_self_bot(ctx) {
+            continue;
+        }
         let Some(dest) = chore_dest(ctx, kind) else {
             continue;
         };

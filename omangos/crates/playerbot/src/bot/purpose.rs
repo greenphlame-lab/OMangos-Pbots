@@ -270,7 +270,9 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     let cfg = &crate::config::get().wild;
     let current = bot.purpose;
     let held_ms = now_ms.saturating_sub(bot.purpose_since_ms);
-    let town_ok = town_allowed(bot);
+    // Resurrection Sickness always allows a town/inn visit (even for level 10–12 bots below
+    // `TOWN_MIN_LEVEL`) so any sick bot heads to the nearest friendly inn and waits out the debuff.
+    let town_ok = town_allowed(bot) || sick(bot);
 
     // 1. Town, with hysteresis: stay while errands remain and for the visit's minimum length, then
     //    go back out. A bot too young for town holds it only for a repair errand: on the way to

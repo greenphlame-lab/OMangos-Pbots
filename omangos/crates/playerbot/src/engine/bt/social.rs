@@ -29,6 +29,9 @@ pub(crate) fn tick_say_bark<W: World + 'static>(
     bark: crate::say::SayBark,
 ) -> BtResult {
     use crate::say::SayBark;
+    if super::is_self_bot(ctx) {
+        return BtResult::Failure;
+    }
     let hp = ctx.self_hp_pct();
     let active = match bark {
         // health% < CriticalHealth (`CriticalHealthTrigger`).
@@ -84,6 +87,9 @@ pub(crate) fn tick_say_bark<W: World + 'static>(
 pub(crate) fn tick_greet_nearby_player<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
 ) -> BtResult {
+    if super::is_self_bot(ctx) {
+        return BtResult::Failure;
+    }
     let cfg = &crate::config::get().town_life;
     let mut rng = crate::town_life::Draws::new(ctx.server_time_ms, ctx.bot_handle, 0x6E37);
     let line = if rng.chance(cfg.greet_say_chance_pct) {
@@ -104,6 +110,9 @@ pub(crate) fn tick_greet_nearby_player<W: World + 'static>(
 /// upstream's `"old target"` value so the report fires only on an actual change.
 pub(crate) fn tick_tell_target<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     use crate::engine::blackboard::{Key, Value};
+    if super::is_self_bot(ctx) {
+        return BtResult::Failure;
+    }
     let Some(master) = ctx.master_guid else {
         return BtResult::Failure;
     };

@@ -18,6 +18,10 @@ use super::ok;
 pub(crate) const IDLE_SOCIAL_EMOTES: &[u32] = &[101, 17, 21, 34, 60, 41, 24, 55, 78];
 
 pub(crate) fn tick_random_emote<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    // Do not spam social emotes on a player's own `.bot self` character while they spectate.
+    if super::is_self_bot(ctx) {
+        return BtResult::Failure;
+    }
     // One draw per bot and tick, so two bots and two ticks pick independently.
     let mut rng = crate::town_life::Draws::new(ctx.server_time_ms, ctx.bot_handle, 0xE307);
     let idx = crate::num::usize_from_u64(rng.next()) % IDLE_SOCIAL_EMOTES.len();

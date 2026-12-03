@@ -850,7 +850,13 @@ impl<W: World + 'static> Bt<W> {
             Bt::Cannibalize => tick_cannibalize(ctx),
             Bt::RebindHomeAtInn => tick_rebind_home_at_inn(ctx),
             Bt::ActivateAreaTrigger => ok(ctx.interface.activate_area_trigger_here()),
-            Bt::RevealGatheringNode => ok(ctx.interface.reveal_gathering_node()),
+            Bt::RevealGatheringNode => {
+                if is_self_bot(ctx) {
+                    BtResult::Failure
+                } else {
+                    ok(ctx.interface.reveal_gathering_node())
+                }
+            }
             Bt::ClearNeedlessWar => ok(ctx.interface.clear_unneeded_at_war()),
             Bt::MoveOutOfCollision => {
                 /// Look this far for an overlapping unit. upstream: the `contactDistance` sweep.
@@ -1281,7 +1287,9 @@ impl<W: World + 'static> Bt<W> {
             Bt::ShareQuest => ok(ctx.interface.share_quest(0)),
             Bt::RandomEmote => tick_random_emote(ctx),
             Bt::BroadcastChatter => {
-                if crate::suggest::broadcast(ctx) {
+                if is_self_bot(ctx) {
+                    BtResult::Failure
+                } else if crate::suggest::broadcast(ctx) {
                     BtResult::Success
                 } else {
                     BtResult::Failure
@@ -1289,7 +1297,7 @@ impl<W: World + 'static> Bt<W> {
             }
             Bt::GreetNearbyPlayer => super::social::tick_greet_nearby_player(ctx),
             Bt::AnnounceLevelUp => {
-                if ctx.just_leveled() == 0 {
+                if is_self_bot(ctx) || ctx.just_leveled() == 0 {
                     return BtResult::Failure;
                 }
                 let msg = format!("Ding! Level {}!", ctx.self_level());

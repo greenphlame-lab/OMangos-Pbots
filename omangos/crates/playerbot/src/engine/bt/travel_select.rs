@@ -439,6 +439,43 @@ fn repair_view<W: World + 'static>(ctx: &TickContext<'_, W>, durability: f32) ->
     }
 }
 
+/// Route a Resurrection-Sickness bot to the nearest same-continent friendly inn (falling back to a
+/// friendly capital), or stay put if it is already standing near an innkeeper.
+fn try_select_sick_inn_dest<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    now: u64,
+) -> BtResult {
+    /// Radius (yards) around an innkeeper that counts as "waiting at the inn".
+    const AT_INN_RADIUS: f32 = 25.0;
+    /// Search radius (yards) for the nearest friendly innkeeper when Resurrection-sick.
+    const SICK_INN_RANGE: f32 = 5_000.0;
+    if !ctx
+        .interface
+        .get_nearby_npcs(AT_INN_RADIUS, crate::npc_flags::INNKEEPER)
+        .is_empty()
+    {
+        qtrace(ctx, "resurrection sickness: waiting at the inn");
+        return BtResult::Failure;
+    }
+    if try_select_travel_dest(
+        ctx,
+        crate::travel::destination::TravelPurpose::INN,
+        now,
+        SICK_INN_RANGE,
+        None,
+        QuestFilter::Any,
+        false,
+    ) || try_select_town_loiter_dest(ctx, now)
+    {
+        return BtResult::Success;
+    }
+    BtResult::Failure
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "sequential priority cascade over travel purposes"
+)]
 pub(crate) fn tick_choose_travel_target<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
 ) -> BtResult {
@@ -449,8 +486,9 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
         return BtResult::Failure;
     }
 
-    // Don't pick travel targets in combat, or while waiting to post at the auction house.
-    if ctx.in_combat() || waiting_to_post(ctx) {
+    // Don't pick travel targets in combat, while waiting to post at the auction house, or while
+    // actively gathering/skinning a node.
+    if ctx.in_combat() || waiting_to_post(ctx) || super::gathering::is_gather_or_cast_busy(ctx) {
         return BtResult::Failure;
     }
 
@@ -549,6 +587,9 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
     // live capture: a level-15 paladin crossed Elwynn from quest spot to quest spot for the whole
     // run, died to the Defias there, and still held `town`).
     let visiting_town = purpose_is(ctx, crate::bot::purpose::Purpose::Town);
+    if visiting_town && crate::world::wild::is_resurrection_sick(&*ctx.interface, ctx.bot_handle) {
+        return try_select_sick_inn_dest(ctx, now);
+    }
     for (purpose, _relevance) in &needs {
         if suppress_grind && *purpose == crate::travel::destination::TravelPurpose::GRIND {
             continue;

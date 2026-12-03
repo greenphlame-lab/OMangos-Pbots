@@ -22,15 +22,24 @@ pub(crate) fn tick_grind<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> Bt
     /// Engage range for a freshly-picked grind target: beyond this the bot walks up avoidance-routed
     /// (dodging other packs); within it the bot attacks and the combat FSM closes the final gap.
     const GRIND_APPROACH_RANGE: f32 = 15.0;
+    if super::gathering::is_gather_or_cast_busy(ctx) {
+        return BtResult::Failure;
+    }
     GRIND_CALLS.fetch_add(1, Ordering::Relaxed);
     if !ctx.nearby.is_empty() {
         GRIND_HAD_NEARBY.fetch_add(1, Ordering::Relaxed);
     }
     maybe_flush_grind_stats(ctx.server_time_ms);
 
-    // Re-engage existing target. Grinding opens on neutral mobs too, hence the broad `can_attack`.
+    let my_level = effective_combat_level(ctx);
+    let wild = wild_solo(ctx);
+    let take_elites = can_fight_elite(ctx);
+
+    // Re-engage existing target only if it is already in combat or passes the level/XP grind filter
+    // (never sprint off to kill a grey mob just because it happened to be selected).
     if let Some(t) = ctx.current_target()
         && ctx.interface.can_attack(t)
+        && (ctx.interface.unit_in_combat(t) || grind_pick_ok(ctx, t, my_level, take_elites, wild))
     {
         GRIND_HAD_TARGET.fetch_add(1, Ordering::Relaxed);
         if ctx.engage(t) {
@@ -45,16 +54,8 @@ pub(crate) fn tick_grind<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> Bt
             return BtResult::Running;
         }
     }
-    // Pick the NEAREST attackable mob in a realistic grind band anywhere in
-    // sight (not just inside the 40y combat range) — attacking enters the
-    // combat FSM, whose positioning then closes the gap. Previously this only
-    // looked within `max_combat_range` and a tight ±3 levels, so a bot that
-    // wandered near, but not on top of, mobs never engaged and just kept
-    // roaming (the "~30% moving, 0 in combat" symptom).
-    let my_level = effective_combat_level(ctx);
     // A wild solo bot (design D23) starts a fight only rested — below the pull line it eats, drinks
     // or waits instead of opening a fight it could lose.
-    let wild = wild_solo(ctx);
     if wild
         && !crate::world::wild::fit_to_pull(
             &*ctx.interface,
@@ -66,9 +67,6 @@ pub(crate) fn tick_grind<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> Bt
     {
         return ctx.fail_why("resting before the next pull");
     }
-    // Solo / broken-down bots skip elite (rank > 0) mobs they can't handle; a fit group may take
-    // them. upstream: `GrindTargetValue`'s `Rank > CREATURE_ELITE_NORMAL && !can fight elite` skip.
-    let take_elites = can_fight_elite(ctx);
     let mut best: Option<UnitHandle> = None;
     let mut best_dist = f32::MAX;
     for &unit in ctx.nearby {
@@ -162,6 +160,10 @@ pub(crate) fn grind_mob_underfoot<W: World + 'static>(ctx: &mut TickContext<'_, 
     /// "Underfoot" radius: close enough that a travelling bot is essentially on top of the mob. Short
     /// so a dense zone doesn't stall the bot's journey — only a mob genuinely in its path pre-empts.
     const GRIND_UNDERFOOT_RANGE: f32 = 20.0;
+
+    if super::gathering::is_gather_or_cast_busy(ctx) {
+        return BtResult::Failure;
+    }
 
     let my_level = effective_combat_level(ctx);
     let take_elites = can_fight_elite(ctx);

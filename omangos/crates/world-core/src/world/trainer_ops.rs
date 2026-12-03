@@ -289,10 +289,22 @@ pub(crate) fn trainer_buy_spell(
         return;
     }
     let learned = world.sim.spell_store.learned_spell(row.spell);
-    // The character's primary-profession slots must not be exhausted.
+    // The character's primary-profession slots must not be exhausted. Bots always obey the
+    // server's primary-profession cap (default 2) even on a GM's account running `.bot self`.
     // upstream: `HandleTrainerBuySpellOpcode`'s `GetFreePrimaryProfessionPoints` gate.
-    let max_primaries = update::max_primary_professions(player.gm_level, &world.sim.config);
-    if world.primary_profession_first_rank(learned)
+    let max_primaries = if player.is_bot {
+        world.sim.config.server.max_primary_trade_skill
+    } else {
+        update::max_primary_professions(player.gm_level, &world.sim.config)
+    };
+    let teaches_first_rank = world.primary_profession_first_rank(learned)
+        || world
+            .sim
+            .spell_store
+            .wrapper_learned_spells(row.spell)
+            .into_iter()
+            .any(|s| world.primary_profession_first_rank(s));
+    if teaches_first_rank
         && update::free_profession_points(player, &world.sim.dbc, max_primaries) == 0
     {
         return;
@@ -390,16 +402,20 @@ pub(crate) fn bot_train_at(
         if !matches!(creature.trainer_type, 0 | 2) || !trainer_fits(world, player, creature) {
             return 0;
         }
-        let tradeskill = creature.trainer_type == 2;
+        // Never let a passing trainer visit pick up a new primary profession (regardless of trainer
+        // type or GM security level on `.bot self`); bots keep only the professions they chose.
         let rows: Vec<(u8, npc::TrainerSpellRow)> = world
             .sim
             .npc_store
             .trainer_spells(creature.entry, creature.trainer_template)
             .filter(|row| {
-                !tradeskill
-                    || !world.primary_profession_first_rank(
-                        world.sim.spell_store.learned_spell(row.spell),
-                    )
+                let store = &world.sim.spell_store;
+                let learned = store.learned_spell(row.spell);
+                !world.primary_profession_first_rank(learned)
+                    && !store
+                        .wrapper_learned_spells(row.spell)
+                        .into_iter()
+                        .any(|s| world.primary_profession_first_rank(s))
             })
             .map(|row| {
                 let store = &world.sim.spell_store;

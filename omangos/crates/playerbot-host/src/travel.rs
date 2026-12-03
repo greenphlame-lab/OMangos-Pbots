@@ -71,26 +71,25 @@ mod npcflag {
 /// `creature_template.creaturetype` value for a critter (no loot, never a travel target).
 const CREATURE_TYPE_CRITTER: i16 = 8;
 
-/// The grind level band — a destination's creature must be no more than `BELOW` levels under, and no
-/// more than `ABOVE` levels over, the bot's level for the bot to be routed there. Mirrors the
-/// in-combat target band in `crates/playerbot/src/engine/bt.rs` `tick_grind` (`my_level - 8 ..=
-/// my_level + 2`), so the travel chooser never sends a bot somewhere it cannot actually grind.
-const GRIND_BAND_BELOW: i16 = 8;
+/// Maximum levels ABOVE the bot for grind/boss travel destinations. Lower bound uses Vanilla's
+/// exact `gray_level(bot_level)` so bots are never routed to grey 0-XP mobs unless their caller
+/// explicitly passes a reduced recovery level (`StruggleLevelDrop`).
 const GRIND_BAND_ABOVE: i16 = 2;
 
-/// Service purposes (vendor / repair / trainer / AH / banker-RPG / tabard / petitioner) — the "walk
-/// into a town and use an NPC" destinations. These are the ones gated by the bot's FACTION (never
-/// route into an enemy-faction town whose guards would kill the bot) and by the surrounding ZONE
-/// LEVEL (never send a low bot into a lethal over-level zone for an errand). Grind/boss carry their
-/// own level band; quests are already faction-filtered by the bot's quest log; gather nodes are
-/// skill-banded — so none of those need this gate.
+/// Service purposes (vendor / repair / trainer / AH / banker-RPG / tabard / petitioner / inn) —
+/// the "walk into a town and use an NPC" destinations. These are the ones gated by the bot's
+/// FACTION (never route into an enemy-faction town whose guards would kill the bot) and by the
+/// surrounding ZONE LEVEL (never send a low bot into a lethal over-level zone for an errand).
+/// Grind/boss carry their own level band; quests are already faction-filtered by the bot's quest
+/// log; gather nodes are skill-banded — so none of those need this gate.
 const SERVICE_MASK: u32 = purpose::VENDOR
     | purpose::REPAIR
     | purpose::TRAINER
     | purpose::AH
     | purpose::GENERIC_RPG
     | purpose::TABARD
-    | purpose::PETITIONER;
+    | purpose::PETITIONER
+    | purpose::INN;
 
 /// Representative player faction-template ids for the two teams — Human (Alliance) and Orc (Horde).
 /// Every race of a team shares the same friend/enemy reaction with a service NPC's faction, so one
@@ -379,7 +378,7 @@ impl TravelIndex {
                 }
                 if level_gated && entry.purpose & (purpose::GRIND | purpose::BOSS) != 0 {
                     let el = i16::from(entry.level);
-                    if el < lvl - GRIND_BAND_BELOW || el > lvl + GRIND_BAND_ABOVE {
+                    if entry.level <= gray_level(bot_level) || el > lvl + GRIND_BAND_ABOVE {
                         return false;
                     }
                 }

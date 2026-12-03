@@ -66,6 +66,7 @@ pub(crate) fn tick_wild_rest<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
         || !ctx.self_is_alive()
         || !ctx.attackers.is_empty()
         || ctx.self_on_taxi()
+        || crate::engine::bt::is_gather_or_cast_busy(ctx)
     {
         return BtResult::Failure;
     }
@@ -76,10 +77,16 @@ pub(crate) fn tick_wild_rest<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
     if !sick && crate::world::wild::ready_to_pull(hp, mana, uses_mana) {
         return BtResult::Failure;
     }
-    // Resurrection Sickness is waited out in town when the bot is old enough to go there (its
-    // purpose is `Town` while it lasts, `bot::purpose`): let the town behaviours walk it in. A bot
-    // too young for town sits it out here.
+    // Resurrection Sickness: head to the nearest friendly inn (`Purpose::Town` → `TravelPurpose::INN`),
+    // then sit quietly right there until the debuff expires. Only yield to travel while NOT yet
+    // standing at an innkeeper; once at an inn, hold seated here instead of wandering off on town chores.
+    let at_inn = sick
+        && !ctx
+            .interface
+            .get_nearby_npcs(25.0, crate::npc_flags::INNKEEPER)
+            .is_empty();
     if sick
+        && !at_inn
         && ctx.blackboard.get_u32(Key::BotPurpose)
             == Some(crate::bot::purpose::Purpose::Town.as_u32())
         && crate::world::wild::ready_to_pull(hp, mana, uses_mana)

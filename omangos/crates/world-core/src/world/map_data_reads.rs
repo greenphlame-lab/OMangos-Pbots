@@ -2582,13 +2582,92 @@ impl MapData {
             .max_by(|a, b| a.3.cmp(&b.3).then(b.2.cmp(&a.2)))
             .map(|(item, buy_count, buy_price, _)| (item, buy_count, buy_price))
     }
-    /// The nearest living class trainer within `range` of the bot that teaches the bot's class, if
-    /// any. upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonTrainNearby]`
+    /// Whether `creature` (a class trainer) currently offers at least one unlearned, trainable
+    /// (`GREEN`) spell that `player` meets the level/chain/skill requirements for and can afford
+    /// without dipping into `reserve` (full repair cost). Keeps `train_class` from walking to a
+    /// trainer when there is nothing new to learn or not enough copper.
+    fn bot_has_affordable_class_spell(
+        &self,
+        player: &crate::entities::Player,
+        creature: &crate::entities::Creature,
+        reserve: u32,
+    ) -> bool {
+        let spendable = player.money.saturating_sub(reserve);
+        // Conservative worst-case reputation/PvP discount (up to 20% off): if a player is close to
+        // affording a spell with discount, allow the check rather than falsely rejecting; for
+        // zero-cost or plain-price spells this stays exact.
+        let min_discount_num: u64 = if player.honor.rank().visual_rank >= 3 {
+            80
+        } else {
+            90
+        };
+        self.npc_store
+            .trainer_spells(creature.entry, creature.trainer_template)
+            .any(|row| {
+                if row.condition_id != 0 {
+                    return false;
+                }
+                let learned = self.spell_store.learned_spell(row.spell);
+                if player.spells.contains(&learned) {
+                    return false;
+                }
+                let Some(fit_level) =
+                    self.dbc
+                        .spell_fit_by_class_and_race(learned, player.race, player.class)
+                else {
+                    return false;
+                };
+                let req_level = if row.req_level > 0 {
+                    u32::from(row.req_level)
+                } else {
+                    let wrapper_level = self
+                        .spell_store
+                        .get(row.spell)
+                        .map_or(0, |template| template.spell_level);
+                    wrapper_level.max(fit_level)
+                };
+                if u32::from(player.level) < req_level {
+                    return false;
+                }
+                if let Some(node) = self.spell_store.chain_node(learned) {
+                    if node.prev != 0 && !player.spells.contains(&node.prev) {
+                        return false;
+                    }
+                    if node.req != 0 && !player.spells.contains(&node.req) {
+                        return false;
+                    }
+                }
+                if row.req_skill != 0 {
+                    let value = player
+                        .skills
+                        .iter()
+                        .find(|rank| u32::from(rank.skill) == row.req_skill)
+                        .map_or(0, |rank| u32::from(rank.base_value()));
+                    if value < row.req_skill_value {
+                        return false;
+                    }
+                }
+                if row
+                    .req_abilities
+                    .iter()
+                    .any(|&ability| ability != 0 && !player.spells.contains(&ability))
+                {
+                    return false;
+                }
+                let floor_cost = u32::try_from(u64::from(row.spell_cost) * min_discount_num / 100)
+                    .unwrap_or(row.spell_cost);
+                spendable >= floor_cost
+            })
+    }
+    /// The nearest living class trainer within `range` of the bot that teaches the bot's class AND
+    /// actually has at least one affordable trainable spell right now, if any.
+    /// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonTrainNearby]`
     /// (`isTrainer()`, `TrainerType == TRAINER_TYPE_CLASS`, `IsTrainerOf(bot, false)`)
     pub(crate) fn bot_class_trainer_near(&self, guid: u64, range: f32) -> Option<u64> {
         let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
             return None;
         };
+        let reserve = self.bot_max_repair_cost(guid);
         let origin = player.position;
         self.map
             .entities_near(&origin)
@@ -2599,9 +2678,7 @@ impl MapData {
                         && creature.npc_flags & npcflag::TRAINER != 0
                         && creature.trainer_type == 0
                         && creature.trainer_class == player.class
-                        && self
-                            .npc_store
-                            .has_trainer_spells(creature.entry, creature.trainer_template) =>
+                        && self.bot_has_affordable_class_spell(player, creature, reserve) =>
                 {
                     let distance = horizontal_distance(&creature.position, &origin);
                     (distance <= range).then_some((creature.guid, distance))
@@ -4682,6 +4759,38 @@ impl MapData {
                 {
                     let distance = horizontal_distance(&creature.position, &origin);
                     (distance <= INTERACTION_DISTANCE).then_some((creature.guid, distance))
+                }
+                _ => None,
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(guid, _)| guid)
+    }
+    /// Nearest living vendor within `INTERACTION_DISTANCE` of `bot` that actually stocks `item_id`.
+    /// Prevents `bot_buy_from_vendor` from firing `BUY_ERR_CANT_FIND_ITEM` ("The item was not
+    /// found.") against a closer neighbouring vendor that doesn't carry the item.
+    pub(crate) fn bot_nearest_vendor_selling(
+        &self,
+        bot: ObjectGuid,
+        item_id: u32,
+    ) -> Option<ObjectGuid> {
+        /// upstream: ObjectDefines.h `INTERACTION_DISTANCE`.
+        const INTERACTION_DISTANCE: f32 = 5.0;
+        let origin = self.map.get(bot).map(Entity::position)?;
+        self.map
+            .entities_near(&origin)
+            .into_iter()
+            .filter_map(|entity| match entity {
+                Entity::Creature(creature)
+                    if creature.npc_flags & npcflag::VENDOR != 0 && creature.health > 0 =>
+                {
+                    let distance = horizontal_distance(&creature.position, &origin);
+                    let stocks_item = distance <= INTERACTION_DISTANCE
+                        && self
+                            .npc_store
+                            .vendor_items(creature.entry, creature.vendor_template)
+                            .into_iter()
+                            .any(|row| row.item == item_id);
+                    stocks_item.then_some((creature.guid, distance))
                 }
                 _ => None,
             })

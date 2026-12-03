@@ -74,6 +74,20 @@ pub(crate) fn tick_go_fishing<W: World + 'static>(ctx: &mut TickContext<'_, W>) 
     }
 }
 
+/// True while the bot is mid-cast (e.g. Mining, Herbalism, Skinning) or actively walking up to /
+/// starting a gather or skin (`GatherApproachSinceMs` fresh within 8 s). `Tree::World` leaves
+/// (`rest`, `wild_rest`, `quest_hub`, `travel`, `rpg`, `grind`) yield when this holds so
+/// `Tree::Maintenance` (`gather_nodes` / `skin_corpses`) finishes cleanly without being interrupted
+/// to eat food or pulled away toward the next quest/travel task.
+pub(crate) fn is_gather_or_cast_busy<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
+    const BUSY_WINDOW_MS: u64 = 8_000;
+    ctx.self_is_casting()
+        || ctx
+            .blackboard
+            .get_u64(crate::engine::blackboard::Key::GatherApproachSinceMs)
+            .is_some_and(|t| ctx.server_time_ms.saturating_sub(t) <= BUSY_WINDOW_MS)
+}
+
 pub(crate) fn tick_gather<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     use crate::engine::blackboard::{Key, Value};
 
@@ -139,22 +153,28 @@ pub(crate) fn tick_gather<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
 
     // In reach: stop, face the node, and drive the gather. `gather_node` returns 0 (can't work it),
     // 1 (gathering — a cast started, let it play out next ticks), or 2 (gathered: loot taken, skill
-    // checked, node depleted / vein refilled).
-    ctx.blackboard.clear(Key::GatherApproachSinceMs);
+    // checked, node depleted / vein refilled). Keep `GatherApproachSinceMs` stamped on `1` so
+    // `Tree::World` yields on the handoff tick before `self_is_casting()` flips true.
     ctx.interface.stop_moving();
     let me = ctx.self_pos();
     ctx.interface.set_facing((pos.y - me.y).atan2(pos.x - me.x));
     match ctx.interface.gather_node(node) {
         2 => {
+            ctx.blackboard.clear(Key::GatherApproachSinceMs);
             // Collected — drop the (approximate) travel-index dest that routed us here so the bot
             // re-picks a fresh gather target next tick instead of walking on to the now-empty point.
             crate::travel::planner::clear_travel_dest(ctx.blackboard);
             BtResult::Success
         }
-        1 => BtResult::Running,
+        1 => {
+            ctx.blackboard
+                .set(Key::GatherApproachSinceMs, Value::U64(now));
+            BtResult::Running
+        }
         // Can't work this node (the list is skill-filtered, so this is a stale/just-depleted handle) —
         // blacklist so the bot moves on instead of camping it.
         _ => {
+            ctx.blackboard.clear(Key::GatherApproachSinceMs);
             blacklist_dest(ctx, pos.x, pos.y, now);
             BtResult::Failure
         }
@@ -229,14 +249,21 @@ pub(crate) fn tick_skin<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtR
     }
 
     // In reach: stop, face the corpse, and drive the skin. 0 can't-skin / 1 in-progress / 2 skinned.
-    ctx.blackboard.clear(Key::GatherApproachSinceMs);
     ctx.interface.stop_moving();
     let me = ctx.self_pos();
     ctx.interface.set_facing((pos.y - me.y).atan2(pos.x - me.x));
     match ctx.interface.skin_corpse(corpse) {
-        2 => BtResult::Success,
-        1 => BtResult::Running,
+        2 => {
+            ctx.blackboard.clear(Key::GatherApproachSinceMs);
+            BtResult::Success
+        }
+        1 => {
+            ctx.blackboard
+                .set(Key::GatherApproachSinceMs, Value::U64(now));
+            BtResult::Running
+        }
         _ => {
+            ctx.blackboard.clear(Key::GatherApproachSinceMs);
             blacklist_dest(ctx, pos.x, pos.y, now);
             BtResult::Failure
         }

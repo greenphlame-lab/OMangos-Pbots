@@ -1172,6 +1172,9 @@ fn whisper_core_notice<W: World + 'static>(
     to: u64,
     text: &str,
 ) {
+    if to == bot.handle {
+        return;
+    }
     if !kind.is_narration()
         || bot.settings.narration_verbosity == crate::bot::settings::NarrationVerbosity::High
     {
@@ -1190,6 +1193,10 @@ fn note_ready_check<W: World + 'static>(bot: &mut BotState<W>, requester: u64) {
 /// event-driven brain's one-shot reactions. Split out of [`process_events`] to keep that loop
 /// compact. Runs in the decide phase, so each mutating call records a `BotIntent` applied on the
 /// map thread. See `docs/design/bot-event-driven-brain.md` §8.
+#[expect(
+    clippy::too_many_lines,
+    reason = "flat match dispatching one-shot side effects per BotEvent variant"
+)]
 fn apply_bot_event_side_effects<W: World + 'static>(
     bot: &mut BotState<W>,
     event: &crate::bot::events::BotEvent,
@@ -1264,7 +1271,10 @@ fn apply_bot_event_side_effects<W: World + 'static>(
         // change, so even at High the bot speaks once per (re)assignment, never on re-eval.
         BotEvent::RoleAssigned { role } => {
             bot.assigned_role = Some(*role);
-            if bot.settings.narration_verbosity == crate::bot::settings::NarrationVerbosity::High {
+            if bot.master_guid != Some(bot.handle)
+                && bot.settings.narration_verbosity
+                    == crate::bot::settings::NarrationVerbosity::High
+            {
                 let line = if role.is_tank() {
                     "On it — tanking."
                 } else if role.is_heal() {
@@ -1283,7 +1293,10 @@ fn apply_bot_event_side_effects<W: World + 'static>(
         BotEvent::SlotAssigned { slot } => {
             bot.assigned_role = Some(slot.role());
             bot.assigned_slot = Some(*slot);
-            if bot.settings.narration_verbosity == crate::bot::settings::NarrationVerbosity::High {
+            if bot.master_guid != Some(bot.handle)
+                && bot.settings.narration_verbosity
+                    == crate::bot::settings::NarrationVerbosity::High
+            {
                 bot.interface.say(&slot_narration(*slot), 0);
             }
         }
@@ -1338,7 +1351,9 @@ fn apply_bot_event_side_effects<W: World + 'static>(
         // not stored that set (nothing to swap to), so a bot without a defensive kit built stays put.
         // Announced once per swap (this event fires only on a combat edge) so it reads live. (§9/D9.)
         BotEvent::GearSetSwap { set } => {
-            if crate::commands::outfit::equip_named(bot, set.outfit_name()) {
+            if crate::commands::outfit::equip_named(bot, set.outfit_name())
+                && bot.master_guid != Some(bot.handle)
+            {
                 let line = match set {
                     crate::bot::events::GearSet::Tank => "Swapping to my tank set.",
                     crate::bot::events::GearSet::Dps => "Back to my DPS set.",

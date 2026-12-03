@@ -220,7 +220,8 @@ fn begin<W: World + 'static>(
     }
     let pos = ctx.self_pos();
     let humans = humans_here(ctx);
-    if nearest_human((pos.x, pos.y), &humans) <= GOODBYE_RANGE
+    if !crate::engine::bt::is_self_bot(ctx)
+        && nearest_human((pos.x, pos.y), &humans) <= GOODBYE_RANGE
         && rng.chance(cfg.greet_say_chance_pct)
         && let Some(entry) = crate::text_mgr::get().bot_text("goodbye", rng.next())
     {

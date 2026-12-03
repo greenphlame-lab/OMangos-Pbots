@@ -111,7 +111,8 @@ pub(crate) fn sell_in_passing_item(
 /// Sell what the bot can spare at a vendor it is passing.
 fn sell_in_passing<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     if ctx.self_on_taxi()
-        || !crate::world::wild::is_wild_solo(&*ctx.interface, ctx.master_guid, ctx.bot_handle)
+        || (!crate::world::wild::is_wild_solo(&*ctx.interface, ctx.master_guid, ctx.bot_handle)
+            && !crate::engine::bt::is_self_bot(ctx))
     {
         return BtResult::Failure;
     }

@@ -75,6 +75,12 @@ pub(crate) fn tick_consumables<W: World + 'static>(ctx: &mut TickContext<'_, W>)
     // each tick we hold), so passing the entry line doesn't abort the recovery.
     let recovering = mid_recovery(ctx, now);
 
+    // Never interrupt an active gather/skin cast (or final approach to a node) just to sit down and
+    // eat — let `Tree::Maintenance` finish the node cleanly first, then eat on the next tick.
+    if !recovering && super::gathering::is_gather_or_cast_busy(ctx) {
+        return BtResult::Failure;
+    }
+
     // Fully topped up → done. (Returning without refreshing RecoverActiveMs lets
     // the marker go stale so the watchdog/other logic see recovery has ended.)
     if hp_full && mana_full {

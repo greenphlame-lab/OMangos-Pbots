@@ -839,7 +839,7 @@ impl crate::bot_host::MapAccess for MapState {
 
     fn bot_buy_from_vendor(&mut self, guid: u64, item_id: u32, qty: u32) -> bool {
         let bot = ObjectGuid::from_raw(guid);
-        let Some(vendor) = self.bot_nearest_npc_with_flag(bot, npcflag::VENDOR) else {
+        let Some(vendor) = self.sim.bot_nearest_vendor_selling(bot, item_id) else {
             return false;
         };
         let count = u8::try_from(qty.clamp(1, u32::from(u8::MAX))).unwrap_or(1);
@@ -3034,9 +3034,10 @@ impl crate::bot_host::MapAccess for MapState {
         // passed the usability + score filters reach here, so this announces real equips, not every
         // received item.
         let count = u32::try_from(best_per_slot.len()).unwrap_or(u32::MAX);
+        let is_self_bot = self.sim.sessions.contains_key(&bot);
         for (_target, (bag, slot, entry, _)) in best_per_slot {
             self.auto_equip_item(bot, bag, slot);
-            if let Some((name, quality)) = self.sim.bot_item_info(entry) {
+            if !is_self_bot && let Some((name, quality)) = self.sim.bot_item_info(entry) {
                 let link = item_chat_link(entry, &name, quality);
                 self.player_chat(bot, ChatKind::Say, 0, &format!("Equipped {link}!"));
             }
@@ -3970,12 +3971,15 @@ impl crate::bot_host::MapAccess for MapState {
             return false;
         };
         // Ping the party minimap at the node + a spoken heads-up, exactly as a real player would.
+        // Skip the `/say` chatter for a connected player's own `.bot self` character.
         // upstream: `ai->Ping(x, y)` + `bot->Say(...)`.
         self.sim
             .script_services
             .world
             .group(bot, GroupRequest::MinimapPing { x: pos.x, y: pos.y });
-        self.unit_say(guid, "I see a gathering node nearby. Let's grab it.");
+        if !self.sim.sessions.contains_key(&bot) {
+            self.unit_say(guid, "I see a gathering node nearby. Let's grab it.");
+        }
         true
     }
 

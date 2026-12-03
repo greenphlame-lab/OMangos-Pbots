@@ -77,7 +77,9 @@ pub(crate) use misc::{
 };
 
 mod gathering;
-pub(crate) use gathering::{tick_fish_continue, tick_gather, tick_go_fishing, tick_skin};
+pub(crate) use gathering::{
+    is_gather_or_cast_busy, tick_fish_continue, tick_gather, tick_go_fishing, tick_skin,
+};
 
 mod battleground;
 pub(crate) use battleground::{

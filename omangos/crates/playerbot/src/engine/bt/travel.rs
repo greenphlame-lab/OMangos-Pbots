@@ -409,6 +409,10 @@ fn clear_travel_tracking<W: World + 'static>(ctx: &mut TickContext<'_, W>) {
 pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     use crate::engine::blackboard::{Key, Value};
 
+    if super::gathering::is_gather_or_cast_busy(ctx) {
+        return BtResult::Failure;
+    }
+
     // No destination set → bail instead of defaulting the coordinates to 0, which would route the
     // bot to world origin (0,0,0) and strand it in the map void. An ungated caller that falls
     // through to `TravelToBlackboard` with no dest (e.g. the world-buff strategy when no buff is

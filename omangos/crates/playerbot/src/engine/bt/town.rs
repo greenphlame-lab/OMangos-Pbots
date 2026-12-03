@@ -160,11 +160,25 @@ pub(crate) fn tick_restock_ammo<W: World + 'static>(ctx: &mut TickContext<'_, W>
         return BtResult::Failure;
     };
     let (ammo_id, qty, load_as_ammo) = (plan.entry, plan.quantity, plan.load_as_ammo);
-    let npcs = ctx.interface.get_nearby_npcs(30.0, NPC_FLAG_VENDOR);
-    if let Some(&vendor) = npcs.first() {
+    let spendable = ctx
+        .interface
+        .bot_get_money()
+        .saturating_sub(ctx.interface.bot_max_repair_cost());
+    let vendors: Vec<u64> = ctx
+        .interface
+        .get_nearby_npcs(30.0, NPC_FLAG_VENDOR)
+        .iter()
+        .copied()
+        .collect();
+    // Only approach a vendor that actually stocks this ammo (and that the bot can afford), so a
+    // bot never walks up to a bread/armor vendor and triggers "The item was not found.".
+    let stocking_vendor = vendors.into_iter().find(|&vendor| {
+        ctx.interface
+            .vendor_item_price(vendor, ammo_id)
+            .is_some_and(|price| spendable >= price)
+    });
+    if let Some(vendor) = stocking_vendor {
         return approach_and_interact(ctx, vendor, move |ctx| {
-            // The vendor may not stock this ammo — buy_from_vendor returns
-            // false then, and we report Failure so the bot keeps looking.
             if ctx.interface.buy_from_vendor(ammo_id, qty) {
                 // A thrown weapon is carried, not loaded: `Player::CanUseAmmo` refuses anything
                 // that is not `INVTYPE_AMMO`. See `factory::ammo::loads_into_ammo_slot`.

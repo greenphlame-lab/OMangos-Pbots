@@ -13,11 +13,10 @@ pub fn grind_subtree<W: World + 'static>() -> Bt<W> {
 /// `CREATURE_TYPE_CRITTER` — rabbits/squirrels/frogs: attackable but no XP or loot, never ground.
 const CREATURE_TYPE_CRITTER: u8 = 8;
 
-/// Grind level band, relative to the bot: engage mobs from `LEVEL_BELOW` under it up to
-/// `LEVEL_ABOVE` over it. A few levels below is still some (safe) XP; a couple above is a fair
-/// fight. upstream: `GrindTargetValue`'s level filter.
-const LEVEL_BELOW: i16 = 8;
-const LEVEL_ABOVE: i16 = 2;
+/// Grind level band above the bot: engage mobs above its Vanilla grey cutoff (`gray_level(my_level)`,
+/// so bots only grind XP-giving green/yellow/orange mobs) up to `LEVEL_ABOVE` over its level.
+/// upstream: `GrindTargetValue`'s level filter + `MaNGOS::XP::GetGrayLevel`.
+const LEVEL_ABOVE: u8 = 2;
 
 /// `SPELL_ID_PASSIVE_RESURRECTION_SICKNESS`.
 const RESURRECTION_SICKNESS: SpellId = SpellId(15007);
@@ -65,9 +64,9 @@ pub fn is_grindable_mob<W: World + ?Sized>(
     if !take_elites && world.unit_creature_rank(unit) > 0 {
         return false;
     }
-    let level = i16::from(world.get_unit_level(unit));
-    let my = i16::from(my_level);
-    level >= my - LEVEL_BELOW && level <= my + LEVEL_ABOVE
+    let level = world.get_unit_level(unit);
+    let min_xp_level = crate::world::wild::gray_level(my_level).saturating_add(1);
+    level >= min_xp_level && level <= my_level.saturating_add(LEVEL_ABOVE)
 }
 
 /// Whether any unit in `nearby` is a grindable mob for this bot — i.e. there is real grind work

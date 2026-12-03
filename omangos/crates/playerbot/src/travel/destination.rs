@@ -43,6 +43,9 @@ bitflags::bitflags! {
         /// `TravelDestinationPurpose` bit — the Rust travel index tags the `PETITIONER` npcflag
         /// as its own purpose so the guild-creation actions can route to one.
         const PETITIONER        = 1 << 20;
+        /// Innkeeper — used to route Resurrection-Sickness bots to the nearest friendly inn to
+        /// wait out the debuff safely (mirrors `playerbot-host/src/travel.rs` `purpose::INN`).
+        const INN               = 1 << 21;
     }
 }
 
@@ -84,6 +87,8 @@ impl TravelPurpose {
             "tabard"
         } else if self.contains(Self::PETITIONER) {
             "petitioner"
+        } else if self.contains(Self::INN) {
+            "inn"
         } else {
             "unknown"
         }

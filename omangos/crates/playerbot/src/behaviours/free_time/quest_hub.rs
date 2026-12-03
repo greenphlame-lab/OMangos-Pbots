@@ -93,6 +93,9 @@ fn purpose_is_quest_hub<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtR
 
 /// One tick of the quest-spot loop (see the module docs).
 pub(crate) fn tick_quest_hub<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    if crate::engine::bt::is_gather_or_cast_busy(ctx) {
+        return BtResult::Failure;
+    }
     let now = ctx.server_time_ms;
     let wild = crate::engine::bt::wild_solo(ctx);
 
