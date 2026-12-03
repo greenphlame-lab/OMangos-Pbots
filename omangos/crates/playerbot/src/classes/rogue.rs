@@ -11,7 +11,11 @@ use crate::{
     data::spells::vanilla::rogue::{ADRENALINE_RUSH, BLADE_FLURRY, COLD_BLOOD, GARROTE, STEALTH},
     engine::{
         aura_helpers::STEALTH_RANKS,
-        bt::Bt::{self, CastOnSelf, CastOnTarget, InCombat, StrategyEnabled},
+        bt::{
+            Bt::{self, CastOnSelf, CastOnTarget, Cmp, InCombat, StrategyEnabled},
+            Op::Below,
+            Resource::TargetDistance,
+        },
         macro_fsm::ActiveFsm,
     },
     noncombat::GroupBuff,
@@ -48,9 +52,10 @@ pub fn boost<W: World + 'static>() -> Bt<W> {
 /// Pre-combat stealth approach + opener, shared by every rogue spec.
 ///
 /// While the `STEALTH` strategy is enabled and the bot is not yet in
-/// combat, slip into Stealth and — once the close/behind positioning has
-/// brought the bot in range behind the target — open with Garrote. The
-/// instant opener fires before the first auto-swing (which only starts its
+/// combat, slip into Stealth once within close approach range (25 yd) of the
+/// combat target — never while pathing across a zone from far away — and
+/// once behind the target in melee range, open with Garrote. The instant
+/// opener fires before the first auto-swing (which only starts its
 /// ~weapon-speed timer on engage), breaks stealth, and hands off to the
 /// spec rotation on the following (now in-combat) tick.
 fn stealth_approach<W: World + 'static>() -> Bt<W> {
@@ -58,8 +63,10 @@ fn stealth_approach<W: World + 'static>() -> Bt<W> {
         InCombat.not(),
         StrategyEnabled(StrategyFlags::STEALTH),
         Sel!(
-            // Not stealthed yet — slip into Stealth (can_cast gates OOC).
+            // Only enter Stealth once within 25 yd of the target so rogues run at full speed while
+            // pathing toward distant mobs instead of crawling across the zone in Stealth.
             Seq!(
+                Cmp(TargetDistance, Below(25)),
                 Bt::self_missing_any_rank(STEALTH_RANKS),
                 CastOnSelf(STEALTH)
             ),
@@ -84,7 +91,7 @@ pub fn build_tree<W: World + 'static>(fsm: ActiveFsm, spec: PlayerSpec) -> Bt<W>
     // it falls through (Failure) the moment the bot is in combat.
     match fsm {
         ActiveFsm::Combat => Sel!(stealth_approach(), spec_tree),
-        _ => spec_tree,
+        ActiveFsm::World | ActiveFsm::Dead => spec_tree,
     }
 }
 

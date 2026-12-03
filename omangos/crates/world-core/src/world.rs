@@ -37585,9 +37585,17 @@ impl MapState {
         /// mobs as they stand now: the mobs it routed around move, and those further along were
         /// outside the scan when it was planned (`"last avoid"` more than 20 yards behind).
         const AVOID_REPLAN_YARDS: f32 = 20.0;
+        /// A speed change larger than this (yd/s) invalidates the dedup so an in-flight walk leg
+        /// (e.g. launched at 3.5 yd/s while stealthed, then unstealthed to 7.0 yd/s) is re-launched
+        /// at the unit's live run speed instead of staying stuck in a slow walking animation.
+        const SPEED_MISMATCH_YDS: f32 = 0.5;
+        let live_speed = (update::RUN_SPEED * self.run_speed_rate(guid)).max(0.1);
         self.sim.motion_state.masters.get(&guid).is_some_and(|mm| {
             mm.top_kind() == GeneratorKind::Point
                 && mm.has_spline()
+                && mm
+                    .spline_speed()
+                    .is_none_or(|s| (s - live_speed).abs() <= SPEED_MISMATCH_YDS)
                 && mm.point_dest().is_some_and(|target| {
                     (target.x - x).powi(2) + (target.y - y).powi(2) < DEDUP_SQ
                 })
@@ -109692,6 +109700,8 @@ impl MapState {
     /// upstream: classic/src/game/Entities/Unit.cpp `Unit::SetSpeedRate`
     /// (`SetSpeed2Opc_table[MOVE_RUN]`, reached from `UpdateSpeed(MOVE_RUN, true)`)
     fn refresh_run_speed(&mut self, holder: ObjectGuid) {
+        /// Minimum speed delta (yd/s) before re-launching an active point spline on a speed change.
+        const SPLINE_RESPEED_DELTA: f32 = 0.5;
         let speed = MoveType::Run.base_speed() * self.run_speed_rate(holder);
         let counter = self.sim.motion_state.next_move_order(holder);
         let (opcode, body) =
@@ -109701,6 +109711,40 @@ impl MapState {
             wire::server::movement_force::spline_set_run_speed(holder.raw(), speed);
         for observer in self.players_near(holder) {
             self.send_raw(observer, opcode, body.clone());
+        }
+        // Silvermoon: `SMSG_FORCE_RUN_SPEED_CHANGE` does not accelerate an already-running
+        // `SMSG_MONSTER_MOVE` spline on the 1.12 client, so unstealthing (or popping Sprint /
+        // dropping a snare) mid-leg left a `.bot self` character stuck in a slow walking animation
+        // until the old 3.5 yd/s spline finished. Immediately re-launch an active non-walk point
+        // leg from the live interpolated position at the new speed.
+        let relaunch_dest = self.sim.motion_state.masters.get(&holder).and_then(|mm| {
+            let needs_respeed = mm.top_kind() == GeneratorKind::Point
+                && mm.has_spline()
+                && mm.spline_is_walk() == Some(false)
+                && mm
+                    .spline_speed()
+                    .is_some_and(|cur| (cur - speed.max(0.1)).abs() > SPLINE_RESPEED_DELTA);
+            needs_respeed.then(|| mm.point_dest()).flatten()
+        });
+        if let Some(dest) = relaunch_dest {
+            let now = Instant::now();
+            if let Some(spline) = self.launch_leg(
+                holder,
+                Vector3d {
+                    x: dest.x,
+                    y: dest.y,
+                    z: dest.z,
+                },
+                &[],
+                speed.max(0.1),
+                false,
+                Facing::Tangent,
+                true,
+                now,
+            ) && let Some(mm) = self.sim.motion_state.masters.get_mut(&holder)
+            {
+                mm.set_spline(spline, now);
+            }
         }
     }
 

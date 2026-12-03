@@ -664,6 +664,29 @@ Sel
     Not
       InCombat
     Not
+      StrategyEnabled(StrategyFlags(0, 4096))
+    Sel
+      Not
+        InCombatFsm
+      Cmp(TargetDistance, Above(25))
+    Sel
+      Seq
+        Aura { unit: Self_, key: Spell(SpellId(1784)), pred: Present }
+        CancelSelfAura(SpellId(1784))
+      Seq
+        Aura { unit: Self_, key: Spell(SpellId(1785)), pred: Present }
+        CancelSelfAura(SpellId(1785))
+      Seq
+        Aura { unit: Self_, key: Spell(SpellId(1786)), pred: Present }
+        CancelSelfAura(SpellId(1786))
+      Seq
+        Aura { unit: Self_, key: Spell(SpellId(1787)), pred: Present }
+        CancelSelfAura(SpellId(1787))
+  Seq
+    IsClass(Rogue)
+    Not
+      InCombat
+    Not
       IsMoving
     Throttle(5000ms) T53
       ApplyPoisons

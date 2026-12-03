@@ -564,6 +564,12 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
 /// the purpose ends on arrival; finding nothing even that far is remembered, and the purpose falls
 /// back to questing (and the grind / wander fallbacks) where the bot stands. Returns whether a leg
 /// was chosen.
+/// Continent-wide fallback radius (yards) for `Purpose::Travel` when the local `wild.travel_range`
+/// (3,000 yd) has no level-appropriate outdoor spots — e.g. level 22–44 bots in Stormwind,
+/// Orgrimmar, Undercity, Ironforge, Thunder Bluff, or Darnassus whose grind zones sit 3,500–12,000
+/// yards away. Still same-continent, faction-safe, level-banded, and sorted nearest-first.
+const CONTINENT_TRAVEL_RANGE: f32 = 20_000.0;
+
 fn choose_travel_purpose_leg<W: World + 'static>(ctx: &mut TickContext<'_, W>, now: u64) -> bool {
     use crate::engine::blackboard::{Key, Value};
     use crate::travel::destination::TravelPurpose;
@@ -573,7 +579,9 @@ fn choose_travel_purpose_leg<W: World + 'static>(ctx: &mut TickContext<'_, W>, n
     // inside the same capital (so 500+ bots walked across Stormwind/Orgrimmar/Undercity, arrived
     // with no mobs to kill, went idle, and looped straight back into 15-minute `Purpose::Town`).
     // Query outdoor `GRIND` camps first when leaving a capital so the top-30 nearest results aren't
-    // filled with in-city NPCs, then fall back to non-capital quest spots.
+    // filled with in-city NPCs, then fall back to non-capital quest spots — and if nothing sits
+    // within `wild.travel_range` (3,000 yd), widen to `CONTINENT_TRAVEL_RANGE` so level 22+ bots
+    // in capitals actually reach mid/high-level zones instead of looping in town forever.
     let picked = if ctx.interface.is_in_capital() {
         try_select_travel_dest(
             ctx,
@@ -591,6 +599,22 @@ fn choose_travel_purpose_leg<W: World + 'static>(ctx: &mut TickContext<'_, W>, n
             None,
             QuestFilter::Any,
             true,
+        ) || try_select_travel_dest(
+            ctx,
+            TravelPurpose::GRIND,
+            now,
+            CONTINENT_TRAVEL_RANGE,
+            None,
+            QuestFilter::Any,
+            true,
+        ) || try_select_travel_dest(
+            ctx,
+            TravelPurpose::QUEST_ALL_OBJ | TravelPurpose::QUEST_GIVER,
+            now,
+            CONTINENT_TRAVEL_RANGE,
+            None,
+            QuestFilter::Any,
+            true,
         )
     } else {
         try_select_travel_dest(
@@ -598,6 +622,14 @@ fn choose_travel_purpose_leg<W: World + 'static>(ctx: &mut TickContext<'_, W>, n
             TravelPurpose::QUEST_ALL_OBJ | TravelPurpose::QUEST_GIVER | TravelPurpose::GRIND,
             now,
             range,
+            None,
+            QuestFilter::Any,
+            true,
+        ) || try_select_travel_dest(
+            ctx,
+            TravelPurpose::QUEST_ALL_OBJ | TravelPurpose::QUEST_GIVER | TravelPurpose::GRIND,
+            now,
+            CONTINENT_TRAVEL_RANGE,
             None,
             QuestFilter::Any,
             true,
@@ -1290,6 +1322,35 @@ mod tests {
                 owned.blackboard.get_vec3(Key::TravelDest),
                 Some((-10_500.0, -1_100.0, 40.0)),
                 "must leave Stormwind instead of walking to an in-city quest giver"
+            );
+        }
+
+        /// A mid/high-level bot leaving Stormwind whose nearest level-appropriate grind zone sits
+        /// beyond `wild.travel_range` (3,000 yd, e.g. STV/Swamp of Sorrows at ~4,500 yd) widens
+        /// to `CONTINENT_TRAVEL_RANGE` instead of failing and looping back into `Purpose::Town`.
+        #[test]
+        fn a_mid_level_bot_leaving_a_capital_widens_to_continent_range() {
+            let far_stv = BotTravelDest {
+                entry: 3,
+                quest_id: 0,
+                purpose: TravelPurpose::GRIND.bits(),
+                map_id: 0,
+                x: -12_500.0,
+                y: -300.0,
+                z: 20.0,
+                required_skill: 0,
+            };
+            let mut owned = owned(Purpose::Travel, vec![far_stv]);
+            owned.snap.self_.level = 32;
+            owned.snap.self_.pos.x = -8_833.0;
+            owned.snap.self_.pos.y = 625.0;
+            owned.interface.with_state(|s| s.in_capital = true);
+            let mut ctx = owned.ctx();
+            assert_eq!(tick_choose_travel_target(&mut ctx), BtResult::Success);
+            assert_eq!(
+                owned.blackboard.get_vec3(Key::TravelDest),
+                Some((-12_500.0, -300.0, 20.0)),
+                "must widen past 3,000 yd to leave Stormwind for a level-appropriate zone"
             );
         }
     }

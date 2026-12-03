@@ -204,6 +204,7 @@ pub(crate) mod maintenance {
     pub(crate) mod return_mail;
     pub(crate) mod reveal_gathering_node;
     pub(crate) mod rogue_poisons;
+    pub(crate) mod rogue_unstealth;
     pub(crate) mod sell_in_passing;
     pub(crate) mod sell_to_vendor;
     pub(crate) mod shaman_imbues;
@@ -320,6 +321,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::warrior_stance::behaviour(),
         maintenance::paladin_blessings::behaviour(),
         maintenance::shaman_imbues::behaviour(),
+        maintenance::rogue_unstealth::behaviour(),
         maintenance::rogue_poisons::behaviour(),
         maintenance::mage_conjured_supplies::behaviour(),
         maintenance::warlock_soulstones::behaviour(),
