@@ -38,6 +38,12 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     const CORPSE_RUN_MAX_YARDS: f32 = 7.0 * 90.0 * 0.75;
     /// `sPlayerbotAIConfig.sightDistance` — the enemies-near / in-sight radius.
     const SIGHT: f32 = 100.0;
+    // Silvermoon: a real player's own character in Auto mode (`.bot self`) must never be silently
+    // teleported to a graveyard and given Spirit Healer Resurrection Sickness / durability loss
+    // without the player choosing it themselves.
+    if super::is_self_bot(ctx) {
+        return false;
+    }
     let death_count = ctx.blackboard.get_u32(Key::DeathCount).unwrap_or(0);
     // Dead too long to keep corpse-running — cut losses at the healer. upstream's two
     // `deadTime` gates. `DeathTimestampMs` is stamped by `RecordDeathTime`.
@@ -268,5 +274,19 @@ mod run_back_tests {
             BtResult::Failure
         );
         assert!(!travelled(&too_long));
+    }
+
+    /// A real player's own character running in Auto mode (`.bot self`) must never be silently
+    /// auto-resurrected at a Spirit Healer even after the 90-second stuck-ghost timeout.
+    #[test]
+    fn a_self_bot_never_auto_spirit_heals() {
+        let mut owned = ghost(CORPSE);
+        owned.time_ms = 990_000 + 600_000; // well past 90s give-up
+        let mut ctx = owned.ctx();
+        ctx.master_guid = Some(ctx.bot_handle);
+        assert!(
+            !super::should_spirit_healer(&mut ctx),
+            "self-bot must not silently trigger Spirit Healer Resurrection Sickness"
+        );
     }
 }

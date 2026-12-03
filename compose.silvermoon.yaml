@@ -107,6 +107,9 @@ services:
       # list (OnlineList). The admin API has no authentication: NEVER add a ports: mapping for 50052.
       WORLD_GRPC_BIND: 0.0.0.0:50052
       WORLD_ADDRESS_SPACE_CAP_GIB: "96"
+      # Silvermoon: keep major cities and active continent tiles resident across 800 bots instead of
+      # evicting Stormwind/Ironforge vmaps under the 128-tile default cap.
+      OMANGOS_NAV_MAX_RESIDENT_TILES: "320"
     volumes:
       - ../data:/data:ro           # extracted client data (dbc/maps/nav), filled in a later step
     ports:

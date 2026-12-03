@@ -1013,7 +1013,18 @@ impl MovementGenerator for FollowGenerator {
         let (speed, walk) = if self.formation_slot {
             (UNIT_SPEED, true)
         } else if owner_far {
-            ((run_base + gap / run_base).clamp(WALK_SPEED, 40.0), false)
+            // Silvermoon: keep player-bot catch-up boost modest (<= 1.15x base run speed) so
+            // following bots catch up smoothly without crossing the 1.12 client's sprint-animation
+            // threshold while on foot; pets/creatures keep upstream's 40 yd/s ceiling.
+            let max_boost = if ctx.owner_is_player {
+                (run_base * 1.15).max(WALK_SPEED)
+            } else {
+                40.0
+            };
+            (
+                (run_base + gap / run_base).clamp(WALK_SPEED, max_boost),
+                false,
+            )
         } else if target.walking {
             (WALK_SPEED, true)
         } else {

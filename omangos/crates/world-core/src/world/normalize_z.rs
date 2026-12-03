@@ -28,9 +28,17 @@ const AURA_WATER_WALK: u32 = 104;
 /// `ChaseMovementGenerator::DispatchSplineToPosition` (`std::abs(path[i].z - path[i + 1].z) > 1.f`)
 const STRAIGHT_MAX_Z_STEP: f32 = 1.0;
 
-/// How far below the bare `.map` grid a walker may stand before a height read made without the
-/// static models leaves it there instead of lifting it onto the grid ([`unit_allowed_position_z`]).
+/// How far below a height read a walker may stand before `unit_allowed_position_z` leaves its Z
+/// alone instead of yanking it straight up onto an overhead ceiling or mountain terrain (Ironforge
+/// roof / cave ceiling when a vmap tile is not resident yet or a downward ray slips through a tiny
+/// WMO floor seam).
 const BLIND_LIFT_YARDS: f32 = 5.0;
+
+/// How far above a height read a walker may stand before `unit_allowed_position_z` leaves its Z
+/// alone instead of dropping it straight down through an elevated city street, bridge, or mesa onto
+/// bare `.map` terrain underneath (Stormwind streets sit ~34 yd above bare terrain at z=60; Thunder
+/// Bluff mesas sit ~150 yd above Mulgore).
+const BLIND_DROP_YARDS: f32 = 15.0;
 
 /// What `Unit::UpdateAllowedPositionZ` reads off the unit it is called on.
 ///
@@ -128,13 +136,11 @@ pub(crate) fn unit_allowed_position_z(
     let Some(ground) = terrain.height(x, y, z, shape.can_swim) else {
         return z;
     };
-    // Silvermoon: without the static models under the point (its tile not resident yet, or evicted
-    // under a continent-wide bot load) the ground read is the `.map` grid alone. A walker well under
-    // that grid is inside a city, a cave or under a bridge whose floor only the models know, so it
-    // keeps its height rather than being lifted onto the terrain above (bots walked Ironforge 150
-    // yards up, inside the mountain, and an owner taking one over fell from there). Upstream always
-    // has its vmaps loaded, so this never arises there.
-    if z < ground - BLIND_LIFT_YARDS && !terrain.los.vmap_resident(x, y) {
+    // Silvermoon: never blindly yank a walker straight up onto an overhead ceiling or mountain
+    // terrain (Ironforge roof / caves) — whether the vmap tile is not resident yet OR a single
+    // downward ray slipped through a tiny WMO floor seam and hit the upward ceiling search or the
+    // bare `.map` grid 35-300 yards above the city floor.
+    if z < ground - BLIND_LIFT_YARDS {
         return z;
     }
     let max_z = if shape.can_swim {
@@ -142,6 +148,13 @@ pub(crate) fn unit_allowed_position_z(
     } else {
         ground
     };
+    // Silvermoon: symmetric guard in the downward direction — never drop a walker straight through
+    // an elevated city street, bridge or mesa onto the bare `.map` terrain far underneath when the
+    // vmap tile is not resident yet or a ray slips through a WMO floor seam (Stormwind streets at
+    // z=94 above z=60 terrain; Thunder Bluff mesas at z=177 above z=20 terrain).
+    if z > max_z + BLIND_DROP_YARDS {
+        return z;
+    }
     if z > max_z {
         max_z
     } else if z < ground {
@@ -357,8 +370,9 @@ mod tests {
         );
     }
 
-    /// Without the static models under it, a walker far under the bare grid (inside a city or a
-    /// cave the models would show) keeps its height; one just under it is still lifted.
+    /// Without the static models under it (or across a WMO floor seam), a walker far under the
+    /// overhead terrain/ceiling (Ironforge) or far above the bare ground underneath (Stormwind /
+    /// Thunder Bluff) keeps its height; small steps are still snapped onto the ground.
     #[test]
     fn a_walker_far_under_the_grid_is_not_lifted_without_the_models() {
         let dry = flooded("normalize-blind", None);
@@ -367,6 +381,14 @@ mod tests {
             "kept under a terrain it may be inside"
         );
         assert!(reground(&dry, walker(), -4.0).abs() < 1e-4, "lifted a step");
+        assert!(
+            (reground(&dry, walker(), 34.0) - 34.0).abs() < 1e-4,
+            "kept above bare terrain on an elevated city street (Stormwind)"
+        );
+        assert!(
+            reground(&dry, walker(), 6.0).abs() < 1e-4,
+            "small step down still grounds"
+        );
     }
 
     /// A swimmer in water ten yards deep may hold any height between the bed and the surface less

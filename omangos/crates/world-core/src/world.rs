@@ -2707,6 +2707,68 @@ struct PlannedLeg {
 /// upstream: classic/src/game/MotionGenerators/PathFinder.cpp `PathFinder::calculate` (:162-174) →
 /// `BuildShortcut` (:1005-1021); vmangos src/game/Maps/PathFinder.cpp `PathInfo::calculate`
 /// (:109-115) → `BuildShortcut` (:487-505)
+/// Longest prefix of a linear ground spline whose interior waypoints all fit inside 1.12's
+/// `appendPackXYZ` signed bitfields relative to the prefix's final destination (11-bit X/Y =
+/// ±255.75 yd, 10-bit Z = ±127.75 yd; capped at 240 / 115 yd for safety margin). A 2-point spline
+/// has no interior points and is returned unchanged.
+fn trim_linear_spline_for_wire(path: &[Vector3d]) -> &[Vector3d] {
+    const MAX_PACKED_XY: f32 = 240.0;
+    const MAX_PACKED_Z: f32 = 115.0;
+    let Some(&first_interior) = path.get(1) else {
+        return path;
+    };
+    if path.len() <= 2 {
+        return path;
+    }
+    let mut min_x = first_interior.x;
+    let mut max_x = first_interior.x;
+    let mut min_y = first_interior.y;
+    let mut max_y = first_interior.y;
+    let mut min_z = first_interior.z;
+    let mut max_z = first_interior.z;
+    let mut end = 1;
+    for (idx, p) in path.iter().enumerate().skip(2) {
+        let fits = (p.x - min_x).abs() <= MAX_PACKED_XY
+            && (p.x - max_x).abs() <= MAX_PACKED_XY
+            && (p.y - min_y).abs() <= MAX_PACKED_XY
+            && (p.y - max_y).abs() <= MAX_PACKED_XY
+            && (p.z - min_z).abs() <= MAX_PACKED_Z
+            && (p.z - max_z).abs() <= MAX_PACKED_Z;
+        if !fits {
+            break;
+        }
+        end = idx;
+        min_x = min_x.min(p.x);
+        max_x = max_x.max(p.x);
+        min_y = min_y.min(p.y);
+        max_y = max_y.max(p.y);
+        min_z = min_z.min(p.z);
+        max_z = max_z.max(p.z);
+    }
+    path.get(..=end).unwrap_or(path)
+}
+
+#[cfg(test)]
+mod wire_spline_tests {
+    use super::{Vector3d, trim_linear_spline_for_wire};
+
+    #[test]
+    fn long_or_steep_linear_spline_is_trimmed_inside_packed_offset_range() {
+        let p = |x, y, z| Vector3d { x, y, z };
+        let path: Vec<Vector3d> = (0_u16..=40)
+            .map(|i| p(f32::from(i) * 10.0, 0.0, f32::from(i) * 5.0))
+            .collect();
+        let trimmed = trim_linear_spline_for_wire(&path);
+        assert!(trimmed.len() >= 2 && trimmed.len() < path.len());
+        let dest = trimmed.last().expect("trimmed spline has destination");
+        for interior in trimmed.get(1..trimmed.len() - 1).unwrap_or(&[]) {
+            assert!((dest.x - interior.x).abs() <= 240.0);
+            assert!((dest.y - interior.y).abs() <= 240.0);
+            assert!((dest.z - interior.z).abs() <= 115.0);
+        }
+    }
+}
+
 fn route_to_path(
     nav_route: Option<Vec<(f32, f32, f32)>>,
     here: Vector3d,
@@ -37444,6 +37506,7 @@ impl MapState {
     /// double-mover fix (parity report 11). upstream: `MovementAction::MoveTo` →
     /// `GeneratePathAvoidingHazards` + `MovePoint`.
     fn start_bot_move(&mut self, guid: ObjectGuid, dest: Vector3d, avoid: &[nav::AvoidZone]) {
+        const ALREADY_AT_DEST_SQ: f32 = 0.25 * 0.25;
         // Dedup against an in-flight point leg toward ~the same REQUESTED destination — but only when
         // a point move is the active mode with a live (non-finalized) spline; a re-issue over a follow
         // must replace it (see the doc comment). The bot brain re-issues the same travel destination
@@ -37459,6 +37522,23 @@ impl MapState {
         // re-planned around the mobs as they stand now (see `bot_point_leg_in_flight`).
         if self.bot_point_leg_in_flight(guid, dest.x, dest.y, !avoid.is_empty()) {
             return;
+        }
+        // Silvermoon: a bot already standing at `dest` with no active spline must not re-launch a
+        // zero-distance 1 ms `RUN_MODE` spline on every AI tick (5x/sec), which spammed nearby
+        // clients and made parked bots twitch/pulse their run animation.
+        let has_active_spline = self
+            .sim
+            .motion_state
+            .masters
+            .get(&guid)
+            .is_some_and(MotionMaster::has_spline);
+        if !has_active_spline && let Some(pos) = self.sim.map.get(guid).map(Entity::position) {
+            let dx = pos.x - dest.x;
+            let dy = pos.y - dest.y;
+            let dz = pos.z - dest.z;
+            if dx * dx + dy * dy + dz * dz <= ALREADY_AT_DEST_SQ {
+                return;
+            }
         }
 
         let speed = (update::RUN_SPEED * self.run_speed_rate(guid)).max(0.1);
@@ -37792,6 +37872,14 @@ impl MapState {
         // whose (x, y) crosses a 1-yard navmesh crevice gets snapped onto the gash floor, sinking the
         // mover under the city (worst on long catch-up legs while the leader runs). Letting the
         // connected path stand keeps it on the floor.
+
+        // Silvermoon: trim any multi-point linear spline so every interior waypoint stays within
+        // 1.12's packed-offset range (±255.75 yd X/Y, ±127.75 yd Z from the leg's destination).
+        // Beyond that `append_pack_xyz` wraps by 512/256 yards, stretching the client's path to 2x+
+        // length in the same duration (hyper-speed sprint animation + wall-flying/rubberbanding).
+        // Both wire and server cursor take the exact same trimmed prefix; the next bot tick chains
+        // the remainder smoothly.
+        let path = trim_linear_spline_for_wire(path);
 
         // Send the walk spline to nearby clients ONCE; the server keeps the authoritative position
         // in step by advancing it along the same path at the same speed each tick. The leg carries

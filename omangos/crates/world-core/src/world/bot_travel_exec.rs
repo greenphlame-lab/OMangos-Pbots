@@ -228,7 +228,16 @@ impl MapData {
                 .and_then(|node| dbc.taxi_node_position(node))
                 .and_then(|(nmap, nx, ny, nz)| (nmap == map).then_some((nx, ny, nz)))
         };
+        let now = self.now_ms();
+        let taxi_blocked = self
+            .bot_travel
+            .taxi_refused_until
+            .get(&bot)
+            .is_some_and(|&until| now < until);
         let flight_route = |map: u32, from: (f32, f32, f32), to: (f32, f32, f32)| {
+            if taxi_blocked {
+                return None;
+            }
             let start = nearest_taxi_node(dbc, alliance, map, from.0, from.1, from.2)?;
             let dest = nearest_taxi_node(dbc, alliance, map, to.0, to.1, to.2)?;
             let route = taxi_route(dbc, &taximask, start, dest)?;
@@ -238,7 +247,6 @@ impl MapData {
             let (lmap, lx, ly, lz) = dbc.taxi_node_position(dest)?;
             (lmap == map).then_some((route, (lx, ly, lz)))
         };
-        let now = self.now_ms();
         let preferred = self
             .bot_travel
             .preferred_portals
@@ -986,6 +994,22 @@ impl MapState {
         // `RemoveShapeshift` ahead of `ActivateTaxiPathTo`).
         self.leave_mount_and_form_for_taxi(bot);
         block_on_in_place(taxi_state::activate_taxi(self, bot, master, route, false));
+        // Silvermoon: if the flight master refused (too poor, unvisited node, combat, etc.), do not
+        // hammer `TakeTaxi` 5x/sec until the 10-minute hard leg timeout. Suppress taxi planning
+        // briefly and drop the job so the next tick re-plans overland (walk / teleport-hop).
+        if !self.sim.unit_on_taxi(bot.raw()) {
+            const TAXI_REFUSAL_COOLDOWN_MS: u64 = 300_000;
+            tracing::info!(
+                ?bot,
+                leg,
+                "bot travel: TakeTaxi refused — falling back to overland travel"
+            );
+            self.sim
+                .bot_travel
+                .taxi_refused_until
+                .insert(bot, now_ms.saturating_add(TAXI_REFUSAL_COOLDOWN_MS));
+            self.sim.bot_travel.jobs.remove(&bot);
+        }
     }
 
     /// Perform a [`TravelAction::EnterPortal`]: step through the instance entrance.

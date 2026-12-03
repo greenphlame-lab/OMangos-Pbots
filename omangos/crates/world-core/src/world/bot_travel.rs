@@ -635,6 +635,10 @@ pub(crate) struct BotTravelState {
     /// plain-follow range (`bot_clear_travel_target`); a passing one (a full copy, a fight in
     /// progress, the hourly cap) lapses after [`TRANSIENT_REFUSAL_MS`].
     pub(crate) refused: HashMap<ObjectGuid, Vec<RefusedDoor>>,
+    /// Map clock (ms) until which taxi planning is suppressed for a bot whose flight master
+    /// refused boarding (e.g. not enough money, unvisited node, in combat) so it travels overland
+    /// instead of hammering the flight master 5x/sec until the 10-minute leg timeout.
+    pub(crate) taxi_refused_until: HashMap<ObjectGuid, u64>,
 }
 
 /// A door that refused a bot. See [`BotTravelState::refused`].

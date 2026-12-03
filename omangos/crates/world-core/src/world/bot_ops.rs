@@ -6337,7 +6337,7 @@ impl MapState {
         if (x - at.x).hypot(y - at.y) < 1.0 {
             return;
         }
-        let z = self.ground_z(x, y, z).unwrap_or(z);
+        let z = self.object_allowed_position_z(bot, x, y, z);
         let Some(Entity::Player(mut player)) = self.sim.map.remove(bot) else {
             return;
         };

@@ -114,6 +114,7 @@ fn try_select_travel_dest<W: World + 'static>(
     max_range: f32,
     skill_cap: Option<u32>,
     quests: QuestFilter,
+    exclude_capitals: bool,
 ) -> bool {
     const ARRIVAL_SKIP_SQ: f32 = 8.0 * 8.0;
     use crate::engine::blackboard::Key;
@@ -211,6 +212,7 @@ fn try_select_travel_dest<W: World + 'static>(
             d.map_id == current_map
                 && (d.x - pos.x).powi(2) + (d.y - pos.y).powi(2) > ARRIVAL_SKIP_SQ
                 && skill_cap.is_none_or(|cap| u32::from(d.required_skill) <= cap)
+                && (!exclude_capitals || !near_any_capital(d.map_id, d.x, d.y))
                 && !dest_blacklisted(ctx, d.x, d.y, now)
         })
         .collect();
@@ -480,6 +482,7 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
             LOCAL_TRAVEL_RANGE,
             Some(skill_cap),
             QuestFilter::OwnLog,
+            false,
         )
     {
         return BtResult::Success;
@@ -520,7 +523,7 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
             continue;
         }
         let range = need_range(*purpose, ah_range);
-        if try_select_travel_dest(ctx, *purpose, now, range, None, QuestFilter::OwnLog) {
+        if try_select_travel_dest(ctx, *purpose, now, range, None, QuestFilter::OwnLog, false) {
             start_ah_trip(ctx, *purpose, now);
             return BtResult::Success;
         }
@@ -565,14 +568,42 @@ fn choose_travel_purpose_leg<W: World + 'static>(ctx: &mut TickContext<'_, W>, n
     use crate::engine::blackboard::{Key, Value};
     use crate::travel::destination::TravelPurpose;
     let range = crate::config::get().wild.travel_range;
-    if try_select_travel_dest(
-        ctx,
-        TravelPurpose::QUEST_ALL_OBJ | TravelPurpose::QUEST_GIVER,
-        now,
-        range,
-        None,
-        QuestFilter::Any,
-    ) {
+    // Silvermoon: a bot leaving a capital city must pick an outdoor leveling spot OUTSIDE capitals.
+    // Previously `QUEST_ALL_OBJ | QUEST_GIVER` sorted nearest-first picked another quest giver
+    // inside the same capital (so 500+ bots walked across Stormwind/Orgrimmar/Undercity, arrived
+    // with no mobs to kill, went idle, and looped straight back into 15-minute `Purpose::Town`).
+    // Query outdoor `GRIND` camps first when leaving a capital so the top-30 nearest results aren't
+    // filled with in-city NPCs, then fall back to non-capital quest spots.
+    let picked = if ctx.interface.is_in_capital() {
+        try_select_travel_dest(
+            ctx,
+            TravelPurpose::GRIND,
+            now,
+            range,
+            None,
+            QuestFilter::Any,
+            true,
+        ) || try_select_travel_dest(
+            ctx,
+            TravelPurpose::QUEST_ALL_OBJ | TravelPurpose::QUEST_GIVER,
+            now,
+            range,
+            None,
+            QuestFilter::Any,
+            true,
+        )
+    } else {
+        try_select_travel_dest(
+            ctx,
+            TravelPurpose::QUEST_ALL_OBJ | TravelPurpose::QUEST_GIVER | TravelPurpose::GRIND,
+            now,
+            range,
+            None,
+            QuestFilter::Any,
+            true,
+        )
+    };
+    if picked {
         ctx.blackboard.set(Key::TravelLegChosen, Value::Bool(true));
         return true;
     }
@@ -667,6 +698,17 @@ const CAPITALS: &[Capital] = &[
         z: -43.1,
     }, // Undercity
 ];
+
+/// Radius (yards) around each capital square inside which a `Purpose::Travel` leveling leg will
+/// not land, so bots leaving town head out to real outdoor zones instead of in-city NPCs.
+const CAPITAL_EXCLUSION_YARDS: f32 = 380.0;
+
+fn near_any_capital(map: u32, x: f32, y: f32) -> bool {
+    const CAP_SQ: f32 = CAPITAL_EXCLUSION_YARDS * CAPITAL_EXCLUSION_YARDS;
+    CAPITALS
+        .iter()
+        .any(|c| c.map == map && (c.x - x).powi(2) + (c.y - y).powi(2) <= CAP_SQ)
+}
 
 /// Resolve the nearest same-continent FRIENDLY capital and set it as the travel destination so a
 /// Town-purpose bot makes a long, purposeful journey there to loiter (populating cities) instead of
@@ -1212,6 +1254,43 @@ mod tests {
             owned.snap.self_.pos.x = -8_033.0;
             owned.snap.self_.pos.y = 625.0;
             owned
+        }
+
+        /// A bot leaving Stormwind under `Purpose::Travel` must skip in-city quest givers and pick
+        /// an outdoor destination outside capital cities.
+        #[test]
+        fn a_travel_leg_leaving_a_capital_skips_in_city_quest_givers() {
+            let in_stormwind = BotTravelDest {
+                entry: 1,
+                quest_id: 99,
+                purpose: TravelPurpose::QUEST_GIVER.bits(),
+                map_id: 0,
+                x: -8_815.0,
+                y: 362.0,
+                z: 94.0,
+                required_skill: 0,
+            };
+            let outdoor = BotTravelDest {
+                entry: 2,
+                quest_id: 0,
+                purpose: TravelPurpose::GRIND.bits(),
+                map_id: 0,
+                x: -10_500.0,
+                y: -1_100.0,
+                z: 40.0,
+                required_skill: 0,
+            };
+            let mut owned = owned(Purpose::Travel, vec![in_stormwind, outdoor]);
+            owned.snap.self_.pos.x = -8_833.0;
+            owned.snap.self_.pos.y = 625.0;
+            owned.interface.with_state(|s| s.in_capital = true);
+            let mut ctx = owned.ctx();
+            assert_eq!(tick_choose_travel_target(&mut ctx), BtResult::Success);
+            assert_eq!(
+                owned.blackboard.get_vec3(Key::TravelDest),
+                Some((-10_500.0, -1_100.0, 40.0)),
+                "must leave Stormwind instead of walking to an in-city quest giver"
+            );
         }
     }
 }
