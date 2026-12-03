@@ -9,17 +9,17 @@
 use std::sync::Arc;
 
 use super::{
-    AGGRO_RADIUS, ChannelRequest, ChatKind, CrossFinal, CrossStep, Entity, FACTION_FLAG_AT_WAR,
-    FACTION_FLAG_HIDDEN, FACTION_FLAG_INVISIBLE_FORCED, FACTION_FLAG_PEACE_FORCED,
-    FACTION_FLAG_VISIBLE, GroupRequest, GuildRequest, HashMap, HashSet, ITEM_DYNFLAG_BINDED,
-    Instant, MapData, MapKind, MapState, MeetingStoneRequest, ObjectGuid, Position, PowerKind, Rng,
-    SolicitSource, TempSpawn, Vector3d, aggro_radius_with, aura_state, auras, bg,
-    block_on_in_place, bot_item_facts, cast_state, chat_wire, decide_loot_vote, distance_3d,
-    duel_ops, entities, gossip_state, horizontal_distance, inventory, is_bank_slot, item_chat_link,
-    item_equip_metas, item_quality_levels, loot, loot_item_metas, loot_state, mail, mail_ops,
-    motion_state, mount_ground_speed, now_unix, npcflag, pets, power_kind, questgiver_ops, quests,
-    resolve_taught_recipes, resurrect_ops, reward_choice_rank, taxi_known, taxi_state, trade,
-    trade_ops, tradeskill_recipes, unix_seconds, update,
+    AGGRO_RADIUS, ChannelRequest, ChatKind, CityElevatorStep, CrossFinal, CrossStep, Entity,
+    FACTION_FLAG_AT_WAR, FACTION_FLAG_HIDDEN, FACTION_FLAG_INVISIBLE_FORCED,
+    FACTION_FLAG_PEACE_FORCED, FACTION_FLAG_VISIBLE, GroupRequest, GuildRequest, HashMap, HashSet,
+    ITEM_DYNFLAG_BINDED, Instant, MapData, MapKind, MapState, MeetingStoneRequest, ObjectGuid,
+    Position, PowerKind, Rng, SolicitSource, TempSpawn, Vector3d, aggro_radius_with, aura_state,
+    auras, bg, block_on_in_place, bot_item_facts, cast_state, chat_wire, decide_loot_vote,
+    distance_3d, duel_ops, entities, gossip_state, horizontal_distance, inventory, is_bank_slot,
+    item_chat_link, item_equip_metas, item_quality_levels, loot, loot_item_metas, loot_state, mail,
+    mail_ops, motion_state, mount_ground_speed, now_unix, npcflag, pets, power_kind,
+    questgiver_ops, quests, resolve_taught_recipes, resurrect_ops, reward_choice_rank, taxi_known,
+    taxi_state, trade, trade_ops, tradeskill_recipes, unix_seconds, update,
 };
 
 impl crate::bot_host::MapAccess for MapState {
@@ -4125,6 +4125,73 @@ impl crate::bot_host::MapAccess for MapState {
         range: f32,
     ) -> Vec<(u64, f32, f32, f32)> {
         self.sim.bot_gameobject_hazards_by_entry(guid, entry, range)
+    }
+
+    fn bot_has_taxi_route_to(&self, guid: u64, dest_map: u32, x: f32, y: f32, z: f32) -> bool {
+        self.sim.bot_has_taxi_route_to(guid, dest_map, x, y, z)
+    }
+
+    fn bot_city_elevator_travel(
+        &mut self,
+        guid: u64,
+        x: f32,
+        y: f32,
+        z: f32,
+    ) -> (u8, Option<(f32, f32, f32)>) {
+        let bot = ObjectGuid::from_raw(guid);
+        match self.sim.city_elevator_step(guid, x, y, z) {
+            CityElevatorStep::NotNeeded => (0, None),
+            CityElevatorStep::Disembark { exit: (ex, ey, ez) } => {
+                self.track_aboard(bot, None);
+                if let Some(Entity::Player(p)) = self.sim.map.get_mut(bot) {
+                    p.elevator = None;
+                }
+                let gz = self
+                    .nav
+                    .as_mut()
+                    .and_then(|nav| {
+                        nav.ensure_loaded(ex, ey);
+                        nav.height_at(ex, ey, ez)
+                    })
+                    .unwrap_or(ez);
+                self.teleport_player(
+                    bot,
+                    Position {
+                        map: self.sim.map_id,
+                        zone: 0,
+                        x: ex,
+                        y: ey,
+                        z: gz,
+                        orientation: 0.0,
+                    },
+                );
+                (1, None)
+            }
+            CityElevatorStep::Board {
+                elevator,
+                platform: (px, py, pz),
+            } => {
+                self.teleport_player(
+                    bot,
+                    Position {
+                        map: self.sim.map_id,
+                        zone: 0,
+                        x: px,
+                        y: py,
+                        z: pz,
+                        orientation: 0.0,
+                    },
+                );
+                self.track_aboard(bot, Some((elevator.raw(), 0.0, 0.0, 0.5, 0.0)));
+                if let Some(Entity::Player(p)) = self.sim.map.get_mut(bot) {
+                    p.elevator = Some((elevator, 0.0, 0.0, 0.5, 0.0));
+                }
+                (2, None)
+            }
+            CityElevatorStep::Riding => (2, None),
+            CityElevatorStep::Waiting => (3, None),
+            CityElevatorStep::WalkTo { landing } => (4, Some(landing)),
+        }
     }
 
     fn bot_take_taxi_toward(&mut self, guid: u64, dest_map: u32, x: f32, y: f32, z: f32) -> bool {

@@ -347,6 +347,9 @@ pub enum MockEvent {
         incremental: bool,
     },
     ResetAllQuests,
+    AcceptAllQuests {
+        npc: UnitHandle,
+    },
     /// Bot attempted to join `guild_id` at `rank`. Produced by
     /// `factory_guild_add_member`. The mock treats this as an always-success
     /// add; tests that want a failure path can pre-seed `guild_summaries`
@@ -662,6 +665,8 @@ pub struct MockState {
 
     /* quests */
     pub quest_log: Vec<BotQuestInfo>,
+    /// NPCs reported as having an available quest by `npc_has_available_quest`.
+    pub available_quest_npcs: HashSet<UnitHandle>,
     /// Quest IDs the bot is eligible to turn in via the factory
     /// `quest_is_eligible_for_bot` predicate. Every id *not* present here
     /// makes the predicate return false (matching `PlayerbotFactory::InitQuests`
@@ -744,6 +749,10 @@ pub struct MockState {
     pub use_quest_object_result: bool,
     /// Position returned by `nearest_taxi_node_pos` (None = no taxi network).
     pub nearest_taxi_node: Option<BotPosition>,
+    /// Result returned by `has_taxi_route_to`.
+    pub has_taxi_route: bool,
+    /// `(state, landing)` returned by `city_elevator_travel`.
+    pub city_elevator: (u8, Option<BotPosition>),
     /// Result returned by `take_taxi_toward`.
     pub take_taxi_result: bool,
     /// `(state, dock)` returned by `cross_continent_travel`.
@@ -952,6 +961,7 @@ impl Default for MockState {
             reputation_rank: HashMap::new(),
             has_sellable_items: false,
             quest_log: Vec::new(),
+            available_quest_npcs: HashSet::new(),
             eligible_quests: HashSet::new(),
             account_id: 0,
             bot_guild_id: 0,
@@ -971,6 +981,8 @@ impl Default for MockState {
             quest_objective_entries: Vec::new(),
             use_quest_object_result: false,
             nearest_taxi_node: None,
+            has_taxi_route: false,
+            city_elevator: (0, None),
             take_taxi_result: false,
             cross_continent: (0, None),
             active_escort_npc: 0,
@@ -3037,6 +3049,14 @@ impl World for MockWorld {
         self.0.nearest_taxi_node
     }
 
+    fn has_taxi_route_to(&self, _dest_map: u32, _x: f32, _y: f32, _z: f32) -> bool {
+        self.0.has_taxi_route
+    }
+
+    fn city_elevator_travel(&mut self, _x: f32, _y: f32, _z: f32) -> (u8, Option<BotPosition>) {
+        self.0.city_elevator
+    }
+
     fn take_taxi_toward(&mut self, _dest_map: u32, _x: f32, _y: f32, _z: f32) -> bool {
         self.0.take_taxi_result
     }
@@ -3430,6 +3450,23 @@ impl World for MockWorld {
 
     fn get_quest_log(&self) -> QuestLog {
         boxed(self.0.quest_log.clone())
+    }
+
+    fn npc_has_available_quest(&self, npc: UnitHandle) -> bool {
+        self.0.available_quest_npcs.contains(&npc)
+    }
+
+    fn interact_npc(&mut self, npc: UnitHandle) -> bool {
+        self.0.available_quest_npcs.contains(&npc)
+    }
+
+    fn accept_all_quests(&mut self, npc: UnitHandle) -> bool {
+        if self.0.available_quest_npcs.remove(&npc) {
+            record(&mut self.0, MockEvent::AcceptAllQuests { npc });
+            true
+        } else {
+            false
+        }
     }
 
     fn get_random_point_nearby(&self, _range: f32) -> Option<BotPosition> {

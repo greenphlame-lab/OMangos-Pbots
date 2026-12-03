@@ -268,6 +268,10 @@ pub enum Key {
     QuestHubSpotMap,
     /// u32: the signed creature (+) / gameobject (-) entry the spot is for, as raw bits.
     QuestHubSpotEntry,
+    /// u32: the quest ID the current `quest_hub` spot belongs to (`0` if unspecified).
+    QuestHubSpotQuestId,
+    /// u32: role of the current `quest_hub` spot (`QUEST_SPOT_ROLE_OBJECTIVE`, `_PICKUP`, or `_TURNIN`).
+    QuestHubSpotRole,
     /// u64: when the bot arrived at its spot (unset while still walking there).
     QuestHubSpotSinceMs,
     /// u32: kills the bot made at its current spot.
@@ -329,6 +333,13 @@ pub enum Key {
 }
 
 const BOARD_SIZE: usize = Key::_Count as usize;
+
+/// `Key::QuestHubSpotRole`: working a quest objective (kill/use/loot).
+pub const QUEST_SPOT_ROLE_OBJECTIVE: u32 = 0;
+/// `Key::QuestHubSpotRole`: visiting a quest giver to pick up a quest.
+pub const QUEST_SPOT_ROLE_PICKUP: u32 = 1;
+/// `Key::QuestHubSpotRole`: returning to a quest taker to turn in a completed quest.
+pub const QUEST_SPOT_ROLE_TURNIN: u32 = 2;
 
 #[cfg(feature = "bot-debug")]
 impl Key {
@@ -455,6 +466,8 @@ impl Key {
         Key::QuestHubSpot,
         Key::QuestHubSpotMap,
         Key::QuestHubSpotEntry,
+        Key::QuestHubSpotQuestId,
+        Key::QuestHubSpotRole,
         Key::QuestHubSpotSinceMs,
         Key::QuestHubSpotKills,
         Key::QuestHubSpotKillGoal,

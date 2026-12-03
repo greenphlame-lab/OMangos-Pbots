@@ -165,6 +165,7 @@ pub(crate) fn tick_take_taxi<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
     // straight-line fallback carries the bot into terrain instead. Aligned to ~1500 so anything the
     // walker can't route is flown instead. Short hops (Deathknell→Brill ~1000yd) still walk.
     const TAXI_MIN_DIST: f32 = 1500.0;
+    const TAXI_BLOCKED_MIN_DIST: f32 = 350.0;
     use crate::engine::blackboard::Key;
 
     // Already on a flight — let the server fly the bot (see `approach_via_taxi`).
@@ -190,13 +191,20 @@ pub(crate) fn tick_take_taxi<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
         return BtResult::Failure;
     }
 
-    // Only fly for genuinely long journeys (multiple zones). Short hops like
-    // Deathknell→Brill (~1000y) should be WALKED — flying them looks wrong and
-    // isn't worth the flight-master detour. The fare/detour only pays off over
-    // long hauls.
+    // Only fly for genuinely long journeys (multiple zones) — OR when a shorter journey (>= 350y)
+    // is blocked on the navmesh (e.g. Undercity → Silverpine/Hillsbrad, Ironforge → Wetlands,
+    // Thunder Bluff → Barrens/Stonetalon) AND the bot has a discovered flight path that lands
+    // closer to the destination. Short open walks (Deathknell→Brill) and elevator-only neighbours
+    // (Undercity→Tirisfal, Thunder Bluff→Mulgore, where no closer flight node exists) still walk /
+    // ride the city elevator instead.
     let dest_dist_sq = (pos.x - dx).powi(2) + (pos.y - dy).powi(2);
     if dest_dist_sq < TAXI_MIN_DIST * TAXI_MIN_DIST {
-        return BtResult::Failure;
+        let fly_around_block = dest_dist_sq >= TAXI_BLOCKED_MIN_DIST * TAXI_BLOCKED_MIN_DIST
+            && ctx.interface.has_taxi_route_to(pos.map_id, dx, dy, dz)
+            && !ctx.interface.nav_can_pathfind_to(dx, dy, dz);
+        if !fly_around_block {
+            return BtResult::Failure;
+        }
     }
 
     approach_via_taxi(ctx, dx, dy, dz)
@@ -402,6 +410,51 @@ fn clear_travel_tracking<W: World + 'static>(ctx: &mut TickContext<'_, W>) {
     ctx.blackboard.clear(Key::TravelMinDistSq);
 }
 
+/// Handle capital-city elevator crossings (Undercity Undervators, Thunder Bluff Mesa Elevators)
+/// so bots travelling to/from nearby zones without a separate flight path (Tirisfal Glades,
+/// Mulgore) walk to the lift, wait for a car, ride it smoothly between floors, and step off.
+fn try_city_elevator<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    dx: f32,
+    dy: f32,
+    dz: f32,
+    now: u64,
+) -> Option<BtResult> {
+    use crate::engine::blackboard::{Key, Value};
+    let (state, landing) = ctx.interface.city_elevator_travel(dx, dy, dz);
+    match state {
+        1 => {
+            ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+            ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+            ctx.why("stepped off city elevator");
+            Some(BtResult::Running)
+        }
+        2 => {
+            ctx.interface.stop_moving();
+            ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+            ctx.why("riding city elevator");
+            Some(BtResult::Running)
+        }
+        3 => {
+            ctx.interface.stop_moving();
+            ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+            ctx.why("waiting for city elevator");
+            Some(BtResult::Running)
+        }
+        4 => {
+            let l = landing?;
+            if ctx.interface.move_to(l.x, l.y, l.z) {
+                ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+                ctx.why("walking to city elevator");
+                Some(BtResult::Running)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "single straight-line travel execution and stall-unstuck pass"
@@ -449,6 +502,10 @@ pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
         suppress_dest_for(ctx, dx, dy, now, ARRIVED_SUPPRESS_MS);
         ctx.why(format_args!("arrived at ({dx:.0}, {dy:.0})"));
         return BtResult::Success;
+    }
+
+    if let Some(res) = try_city_elevator(ctx, dx, dy, dz, now) {
+        return res;
     }
 
     // Progress-toward-dest tracking. `move_to` returns true even when it can only
@@ -744,6 +801,87 @@ mod tests {
             teleports,
             vec![(0, -8_833.4, 625.0, 94.0)],
             "third stall near Stormwind must rescue the bot to Stormwind's street square"
+        );
+    }
+
+    #[test]
+    fn blocked_sub_1500yd_trip_with_taxi_route_takes_flight_master() {
+        use crate::engine::blackboard::{Key, Value};
+        use crate::engine::bt_nodes::BtResult;
+        use playerbot_world::BotPosition;
+
+        let mut owned = TestCtxOwned::new();
+        owned.snap.self_.pos = BotPosition {
+            x: 1_569.0,
+            y: 268.0,
+            z: -43.0,
+            o: 0.0,
+            map_id: 0,
+        };
+        owned.interface.with_state(|s| {
+            s.nearest_taxi_node = Some(BotPosition {
+                x: 1_569.0,
+                y: 268.0,
+                z: -43.0,
+                o: 0.0,
+                map_id: 0,
+            });
+            s.has_taxi_route = true;
+            s.take_taxi_result = true;
+            s.unpathable.push((400.0, 268.0));
+        });
+        owned
+            .blackboard
+            .set(Key::TravelDest, Value::Vec3(400.0, 268.0, 50.0));
+        owned.blackboard.set(Key::TravelDestMap, Value::U32(0));
+
+        let mut ctx = owned.ctx();
+        assert_eq!(
+            super::tick_take_taxi(&mut ctx),
+            BtResult::Success,
+            "blocked <1500y journey with a closer flight node must board the flight master"
+        );
+    }
+
+    #[test]
+    fn city_elevator_waiting_and_riding_does_not_trip_stall_watchdog() {
+        use crate::engine::blackboard::{Key, Value};
+        use crate::engine::bt_nodes::BtResult;
+        use playerbot_world::MockEvent;
+
+        let mut owned = TestCtxOwned::new();
+        owned.snap.self_.pos.map_id = 1;
+        owned.time_ms = 50_000;
+        owned.interface.with_state(|s| {
+            s.city_elevator = (3, None); // waiting at landing
+        });
+        owned
+            .blackboard
+            .set(Key::TravelDest, Value::Vec3(-1_500.0, 400.0, 20.0));
+        owned.blackboard.set(Key::TravelDestMap, Value::U32(1));
+        owned
+            .blackboard
+            .set(Key::TravelTrack, Value::Vec2(-1_500.0, 400.0));
+        owned
+            .blackboard
+            .set(Key::TravelMinDistSq, Value::F32(500_000.0));
+        owned
+            .blackboard
+            .set(Key::TravelProgressMs, Value::U64(10_000));
+
+        let mut ctx = owned.ctx();
+        assert_eq!(super::tick_travel(&mut ctx), BtResult::Running);
+        assert_eq!(
+            owned.blackboard.get_u64(Key::TravelProgressMs),
+            Some(50_000),
+            "waiting for a city elevator refreshes TravelProgressMs so the stall watchdog never fires"
+        );
+        assert!(
+            owned
+                .interface
+                .events()
+                .iter()
+                .any(|ev| matches!(ev, MockEvent::StopMoving))
         );
     }
 }

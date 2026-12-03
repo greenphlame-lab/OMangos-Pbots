@@ -1323,6 +1323,27 @@ impl World for NativeWorld {
         self.deferred_status(BotStatusKind::Fishing, 0)
     }
 
+    fn has_taxi_route_to(&self, dest_map: u32, x: f32, y: f32, z: f32) -> bool {
+        self.access()
+            .bot_has_taxi_route_to(self.bot, dest_map, x, y, z)
+    }
+
+    fn city_elevator_travel(&mut self, x: f32, y: f32, z: f32) -> (u8, Option<BotPosition>) {
+        let bot = self.bot;
+        let map_id = self.access().map_id();
+        let (state, landing) = self.access_mut().bot_city_elevator_travel(bot, x, y, z);
+        (
+            state,
+            landing.map(|(lx, ly, lz)| BotPosition {
+                x: lx,
+                y: ly,
+                z: lz,
+                o: 0.0,
+                map_id,
+            }),
+        )
+    }
+
     fn take_taxi_toward(&mut self, dest_map: u32, x: f32, y: f32, z: f32) -> bool {
         let bot = self.bot;
         self.access_mut()

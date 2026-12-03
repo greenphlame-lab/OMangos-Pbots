@@ -24,7 +24,9 @@
 
 use crate::bot::purpose::Purpose;
 use crate::engine::behaviour::{Behaviour, Node, Tree};
-use crate::engine::blackboard::{Key, Value};
+use crate::engine::blackboard::{
+    Key, QUEST_SPOT_ROLE_OBJECTIVE, QUEST_SPOT_ROLE_PICKUP, QUEST_SPOT_ROLE_TURNIN, Value,
+};
 use crate::engine::bt::{BehaviorLeaf, Bt};
 use crate::engine::bt_nodes::BtResult;
 use crate::engine::context::TickContext;
@@ -47,8 +49,11 @@ const EDGE_RADIUS: f32 = SPOT_RADIUS + 25.0;
 const AGGRO_SCAN_RADIUS: f32 = 60.0;
 /// The next spot is at least this far from the current and the previous one.
 const MOVE_ON_DISTANCE: f32 = 60.0;
-/// How long (ms) a bot stands at a quest giver's hub.
-const GIVER_VISIT_MS: u64 = 8_000;
+/// Max time (ms) a bot spends at a quest giver / turn-in hub before moving on (enough to walk
+/// from `ARRIVE_RADIUS` into interaction range, dwell, and turn in / accept quests).
+const GIVER_VISIT_MS: u64 = 15_000;
+/// Minimum pause (ms) at a quest giver once all available turn-ins and pickups are done.
+const GIVER_DONE_PAUSE_MS: u64 = 2_000;
 /// One spot in this many is a quest giver's hub (when there is one).
 const GIVER_ONE_IN: u32 = 5;
 /// Within this many yards of a quest object the bot uses it.
@@ -187,7 +192,8 @@ fn spot_done<W: World + 'static>(ctx: &TickContext<'_, W>, now: u64) -> bool {
         .unwrap_or(0);
     let at_spot = now.saturating_sub(arrived);
     if goal == 0 {
-        return at_spot >= GIVER_VISIT_MS;
+        let giver_done = ctx.blackboard.get_bool(Key::QuestHubSpotObjectUsed) == Some(true);
+        return at_spot >= GIVER_VISIT_MS || (giver_done && at_spot >= GIVER_DONE_PAUSE_MS);
     }
     let kills = ctx.blackboard.get_u32(Key::QuestHubSpotKills).unwrap_or(0);
     let last_fight = ctx
@@ -228,6 +234,8 @@ pub(crate) fn clear_spot_keys(bb: &mut crate::engine::blackboard::Blackboard) {
         Key::QuestHubSpot,
         Key::QuestHubSpotMap,
         Key::QuestHubSpotEntry,
+        Key::QuestHubSpotQuestId,
+        Key::QuestHubSpotRole,
         Key::QuestHubSpotSinceMs,
         Key::QuestHubSpotKills,
         Key::QuestHubSpotKillGoal,
@@ -238,17 +246,79 @@ pub(crate) fn clear_spot_keys(bb: &mut crate::engine::blackboard::Blackboard) {
     }
 }
 
-/// Pick the next spot: a random one of the nearest few quest destinations on this map that is not
-/// the spot just left (nor near it) and not recently unreachable — a quest objective, or one time in
-/// [`GIVER_ONE_IN`] a quest giver's hub; with no objective in range, none (givers alone are no
-/// questing area). Returns whether one was chosen.
+/// Partition nearby quest destinations into the winning candidate pool and its spot role
+/// (`QUEST_SPOT_ROLE_TURNIN`, `_PICKUP`, or `_OBJECTIVE`), or `None` if there is no work in range.
+fn select_spot_pool<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    usable: &[playerbot_world::BotTravelDest],
+) -> Option<(Vec<playerbot_world::BotTravelDest>, u32)> {
+    let quest_log = ctx.interface.get_quest_log();
+    let completed_ids: Vec<u32> = quest_log
+        .iter()
+        .filter(|q| q.complete && q.quest_id != 0)
+        .map(|q| q.quest_id)
+        .collect();
+    let active_ids: Vec<u32> = quest_log
+        .iter()
+        .filter(|q| !q.complete && q.quest_id != 0)
+        .map(|q| q.quest_id)
+        .collect();
+    let turn_ins: Vec<_> = usable
+        .iter()
+        .filter(|d| {
+            d.purpose & (TravelPurpose::QUEST_TAKER | TravelPurpose::QUEST_GIVER).bits() != 0
+                && completed_ids.contains(&d.quest_id)
+        })
+        .copied()
+        .collect();
+    let objectives: Vec<_> = usable
+        .iter()
+        .filter(|d| d.purpose & TravelPurpose::QUEST_ALL_OBJ.bits() != 0)
+        .copied()
+        .collect();
+    let active_objectives: Vec<_> = objectives
+        .iter()
+        .filter(|d| d.quest_id != 0 && active_ids.contains(&d.quest_id))
+        .copied()
+        .collect();
+    let givers: Vec<_> = usable
+        .iter()
+        .filter(|d| {
+            d.purpose & TravelPurpose::QUEST_GIVER.bits() != 0
+                && (d.quest_id == 0 || !quest_log.iter().any(|q| q.quest_id == d.quest_id))
+        })
+        .copied()
+        .collect();
+    // Quest givers alone are no place to quest: a bot whose town visit ended in a capital found
+    // only the city's givers in range (no objective of its level there) and hopped between them for
+    // good, "questing" in town. With no objective (and no completed turn-in) in range the search
+    // fails, so the purpose sends the bot travelling to an area with work for its level.
+    if turn_ins.is_empty() && objectives.is_empty() {
+        return None;
+    }
+    if !turn_ins.is_empty() {
+        Some((turn_ins, QUEST_SPOT_ROLE_TURNIN))
+    } else if !givers.is_empty() && ctx.interface.random_u32(1, GIVER_ONE_IN) == GIVER_ONE_IN {
+        Some((givers, QUEST_SPOT_ROLE_PICKUP))
+    } else if !active_objectives.is_empty() {
+        Some((active_objectives, QUEST_SPOT_ROLE_OBJECTIVE))
+    } else {
+        Some((objectives, QUEST_SPOT_ROLE_OBJECTIVE))
+    }
+}
+
+/// Pick the next spot: turn in a completed quest in range first, then work objectives for active
+/// quests in the log, or pick a nearby quest objective / quest giver hub. With no completed
+/// turn-in and no objective in range, returns `false` (givers alone are no questing area).
 fn choose_spot<W: World + 'static>(ctx: &mut TickContext<'_, W>, now: u64) -> bool {
+    let _ = crate::engine::bt::tick_abandon_grey_quests(ctx);
     let cfg = &crate::config::get().wild;
     let me = ctx.self_pos();
     let last = ctx.blackboard.get_vec3(Key::QuestHubLastSpot);
     let dests = crate::engine::bt::travel_select::level_fit_travel_dests(
         ctx,
-        (TravelPurpose::QUEST_ALL_OBJ | TravelPurpose::QUEST_GIVER).bits(),
+        (TravelPurpose::QUEST_ALL_OBJ | TravelPurpose::QUEST_GIVER | TravelPurpose::QUEST_TAKER)
+            .bits(),
         cfg.quest_hub_range,
         SPOT_QUERY,
     );
@@ -263,33 +333,17 @@ fn choose_spot<W: World + 'static>(ctx: &mut TickContext<'_, W>, now: u64) -> bo
         })
         .copied()
         .collect();
-    let objectives: Vec<_> = usable
-        .iter()
-        .filter(|d| d.purpose & TravelPurpose::QUEST_ALL_OBJ.bits() != 0)
-        .copied()
-        .collect();
-    let givers: Vec<_> = usable
-        .iter()
-        .filter(|d| d.purpose & TravelPurpose::QUEST_GIVER.bits() != 0)
-        .copied()
-        .collect();
-    // Quest givers alone are no place to quest: a bot whose town visit ended in a capital found
-    // only the city's givers in range (no objective of its level there) and hopped between them for
-    // good, eight seconds each, "questing" in town. With no objective in range the search fails, so
-    // the purpose sends the bot travelling to an area with work for its level.
-    if objectives.is_empty() {
+    let Some((pool, role)) = select_spot_pool(ctx, &usable) else {
         return false;
-    }
-    let visit_giver =
-        !givers.is_empty() && ctx.interface.random_u32(1, GIVER_ONE_IN) == GIVER_ONE_IN;
-    let pool = if visit_giver { givers } else { objectives };
+    };
+    let is_giver_spot = role != QUEST_SPOT_ROLE_OBJECTIVE;
     let reach = pool.len().min(SPOT_PICK_FROM);
     let top = u32::try_from(reach - 1).unwrap_or(0);
     let pick = usize::try_from(ctx.interface.random_u32(0, top)).unwrap_or(0);
     let Some(dest) = pool.get(pick.min(reach - 1)).copied() else {
         return false;
     };
-    let goal = if visit_giver {
+    let goal = if is_giver_spot {
         0
     } else {
         let (lo, hi) = (
@@ -303,31 +357,67 @@ fn choose_spot<W: World + 'static>(ctx: &mut TickContext<'_, W>, now: u64) -> bo
     bb.set(Key::QuestHubSpotMap, Value::U32(dest.map_id));
     bb.set(
         Key::QuestHubSpotEntry,
-        Value::U32(if visit_giver {
+        Value::U32(if is_giver_spot {
             0
         } else {
             dest.entry.cast_unsigned()
         }),
     );
+    bb.set(Key::QuestHubSpotQuestId, Value::U32(dest.quest_id));
+    bb.set(Key::QuestHubSpotRole, Value::U32(role));
     bb.set(Key::QuestHubSpotKillGoal, Value::U32(goal));
     bb.set(Key::QuestHubSpotKills, Value::U32(0));
     bb.clear(Key::QuestHubSpotSinceMs);
     bb.clear(Key::QuestHubSpotObjectUsed);
+    let kind_label = match role {
+        QUEST_SPOT_ROLE_TURNIN => "a quest turn-in",
+        QUEST_SPOT_ROLE_PICKUP => "a quest giver",
+        _ => "an objective",
+    };
     ctx.why(format_args!(
-        "next quest spot: {} for quest {} at ({:.0}, {:.0})",
-        if visit_giver {
-            "a quest giver"
-        } else {
-            "an objective"
-        },
-        dest.quest_id,
-        dest.x,
-        dest.y
+        "next quest spot: {kind_label} for quest {} at ({:.0}, {:.0})",
+        dest.quest_id, dest.x, dest.y
     ));
     true
 }
 
-/// At the spot: use its quest object once, fight its mobs, or wait for them to respawn.
+/// Interact with a nearby quest giver or turn-in NPC when at a giver spot: hand in completed
+/// quests first, then accept available quests (if `auto_accept_quest` is enabled). Marks
+/// `QuestHubSpotObjectUsed` once no nearby giver has further turn-ins or pickups.
+fn work_giver_spot<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    match crate::engine::bt::tick_turn_in_quest(ctx) {
+        BtResult::Running => {
+            ctx.why("turning in quest");
+            return BtResult::Running;
+        }
+        BtResult::Success => {
+            ctx.why("turned in quest");
+            return BtResult::Running;
+        }
+        BtResult::Failure => {}
+    }
+    if ctx.settings.auto_accept_quest {
+        match crate::engine::bt::tick_accept_quests(ctx) {
+            BtResult::Running => {
+                ctx.why("picking up quest");
+                return BtResult::Running;
+            }
+            BtResult::Success => {
+                ctx.why("accepted quest");
+                return BtResult::Running;
+            }
+            BtResult::Failure => {}
+        }
+    }
+    ctx.blackboard
+        .set(Key::QuestHubSpotObjectUsed, Value::Bool(true));
+    ctx.interface.stop_moving();
+    ctx.why("at a quest giver");
+    BtResult::Running
+}
+
+/// At the spot: turn in / accept quests at a giver hub, use its quest object once, fight its mobs,
+/// or wait for them to respawn.
 fn work_spot<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
     now: u64,
@@ -340,10 +430,7 @@ fn work_spot<W: World + 'static>(
         .get_u32(Key::QuestHubSpotKillGoal)
         .unwrap_or(0);
     if goal == 0 {
-        // A quest giver's hub: stand a moment.
-        ctx.interface.stop_moving();
-        ctx.why("at a quest giver");
-        return BtResult::Running;
+        return work_giver_spot(ctx);
     }
     if entry < 0
         && ctx.blackboard.get_bool(Key::QuestHubSpotObjectUsed) != Some(true)
@@ -1010,5 +1097,69 @@ mod tests {
         ctx.blackboard
             .set(Key::BotPurpose, Value::U32(Purpose::QuestHub.as_u32()));
         assert_eq!(tree.tick(&mut ctx), BtResult::Running);
+    }
+
+    #[test]
+    fn at_a_quest_giver_spot_the_bot_accepts_available_quests() {
+        const GIVER: u64 = 0xF130_0000_0000_04F2;
+        let mut owned = owned(Vec::new());
+        owned.time_ms = 20_000;
+        owned.interface.with_state(|s| {
+            s.units.insert(GIVER, mob(1266, at(3.0, 0.0), 15));
+            s.nearby_npcs.push(GIVER);
+            s.available_quest_npcs.insert(GIVER);
+        });
+        let bb = &mut owned.blackboard;
+        bb.set(Key::QuestHubSpot, Value::Vec3(3.0, 0.0, 0.0));
+        bb.set(Key::QuestHubSpotQuestId, Value::U32(312));
+        bb.set(Key::QuestHubSpotRole, Value::U32(QUEST_SPOT_ROLE_PICKUP));
+        bb.set(Key::QuestHubSpotKillGoal, Value::U32(0));
+        bb.set(Key::QuestHubSpotSinceMs, Value::U64(19_000));
+        // First tick starts the NPC interaction dwell; second tick after dwell accepts the quest.
+        assert_eq!(tick(&mut owned), BtResult::Running);
+        owned.time_ms = 22_000;
+        assert_eq!(tick(&mut owned), BtResult::Running);
+        assert!(
+            owned
+                .interface
+                .events()
+                .iter()
+                .any(|ev| matches!(ev, MockEvent::AcceptAllQuests { npc } if *npc == GIVER)),
+            "bot must accept available quests at a quest giver instead of walking away: {:?}",
+            owned.interface.events()
+        );
+    }
+
+    #[test]
+    fn completed_quest_prioritizes_turn_in_spot_and_records_quest_id() {
+        let mut turnin = dest(0, TravelPurpose::QUEST_TAKER, 250.0, 0.0);
+        turnin.quest_id = 312;
+        let mut obj = dest(
+            OBJECTIVE_ENTRY.cast_signed(),
+            TravelPurpose::QUEST_OBJECTIVE1,
+            150.0,
+            0.0,
+        );
+        obj.quest_id = 999;
+        let mut owned = owned(vec![obj, turnin]);
+        owned.interface.with_state(|s| {
+            s.quest_log.push(playerbot_world::BotQuestInfo {
+                quest_id: 312,
+                complete: true,
+            });
+        });
+        assert_eq!(tick(&mut owned), BtResult::Running);
+        assert_eq!(
+            owned.blackboard.get_vec3(Key::QuestHubSpot),
+            Some((250.0, 0.0, 0.0))
+        );
+        assert_eq!(
+            owned.blackboard.get_u32(Key::QuestHubSpotQuestId),
+            Some(312)
+        );
+        assert_eq!(
+            owned.blackboard.get_u32(Key::QuestHubSpotRole),
+            Some(QUEST_SPOT_ROLE_TURNIN)
+        );
     }
 }

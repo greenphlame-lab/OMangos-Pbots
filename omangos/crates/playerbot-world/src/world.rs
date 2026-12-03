@@ -2280,6 +2280,19 @@ pub trait World: Send {
         None
     }
 
+    /// Returns `true` when the bot has a discovered flight-path route from its nearest taxi node
+    /// to a different taxi node closer to `(dest_map, x, y, z)`.
+    fn has_taxi_route_to(&self, _dest_map: u32, _x: f32, _y: f32, _z: f32) -> bool {
+        false
+    }
+
+    /// Drive the bot across a capital-city elevator (Undercity / Thunder Bluff) toward
+    /// `(x, y, z)` on this map. Returns `(state, landing)`: `0` = not needed, `1` = disembarked,
+    /// `2` = riding, `3` = waiting at landing, `4` = walk to `Some(landing)`.
+    fn city_elevator_travel(&mut self, _x: f32, _y: f32, _z: f32) -> (u8, Option<BotPosition>) {
+        (0, None)
+    }
+
     /// Take a flight from the flight master the bot is standing at toward the
     /// destination (nearest node to it), computing the multi-hop route.
     /// Returns false if not at a flight master, unreachable by flight, or the

@@ -8,7 +8,7 @@
 //! re-validated on apply (see `DEGRADED` in the generator; P5 restores real resident LoS).
 #![expect(missing_docs, clippy::doc_markdown, clippy::too_many_lines)]
 
-use super::{CrossFinal, CrossStep, Entity, MapData, ObjectGuid};
+use super::{CityElevatorStep, CrossFinal, CrossStep, Entity, MapData, ObjectGuid};
 #[cfg_attr(not(test), expect(clippy::wildcard_imports))]
 use crate::bot_host::*;
 
@@ -608,6 +608,12 @@ pub enum BotIntent {
     BotCrossContinentTravel {
         guid: u64,
         dest_map: u32,
+    },
+    BotCityElevatorTravel {
+        guid: u64,
+        x: f32,
+        y: f32,
+        z: f32,
     },
     BotUseItem {
         caster: u64,
@@ -2032,6 +2038,33 @@ impl MapAccess for DecideAccess<'_> {
         self.intents.push(BotIntent::BotUpdateFishing { guid });
         0
     }
+    fn bot_has_taxi_route_to(&self, guid: u64, dest_map: u32, x: f32, y: f32, z: f32) -> bool {
+        self.md.bot_has_taxi_route_to(guid, dest_map, x, y, z)
+    }
+    fn bot_city_elevator_travel(
+        &mut self,
+        guid: u64,
+        x: f32,
+        y: f32,
+        z: f32,
+    ) -> (u8, Option<(f32, f32, f32)>) {
+        match self.md.city_elevator_step(guid, x, y, z) {
+            CityElevatorStep::NotNeeded => (0, None),
+            CityElevatorStep::Disembark { .. } => {
+                self.intents
+                    .push(BotIntent::BotCityElevatorTravel { guid, x, y, z });
+                (1, None)
+            }
+            CityElevatorStep::Board { .. } => {
+                self.intents
+                    .push(BotIntent::BotCityElevatorTravel { guid, x, y, z });
+                (2, None)
+            }
+            CityElevatorStep::Riding => (2, None),
+            CityElevatorStep::Waiting => (3, None),
+            CityElevatorStep::WalkTo { landing } => (4, Some(landing)),
+        }
+    }
     fn bot_take_taxi_toward(&mut self, guid: u64, dest_map: u32, x: f32, y: f32, z: f32) -> bool {
         // A QUERY, not fire-and-forget: the BT needs to know THIS tick whether a taxi is actually
         // boardable (flight master in reach + a known route to the dest node), so a wilderness bot
@@ -3185,6 +3218,9 @@ pub fn apply_bot_intent(map: &mut dyn MapAccess, intent: BotIntent) {
         }
         BotIntent::BotCrossContinentTravel { guid, dest_map } => {
             map.bot_cross_continent_travel(guid, dest_map);
+        }
+        BotIntent::BotCityElevatorTravel { guid, x, y, z } => {
+            map.bot_city_elevator_travel(guid, x, y, z);
         }
         BotIntent::BotUseItem {
             caster,

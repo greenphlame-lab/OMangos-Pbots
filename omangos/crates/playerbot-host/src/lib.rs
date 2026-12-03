@@ -1089,6 +1089,63 @@ impl MapBotHost {
     }
 }
 
+/// Extract `(quest_id, quest_action, phase_label)` from a self-bot's blackboard for the
+/// `SilvermoonBrain` status panel (`1` = picking up, `2` = turning in, `3` = working objective).
+fn self_bot_quest_phase(
+    bb: &playerbot::engine::blackboard::Blackboard,
+    purpose: playerbot::bot::purpose::Purpose,
+) -> (Option<u32>, u8, String) {
+    use playerbot::engine::blackboard::{Key, QUEST_SPOT_ROLE_PICKUP, QUEST_SPOT_ROLE_TURNIN};
+    let turnin_try = bb.get_u32(Key::TurnInTryQ).filter(|&q| q != 0);
+    let hub_quest = bb.get_u32(Key::QuestHubSpotQuestId).filter(|&q| q != 0);
+    let hub_role = bb.get_u32(Key::QuestHubSpotRole).unwrap_or(0);
+    let arrived = bb.get_u64(Key::QuestHubSpotSinceMs).is_some();
+    let kills = bb.get_u32(Key::QuestHubSpotKills).unwrap_or(0);
+    let kill_goal = bb.get_u32(Key::QuestHubSpotKillGoal).unwrap_or(0);
+
+    let (quest_id, quest_action) = if let Some(qid) = turnin_try {
+        (Some(qid), 2)
+    } else if purpose == playerbot::bot::purpose::Purpose::QuestHub
+        && let Some(qid) = hub_quest
+    {
+        let action = match hub_role {
+            QUEST_SPOT_ROLE_PICKUP => 1,
+            QUEST_SPOT_ROLE_TURNIN => 2,
+            _ => 3,
+        };
+        (Some(qid), action)
+    } else {
+        (None, 0)
+    };
+    let phase = match quest_action {
+        1 => {
+            if arrived {
+                "Talking to quest giver".to_owned()
+            } else {
+                "Heading to quest giver".to_owned()
+            }
+        }
+        2 => {
+            if arrived || turnin_try.is_some() {
+                "Talking to quest giver".to_owned()
+            } else {
+                "Heading to turn in".to_owned()
+            }
+        }
+        3 => {
+            if !arrived {
+                "Heading to quest area".to_owned()
+            } else if kill_goal > 0 {
+                format!("Working objective ({kills}/{kill_goal})")
+            } else {
+                "Working objective".to_owned()
+            }
+        }
+        _ => String::new(),
+    };
+    (quest_id, quest_action, phase)
+}
+
 impl BotHost for MapBotHost {
     #[expect(
         clippy::too_many_lines,
@@ -1390,29 +1447,40 @@ impl BotHost for MapBotHost {
                 playerbot::bot::purpose::Purpose::Town => "Visiting town",
             },
         };
+        let (quest_id, quest_action, quest_phase) =
+            self_bot_quest_phase(&state.blackboard, state.purpose);
         #[cfg(feature = "bot-debug")]
-        let (target, raw_line) = {
+        let raw_line = {
             let summary = playerbot::bot::inspect::summary(state, self.map_id, self.instance_id);
-            let cleaned = summary
+            let stripped = summary
                 .why
                 .strip_prefix("On its own: ")
-                .unwrap_or(&summary.why)
-                .to_owned();
-            // Capitalize first letter so the status bar reads cleanly.
+                .unwrap_or(&summary.why);
+            // Strip raw internal movement coordinates (" — moving: idle to (-5835, -183) ...")
+            // so the player-facing panel stays readable.
+            let cleaned = stripped.split(" — moving:").next().unwrap_or(stripped);
             let mut chars = cleaned.chars();
-            let nice = match chars.next() {
+            match chars.next() {
                 Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
                 None => goal.to_owned(),
-            };
-            (String::new(), nice)
+            }
         };
         #[cfg(not(feature = "bot-debug"))]
-        let (target, raw_line) = (String::new(), goal.to_owned());
+        let raw_line = goal.to_owned();
+        let reason = if quest_id.is_some()
+            && state.active_fsm == playerbot::engine::macro_fsm::ActiveFsm::World
+        {
+            quest_phase
+        } else {
+            String::new()
+        };
         Some(world_core::bot_host::SelfBotBrainStatus {
             goal: sanitize(goal),
-            target: sanitize(&target),
-            reason: String::new(),
+            target: String::new(),
+            reason: sanitize(&reason),
             line: sanitize(&raw_line),
+            quest_id,
+            quest_action,
         })
     }
 

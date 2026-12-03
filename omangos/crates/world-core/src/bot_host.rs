@@ -1327,6 +1327,22 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// out waiting, `0` not fishing. upstream: the `GAMEOBJECT_TYPE_FISHINGNODE` use.
     fn bot_update_fishing(&mut self, guid: u64) -> u32;
 
+    /// Returns `true` when the bot has a discovered flight-path route from its nearest taxi node
+    /// to a different taxi node closer to `(dest_map, x, y, z)`.
+    fn bot_has_taxi_route_to(&self, guid: u64, dest_map: u32, x: f32, y: f32, z: f32) -> bool;
+
+    /// Drive a bot across a capital-city elevator (Undercity Undervators / Thunder Bluff Mesa
+    /// Elevators) toward `(x, y, z)` on this map. Returns `(state, landing)`: `0` = not needed,
+    /// `1` = disembarked on target floor, `2` = riding elevator, `3` = waiting at landing for lift,
+    /// `4` = walk to `Some(landing)` first.
+    fn bot_city_elevator_travel(
+        &mut self,
+        guid: u64,
+        x: f32,
+        y: f32,
+        z: f32,
+    ) -> (u8, Option<(f32, f32, f32)>);
+
     /// Boards the bot on a taxi flight toward `(dest_map, x, y, z)`: needs a flight master in reach,
     /// and routes the cheapest chain of nodes the bot has discovered. Returns whether a flight
     /// started. upstream: `Player::ActivateTaxiPathTo`.
@@ -2421,6 +2437,10 @@ pub struct SelfBotBrainStatus {
     pub reason: String,
     /// Primary human-readable status line shown in the panel.
     pub line: String,
+    /// Active quest ID being worked on, picked up, or turned in (resolved to title on the map).
+    pub quest_id: Option<u32>,
+    /// Quest action: `0` = none, `1` = picking up, `2` = turning in, `3` = working objective.
+    pub quest_action: u8,
 }
 
 /// One user-configured combat rotation entry saved via `.bot pol rot`.

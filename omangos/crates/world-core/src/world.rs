@@ -102,7 +102,7 @@ pub use bot_pull_ops::LiveMapAccess;
 pub use bot_status::{
     BotIntentFeedback, BotStatusKind, CastOutcome, DeferredBotStatus, apply_bot_intent_capturing,
 };
-pub(crate) use map_data_reads::{CrossFinal, CrossStep};
+pub(crate) use map_data_reads::{CityElevatorStep, CrossFinal, CrossStep};
 #[cfg(test)]
 mod area_sweep_filter_tests;
 mod bug_report_row;
@@ -95596,10 +95596,28 @@ impl MapState {
             return;
         };
         let payload = match host.self_bot_brain_status(player.raw()) {
-            Some(st) => format!(
-                "{};1;{};{};{};{};0;;0;{}",
-                p.name, p.level, st.goal, st.target, st.reason, st.line
-            ),
+            Some(mut st) => {
+                if let Some(qid) = st.quest_id
+                    && let Some(quest) = self.sim.quest_store.get(qid)
+                {
+                    let title = quest.title.replace(';', ",");
+                    let quest_line = match st.quest_action {
+                        1 => format!("Picking up: {title}"),
+                        2 => format!("Turning in: {title}"),
+                        _ => format!("Questing: {title}"),
+                    };
+                    if st.goal == "Fighting" || st.line.starts_with("Resting") {
+                        st.reason = quest_line;
+                    } else {
+                        st.target = title;
+                        st.line = quest_line;
+                    }
+                }
+                format!(
+                    "{};1;{};{};{};{};0;;0;{}",
+                    p.name, p.level, st.goal, st.target, st.reason, st.line
+                )
+            }
             None => format!("{};0;{};;;;0;;0;", p.name, p.level),
         };
         let now = Instant::now();

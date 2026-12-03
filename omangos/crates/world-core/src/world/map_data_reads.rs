@@ -29,6 +29,84 @@ pub(crate) enum CrossStep {
     },
 }
 
+/// One step of riding a capital-city elevator (Undercity Undervators, Thunder Bluff Mesa
+/// Elevators) between floors so bots can walk to nearby outdoor zones (Tirisfal Glades, Mulgore)
+/// without stalling on elevator shafts.
+pub(crate) enum CityElevatorStep {
+    /// Bot is not crossing a city elevator barrier — normal walking/taxi applies (state 0).
+    NotNeeded,
+    /// Bot is riding an elevator that has reached the target floor — step off onto `exit` (state 1).
+    Disembark { exit: (f32, f32, f32) },
+    /// Bot is at the boarding landing and an elevator car is aligned at this floor — board it
+    /// (state 2).
+    Board {
+        elevator: ObjectGuid,
+        platform: (f32, f32, f32),
+    },
+    /// Bot is already riding an elevator still in transit — stay aboard (state 2).
+    Riding,
+    /// Bot is at the boarding landing waiting for an elevator car to reach this floor (state 3).
+    Waiting,
+    /// Bot needs to walk to the elevator boarding landing first (state 4).
+    WalkTo { landing: (f32, f32, f32) },
+}
+
+/// Static geometry of one capital elevator shaft's walkable top/bottom landings.
+struct CityElevatorShaft {
+    map_id: u32,
+    entry: u32,
+    low_landing: (f32, f32, f32),
+    high_landing: (f32, f32, f32),
+}
+
+const CITY_ELEVATOR_SHAFTS: &[CityElevatorShaft] = &[
+    // Undercity Undervators (map 0): lower Trade Quarter doors <-> upper Ruins of Lordaeron lobby.
+    CityElevatorShaft {
+        map_id: 0,
+        entry: 20_649,
+        low_landing: (1596.2, 306.5, -40.7),
+        high_landing: (1596.0, 277.5, 55.4),
+    },
+    CityElevatorShaft {
+        map_id: 0,
+        entry: 20_655,
+        low_landing: (1529.5, 240.8, -40.8),
+        high_landing: (1558.0, 240.7, 55.4),
+    },
+    CityElevatorShaft {
+        map_id: 0,
+        entry: 20_652,
+        low_landing: (1595.2, 174.5, -40.8),
+        high_landing: (1595.4, 202.5, 55.4),
+    },
+    // Thunder Bluff West Lift (map 1): two alternating Mesa Elevators sharing top/bottom landings.
+    CityElevatorShaft {
+        map_id: 1,
+        entry: 4_170,
+        low_landing: (-1300.3, 173.3, 68.6),
+        high_landing: (-1275.0, 179.0, 130.5),
+    },
+    CityElevatorShaft {
+        map_id: 1,
+        entry: 4_171,
+        low_landing: (-1300.3, 173.3, 68.6),
+        high_landing: (-1275.0, 179.0, 130.5),
+    },
+    // Thunder Bluff South Lift (map 1): two alternating Mesa Elevators sharing top/bottom landings.
+    CityElevatorShaft {
+        map_id: 1,
+        entry: 47_296,
+        low_landing: (-1016.0, -39.0, 69.0),
+        high_landing: (-1052.0, -34.0, 140.5),
+    },
+    CityElevatorShaft {
+        map_id: 1,
+        entry: 47_297,
+        low_landing: (-1016.0, -39.0, 69.0),
+        high_landing: (-1052.0, -34.0, 140.5),
+    },
+];
+
 /// What a unit is when nothing is morphing it: the model it reverts to, the size that model renders
 /// at, and the race the shapeshift-form table is keyed by.
 ///
@@ -3436,6 +3514,216 @@ impl MapData {
         let route = taxi_route(&self.dbc, &taximask, start, dest)?;
         // A route of one node means the bot is already at (or has no known flight to) the dest node.
         (route.len() >= 2).then_some((master, route))
+    }
+    /// Read-only "does this bot have a discovered flight-path route from its nearest taxi node to a
+    /// *different* taxi node that gets it closer to `(dest_map, x, y, z)`?" Used by `tick_take_taxi`
+    /// when straight-line distance is under 1,500 yd but walking is blocked (e.g. Undercity →
+    /// Silverpine/Hillsbrad, Ironforge → Wetlands, Thunder Bluff → Barrens/Stonetalon).
+    pub(crate) fn bot_has_taxi_route_to(
+        &self,
+        guid: u64,
+        dest_map: u32,
+        x: f32,
+        y: f32,
+        z: f32,
+    ) -> bool {
+        if dest_map != self.map_id {
+            return false;
+        }
+        let bot = ObjectGuid::from_raw(guid);
+        let Some(Entity::Player(player)) = self.map.get(bot) else {
+            return false;
+        };
+        let alliance = is_alliance_race(player.race);
+        let taximask = *player.taximask;
+        let origin = player.position;
+        let Some(start) = nearest_taxi_node(
+            &self.dbc,
+            alliance,
+            self.map_id,
+            origin.x,
+            origin.y,
+            origin.z,
+        ) else {
+            return false;
+        };
+        let Some(dest) = nearest_taxi_node(&self.dbc, alliance, dest_map, x, y, z) else {
+            return false;
+        };
+        if start == dest {
+            return false;
+        }
+        let Some(route) = taxi_route(&self.dbc, &taximask, start, dest) else {
+            return false;
+        };
+        if route.len() < 2 {
+            return false;
+        }
+        // Only fly if the destination flight node actually lands closer to the goal than where we
+        // already stand (avoids flying away from a nearby zone like Tirisfal or Mulgore).
+        let Some((_, dx, dy, _)) = self.dbc.taxi_node_position(dest) else {
+            return false;
+        };
+        let cur_dist_sq = (origin.x - x).powi(2) + (origin.y - y).powi(2);
+        let node_dist_sq = (dx - x).powi(2) + (dy - y).powi(2);
+        node_dist_sq < cur_dist_sq
+    }
+    /// Compute the live `(min_z, max_z)` floor elevations of an elevator gameobject from its
+    /// `TransportAnimation.dbc` keyframes, falling back to the shaft table's landing heights.
+    fn elevator_z_bounds(&self, elev_guid: ObjectGuid, shaft: &CityElevatorShaft) -> (f32, f32) {
+        let Some(Entity::GameObject(object)) = self.map.get(elev_guid) else {
+            return (shaft.low_landing.2, shaft.high_landing.2);
+        };
+        let Some(path) = self.dbc.transport_animation(object.entry) else {
+            return (shaft.low_landing.2, shaft.high_landing.2);
+        };
+        let stationary = self
+            .transport
+            .elevator_spawns
+            .get(&elev_guid)
+            .copied()
+            .unwrap_or((object.position.x, object.position.y, object.position.z));
+        let mut min_z = f32::INFINITY;
+        let mut max_z = f32::NEG_INFINITY;
+        for &t in path.nodes.keys() {
+            if let Some(at) = transports::elevator_position(path, t, object.rotation, stationary) {
+                min_z = min_z.min(at.z);
+                max_z = max_z.max(at.z);
+            }
+        }
+        if min_z.is_finite() && max_z.is_finite() && max_z > min_z + 5.0 {
+            (min_z, max_z)
+        } else {
+            (shaft.low_landing.2, shaft.high_landing.2)
+        }
+    }
+    /// Read-only step of riding a capital city elevator (Undercity / Thunder Bluff) toward
+    /// `(dx, dy, dz)` on this map. Shared between the map thread and parallel decide workers.
+    pub(crate) fn city_elevator_step(
+        &self,
+        guid: u64,
+        dx: f32,
+        dy: f32,
+        dz: f32,
+    ) -> CityElevatorStep {
+        const FLOOR_TOL: f32 = 4.5;
+        const BOARD_RADIUS_SQ: f32 = 12.0 * 12.0;
+
+        let bot = ObjectGuid::from_raw(guid);
+        let Some(Entity::Player(player)) = self.map.get(bot) else {
+            return CityElevatorStep::NotNeeded;
+        };
+        let pos = player.position;
+
+        // 1. Already riding an elevator — disembark as soon as it reaches the floor closest to `dz`.
+        if let Some(ride) = self.transport.elevator_riders.get(&bot) {
+            let Some(Entity::GameObject(object)) = self.map.get(ride.elevator) else {
+                return CityElevatorStep::Disembark {
+                    exit: (pos.x, pos.y, pos.z),
+                };
+            };
+            let Some(shaft) = CITY_ELEVATOR_SHAFTS
+                .iter()
+                .find(|s| s.map_id == self.map_id && s.entry == object.entry)
+            else {
+                return CityElevatorStep::NotNeeded;
+            };
+            let (min_z, max_z) = self.elevator_z_bounds(ride.elevator, shaft);
+            let split_z = f32::midpoint(min_z, max_z);
+            let going_up = dz >= split_z;
+            let (target_z, exit) = if going_up {
+                (max_z, shaft.high_landing)
+            } else {
+                (min_z, shaft.low_landing)
+            };
+            if (object.position.z - target_z).abs() <= FLOOR_TOL {
+                return CityElevatorStep::Disembark { exit };
+            }
+            return CityElevatorStep::Riding;
+        }
+
+        // 2. Determine whether the bot is crossing the Undercity or Thunder Bluff elevation barrier.
+        let going_up = match self.map_id {
+            0 => {
+                // Undercity: underground Trade Quarter (z < 10) <-> surface Ruins / Tirisfal (z >= 25).
+                let dist_uc = (pos.x - 1595.0).hypot(pos.y - 240.0);
+                let dest_dist_uc = (dx - 1595.0).hypot(dy - 240.0);
+                if pos.z < 10.0 && dist_uc <= 450.0 && (dz >= 25.0 || dest_dist_uc > 450.0) {
+                    true
+                } else if pos.z >= 25.0 && dist_uc <= 600.0 && dz < 10.0 && dest_dist_uc <= 450.0 {
+                    false
+                } else {
+                    return CityElevatorStep::NotNeeded;
+                }
+            }
+            1 => {
+                // Thunder Bluff: mesa top (z >= 100) <-> Mulgore ground (z < 90).
+                let dist_tb = (pos.x - (-1200.0)).hypot(pos.y - 50.0);
+                let dest_dist_tb = (dx - (-1200.0)).hypot(dy - 50.0);
+                if pos.z >= 100.0 && dist_tb <= 500.0 && (dz < 90.0 || dest_dist_tb > 550.0) {
+                    false
+                } else if pos.z < 90.0 && dist_tb <= 700.0 && dz >= 100.0 && dest_dist_tb <= 450.0 {
+                    true
+                } else {
+                    return CityElevatorStep::NotNeeded;
+                }
+            }
+            _ => return CityElevatorStep::NotNeeded,
+        };
+
+        // 3. Pick the closest elevator landing on our current floor.
+        let best_landing = CITY_ELEVATOR_SHAFTS
+            .iter()
+            .filter(|s| s.map_id == self.map_id)
+            .map(|s| {
+                let landing = if going_up {
+                    s.low_landing
+                } else {
+                    s.high_landing
+                };
+                let d_sq = (pos.x - landing.0).powi(2) + (pos.y - landing.1).powi(2);
+                (d_sq, landing)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((dist_sq, landing)) = best_landing else {
+            return CityElevatorStep::NotNeeded;
+        };
+        if dist_sq > BOARD_RADIUS_SQ {
+            return CityElevatorStep::WalkTo { landing };
+        }
+
+        // 4. At the landing: check every live elevator car serving this landing (Thunder Bluff has
+        //    paired alternating cars sharing the same landing — board whichever reaches us first).
+        for elev_guid in self.map.elevators() {
+            let Some(Entity::GameObject(object)) = self.map.get(elev_guid) else {
+                continue;
+            };
+            let Some(shaft) = CITY_ELEVATOR_SHAFTS.iter().find(|s| {
+                s.map_id == self.map_id && s.entry == object.entry && {
+                    let sl = if going_up {
+                        s.low_landing
+                    } else {
+                        s.high_landing
+                    };
+                    (sl.0 - landing.0).hypot(sl.1 - landing.1) < 2.0
+                }
+            }) else {
+                continue;
+            };
+            let (min_z, max_z) = self.elevator_z_bounds(elev_guid, shaft);
+            let board_z = if going_up { min_z } else { max_z };
+            if (object.position.z - board_z).abs() <= FLOOR_TOL {
+                return CityElevatorStep::Board {
+                    elevator: elev_guid,
+                    platform: (
+                        object.position.x,
+                        object.position.y,
+                        object.position.z + 0.5,
+                    ),
+                };
+            }
+        }
+        CityElevatorStep::Waiting
     }
     pub(crate) fn bot_item_max_stack(&self, item_id: u32) -> u32 {
         self.loot_state
