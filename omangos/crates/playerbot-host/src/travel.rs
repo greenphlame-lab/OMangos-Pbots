@@ -122,6 +122,10 @@ const ZONE_LEVEL_CELL: f32 = 200.0;
 /// it belongs to (for a quest-relation destination), and the creature's mid-level (for a grind/boss
 /// destination — `0` for services, quests and gather nodes, which carry no level gate).
 #[derive(Debug, Clone, Copy, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent per-faction hostility/friendliness flags precomputed from FactionTemplate.dbc"
+)]
 struct TravelEntry {
     purpose: u32,
     entry: i32,
@@ -132,9 +136,15 @@ struct TravelEntry {
     required_skill: u16,
     /// Whether this destination's NPC faction is HOSTILE to an Alliance / a Horde bot (guards would
     /// attack). Precomputed from `creature_template.faction` via `FactionTemplate.dbc` at build.
-    /// Only consulted for [`SERVICE_MASK`] purposes; `false` for grind/quest/gather (never gated).
+    /// Consulted for [`SERVICE_MASK`] purposes.
     hostile_alliance: bool,
     hostile_horde: bool,
+    /// Whether this destination's NPC faction is FRIENDLY to an Alliance / a Horde bot (cannot be
+    /// attacked). Precomputed from `creature_template.faction` via `FactionTemplate.dbc` at build.
+    /// Consulted for `GRIND | BOSS` queries so friendly city/town NPCs (e.g. Lord Gregor Lescovar,
+    /// Rob Bridenbecker, Gnomeregan Evacuees) are never returned as grind targets for their own side.
+    friendly_alliance: bool,
+    friendly_horde: bool,
     /// The representative level of the grind mobs SURROUNDING a service destination (median of the
     /// mobs in its grid neighbourhood) — the "how dangerous is this zone" gate. `0` when no grind
     /// mobs are nearby (a safe hub / deep in a city) → ungated. Only set for [`SERVICE_MASK`] dests.
@@ -373,6 +383,21 @@ impl TravelIndex {
                         return false;
                     }
                 }
+                // Grind/boss gate: never route a bot to "grind" a creature that is FRIENDLY to its
+                // own side (e.g. Stormwind nobles, Gnomeregan Evacuees, friendly holiday NPCs).
+                // Neutral beasts/mobs are `!friendly_*` and remain valid grind targets.
+                if purpose_flags & (purpose::GRIND | purpose::BOSS) != 0
+                    && entry.purpose & (purpose::GRIND | purpose::BOSS) != 0
+                {
+                    let friendly = match bot_team {
+                        0 => entry.friendly_alliance,
+                        1 => entry.friendly_horde,
+                        _ => false,
+                    };
+                    if friendly {
+                        return false;
+                    }
+                }
                 // Service (town) gate: never route a bot to an ENEMY-faction town — its guards would
                 // kill the bot on arrival — nor into a lethally OVER-LEVEL zone for a mere errand.
                 // A bot with every local service gated out falls through to the capital-loiter, which
@@ -579,6 +604,7 @@ struct SpawnRow {
     position_y: f32,
     position_z: f32,
     npcflags: i64,
+    unitflags: i64,
     rank: i16,
     creaturetype: i16,
     lootid: i32,
@@ -646,8 +672,13 @@ fn mid_level(minlevel: i16, maxlevel: i16) -> u8 {
     u8::try_from(i16::midpoint(minlevel, maxlevel).max(0)).unwrap_or(u8::MAX)
 }
 
-/// The non-quest purpose mask of a creature template from its npc flags / rank / loot.
-fn base_purpose(npcflags: u32, rank: i16, creaturetype: i16, lootid: i32) -> u32 {
+/// Unit flags that rule a creature out as a grind/boss destination:
+/// `UNIT_FLAG_NON_ATTACKABLE` (`0x2`), `UNIT_FLAG_IMMUNE_TO_PLAYER` (`0x100`),
+/// and `UNIT_FLAG_NOT_SELECTABLE` (`0x200_0000`).
+const NON_GRIND_UNIT_FLAGS: u32 = 0x0000_0002 | 0x0000_0100 | 0x0200_0000;
+
+/// The non-quest purpose mask of a creature template from its npc flags / unit flags / rank / loot.
+fn base_purpose(npcflags: u32, unitflags: u32, rank: i16, creaturetype: i16, lootid: i32) -> u32 {
     let mut mask = 0;
     if npcflags & npcflag::VENDOR != 0 {
         mask |= purpose::VENDOR;
@@ -676,9 +707,15 @@ fn base_purpose(npcflags: u32, rank: i16, creaturetype: i16, lootid: i32) -> u32
     if npcflags & npcflag::FLIGHTMASTER != 0 {
         mask |= purpose::FLIGHT;
     }
-    // A lootable, non-critter, non-service creature is a grind/kill target — boss when it's elite or
-    // higher rank, an ordinary grind mob otherwise. upstream: the `Grind`/`Boss` destination split.
-    if creaturetype != CREATURE_TYPE_CRITTER && lootid != 0 {
+    // A lootable, non-critter, attackable creature with NO service/gossip/questgiver npcflags is a
+    // grind/kill target — boss when it's elite or higher rank, an ordinary grind mob otherwise.
+    // Skipping `npcflags != 0` and non-attackable unitflags prevents friendly quest givers and
+    // town NPCs with loot tables (e.g. Regthar Deathgate) from polluting grind destinations.
+    if npcflags == 0
+        && unitflags & NON_GRIND_UNIT_FLAGS == 0
+        && creaturetype != CREATURE_TYPE_CRITTER
+        && lootid != 0
+    {
         mask |= if rank > 0 {
             purpose::BOSS
         } else {
@@ -750,7 +787,7 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
         "SELECT c.id, c.map, \
                 c.position_x::real AS position_x, c.position_y::real AS position_y, \
                 c.position_z::real AS position_z, \
-                t.npcflags, t.rank, t.creaturetype, t.lootid, t.minlevel, t.maxlevel, \
+                t.npcflags, t.unitflags, t.rank, t.creaturetype, t.lootid, t.minlevel, t.maxlevel, \
                 t.faction::int AS faction \
          FROM vanilla.creature c JOIN vanilla.creature_template t ON c.id = t.entry",
     )
@@ -796,10 +833,25 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
     for spawn in spawns {
         let map = u32::try_from(spawn.map).unwrap_or(0);
         let npcflags = u32::try_from(spawn.npcflags).unwrap_or(0);
+        let unitflags = u32::try_from(spawn.unitflags).unwrap_or(0);
         let bucket = by_map.entry(map).or_default();
         let (x, y, z) = (spawn.position_x, spawn.position_y, spawn.position_z);
 
-        let base = base_purpose(npcflags, spawn.rank, spawn.creaturetype, spawn.lootid);
+        let ft = u32::try_from(spawn.faction).unwrap_or(0);
+        let friendly_alliance = dbc.is_friendly(ft, PLAYER_FT_ALLIANCE);
+        let friendly_horde = dbc.is_friendly(ft, PLAYER_FT_HORDE);
+        let mut base = base_purpose(
+            npcflags,
+            unitflags,
+            spawn.rank,
+            spawn.creaturetype,
+            spawn.lootid,
+        );
+        // Creatures friendly to BOTH factions (e.g. faction 35 holiday/neutral-friendly NPCs) can
+        // never be attacked by anyone — strip `GRIND | BOSS` before indexing or danger-scoring.
+        if friendly_alliance && friendly_horde {
+            base &= !(purpose::GRIND | purpose::BOSS);
+        }
         if base != 0 {
             // Only grind/boss destinations carry a level (the gate target); services are ungated.
             let level = if base & (purpose::GRIND | purpose::BOSS) != 0 {
@@ -807,10 +859,7 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
             } else {
                 0
             };
-            // Faction hostility for a service NPC — an enemy-faction town's guards would kill a bot
-            // that walked up to it, so a bot's service query drops the enemy side's towns. Resolved
-            // once here from the template faction; ignored for non-service purposes.
-            let ft = u32::try_from(spawn.faction).unwrap_or(0);
+            // Faction hostility for a service NPC and friendliness for a grind/boss mob.
             bucket.push(TravelEntry {
                 purpose: base,
                 entry: spawn.id,
@@ -819,6 +868,8 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
                 required_skill: 0,
                 hostile_alliance: dbc.is_hostile(ft, PLAYER_FT_ALLIANCE),
                 hostile_horde: dbc.is_hostile(ft, PLAYER_FT_HORDE),
+                friendly_alliance,
+                friendly_horde,
                 zone_level: 0, // filled by the surrounding-grind pass below
                 quest: None,
                 danger_level: 0,
@@ -2016,5 +2067,50 @@ mod tests {
             0,
         );
         assert_eq!(hits.iter().map(|d| d.entry).collect::<Vec<_>>(), vec![100]);
+    }
+
+    #[test]
+    fn grind_queries_skip_friendly_npcs_and_npcflag_creatures() {
+        // A quest giver or non-attackable NPC with a loot table is never tagged GRIND.
+        assert_eq!(base_purpose(3, 0, 0, 7, 3389) & purpose::GRIND, 0);
+        assert_eq!(
+            base_purpose(0, NON_GRIND_UNIT_FLAGS, 0, 7, 1754) & purpose::GRIND,
+            0
+        );
+        assert_ne!(base_purpose(0, 0, 0, 1, 2408) & purpose::GRIND, 0);
+
+        let mut by_map = HashMap::new();
+        by_map.insert(
+            0,
+            vec![
+                // Friendly Alliance noble (e.g. Lord Gregor Lescovar) right next door.
+                TravelEntry {
+                    purpose: purpose::GRIND,
+                    entry: 1754,
+                    level: 31,
+                    friendly_alliance: true,
+                    x: 10.0,
+                    ..Default::default()
+                },
+                // Real neutral/hostile outdoor mob further away.
+                TravelEntry {
+                    purpose: purpose::GRIND,
+                    entry: 2408,
+                    level: 30,
+                    x: 500.0,
+                    ..Default::default()
+                },
+            ],
+        );
+        let index = TravelIndex {
+            by_map,
+            explore: HashMap::new(),
+        };
+        let alliance_hits = index.find(purpose::GRIND, 0, 0.0, 0.0, 2000.0, 5, 30, 0);
+        assert_eq!(
+            alliance_hits.iter().map(|d| d.entry).collect::<Vec<_>>(),
+            vec![2408],
+            "Alliance bot must skip friendly Alliance NPCs when searching for GRIND spots"
+        );
     }
 }

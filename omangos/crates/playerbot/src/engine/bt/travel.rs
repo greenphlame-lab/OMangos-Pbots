@@ -402,6 +402,10 @@ fn clear_travel_tracking<W: World + 'static>(ctx: &mut TickContext<'_, W>) {
     ctx.blackboard.clear(Key::TravelMinDistSq);
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "single straight-line travel execution and stall-unstuck pass"
+)]
 pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     use crate::engine::blackboard::{Key, Value};
 
@@ -460,10 +464,11 @@ pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
             .set(Key::TravelMinDistSq, Value::F32(dist_sq));
         ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
     } else if dist_sq + 16.0 < prev_min.unwrap_or(f32::MAX) {
-        // Got >4y closer — real progress.
+        // Got >4y closer — real progress, clear any consecutive stall streak.
         ctx.blackboard
             .set(Key::TravelMinDistSq, Value::F32(dist_sq));
         ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+        ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
     } else {
         // No progress this tick. Give up sooner when the bot is already NEAR the dest but can't close
         // the final gap (circling a just-out-of-reach point — the "paces ~25y short of a gather node,
@@ -480,6 +485,17 @@ pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
             blacklist_dest(ctx, dx, dy, now);
             ctx.blackboard.clear(Key::TravelDest);
             clear_travel_tracking(ctx);
+            let streak = ctx
+                .blackboard
+                .get_u32(Key::TravelFailStreak)
+                .unwrap_or(0)
+                .saturating_add(1);
+            ctx.blackboard
+                .set(Key::TravelFailStreak, Value::U32(streak));
+            if streak >= 3 && try_unstuck_off_mesh(ctx, dx, dy, dz) {
+                ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+                return BtResult::Running;
+            }
             if is_self_bot(ctx) {
                 qtrace(
                     ctx,
@@ -487,7 +503,7 @@ pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
                 );
             }
             return ctx.fail_why(format_args!(
-                "no progress to ({dx:.0}, {dy:.0}) for {stalled_ms}ms — blacklisted"
+                "no progress to ({dx:.0}, {dy:.0}) for {stalled_ms}ms — blacklisted (streak {streak})"
             ));
         }
     }
@@ -504,8 +520,9 @@ pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
         ctx.interface.move_to(dx, dy, dz)
     };
     if moved {
-        // Making progress — clear the stuck streak.
-        ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+        // Do NOT clear `TravelFailStreak` here: off-thread decide always records `BotMoveTo` and
+        // returns `true` even when `launch_leg` later finds no route on the map thread. The streak
+        // is cleared only on real >4 yd distance progress or arrival above.
         ctx.why(format_args!(
             "travelling to ({dx:.0}, {dy:.0}), {:.0}y left",
             dist_sq.sqrt()
@@ -544,6 +561,73 @@ pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
     ctx.fail_why(format_args!(
         "no path to ({dx:.0}, {dy:.0}) — blacklisted (streak {streak})"
     ))
+}
+
+/// Rescue an autonomous bot that has stalled with zero movement across 3 consecutive travel
+/// destinations (e.g. trapped underground under a city floor, up on a rooftop, or wedged off-mesh)
+/// by moving it onto known-safe walkable ground when no real player is within render distance.
+fn try_unstuck_off_mesh<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    dx: f32,
+    dy: f32,
+    dz: f32,
+) -> bool {
+    const CAPITAL_RESCUE_RANGE: f32 = 700.0;
+    const TAXI_RESCUE_RANGE: f32 = 1_200.0;
+    const OBSERVE: f32 = crate::login::population::HUMAN_RENDER_KEEPOUT;
+
+    if ctx.in_combat()
+        || is_self_bot(ctx)
+        || ctx.interface.factory_has_real_player_master()
+        || ctx.interface.bot_human_player_nearby(OBSERVE)
+    {
+        return false;
+    }
+    let pos = ctx.self_pos();
+    // 1. Inside or adjacent to a capital city: step back onto the capital's known-safe main street.
+    if let Some((map, sx, sy, sz)) =
+        super::travel_select::nearest_capital_square(pos.map_id, pos.x, pos.y, CAPITAL_RESCUE_RANGE)
+        && !ctx.interface.human_player_near_point(sx, sy, OBSERVE)
+        && ctx.interface.teleport_to(map, sx, sy, sz, 0.0)
+    {
+        tracing::info!(
+            bot = ctx.interface.factory_bot_guid_low(),
+            map,
+            from_x = pos.x,
+            from_y = pos.y,
+            from_z = pos.z,
+            to_x = sx,
+            to_y = sy,
+            to_z = sz,
+            "silvermoon unstuck: rescued stalled city bot to capital street"
+        );
+        return true;
+    }
+    // 2. Outdoors: step to the nearest same-map flight master if within reach (guaranteed on-mesh),
+    //    otherwise nudge toward the target via `teleport_hop_toward` (which ground-snaps on apply).
+    if let Some(fm) = ctx.interface.nearest_taxi_node_pos()
+        && fm.map_id == pos.map_id
+        && (fm.x - pos.x).hypot(fm.y - pos.y) <= TAXI_RESCUE_RANGE
+        && !ctx.interface.human_player_near_point(fm.x, fm.y, OBSERVE)
+        && ctx.interface.teleport_to(fm.map_id, fm.x, fm.y, fm.z, 0.0)
+    {
+        tracing::info!(
+            bot = ctx.interface.factory_bot_guid_low(),
+            map = fm.map_id,
+            from_x = pos.x,
+            from_y = pos.y,
+            from_z = pos.z,
+            to_x = fm.x,
+            to_y = fm.y,
+            to_z = fm.z,
+            "silvermoon unstuck: rescued stalled outdoor bot to nearby flight master"
+        );
+        return true;
+    }
+    matches!(
+        teleport_hop_toward(ctx, dx, dy, dz),
+        BtResult::Running | BtResult::Success
+    )
 }
 
 #[cfg(test)]
@@ -606,5 +690,56 @@ mod tests {
         }
         assert!(dest_blacklisted(&ctx, 100.0, 0.0, now));
         assert!(dest_blacklisted(&ctx, 200.0, 0.0, now));
+    }
+
+    /// An autonomous bot stuck off-mesh in Stormwind that stalls on 3 consecutive destinations
+    /// without moving rescues itself back onto Stormwind's street square when no human is watching.
+    #[test]
+    fn stalled_off_mesh_city_bot_rescues_to_capital_square_after_three_stalls() {
+        use crate::engine::blackboard::{Key, Value};
+        use crate::engine::bt_nodes::BtResult;
+        use playerbot_world::MockEvent;
+
+        let mut owned = TestCtxOwned::new();
+        owned.snap.self_.pos.map_id = 0;
+        owned.snap.self_.pos.x = -8_846.4;
+        owned.snap.self_.pos.y = 490.7;
+        owned.snap.self_.pos.z = 94.0;
+        owned.time_ms = 50_000;
+        owned
+            .blackboard
+            .set(Key::TravelDest, Value::Vec3(-9_300.0, 280.0, 70.0));
+        owned.blackboard.set(Key::TravelDestMap, Value::U32(0));
+        owned
+            .blackboard
+            .set(Key::TravelTrack, Value::Vec2(-9_300.0, 280.0));
+        owned
+            .blackboard
+            .set(Key::TravelMinDistSq, Value::F32(250_000.0));
+        owned
+            .blackboard
+            .set(Key::TravelProgressMs, Value::U64(30_000));
+        owned.blackboard.set(Key::TravelFailStreak, Value::U32(2));
+
+        let mut ctx = owned.ctx();
+        let res = super::tick_travel(&mut ctx);
+        assert_eq!(res, BtResult::Running);
+        assert_eq!(owned.blackboard.get_u32(Key::TravelFailStreak), Some(0));
+        let teleports: Vec<_> = owned
+            .interface
+            .events()
+            .iter()
+            .filter_map(|e| match e {
+                MockEvent::Teleport {
+                    map_id, x, y, z, ..
+                } => Some((*map_id, *x, *y, *z)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            teleports,
+            vec![(0, -8_833.4, 625.0, 94.0)],
+            "third stall near Stormwind must rescue the bot to Stormwind's street square"
+        );
     }
 }

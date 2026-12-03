@@ -1888,6 +1888,11 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
 /// re-picks with the easier level right away.
 /// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonRecoveryTick]`
 fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
+    // Silvermoon no-freebies broken-gear recovery: a bot with at least one completely broken
+    // equipped piece (0 durability) that cannot afford a repair steps down 7 levels to easy
+    // green/grey mobs it can still kill to earn real silver and vendor trash until it can pay for
+    // its own repair.
+    const BROKEN_GEAR_LEVEL_DROP: u8 = 7;
     use crate::engine::blackboard::{Key, Value};
     let now = bot.server_time_ms;
     let money = bot.interface.bot_get_money();
@@ -1910,7 +1915,14 @@ fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
         bot.blackboard.clear(Key::StruggleHearthTryMs);
     }
     death_loop_rescue(bot);
-    match bot.recovery.level_drop(now) {
+    let broke_broken_gear = bot.interface.bot_lowest_item_durability_pct() == 0
+        && !crate::bot::policy::can_repair(&bot.interface, &bot.blackboard, now);
+    let level_drop = bot.recovery.level_drop(now).max(if broke_broken_gear {
+        BROKEN_GEAR_LEVEL_DROP
+    } else {
+        0
+    });
+    match level_drop {
         0 => bot.blackboard.clear(Key::StruggleLevelDrop),
         drop => bot
             .blackboard

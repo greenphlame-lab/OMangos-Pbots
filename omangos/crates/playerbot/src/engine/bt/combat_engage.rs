@@ -51,7 +51,7 @@ pub(crate) fn tick_grind<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> Bt
     // looked within `max_combat_range` and a tight ±3 levels, so a bot that
     // wandered near, but not on top of, mobs never engaged and just kept
     // roaming (the "~30% moving, 0 in combat" symptom).
-    let my_level = ctx.self_level();
+    let my_level = effective_combat_level(ctx);
     // A wild solo bot (design D23) starts a fight only rested — below the pull line it eats, drinks
     // or waits instead of opening a fight it could lose.
     let wild = wild_solo(ctx);
@@ -119,6 +119,17 @@ pub(crate) fn wild_solo<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
     crate::world::wild::is_wild_solo(&*ctx.interface, ctx.master_guid, ctx.bot_handle)
 }
 
+/// The bot's effective target level for grinding/questing: its own level minus any active
+/// `StruggleLevelDrop` (set by death-loop recovery or broke broken-gear recovery), clamped to >= 1.
+pub(crate) fn effective_combat_level<W: World + 'static>(ctx: &TickContext<'_, W>) -> u8 {
+    let drop = ctx
+        .blackboard
+        .get_u32(crate::engine::blackboard::Key::StruggleLevelDrop)
+        .and_then(|d| u8::try_from(d).ok())
+        .unwrap_or(0);
+    ctx.self_level().saturating_sub(drop).max(1)
+}
+
 /// The one grind pick filter every grind site shares: the ordinary grind predicate, and for a wild
 /// solo bot also a safe pull — a green/yellow con at or below its level, a normal mob, not fighting
 /// someone else, and alone (design D23).
@@ -152,7 +163,7 @@ pub(crate) fn grind_mob_underfoot<W: World + 'static>(ctx: &mut TickContext<'_, 
     /// so a dense zone doesn't stall the bot's journey — only a mob genuinely in its path pre-empts.
     const GRIND_UNDERFOOT_RANGE: f32 = 20.0;
 
-    let my_level = ctx.self_level();
+    let my_level = effective_combat_level(ctx);
     let take_elites = can_fight_elite(ctx);
     let wild = wild_solo(ctx);
     let found = ctx.nearby.iter().copied().any(|unit| {

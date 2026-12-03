@@ -1724,7 +1724,7 @@ impl Default for Wild {
             spot_kills_min: 3,
             spot_kills_max: 6,
             spot_max_secs: 300,
-            spot_empty_secs: 45,
+            spot_empty_secs: 12,
             kills_before_town: 25,
             gather_stint_secs: 600,
             town_dwell_secs: 240,

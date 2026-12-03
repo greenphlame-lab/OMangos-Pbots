@@ -68,7 +68,7 @@ pub(crate) use combat_engage::{
     tick_close_to_target, tick_engage_target, tick_grind, tick_heal_interrupt,
     tick_kite_from_target, tick_preheal, tick_pull, tick_use_potion, tick_wait_for_attack,
 };
-pub(crate) use combat_engage::{grind_pick_ok, wild_solo};
+pub(crate) use combat_engage::{effective_combat_level, grind_pick_ok, wild_solo};
 
 mod misc;
 pub(crate) use misc::{

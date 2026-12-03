@@ -1118,9 +1118,6 @@ impl BotHost for MapBotHost {
             .collect();
         priority.sort_unstable();
         let t1 = coarse_slice(&priority, self.priority_cursor, priority.len());
-        if let Some(&last) = t1.last() {
-            self.priority_cursor = last;
-        }
 
         // Tier 2: BEST-EFFORT ROTATION — other Live (or just-hot) bots away from any human, round-robin
         // via `resume_after`, capped at ROTATION_PER_CALL so a large away population sweeps in slices.
@@ -1135,9 +1132,6 @@ impl BotHost for MapBotHost {
             .collect();
         rotation.sort_unstable();
         let t2 = coarse_slice(&rotation, self.resume_after, ROTATION_PER_CALL);
-        if let Some(&last) = t2.last() {
-            self.resume_after = last;
-        }
 
         // Tier 3: COARSE — far-from-any-human bots, slow round-robin, COARSE_PER_CALL per call so the
         // far world keeps creeping forward. Tracked in `coarse_set` so one found hot (it wandered into
@@ -1154,9 +1148,6 @@ impl BotHost for MapBotHost {
             .collect();
         coarse_order.sort_unstable();
         let t3 = coarse_slice(&coarse_order, self.coarse_cursor, coarse_per_call());
-        if let Some(&last) = t3.last() {
-            self.coarse_cursor = last;
-        }
         let coarse_set: HashSet<u64> = t3.iter().copied().collect();
 
         // Tier 0: COMMANDED — a bot holding a queued human command ticks THIS call, whatever its LOD
@@ -1178,8 +1169,8 @@ impl BotHost for MapBotHost {
         let mut seen: HashSet<u64> = HashSet::new();
         for guid in commanded
             .into_iter()
-            .chain(t1)
-            .chain(t2)
+            .chain(t1.iter().copied())
+            .chain(t2.iter().copied())
             .chain(t3.iter().copied())
         {
             if seen.insert(guid) {
@@ -1267,6 +1258,19 @@ impl BotHost for MapBotHost {
             if hot && coarse_set.contains(&guid) {
                 self.live.insert(guid);
             }
+        }
+
+        // Advance each tier's round-robin cursor ONLY to the last bot that actually decided before
+        // the wall-clock deadline, so bots shed by the budget are picked up first on the next tick
+        // instead of being skipped for an entire rotation.
+        if let Some(&last) = t1.iter().rev().find(|g| ticked.contains(g)) {
+            self.priority_cursor = last;
+        }
+        if let Some(&last) = t2.iter().rev().find(|g| ticked.contains(g)) {
+            self.resume_after = last;
+        }
+        if let Some(&last) = t3.iter().rev().find(|g| ticked.contains(g)) {
+            self.coarse_cursor = last;
         }
 
         // Carry forward the hot flag for hot bots the budget didn't reach, so they aren't briefly

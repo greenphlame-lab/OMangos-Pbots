@@ -504,7 +504,7 @@ fn pick_target<W: World + 'static>(
     entry: i32,
     wild: bool,
 ) -> Option<UnitHandle> {
-    let level = ctx.self_level();
+    let level = crate::engine::bt::effective_combat_level(ctx);
     let take_elites = crate::engine::bt::can_fight_elite(ctx);
     let objective = u32::try_from(entry).ok().filter(|&wanted| wanted != 0);
     let r_sq = SPOT_RADIUS * SPOT_RADIUS;

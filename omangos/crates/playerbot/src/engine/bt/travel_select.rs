@@ -28,7 +28,7 @@ use super::{
 fn grind_relocation_suppressed<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
     let take_elites = can_fight_elite(ctx);
     let wild = super::combat_engage::wild_solo(ctx);
-    let level = ctx.self_level();
+    let level = super::combat_engage::effective_combat_level(ctx);
     ctx.nearby
         .iter()
         .any(|&u| super::combat_engage::grind_pick_ok(ctx, u, level, take_elites, wild))
@@ -117,6 +117,10 @@ fn try_select_travel_dest<W: World + 'static>(
     exclude_capitals: bool,
 ) -> bool {
     const ARRIVAL_SKIP_SQ: f32 = 8.0 * 8.0;
+    const SPREAD_MAX: usize = 12;
+    const SPREAD_SEP_SQ: f32 = 120.0 * 120.0;
+    const PATHFIND_CHECK_RANGE_SQ: f32 = 1_200.0 * 1_200.0;
+    const MAX_PATHFIND_CHECKS: usize = 6;
     use crate::engine::blackboard::Key;
     use crate::travel::destination::{TravelDestination, TravelKind, TravelPurpose};
     // IN-TOWN SERVICE futility guard (repair / vendor / trainer).
@@ -236,17 +240,53 @@ fn try_select_travel_dest<W: World + 'static>(
     // level-12 Alliance mage in Elwynn was handed the level-6 Palemane camp in Mulgore, failed to
     // board, and walked the straight line toward it into Burning Steppes, dying to a level-50 drake.
     let allow_cross_map = ctx.interface.factory_has_real_player_master();
-    // Take the nearest dest the bot can actually PATHFIND to — a real `find_path` corridor, not just
-    // line of sight. A grind spot on a disconnected mesh pocket / a ledge is on-mesh but has NO route,
-    // so committing to it strands the bot at the nearest gate (the "grind bot won't leave the city"
-    // case). Skip those. Fall back to the nearest candidate if NONE pathfind (nav data may still be
-    // streaming in, or there's no mesh) so we never regress to "no dest"; then a cross-map dest (only
-    // when `allow_cross_map`, per above).
-    let best = candidates
+    // Spread autonomous `Purpose::Travel` legs across up to 12 distinct camps (>= 120 yd apart)
+    // instead of sending every bot leaving a capital to the exact same nearest mob spawn.
+    let pool: Vec<&playerbot_world::BotTravelDest> = if exclude_capitals && candidates.len() > 1 {
+        let mut diverse: Vec<&playerbot_world::BotTravelDest> = Vec::with_capacity(SPREAD_MAX);
+        for &c in &candidates {
+            let too_close = diverse
+                .iter()
+                .any(|d| (d.x - c.x).powi(2) + (d.y - c.y).powi(2) < SPREAD_SEP_SQ);
+            if !too_close {
+                diverse.push(c);
+                if diverse.len() >= SPREAD_MAX {
+                    break;
+                }
+            }
+        }
+        if diverse.len() > 1 {
+            let seed = ctx.bot_handle.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (now / 300_000);
+            let rot =
+                usize::try_from(seed % u64::try_from(diverse.len()).unwrap_or(1)).unwrap_or(0);
+            diverse.rotate_left(rot);
+            diverse
+        } else {
+            candidates.clone()
+        }
+    } else {
+        candidates.clone()
+    };
+    // Only run the expensive ground `nav_can_pathfind_to` check for near candidates (<= 1,200 yd)
+    // and cap checks per tick. Far destinations (> 1,200 yd) exceed Detour's 4-ADT (~1,500 yd)
+    // ground corridor anyway and are reached via flight master / long-haul hop, so pathfinding
+    // them in the decide phase burned CPU and starved Coarse bots without helping.
+    let mut path_checks = 0usize;
+    let best = pool
         .iter()
         .copied()
-        .find(|d| ctx.interface.nav_can_pathfind_to(d.x, d.y, d.z))
-        .or_else(|| candidates.first().copied())
+        .find(|d| {
+            let dist_sq = (d.x - pos.x).powi(2) + (d.y - pos.y).powi(2);
+            if dist_sq > PATHFIND_CHECK_RANGE_SQ {
+                return true;
+            }
+            if path_checks >= MAX_PATHFIND_CHECKS {
+                return false;
+            }
+            path_checks += 1;
+            ctx.interface.nav_can_pathfind_to(d.x, d.y, d.z)
+        })
+        .or_else(|| pool.first().copied())
         .or_else(|| {
             allow_cross_map
                 .then(|| {
@@ -653,9 +693,9 @@ enum QuestFilter {
     Any,
 }
 
-/// Destinations read for a travel leg to a new questing area: many spawns share one quest, so a
-/// wider read finds the nearest pathable one.
-const TRAVEL_QUERY: u32 = 30;
+/// Destinations read for a travel leg to a new questing area: many spawns share one camp, so a
+/// wider read collects multiple distinct camps/zones to spread bots across.
+const TRAVEL_QUERY: u32 = 80;
 
 /// Whether the bot's purpose is `purpose`.
 fn purpose_is<W: World + 'static>(
@@ -732,14 +772,36 @@ const CAPITALS: &[Capital] = &[
 ];
 
 /// Radius (yards) around each capital square inside which a `Purpose::Travel` leveling leg will
-/// not land, so bots leaving town head out to real outdoor zones instead of in-city NPCs.
-const CAPITAL_EXCLUSION_YARDS: f32 = 380.0;
+/// not land, so bots leaving town head out to real outdoor zones instead of in-city NPCs
+/// (600 yd covers Stormwind Keep at 551 yd and all other capital interiors while keeping nearby
+/// starter villages like Brill and Kharanos at ~750 yd available).
+const CAPITAL_EXCLUSION_YARDS: f32 = 600.0;
 
 fn near_any_capital(map: u32, x: f32, y: f32) -> bool {
     const CAP_SQ: f32 = CAPITAL_EXCLUSION_YARDS * CAPITAL_EXCLUSION_YARDS;
     CAPITALS
         .iter()
         .any(|c| c.map == map && (c.x - x).powi(2) + (c.y - y).powi(2) <= CAP_SQ)
+}
+
+/// Known-safe street plaza coordinates for the nearest capital on `map` within `max_range` yards,
+/// used by automatic off-mesh unstuck to rescue bots marooned underground or on city rooftops.
+pub(crate) fn nearest_capital_square(
+    map: u32,
+    x: f32,
+    y: f32,
+    max_range: f32,
+) -> Option<(u32, f32, f32, f32)> {
+    let max_sq = max_range * max_range;
+    CAPITALS
+        .iter()
+        .filter(|c| c.map == map)
+        .filter_map(|c| {
+            let d_sq = (c.x - x).powi(2) + (c.y - y).powi(2);
+            (d_sq <= max_sq).then_some((d_sq, (c.map, c.x, c.y, c.z)))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, pos)| pos)
 }
 
 /// Resolve the nearest same-continent FRIENDLY capital and set it as the travel destination so a
@@ -1065,12 +1127,12 @@ mod tests {
 
         #[test]
         fn the_travel_purpose_heads_for_a_quest_spot_further_away() {
-            let mut owned = owned(Purpose::Travel, vec![quest_spot(2_000.0)]);
+            let mut owned = owned(Purpose::Travel, vec![quest_spot(-2_000.0)]);
             let mut ctx = owned.ctx();
             assert_eq!(tick_choose_travel_target(&mut ctx), BtResult::Success);
             assert_eq!(
                 owned.blackboard.get_vec3(Key::TravelDest),
-                Some((2_000.0, 0.0, 0.0))
+                Some((-2_000.0, 0.0, 0.0))
             );
             assert_eq!(
                 owned.blackboard.get_bool(Key::TravelLegChosen),
