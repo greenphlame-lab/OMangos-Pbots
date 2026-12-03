@@ -137,3 +137,18 @@ fn a_bot_with_broken_gear_is_rescued_to_the_nearest_repairer() {
         "no money for repairs: the easier area"
     );
 }
+
+/// Full bags are the other pressing town need: the rescue lands the bot at the nearest vendor.
+#[test]
+fn a_bot_with_full_bags_is_rescued_to_the_nearest_vendor() {
+    let mut bot = bot(25);
+    bot.interface.with_state(|s| {
+        s.world_snap.bag_space_pct = 95;
+        s.travel_dests = vec![dest(2_000.0), dest(300.0)];
+    });
+    for t in 0..5 {
+        bot.recovery.note_death(t * 1_000);
+    }
+    death_loop_rescue(&mut bot);
+    assert_eq!(teleports(&bot), vec![(300.0, 0.0)]);
+}
