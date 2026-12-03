@@ -4533,6 +4533,15 @@ async fn write_raw_server(
     // An update body over 100 bytes leaves as SMSG_COMPRESSED_UPDATE_OBJECT, decided where the
     // reference decides it: when the packet is built for the socket.
     // upstream: classic/src/game/Entities/UpdateData.cpp `UpdateData::BuildPacket` (:140-159).
+    if socket_trace_hex() {
+        tracing::info!(
+            dir = "out-raw",
+            opcode = opcode.get(),
+            len = body.len(),
+            hex = %hex_bytes(body),
+            "socket trace"
+        );
+    }
     let compressed = wire::server::update_object::compressed_update_object(opcode, body);
     let (opcode, body) = match &compressed {
         Some((opcode, body)) => (*opcode, body.as_slice()),
@@ -5168,6 +5177,24 @@ fn socket_trace() -> bool {
     *ON.get_or_init(|| {
         std::env::var("OMANGOS_TRACE_SOCKET").is_ok_and(|v| !v.is_empty() && v != "0")
     })
+}
+
+/// Whether the socket trace also logs every outgoing packet's body in hex, before compression
+/// (`OMANGOS_TRACE_SOCKET=hex`): to diff what two characters' clients are sent byte for byte when
+/// one of them crashes and the other doesn't.
+fn socket_trace_hex() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("OMANGOS_TRACE_SOCKET").is_ok_and(|v| v == "hex"))
+}
+
+/// `bytes` as lowercase hex, two digits each.
+fn hex_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
 }
 
 #[cfg(test)]
