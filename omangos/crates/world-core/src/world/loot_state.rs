@@ -452,6 +452,95 @@ pub(crate) fn item_quality_levels(pool: &PgPool, entries: &[i32]) -> HashMap<u32
     .collect()
 }
 
+/// Template metadata used by bot auto-equip upgrade comparisons: item class/subclass (for
+/// class-appropriate armor tier matching), inventory type, quality, item level, armor rating,
+/// and base weapon damage/delay (for weapon DPS).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct EquipItemMeta {
+    pub(crate) class: u8,
+    pub(crate) subclass: u8,
+    pub(crate) inventory_type: u8,
+    pub(crate) quality: u8,
+    pub(crate) item_level: u32,
+    pub(crate) armor: u32,
+    pub(crate) dmg_min1: f32,
+    pub(crate) dmg_max1: f32,
+    pub(crate) delay: u32,
+}
+
+impl EquipItemMeta {
+    /// Weapon base DPS in milli-DPS (e.g. 6.75 DPS → 6750), or `0` for non-weapons.
+    #[must_use]
+    pub(crate) fn weapon_dps_milli(self) -> u64 {
+        /// `ITEM_CLASS_WEAPON`.
+        const ITEM_CLASS_WEAPON: u8 = 2;
+        if self.class != ITEM_CLASS_WEAPON || self.delay == 0 {
+            return 0;
+        }
+        let avg_dmg = f64::from(self.dmg_min1.max(0.0)) + f64::from(self.dmg_max1.max(0.0));
+        let milli = (avg_dmg * 500.0) / f64::from(self.delay);
+        if !milli.is_finite() || milli <= 0.0 {
+            return 0;
+        }
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            milli.round() as u64
+        }
+    }
+}
+
+/// Fetches [`EquipItemMeta`] for each `item_template` entry in one query.
+pub(crate) fn item_equip_metas(pool: &PgPool, entries: &[i32]) -> HashMap<u32, EquipItemMeta> {
+    type Row = (i32, i16, i16, i16, i16, i16, i32, f32, f32, i32);
+    block_on_in_place(async {
+        sqlx::query_as::<_, Row>(
+            "SELECT entry, class, subclass, inventorytype, quality, itemlevel, armor, \
+                    dmg_min1, dmg_max1, delay \
+             FROM vanilla.item_template WHERE entry = ANY($1)",
+        )
+        .bind(entries)
+        .fetch_all(pool)
+        .await
+    })
+    .unwrap_or_else(|err| {
+        tracing::error!(?err, "loading bot item equip metadata");
+        Vec::new()
+    })
+    .into_iter()
+    .filter_map(
+        |(
+            entry,
+            class,
+            subclass,
+            inv_type,
+            quality,
+            item_level,
+            armor,
+            dmg_min1,
+            dmg_max1,
+            delay,
+        )| {
+            u32::try_from(entry).ok().map(|entry| {
+                (
+                    entry,
+                    EquipItemMeta {
+                        class: u8::try_from(class).unwrap_or(0),
+                        subclass: u8::try_from(subclass).unwrap_or(0),
+                        inventory_type: u8::try_from(inv_type).unwrap_or(0),
+                        quality: u8::try_from(quality).unwrap_or(0),
+                        item_level: u32::try_from(item_level).unwrap_or(0),
+                        armor: u32::try_from(armor).unwrap_or(0),
+                        dmg_min1,
+                        dmg_max1,
+                        delay: u32::try_from(delay).unwrap_or(0),
+                    },
+                )
+            })
+        },
+    )
+    .collect()
+}
+
 /// One participant's standing in a group loot roll. upstream: `PlayerRollVote`.
 #[derive(Clone, Copy)]
 pub(crate) struct RollVoteEntry {

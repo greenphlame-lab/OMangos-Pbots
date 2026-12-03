@@ -337,6 +337,9 @@ pub struct BotState<W: World + 'static> {
     /// tank set saves what it now wears as that set, so the next active-duty swap keeps the
     /// upgrade instead of putting the old item back on (design D9).
     pub tank_set_refresh_due: bool,
+    /// Whether the one-shot startup bag-upgrade equip sweep has run yet, so bots that already hold
+    /// unequipped upgrades in their bags equip them on first out-of-combat tick.
+    pub startup_equip_checked: bool,
 
     // ── Behavior-tree trace capture (`bot-debug` builds only) ───────────
     /// When true, the tick captures the BT active-path + `ctx.monitor()` diagnostic lines for the
@@ -449,6 +452,7 @@ impl<W: World + 'static> BotState<W> {
             last_inventory_version: 0,
             last_notice_seq: 0,
             tank_set_refresh_due: false,
+            startup_equip_checked: false,
             #[cfg(feature = "bot-debug")]
             trace_enabled: false,
             #[cfg(feature = "bot-debug")]

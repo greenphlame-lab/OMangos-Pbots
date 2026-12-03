@@ -354,6 +354,9 @@ pub struct MapBotHost {
     /// Per bot: the refusals it told each player, so one is not repeated within the repeat delay.
     /// upstream: `PlayerbotSecurity::whispers`.
     refusals: HashMap<u64, playerbot::commands::security::RefusalMemory>,
+    /// Per player: custom combat rotation saved via `.bot pol rot` (persisted across Auto toggles
+    /// while on this map).
+    custom_rotations: HashMap<u64, Vec<world_core::bot_host::CustomRotationEntry>>,
 }
 
 impl MapBotHost {
@@ -380,6 +383,7 @@ impl MapBotHost {
             next_liveliness_log_ms: 0,
             broker: group_broker::GroupBroker::default(),
             refusals: HashMap::new(),
+            custom_rotations: HashMap::new(),
             coordinator: MapCoordinator::new(),
             awaiting_roster: HashMap::new(),
             shutdown,
@@ -743,15 +747,23 @@ impl MapBotHost {
     /// is re-synced to the player's true class/spec on the first ticked pass (map bound). upstream:
     /// `OnBotLogin(master)` attaches AI without running `PlayerbotFactory::Randomize`.
     fn attach_self_bot(&mut self, guid: u64) {
-        self.bots.insert(
+        let mut state = create_bot(
             guid,
-            create_bot(
-                guid,
-                NativeWorld::new(guid),
-                PlayerClass::Warrior,
-                PlayerSpec::WarriorArms,
-            ),
+            NativeWorld::new(guid),
+            PlayerClass::Warrior,
+            PlayerSpec::WarriorArms,
         );
+        if let Some(entries) = self.custom_rotations.get(&guid) {
+            state.settings.custom_rotation = entries
+                .iter()
+                .map(|rule| playerbot::bot::settings::CustomRotationRule {
+                    spell_id: rule.spell_id,
+                    name: rule.name.clone(),
+                    cond: rule.cond,
+                })
+                .collect();
+        }
+        self.bots.insert(guid, state);
         self.seen_on_map.insert(guid);
         self.self_bots.insert(guid);
     }
@@ -1356,6 +1368,87 @@ impl BotHost for MapBotHost {
             }
             _ => false,
         }
+    }
+
+    fn is_self_bot(&self, guid: u64) -> bool {
+        self.self_bots.contains(&guid)
+    }
+
+    fn self_bot_brain_status(&self, guid: u64) -> Option<world_core::bot_host::SelfBotBrainStatus> {
+        if !self.self_bots.contains(&guid) {
+            return None;
+        }
+        let state = self.bots.get(&guid)?;
+        let sanitize = |s: &str| s.replace(';', ",");
+        let goal = match state.active_fsm {
+            playerbot::engine::macro_fsm::ActiveFsm::Dead => "Dead",
+            playerbot::engine::macro_fsm::ActiveFsm::Combat => "Fighting",
+            playerbot::engine::macro_fsm::ActiveFsm::World => match state.purpose {
+                playerbot::bot::purpose::Purpose::QuestHub => "Questing",
+                playerbot::bot::purpose::Purpose::Gather => "Gathering",
+                playerbot::bot::purpose::Purpose::Travel => "Travelling",
+                playerbot::bot::purpose::Purpose::Town => "Visiting town",
+            },
+        };
+        #[cfg(feature = "bot-debug")]
+        let (target, raw_line) = {
+            let summary = playerbot::bot::inspect::summary(state, self.map_id, self.instance_id);
+            let cleaned = summary
+                .why
+                .strip_prefix("On its own: ")
+                .unwrap_or(&summary.why)
+                .to_owned();
+            // Capitalize first letter so the status bar reads cleanly.
+            let mut chars = cleaned.chars();
+            let nice = match chars.next() {
+                Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+                None => goal.to_owned(),
+            };
+            (String::new(), nice)
+        };
+        #[cfg(not(feature = "bot-debug"))]
+        let (target, raw_line) = (String::new(), goal.to_owned());
+        Some(world_core::bot_host::SelfBotBrainStatus {
+            goal: sanitize(goal),
+            target: sanitize(&target),
+            reason: String::new(),
+            line: sanitize(&raw_line),
+        })
+    }
+
+    fn set_custom_rotation(
+        &mut self,
+        guid: u64,
+        entries: Vec<world_core::bot_host::CustomRotationEntry>,
+        append: bool,
+    ) {
+        let slot = self.custom_rotations.entry(guid).or_default();
+        if append {
+            slot.extend(entries);
+        } else {
+            *slot = entries;
+        }
+        let mapped: Vec<playerbot::bot::settings::CustomRotationRule> = slot
+            .iter()
+            .map(|rule| playerbot::bot::settings::CustomRotationRule {
+                spell_id: rule.spell_id,
+                name: rule.name.clone(),
+                cond: rule.cond,
+            })
+            .collect();
+        if slot.is_empty() {
+            self.custom_rotations.remove(&guid);
+        }
+        if let Some(state) = self.bots.get_mut(&guid) {
+            state.settings.custom_rotation = mapped;
+        }
+    }
+
+    fn custom_rotation(&self, guid: u64) -> Vec<world_core::bot_host::CustomRotationEntry> {
+        self.custom_rotations
+            .get(&guid)
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn run_factory(

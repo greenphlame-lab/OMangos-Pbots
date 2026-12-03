@@ -18,8 +18,9 @@ use super::ok;
 pub(crate) const IDLE_SOCIAL_EMOTES: &[u32] = &[101, 17, 21, 34, 60, 41, 24, 55, 78];
 
 pub(crate) fn tick_random_emote<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    // Do not spam social emotes on a player's own `.bot self` character while they spectate.
-    if super::is_self_bot(ctx) {
+    // Do not spam social emotes on a player's own `.bot self` character or when no real human
+    // player is around to see them.
+    if super::is_self_bot(ctx) || !ctx.interface.bot_human_player_nearby(60.0) {
         return BtResult::Failure;
     }
     // One draw per bot and tick, so two bots and two ticks pick independently.
@@ -106,6 +107,7 @@ mod tests {
         for bot in 1..=12_u64 {
             let mut owned = TestCtxOwned::new();
             owned.interface.with_state(|s| s.self_handle = bot);
+            owned.snap.human_player_nearby = true;
             owned.time_ms = 10_000_000;
             let _ = tick_random_emote(&mut owned.ctx());
             for event in owned.interface.events() {

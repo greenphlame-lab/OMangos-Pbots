@@ -127,6 +127,14 @@ fn next_leg<W: World + 'static>(
 
 /// Start, drive or finish leaving town. See the module docs.
 fn tick_leave_town<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    // Town departure (`Departure::Gone` waiting for the population planner to log the bot out)
+    // only makes sense when `[playerbots.population].enabled` is true. In an always-on persistent
+    // world (`population.enabled = false`), nobody logs departed bots out — intercepting bots
+    // leaving a capital here froze them in place inside Ironforge/Stormwind/Undercity or flew
+    // them between capitals instead of letting `travel` (priority 300) walk them out to level.
+    if !crate::config::get().population.enabled {
+        return BtResult::Failure;
+    }
     let cfg = &crate::config::get().town_life;
     let now = ctx.server_time_ms;
     let me = low_guid(ctx.bot_handle);

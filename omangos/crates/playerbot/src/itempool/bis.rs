@@ -87,7 +87,7 @@ pub fn bis_score(spec_id: u32, entry: u32) -> Option<u64> {
 #[must_use]
 pub fn equip_score(guid_low: u32, entry: u32, spec_id: u32) -> u64 {
     bis_score(spec_id, entry)
-        .unwrap_or_else(|| u64::from(host::live_stat_weight(guid_low, entry, spec_id)))
+        .unwrap_or_else(|| u64::from(host::owned_stat_weight(guid_low, entry, spec_id)))
 }
 
 /// Resolve the bot's stable, talent-derived spec id once, to pass into

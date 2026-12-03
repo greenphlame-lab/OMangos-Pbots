@@ -1297,7 +1297,10 @@ impl<W: World + 'static> Bt<W> {
             }
             Bt::GreetNearbyPlayer => super::social::tick_greet_nearby_player(ctx),
             Bt::AnnounceLevelUp => {
-                if is_self_bot(ctx) || ctx.just_leveled() == 0 {
+                if is_self_bot(ctx)
+                    || ctx.just_leveled() == 0
+                    || !ctx.interface.bot_human_player_nearby(60.0)
+                {
                     return BtResult::Failure;
                 }
                 let msg = format!("Ding! Level {}!", ctx.self_level());

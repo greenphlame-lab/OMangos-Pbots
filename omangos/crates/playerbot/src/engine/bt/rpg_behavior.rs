@@ -183,7 +183,7 @@ pub(crate) fn qtrace<W: World + 'static>(ctx: &TickContext<'_, W>, what: &str) {
 }
 
 pub(crate) fn tick_rpg_emote<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    if is_self_bot(ctx) {
+    if is_self_bot(ctx) || !ctx.interface.bot_human_player_nearby(60.0) {
         return BtResult::Failure;
     }
     // Pick a pseudo-random emote based on server time.
@@ -555,7 +555,7 @@ pub(crate) fn tick_rpg_town_chore<W: World + 'static>(ctx: &mut TickContext<'_, 
             let talk_at = ctx.blackboard.town.dwell_talk_at_ms;
             if talk_at != 0 && ctx.server_time_ms >= talk_at {
                 ctx.blackboard.town.dwell_talk_at_ms = 0;
-                if !is_self_bot(ctx) {
+                if !is_self_bot(ctx) && ctx.interface.bot_human_player_nearby(60.0) {
                     ctx.interface.emote(EMOTE_ONESHOT_TALK);
                 }
             }

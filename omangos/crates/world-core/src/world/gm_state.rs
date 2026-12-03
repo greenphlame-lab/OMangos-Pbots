@@ -1050,11 +1050,13 @@ pub(crate) fn gm_set_reputation(
 /// upstream: `PlayerbotMgr::HandlePlayerbotMgrCommand`.
 pub(crate) fn gm_bot(world: &mut MapState, player_guid: ObjectGuid, action: commands::BotAction) {
     use crate::bot_host::BotControlRequest;
-    // `.bot world` targets the commander's own live character, which lives on this very map task
-    // alongside its bot host — no name resolution or manager round-trip. Toggle it in-map and
-    // reply synchronously, rather than routing through the (async, name-based) control channel.
+    // `.bot self` and `.bot pol` target the commander's own live character, which lives on this
+    // very map task alongside its bot host — handle synchronously in-map.
     if let commands::BotAction::SelfToggle { persist } = action {
         return gm_bot_self(world, player_guid, persist);
+    }
+    if let commands::BotAction::Policy(sub) = action {
+        return gm_bot_policy(world, player_guid, &sub);
     }
     let Some(control) = world.sim.script_services.bot_control.as_ref() else {
         return gm_reply(
@@ -1065,7 +1067,9 @@ pub(crate) fn gm_bot(world: &mut MapState, player_guid: ObjectGuid, action: comm
     };
     let commander = player_guid.raw();
     let (request, ack) = match action {
-        commands::BotAction::SelfToggle { .. } => unreachable!("handled above"),
+        commands::BotAction::SelfToggle { .. } | commands::BotAction::Policy(_) => {
+            unreachable!("handled above")
+        }
         commands::BotAction::List => (
             BotControlRequest::List { commander },
             "Bot request queued: list.".to_owned(),
@@ -1160,6 +1164,322 @@ pub(crate) fn gm_bot_self(world: &mut MapState, player_guid: ObjectGuid, persist
         (SelfBotOutcome::FeatureDisabled, _) => "MapState-bot is disabled",
     };
     gm_reply(world, player_guid, reply);
+    // Push fresh `"SMBRAIN"` state immediately so `SilvermoonBrain`'s Auto pill and status bar
+    // reflect the new state without waiting for the next heartbeat.
+    #[cfg(feature = "playerbots")]
+    if let Some(host) = world.bot_host.take() {
+        world.push_silvermoon_brain_for(host.as_ref(), player_guid, true);
+        world.bot_host = Some(host);
+    }
+}
+
+/// Handles `.bot pol <subcommand>` from `SilvermoonBrain` (Rotation pane + Policy sync).
+///
+/// Supported subcommands:
+/// - `rotdefault`: replies with `"SMROT"` listing the character's actual class rotation (filtered
+///   to spells the character currently knows), chunked as `R;...` / `+;...`.
+/// - `rot clear`: clears the custom rotation priority list and replies with `"SMPOL"` `rb=`.
+/// - `rot <Name:bits,...>` / `rot+ <Name:bits,...>`: sets or appends custom rotation rules on the
+///   map's bot host and replies with `"SMPOL"` `rb=...`.
+/// - `show`: pushes `"SMPOL"` (with any saved custom rotation) and `"SMBRAIN"`.
+fn gm_bot_policy(world: &mut MapState, player_guid: ObjectGuid, raw: &str) {
+    let sub = raw.trim();
+    if sub.eq_ignore_ascii_case("rotdefault") {
+        send_class_rotation_defaults(world, player_guid);
+        send_policy_rotation_state(world, player_guid);
+        return;
+    }
+    if sub.eq_ignore_ascii_case("rot clear") {
+        if let Some(host) = world.bot_host.as_mut() {
+            host.set_custom_rotation(player_guid.raw(), Vec::new(), false);
+        }
+        send_policy_rotation_state(world, player_guid);
+        return;
+    }
+    if let Some(rest) = sub
+        .strip_prefix("rot+ ")
+        .or_else(|| sub.strip_prefix("rot "))
+    {
+        let append = sub.starts_with("rot+ ");
+        let known_by_lower = known_player_spells_by_lower_name(world, player_guid);
+        let mut entries = Vec::new();
+        for part in rest.split(',') {
+            let Some((name_raw, bits_raw)) = part.rsplit_once(':') else {
+                continue;
+            };
+            let name = name_raw.trim();
+            if name.is_empty() {
+                continue;
+            }
+            let cond = bits_raw.trim().parse::<u32>().unwrap_or(0);
+            let spell_id = known_by_lower
+                .get(&name.to_ascii_lowercase())
+                .copied()
+                .unwrap_or(0);
+            entries.push(crate::bot_host::CustomRotationEntry {
+                spell_id,
+                name: name.to_owned(),
+                cond,
+            });
+        }
+        if let Some(host) = world.bot_host.as_mut() {
+            host.set_custom_rotation(player_guid.raw(), entries, append);
+        }
+        send_policy_rotation_state(world, player_guid);
+        return;
+    }
+    if sub.eq_ignore_ascii_case("show") {
+        send_policy_rotation_state(world, player_guid);
+        #[cfg(feature = "playerbots")]
+        if let Some(host) = world.bot_host.take() {
+            world.push_silvermoon_brain_for(host.as_ref(), player_guid, true);
+            world.bot_host = Some(host);
+        }
+    }
+}
+
+/// Maps lowercase spell name → highest known `spell_id` for `player_guid`.
+fn known_player_spells_by_lower_name(
+    world: &MapState,
+    player_guid: ObjectGuid,
+) -> std::collections::HashMap<String, u32> {
+    let Some(Entity::Player(player)) = world.sim.map.get(player_guid) else {
+        return std::collections::HashMap::new();
+    };
+    let ids: Vec<i32> = player
+        .spells
+        .iter()
+        .filter_map(|&id| i32::try_from(id).ok())
+        .collect();
+    if ids.is_empty() {
+        return std::collections::HashMap::new();
+    }
+    let rows: Vec<(i32, String)> = super::block_on_in_place(async {
+        sqlx::query_as("SELECT id, spellname FROM vanilla.spell_template WHERE id = ANY($1)")
+            .bind(&ids)
+            .fetch_all(&world.sim.pool)
+            .await
+    })
+    .unwrap_or_default();
+    let mut by_name: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+    for (id, name) in rows {
+        let Ok(id) = u32::try_from(id) else {
+            continue;
+        };
+        let key = name.to_ascii_lowercase();
+        let entry = by_name.entry(key).or_insert(0);
+        if id > *entry {
+            *entry = id;
+        }
+    }
+    by_name
+}
+
+/// Pushes `"SMPOL"` with the player's current custom rotation (`rb=Name:bits,...`).
+fn send_policy_rotation_state(world: &MapState, player_guid: ObjectGuid) {
+    let entries = world
+        .bot_host
+        .as_ref()
+        .map(|h| h.custom_rotation(player_guid.raw()))
+        .unwrap_or_default();
+    let rb = entries
+        .iter()
+        .map(|rule| format!("{}:{}", rule.name, rule.cond))
+        .collect::<Vec<_>>()
+        .join(",");
+    world.send_player_addon(player_guid, "SMPOL", &format!("rb={rb}"));
+}
+
+/// Default combat rotation priority entry `(spell_name, silvermoon_cond_bits, trigger_label)`,
+/// matching OMaNGOS's `crates/playerbot/src/classes/*.rs` rotations.
+#[expect(
+    clippy::too_many_lines,
+    reason = "static Vanilla class rotation table across all 9 classes"
+)]
+fn default_class_rotation(class: u8) -> &'static [(&'static str, u32, &'static str)] {
+    match class {
+        // Warrior
+        1 => &[
+            ("Charge", 8, "opener"),
+            ("Shield Wall", 4, "emergency"),
+            ("Last Stand", 4, "emergency"),
+            ("Pummel", 32, "interrupt"),
+            ("Shield Bash", 32, "interrupt"),
+            ("Execute", 2, "finisher"),
+            ("Overpower", 16, "after dodge"),
+            ("Revenge", 16, "after block/dodge/parry"),
+            ("Shield Slam", 0, "primary"),
+            ("Mortal Strike", 0, "primary"),
+            ("Bloodthirst", 0, "primary"),
+            ("Whirlwind", 64, "AoE"),
+            ("Cleave", 64, "AoE"),
+            ("Battle Shout", 1, "buff"),
+            ("Rend", 1, "DoT"),
+            ("Sunder Armor", 16, "armor debuff"),
+            ("Heroic Strike", 0, "rage dump"),
+        ],
+        // Paladin
+        2 => &[
+            ("Divine Shield", 4, "emergency"),
+            ("Lay on Hands", 4, "emergency"),
+            ("Flash of Light", 4, "heal"),
+            ("Holy Light", 4, "heal"),
+            ("Hammer of Justice", 32, "stun/interrupt"),
+            ("Hammer of Wrath", 2, "finisher"),
+            ("Consecration", 64, "AoE"),
+            ("Judgement", 0, "on cooldown"),
+            ("Seal of Command", 1, "seal upkeep"),
+            ("Seal of Righteousness", 1, "seal upkeep"),
+            ("Seal of the Crusader", 1, "seal upkeep"),
+            ("Exorcism", 16, "undead/demon"),
+        ],
+        // Hunter
+        3 => &[
+            ("Hunter's Mark", 1 | 8, "opener"),
+            ("Mend Pet", 16, "pet injured"),
+            ("Concussive Shot", 16, "slow"),
+            ("Rapid Fire", 1 | 16, "burst"),
+            ("Bestial Wrath", 1 | 16, "burst"),
+            ("Serpent Sting", 1, "DoT"),
+            ("Aimed Shot", 0, "primary"),
+            ("Multi-Shot", 64, "AoE"),
+            ("Arcane Shot", 0, "instant"),
+            ("Auto Shot", 0, "ranged"),
+            ("Raptor Strike", 16, "melee"),
+            ("Mongoose Bite", 16, "melee proc"),
+        ],
+        // Rogue
+        4 => &[
+            ("Stealth", 8 | 16, "approach"),
+            ("Garrote", 8 | 16, "stealth opener"),
+            ("Ambush", 8 | 16, "stealth opener"),
+            ("Cheap Shot", 8 | 16, "stealth opener"),
+            ("Vanish", 4, "emergency"),
+            ("Evasion", 4, "low health"),
+            ("Adrenaline Rush", 1 | 16, "burst"),
+            ("Blade Flurry", 64, "AoE"),
+            ("Cold Blood", 1 | 16, "burst"),
+            ("Kick", 32, "interrupt"),
+            ("Riposte", 16, "after parry"),
+            ("Slice and Dice", 1 | 256, "buff upkeep"),
+            ("Eviscerate", 4 * 256, "finisher"),
+            ("Rupture", 1 | (3 * 256), "DoT"),
+            ("Backstab", 16, "from behind"),
+            ("Hemorrhage", 0, "builder"),
+            ("Sinister Strike", 0, "builder"),
+        ],
+        // Priest
+        5 => &[
+            ("Power Word: Shield", 1 | 4, "absorb"),
+            ("Flash Heal", 4, "heal"),
+            ("Renew", 1 | 4, "HoT"),
+            ("Psychic Scream", 64, "AoE fear"),
+            ("Shadow Word: Pain", 1, "DoT"),
+            ("Vampiric Embrace", 1, "debuff"),
+            ("Mind Blast", 0, "on cooldown"),
+            ("Mind Flay", 0, "channel"),
+            ("Smite", 0, "filler"),
+            ("Shoot", 16, "wand"),
+        ],
+        // Shaman
+        7 => &[
+            ("Lesser Healing Wave", 4, "heal"),
+            ("Healing Wave", 4, "heal"),
+            ("Earth Shock", 32, "interrupt"),
+            ("Flame Shock", 1, "DoT"),
+            ("Stormstrike", 0, "melee"),
+            ("Chain Lightning", 64, "AoE"),
+            ("Lightning Bolt", 0, "primary"),
+            ("Searing Totem", 16, "fire totem"),
+            ("Lightning Shield", 1, "buff"),
+        ],
+        // Mage
+        8 => &[
+            ("Ice Barrier", 1 | 4, "absorb"),
+            ("Frost Nova", 64, "root"),
+            ("Counterspell", 32, "interrupt"),
+            ("Cone of Cold", 64, "AoE"),
+            ("Arcane Explosion", 64, "AoE"),
+            ("Fire Blast", 0, "instant"),
+            ("Pyroblast", 8, "opener"),
+            ("Scorch", 0, "fast cast"),
+            ("Frostbolt", 0, "primary"),
+            ("Fireball", 0, "primary"),
+            ("Arcane Missiles", 0, "channel"),
+            ("Shoot", 16, "wand"),
+        ],
+        // Warlock
+        9 => &[
+            ("Death Coil", 4, "emergency"),
+            ("Drain Life", 4, "heal drain"),
+            ("Drain Soul", 2, "soul shard"),
+            ("Curse of Agony", 1, "curse"),
+            ("Corruption", 1, "DoT"),
+            ("Siphon Life", 1, "DoT"),
+            ("Immolate", 1, "DoT"),
+            ("Shadowburn", 2, "finisher"),
+            ("Searing Pain", 0, "fast cast"),
+            ("Shadow Bolt", 0, "primary"),
+            ("Shoot", 16, "wand"),
+        ],
+        // Druid
+        11 => &[
+            ("Barkskin", 4, "defensive"),
+            ("Rejuvenation", 1 | 4, "HoT"),
+            ("Regrowth", 4, "heal"),
+            ("Healing Touch", 4, "heal"),
+            ("Faerie Fire", 1, "debuff"),
+            ("Moonfire", 1, "DoT"),
+            ("Insect Swarm", 1, "DoT"),
+            ("Starfire", 0, "primary"),
+            ("Wrath", 0, "primary"),
+            ("Ferocious Bite", 4 * 256, "finisher"),
+            ("Rip", 1 | (3 * 256), "DoT"),
+            ("Rake", 1, "bleed"),
+            ("Claw", 0, "builder"),
+            ("Maul", 0, "bear"),
+        ],
+        _ => &[],
+    }
+}
+
+/// Sends `"SMROT"` chunked (`R;name:bits:trigger^...`, `+;...`) for `player_guid`'s actual class
+/// rotation filtered to spells they currently know.
+fn send_class_rotation_defaults(world: &MapState, player_guid: ObjectGuid) {
+    let Some(Entity::Player(player)) = world.sim.map.get(player_guid) else {
+        return;
+    };
+    let class = player.class;
+    let known = known_player_spells_by_lower_name(world, player_guid);
+    let table = default_class_rotation(class);
+    let mut items: Vec<String> = table
+        .iter()
+        .filter(|(name, _, _)| known.contains_key(&name.to_ascii_lowercase()))
+        .map(|(name, cond, trig)| format!("{name}:{cond}:{trig}"))
+        .collect();
+    if items.is_empty() {
+        items = table
+            .iter()
+            .map(|(name, cond, trig)| format!("{name}:{cond}:{trig}"))
+            .collect();
+    }
+    let mut prefix = "R;";
+    let mut chunk = String::new();
+    for item in items {
+        let sep = if chunk.is_empty() { "" } else { "^" };
+        if !chunk.is_empty() && chunk.len() + sep.len() + item.len() > 210 {
+            world.send_player_addon(player_guid, "SMROT", &format!("{prefix}{chunk}"));
+            chunk.clear();
+            prefix = "+;";
+        }
+        if !chunk.is_empty() {
+            chunk.push('^');
+        }
+        chunk.push_str(&item);
+    }
+    if !chunk.is_empty() || prefix == "R;" {
+        world.send_player_addon(player_guid, "SMROT", &format!("{prefix}{chunk}"));
+    }
 }
 
 /// Turns the `.taxicheat` flight-path override on or off for `player_guid`.

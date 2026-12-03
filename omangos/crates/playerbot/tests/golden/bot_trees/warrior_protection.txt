@@ -264,45 +264,47 @@ Sel
           Throttle(2000ms) T15
             MaintainConfiguredCurse
           Sel
-            Seq
-              Cmp(SelfHealthPct, Below(20))
-              Sel
-                CastOnSelf(SpellId(871))
-                CastOnSelf(SpellId(12975))
-            Seq
-              InShapeshift(17)
-              CastOnTarget(SpellId(11578))
-            Seq
-              InCombat
-              Sel
-                Seq
-                  Not
-                    InShapeshift(18)
-                  CastOnSelf(SpellId(71))
-                Seq
-                  LoseAggro
-                  Sel
-                    CastOnTarget(SpellId(355))
-                    CastOnTarget(SpellId(20560))
-                Seq
-                  Aura { unit: Target, key: AnyRank([SpellId(1160), SpellId(6190), SpellId(11554), SpellId(11555), SpellId(11556)]), pred: Missing }
-                  CastOnTarget(SpellId(11556))
-                CastOnSelf(SpellId(2565))
-                CastOnTarget(SpellId(23925))
-                CastOnTarget(SpellId(25288))
-                Seq
-                  Cmp(NearbyCount, AtLeast(3))
-                  CastOnTarget(SpellId(11581))
-                Seq
-                  Cmp(NearbyCount, AtLeast(2))
-                  Cmp(SelfRage, AtLeast(30))
-                  CastOnTarget(SpellId(20569))
-                CastOnTarget(SpellId(11597))
-                CastOnTarget(SpellId(25286))
-                Seq
-                  Not
-                    Cmp(SelfHealthPct, Below(30))
-                  CastOnSelf(SpellId(2687))
+            Custom(BehaviorLeaf { label: "custom_rotation", display_text: None, .. })
+            Sel
+              Seq
+                Cmp(SelfHealthPct, Below(20))
+                Sel
+                  CastOnSelf(SpellId(871))
+                  CastOnSelf(SpellId(12975))
+              Seq
+                InShapeshift(17)
+                CastOnTarget(SpellId(11578))
+              Seq
+                InCombat
+                Sel
+                  Seq
+                    Not
+                      InShapeshift(18)
+                    CastOnSelf(SpellId(71))
+                  Seq
+                    LoseAggro
+                    Sel
+                      CastOnTarget(SpellId(355))
+                      CastOnTarget(SpellId(20560))
+                  Seq
+                    Aura { unit: Target, key: AnyRank([SpellId(1160), SpellId(6190), SpellId(11554), SpellId(11555), SpellId(11556)]), pred: Missing }
+                    CastOnTarget(SpellId(11556))
+                  CastOnSelf(SpellId(2565))
+                  CastOnTarget(SpellId(23925))
+                  CastOnTarget(SpellId(25288))
+                  Seq
+                    Cmp(NearbyCount, AtLeast(3))
+                    CastOnTarget(SpellId(11581))
+                  Seq
+                    Cmp(NearbyCount, AtLeast(2))
+                    Cmp(SelfRage, AtLeast(30))
+                    CastOnTarget(SpellId(20569))
+                  CastOnTarget(SpellId(11597))
+                  CastOnTarget(SpellId(25286))
+                  Seq
+                    Not
+                      Cmp(SelfHealthPct, Below(30))
+                    CastOnSelf(SpellId(2687))
           Noop
   Noop
 == world ==

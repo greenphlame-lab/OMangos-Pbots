@@ -2539,12 +2539,12 @@ impl GmCommand {
             // triggerCommandTable: all three rows are SEC_GAMEMASTER (Chat.cpp:820-822).
             | Self::Trigger { .. }
             | Self::TriggerActive
-            | Self::TriggerNear { .. }
-            // `.bot` is this port's playerbot console. Upstream's `{ "bot", SEC_PLAYER, … }` is a
-            // player-facing alt-controller; this port's `.bot` also carries the GM-only roster and
-            // AHbot operations that upstream splits into `.rndbot`/`.ahbot` (both SEC_GAMEMASTER),
-            // so the whole family sits at the tier of the strongest sub-command it exposes.
-            | Self::Bot(_) => security::GAMEMASTER,
+            | Self::TriggerNear { .. } => security::GAMEMASTER,
+            // `.bot self` and `.bot pol` target the player's own live character (used by
+            // SilvermoonBrain's Auto toggle and Rotation/Policy panel).
+            Self::Bot(BotAction::SelfToggle { .. } | BotAction::Policy(_)) => security::PLAYER,
+            // `.bot` roster / factory / AHbot operations remain GM-only.
+            Self::Bot(_) => security::GAMEMASTER,
 
             // The npc rows that are NOT SEC_GAMEMASTER are enumerated above (say/yell/textemote/
             // whisper at MODERATOR) and below (info/threat/playemote/addweapon/allowmove/
@@ -2802,6 +2802,9 @@ pub enum BotAction {
         /// The character's name (resolved on the manager thread).
         name: String,
     },
+    /// `.bot pol <subcommand>` — player-owned `SilvermoonBrain` policy/rotation query & update
+    /// (`rotdefault`, `rot ...`, `rot+ ...`, `rot clear`, `show`).
+    Policy(String),
     /// `.bot ahbot <stats|update|expire|<itemId>>` — drive the server-side AuctionHouseBot. The raw
     /// subcommand tail travels to the manager thread, which owns the AHbot state/store. upstream:
     /// `AhBot::HandleCommand`.
@@ -4493,6 +4496,7 @@ pub fn parse(line: &str) -> Result<GmCommand, ParseError> {
                     // `.bot self login` persists the choice across logins.
                     persist: rest.get(1).is_some_and(|s| s.eq_ignore_ascii_case("login")),
                 },
+                Some("pol") => BotAction::Policy(rest.get(1..).unwrap_or(&[]).join(" ")),
                 Some("list") => BotAction::List,
                 Some("add" | "login") => BotAction::Add(bot_name(&rest, USAGE)?),
                 Some("remove" | "logout" | "rm") => BotAction::Remove(bot_name(&rest, USAGE)?),

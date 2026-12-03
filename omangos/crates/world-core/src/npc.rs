@@ -27,6 +27,79 @@ use crate::locales::{Locale, LocaleText};
 /// upstream: GossipDef.h `DEFAULT_GOSSIP_MESSAGE`.
 pub const DEFAULT_GOSSIP_MESSAGE: u32 = 0x00FF_FFFF;
 
+/// Synthetic `text_id` prefix for per-creature `questgiver_greeting` / `trainer_greeting` fallback
+/// when an NPC has no `gossip_menu` row (`SYNTH_CREATURE_GREETING_PREFIX | entry`).
+pub const SYNTH_CREATURE_GREETING_PREFIX: u32 = 0xFE00_0000;
+/// Bitmask for extracting the creature entry from a synthetic per-creature greeting `text_id`.
+pub const SYNTH_CREATURE_ENTRY_MASK: u32 = 0x00FF_FFFF;
+
+/// Synthetic auctioneer RP greeting `text_id`.
+pub const SYNTH_GREETING_AUCTIONEER: u32 = 0xFFFF_FF01;
+/// Synthetic banker RP greeting `text_id`.
+pub const SYNTH_GREETING_BANKER: u32 = 0xFFFF_FF02;
+/// Synthetic innkeeper RP greeting `text_id`.
+pub const SYNTH_GREETING_INNKEEPER: u32 = 0xFFFF_FF03;
+/// Synthetic flight master RP greeting `text_id`.
+pub const SYNTH_GREETING_FLIGHTMASTER: u32 = 0xFFFF_FF04;
+/// Synthetic spirit healer RP greeting `text_id`.
+pub const SYNTH_GREETING_SPIRITHEALER: u32 = 0xFFFF_FF05;
+/// Synthetic trainer RP greeting `text_id`.
+pub const SYNTH_GREETING_TRAINER: u32 = 0xFFFF_FF06;
+/// Synthetic stable master RP greeting `text_id`.
+pub const SYNTH_GREETING_STABLEMASTER: u32 = 0xFFFF_FF07;
+/// Synthetic battlemaster RP greeting `text_id`.
+pub const SYNTH_GREETING_BATTLEMASTER: u32 = 0xFFFF_FF08;
+/// Synthetic guild/tabard NPC RP greeting `text_id`.
+pub const SYNTH_GREETING_GUILD: u32 = 0xFFFF_FF09;
+/// Synthetic repair vendor RP greeting `text_id`.
+pub const SYNTH_GREETING_REPAIR: u32 = 0xFFFF_FF0A;
+/// Synthetic general vendor RP greeting `text_id`.
+pub const SYNTH_GREETING_VENDOR: u32 = 0xFFFF_FF0B;
+/// Synthetic questgiver RP greeting `text_id`.
+pub const SYNTH_GREETING_QUESTGIVER: u32 = 0xFFFF_FF0C;
+
+/// Vanilla RP flavor greeting text for a synthetic role greeting `text_id`.
+#[must_use]
+pub const fn synth_role_greeting_text(text_id: u32) -> Option<&'static str> {
+    match text_id {
+        SYNTH_GREETING_AUCTIONEER => Some(
+            "Welcome to the Auction House, $N! Looking to buy, sell, or place a bid on some fine goods today?",
+        ),
+        SYNTH_GREETING_BANKER => {
+            Some("Welcome to the bank, $N. Your valuables are safe in our vaults.")
+        }
+        SYNTH_GREETING_INNKEEPER => {
+            Some("Welcome, traveler! Rest your weary feet by the hearth, $N.")
+        }
+        SYNTH_GREETING_FLIGHTMASTER => {
+            Some("Where to today, $N? The skies are clear and my mounts are rested.")
+        }
+        SYNTH_GREETING_SPIRITHEALER => {
+            Some("It is not yet your time, $N. Will you return to the world of the living?")
+        }
+        SYNTH_GREETING_TRAINER => {
+            Some("Well met, $N. Ready to hone your craft and learn something new?")
+        }
+        SYNTH_GREETING_STABLEMASTER => {
+            Some("Looking to board your faithful companion for a spell, $N?")
+        }
+        SYNTH_GREETING_BATTLEMASTER => {
+            Some("The battlefields await, $N! Are you ready to fight for glory?")
+        }
+        SYNTH_GREETING_GUILD => Some("Thinking of rallying allies under your own banner, $N?"),
+        SYNTH_GREETING_REPAIR => {
+            Some("Your gear looks like it has seen a battle or two, $N. Need repairs or supplies?")
+        }
+        SYNTH_GREETING_VENDOR => {
+            Some("Step right up, $N! Take a look at my wares — finest goods around.")
+        }
+        SYNTH_GREETING_QUESTGIVER => {
+            Some("Well met, $N. There is always work to be done for a capable adventurer.")
+        }
+        _ => None,
+    }
+}
+
 /// `GOSSIP_OPTION_*` ids (`gossip_menu_option.option_id`). upstream: GossipDef.h.
 pub mod option {
     /// Plain dialog line (may open a submenu).

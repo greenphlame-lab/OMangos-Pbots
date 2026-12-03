@@ -29,7 +29,7 @@ pub(crate) fn tick_say_bark<W: World + 'static>(
     bark: crate::say::SayBark,
 ) -> BtResult {
     use crate::say::SayBark;
-    if super::is_self_bot(ctx) {
+    if super::is_self_bot(ctx) || !ctx.interface.bot_human_player_nearby(60.0) {
         return BtResult::Failure;
     }
     let hp = ctx.self_hp_pct();

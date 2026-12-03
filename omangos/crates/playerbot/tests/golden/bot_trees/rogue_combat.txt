@@ -266,57 +266,59 @@ Sel
           Throttle(2000ms) T15
             MaintainConfiguredCurse
           Sel
-            Seq
-              Not
-                InCombat
-              StrategyEnabled(StrategyFlags(137438953472, 0))
-              Sel
-                Seq
-                  Cmp(TargetDistance, Below(25))
-                  Aura { unit: Self_, key: AnyRank([SpellId(1784), SpellId(1785), SpellId(1786), SpellId(1787)]), pred: Missing }
-                  CastOnSelf(SpellId(1787))
-                CastOnTarget(SpellId(11290))
+            Custom(BehaviorLeaf { label: "custom_rotation", display_text: None, .. })
             Sel
               Seq
-                StrategyEnabled(StrategyFlags(8589934592, 0))
-                InCombat
+                Not
+                  InCombat
+                StrategyEnabled(StrategyFlags(137438953472, 0))
                 Sel
                   Seq
-                    Aura { unit: Self_, key: Spell(SpellId(13750)), pred: Missing }
-                    CastOnSelf(SpellId(13750))
-                  Seq
-                    Aura { unit: Self_, key: Spell(SpellId(13877)), pred: Missing }
-                    CastOnSelf(SpellId(13877))
-                  Seq
-                    Aura { unit: Self_, key: Spell(SpellId(14177)), pred: Missing }
-                    CastOnSelf(SpellId(14177))
-              Seq
-                Cmp(SelfHealthPct, Below(15))
-                CastOnSelf(SpellId(1857))
-              Seq
-                Cmp(SelfHealthPct, Below(30))
-                CastOnSelf(SpellId(5277))
-              Seq
-                InCombat
-                Sel
-                  Seq
-                    TargetIsCasting
-                    CastOnTarget(SpellId(1769))
-                  CastOnTarget(SpellId(14251))
-                  Seq
-                    Cmp(NearbyCount, AtLeast(2))
-                    CastOnSelf(SpellId(13877))
-                  Seq
-                    Cmp(SelfComboPoints, Above(0))
-                    Aura { unit: Self_, key: AnyRank([SpellId(5171), SpellId(6774)]), pred: Missing }
-                    CastOnSelf(SpellId(6774))
-                  Seq
-                    Cmp(SelfComboPoints, Above(3))
-                    CastOnTarget(SpellId(31016))
-                  Seq
-                    Aura { unit: Target, key: AnyRank([SpellId(1943), SpellId(8639), SpellId(8640), SpellId(11273), SpellId(11274), SpellId(11275)]), pred: Missing }
-                    CastOnTarget(SpellId(11275))
-                  CastOnTarget(SpellId(11294))
+                    Cmp(TargetDistance, Below(25))
+                    Aura { unit: Self_, key: AnyRank([SpellId(1784), SpellId(1785), SpellId(1786), SpellId(1787)]), pred: Missing }
+                    CastOnSelf(SpellId(1787))
+                  CastOnTarget(SpellId(11290))
+              Sel
+                Seq
+                  StrategyEnabled(StrategyFlags(8589934592, 0))
+                  InCombat
+                  Sel
+                    Seq
+                      Aura { unit: Self_, key: Spell(SpellId(13750)), pred: Missing }
+                      CastOnSelf(SpellId(13750))
+                    Seq
+                      Aura { unit: Self_, key: Spell(SpellId(13877)), pred: Missing }
+                      CastOnSelf(SpellId(13877))
+                    Seq
+                      Aura { unit: Self_, key: Spell(SpellId(14177)), pred: Missing }
+                      CastOnSelf(SpellId(14177))
+                Seq
+                  Cmp(SelfHealthPct, Below(15))
+                  CastOnSelf(SpellId(1857))
+                Seq
+                  Cmp(SelfHealthPct, Below(30))
+                  CastOnSelf(SpellId(5277))
+                Seq
+                  InCombat
+                  Sel
+                    Seq
+                      TargetIsCasting
+                      CastOnTarget(SpellId(1769))
+                    CastOnTarget(SpellId(14251))
+                    Seq
+                      Cmp(NearbyCount, AtLeast(2))
+                      CastOnSelf(SpellId(13877))
+                    Seq
+                      Cmp(SelfComboPoints, Above(0))
+                      Aura { unit: Self_, key: AnyRank([SpellId(5171), SpellId(6774)]), pred: Missing }
+                      CastOnSelf(SpellId(6774))
+                    Seq
+                      Cmp(SelfComboPoints, Above(3))
+                      CastOnTarget(SpellId(31016))
+                    Seq
+                      Aura { unit: Target, key: AnyRank([SpellId(1943), SpellId(8639), SpellId(8640), SpellId(11273), SpellId(11274), SpellId(11275)]), pred: Missing }
+                      CastOnTarget(SpellId(11275))
+                    CastOnTarget(SpellId(11294))
           Noop
   Noop
 == world ==

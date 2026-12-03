@@ -2410,6 +2410,30 @@ impl std::fmt::Debug for BotAiSlot {
     }
 }
 
+/// Status snapshot for the `SilvermoonBrain` client addon's `"SMBRAIN"` status bar message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelfBotBrainStatus {
+    /// Short activity category (e.g. `"Fighting"`, `"Questing"`, `"Gathering"`).
+    pub goal: String,
+    /// Current target name, if any.
+    pub target: String,
+    /// Optional secondary reason line.
+    pub reason: String,
+    /// Primary human-readable status line shown in the panel.
+    pub line: String,
+}
+
+/// One user-configured combat rotation entry saved via `.bot pol rot`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomRotationEntry {
+    /// Highest known spell id for `name` (0 if unknown).
+    pub spell_id: u32,
+    /// Display spell name as saved by `SilvermoonBrain`.
+    pub name: String,
+    /// `SilvermoonBrain` condition bitfield.
+    pub cond: u32,
+}
+
 /// A per-map owner of server-side playerbots.
 ///
 /// One `BotHost` is attached to a map task (created via [`BotHostFactory`]) and
@@ -2463,6 +2487,31 @@ pub trait BotHost: Send {
     /// Returns whether the state changed. Honours the same `self_bot_level` gate as the toggle.
     /// upstream: the `selfbot`-value re-attach in `RandomPlayerbotMgr::OnPlayerLogin`.
     fn set_self_bot(&mut self, guid: u64, on: bool) -> bool;
+
+    /// Whether `guid` currently has self-bot (Auto) AI attached on this map.
+    fn is_self_bot(&self, _guid: u64) -> bool {
+        false
+    }
+
+    /// Current human-readable status for an active self-bot (for `SilvermoonBrain`'s `"SMBRAIN"`
+    /// status bar). Returns `None` when `guid` does not have self-bot AI attached.
+    fn self_bot_brain_status(&self, _guid: u64) -> Option<SelfBotBrainStatus> {
+        None
+    }
+
+    /// Replace (or append to) a player's custom combat rotation priority list (`.bot pol rot`).
+    fn set_custom_rotation(
+        &mut self,
+        _guid: u64,
+        _entries: Vec<CustomRotationEntry>,
+        _append: bool,
+    ) {
+    }
+
+    /// Read a player's custom combat rotation priority list (for `"SMPOL"` `rb=`).
+    fn custom_rotation(&self, _guid: u64) -> Vec<CustomRotationEntry> {
+        Vec::new()
+    }
 
     /// Deliver a chat-channel command (a whisper or party/raid line) from a real player to an owned
     /// bot. The host parses the text and, if it is a recognized command the sender is trusted to

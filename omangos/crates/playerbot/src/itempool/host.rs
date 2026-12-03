@@ -152,6 +152,15 @@ pub(crate) fn live_stat_weight(guid_low: u32, item_id: u32, spec_id: u32) -> u32
     })
 }
 
+/// Stat weight for an item the bot ALREADY OWNS (skips factory acquisition gates such as
+/// `QuestStatus::IS_ACTIVE`, so completed quest rewards in bags still score properly).
+pub(crate) fn owned_stat_weight(guid_low: u32, item_id: u32, spec_id: u32) -> u32 {
+    with_state(0, |st| {
+        st.manager
+            .owned_stat_weight(st.world.as_ref(), guid_low, item_id, spec_id)
+    })
+}
+
 /// [`live_stat_weight`] for a player at `level` (see `ItemPoolManager::live_stat_weight_at`).
 pub(crate) fn live_stat_weight_at(guid_low: u32, item_id: u32, spec_id: u32, level: u32) -> u32 {
     with_state(0, |st| {

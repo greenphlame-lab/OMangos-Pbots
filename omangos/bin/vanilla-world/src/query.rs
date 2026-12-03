@@ -880,6 +880,31 @@ async fn broadcast_text_locales(
     Ok(by_id)
 }
 
+/// Builds a single-page `SMSG_NPC_TEXT_UPDATE` carrying `line` at probability 1.0 (remaining 7
+/// pages empty at probability 0.0) for synthetic fallback gossip greetings.
+fn single_page_npc_text(text_id: u32, line: &str) -> (wire::ServerOpcode, Vec<u8>) {
+    let pages = std::array::from_fn(|idx| {
+        if idx == 0 {
+            wire::server::gossip::NpcTextBlock {
+                probability: 1.0,
+                text0: line.to_owned(),
+                text1: line.to_owned(),
+                language: 0,
+                emotes: [(0, 0); 3],
+            }
+        } else {
+            wire::server::gossip::NpcTextBlock {
+                probability: 0.0,
+                text0: String::new(),
+                text1: String::new(),
+                language: 0,
+                emotes: [(0, 0); 3],
+            }
+        }
+    });
+    wire::server::gossip::npc_text_update(text_id, &pages)
+}
+
 /// Builds `SMSG_NPC_TEXT_UPDATE` for `CMSG_NPC_TEXT_QUERY`. The client requests the gossip
 /// window's title text and will not render the window until this answers.
 ///
@@ -901,6 +926,31 @@ pub async fn npc_text_response(
     text_id: u32,
     locale: Locale,
 ) -> Result<(wire::ServerOpcode, Vec<u8>)> {
+    // Synthetic per-creature greeting (`0xFE00_0000 | entry`): look up the NPC's real Blizzard
+    // `questgiver_greeting` or `trainer_greeting` text when it has no `gossip_menu` row.
+    if text_id & 0xFF00_0000 == world_core::npc::SYNTH_CREATURE_GREETING_PREFIX {
+        let entry =
+            i32::try_from(text_id & world_core::npc::SYNTH_CREATURE_ENTRY_MASK).unwrap_or(0);
+        let text: Option<String> = sqlx::query_scalar(
+            "SELECT text FROM vanilla.questgiver_greeting WHERE type = 0 AND entry = $1 AND text IS NOT NULL AND text <> '' \
+             UNION ALL \
+             SELECT text FROM vanilla.trainer_greeting WHERE entry = $1 AND text IS NOT NULL AND text <> '' \
+             LIMIT 1",
+        )
+        .bind(entry)
+        .fetch_optional(pool)
+        .await
+        .unwrap_or(None);
+        if let Some(line) = text {
+            return Ok(single_page_npc_text(text_id, &line));
+        }
+    }
+    // Synthetic role-specific RP greeting when an NPC has neither a gossip_menu nor a
+    // questgiver/trainer greeting row (e.g. Auctioneers, Bankers, Vendors).
+    if let Some(line) = world_core::npc::synth_role_greeting_text(text_id) {
+        return Ok(single_page_npc_text(text_id, line));
+    }
+
     let id = i32::try_from(text_id).unwrap_or(0);
 
     // `npc_text_broadcast_text`, when present for this id, overrides the entire record: every

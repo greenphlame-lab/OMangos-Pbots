@@ -428,8 +428,8 @@ use item_helpers::{
 };
 use linking_state::LinkingState;
 use loot_state::{
-    GroupLootCfg, KillReward, LootState, decide_loot_vote, item_quality_levels, loot_item_metas,
-    reward_choice_rank,
+    EquipItemMeta, GroupLootCfg, KillReward, LootState, decide_loot_vote, item_equip_metas,
+    item_quality_levels, loot_item_metas, reward_choice_rank,
 };
 use los_cache::{LOS_CACHE_CAP, LosCacheEntry, los_cache_enabled};
 #[cfg(feature = "plugins")]
@@ -28222,6 +28222,7 @@ async fn run_map(
                     // never blocks. The whole block is skipped when nobody is watching (empty table).
                     #[cfg(feature = "bot-debug")]
                     task.push_bot_snapshots(host.as_mut());
+                    task.push_silvermoon_brain(host.as_ref());
                     task.bot_host = Some(host);
                 }
                 true
@@ -50551,6 +50552,17 @@ impl MapState {
     /// upstream: `HandleLogoutRequestOpcode`'s `IsInCombat() || duel` and
     /// `PLAYER_FLAGS_RESTING || IsTaxiFlying()` checks.
     fn logout_state(&self, player: ObjectGuid) -> (bool, bool) {
+        // A player whose character is currently driven by Auto (`.bot self`) may log out
+        // immediately even while in combat, without sitting/rooting for 20 s; AlwaysOnline then
+        // brings the character right back as an active bot so it keeps running on Auto.
+        #[cfg(feature = "playerbots")]
+        if self
+            .bot_host
+            .as_ref()
+            .is_some_and(|host| host.is_self_bot(player.raw()))
+        {
+            return (false, true);
+        }
         let cant = self.player_in_combat(player) || self.duel_of(player).is_some();
         // upstream: HandleLogoutRequestOpcode — resting/taxi, or a security level at or above
         // `InstantLogout`, bypasses the 20 s sit-and-root countdown.
@@ -95543,9 +95555,81 @@ impl MapState {
             BotDispatchOp::SetSelfBot { on } => {
                 // No map binding: attach/detach only mutates the host's bot set (the next tick binds
                 // the map and re-syncs the real class/spec), so a plain field borrow suffices.
-                if let Some(host) = self.bot_host.as_mut() {
+                if let Some(mut host) = self.bot_host.take() {
                     host.set_self_bot(player.raw(), on);
+                    self.push_silvermoon_brain_for(host.as_ref(), player, true);
+                    self.bot_host = Some(host);
                 }
+            }
+        }
+    }
+
+    /// Sends a `CHAT_MSG_PARTY` + `LANG_ADDON` frame directly to `player`'s client session so
+    /// 1.12.1 addons receive `CHAT_MSG_ADDON(prefix, body)`.
+    pub(crate) fn send_player_addon(&self, player: ObjectGuid, prefix: &str, body: &str) {
+        if prefix.is_empty() {
+            return;
+        }
+        let (opcode, packet) =
+            chat_wire::ChatSpeaker::from_unit(wire::server::chat::CHAT_MSG_PARTY, player).line(
+                wire::server::chat::LANG_ADDON,
+                &format!("{prefix}\t{body}"),
+                chat_wire::CHAT_TAG_NONE,
+            );
+        self.send_raw(player, opcode, packet);
+    }
+
+    /// Pushes `"SMBRAIN"` addon status to `player` (`name;auto;level;goal;target;reason;0;;0;line`)
+    /// when it changed, was forced (Auto toggle / login), or 15 s elapsed since the last push.
+    #[cfg(feature = "playerbots")]
+    pub(crate) fn push_silvermoon_brain_for(
+        &mut self,
+        host: &dyn crate::bot_host::BotHost,
+        player: ObjectGuid,
+        force: bool,
+    ) {
+        const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(15);
+        if !self.sim.sessions.contains_key(&player) {
+            return;
+        }
+        let Some(Entity::Player(p)) = self.sim.map.get(player) else {
+            return;
+        };
+        let payload = match host.self_bot_brain_status(player.raw()) {
+            Some(st) => format!(
+                "{};1;{};{};{};{};0;;0;{}",
+                p.name, p.level, st.goal, st.target, st.reason, st.line
+            ),
+            None => format!("{};0;{};;;;0;;0;", p.name, p.level),
+        };
+        let now = Instant::now();
+        let should_send = force
+            || match self.sim.bot_mirror.brain_push.get(&player) {
+                Some((prev, sent_at)) => {
+                    *prev != payload || now.duration_since(*sent_at) >= HEARTBEAT
+                }
+                None => true,
+            };
+        if should_send {
+            self.send_player_addon(player, "SMBRAIN", &payload);
+            self.sim
+                .bot_mirror
+                .brain_push
+                .insert(player, (payload, now));
+        }
+    }
+
+    /// Pushes live `"SMBRAIN"` status updates to every real human session on this map that is
+    /// currently running in Auto (`.bot self`) mode.
+    #[cfg(feature = "playerbots")]
+    fn push_silvermoon_brain(&mut self, host: &dyn crate::bot_host::BotHost) {
+        if self.sim.sessions.is_empty() {
+            return;
+        }
+        let humans: Vec<ObjectGuid> = self.sim.sessions.keys().copied().collect();
+        for player in humans {
+            if host.is_self_bot(player.raw()) {
+                self.push_silvermoon_brain_for(host, player, false);
             }
         }
     }

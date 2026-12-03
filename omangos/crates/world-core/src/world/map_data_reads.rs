@@ -1972,7 +1972,58 @@ impl MapData {
         {
             return false;
         }
+        // Never steal a mob tapped by someone outside our group or jump into an ungrouped
+        // stranger's fight (unless the creature is already attacking us or our party).
+        if self.tapped_or_engaged_by_outsider(bot, target) {
+            return false;
+        }
         !self.has_breakable_cc(target)
+    }
+
+    /// Whether `target` is a creature already tapped by or actively fighting a player/pet outside
+    /// `bot`'s party. Always returns `false` if the creature is engaged with `bot` or its party
+    /// (self-defence / group assistance).
+    fn tapped_or_engaged_by_outsider(&self, bot: ObjectGuid, target: ObjectGuid) -> bool {
+        let Some(Entity::Creature(creature)) = self.map.get(target) else {
+            return false;
+        };
+        if self.engaged_with_party(bot, target) {
+            return false;
+        }
+        let roster = self.group_rosters.get(&bot);
+        let in_our_party = |who: ObjectGuid| who == bot || roster.is_some_and(|r| r.contains(&who));
+        if let Some(recipient) = creature.tapper
+            && !in_our_party(recipient)
+        {
+            return true;
+        }
+        let is_outsider_player_side = |who: ObjectGuid| {
+            if who.raw() == 0 || in_our_party(who) {
+                return false;
+            }
+            if who.is_player() {
+                return true;
+            }
+            // A creature fighting another player's pet/totem/charmed unit is also an outsider's
+            // fight (`engaged_with_party` above already returned false if it belonged to our party).
+            matches!(
+                self.map.get(who),
+                Some(Entity::Creature(pet))
+                    if pet.unit_flags & entities::UNIT_FLAG_PLAYER_CONTROLLED != 0
+            )
+        };
+        if self
+            .melee
+            .state
+            .get(&target)
+            .is_some_and(|state| is_outsider_player_side(state.target))
+        {
+            return true;
+        }
+        self.threat_state
+            .table
+            .get(&target)
+            .is_some_and(|list| list.keys().copied().any(is_outsider_player_side))
     }
 
     /// Whether bot `guid` may PICK `target` on its own — [`Self::bot_can_attack`], minus critters,

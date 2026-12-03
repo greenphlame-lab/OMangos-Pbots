@@ -309,20 +309,35 @@ fn run_manager(
                 mgr_world.as_ref(),
             );
         }
-        // Re-attach persisted self-bots (`.bot self login`): for each online real player flagged
-        // `selfbot`, dispatch an idempotent attach once. Drop those no longer online so a relog
-        // re-attaches. `SetSelfBot` is idempotent host-side, so a missed/duplicate dispatch is safe.
+        // Refresh the always-online character list before checking self-bot auto-attach so newly
+        // logged-in always-online characters (e.g. Chino, Sayrena, ...) get Auto enabled
+        // immediately on their first tick.
+        always_online.refresh(&control_pool, rt);
+        // Re-attach persisted self-bots (`.bot self login`) AND auto-enable Auto on login for
+        // always-online characters: dispatch an idempotent attach once per login session so manual
+        // toggle-off stays respected until relog. Drop those no longer online so a relog
+        // re-attaches, and record fast handoff so always-online characters logged out while on
+        // Auto resume as a bot within seconds instead of waiting 60 s.
         // upstream: the `selfbot`-value check in `RandomPlayerbotMgr::OnPlayerLogin`.
         let online_humans = rt.block_on(world.online_real_player_guids());
-        selfbot_reattached.retain(|g| online_humans.contains(g));
+        let departed_selfbots: Vec<u32> = selfbot_reattached
+            .iter()
+            .copied()
+            .filter(|g| !online_humans.contains(g))
+            .collect();
+        for low in departed_selfbots {
+            always_online.note_selfbot_logout(low);
+            selfbot_reattached.remove(&low);
+        }
         for &low in &online_humans {
             if selfbot_reattached.contains(&low) {
                 continue;
             }
-            if state
-                .events
-                .get_value(low, "selfbot", now_epoch_s(), mgr_world.as_ref())
-                == 1
+            if always_online.contains(low)
+                || state
+                    .events
+                    .get_value(low, "selfbot", now_epoch_s(), mgr_world.as_ref())
+                    == 1
             {
                 world.dispatch_bot(low, BotDispatchOp::SetSelfBot { on: true });
                 selfbot_reattached.insert(low);
@@ -456,12 +471,16 @@ impl QueueFill {
     }
 }
 
-/// How often the always-online keeper looks at its characters.
+/// How often the always-online keeper refreshes its character list from Postgres.
 const ALWAYS_ONLINE_INTERVAL_S: u32 = 30;
 /// How long after its owner last played it an always-online character logs back in as a bot. Long
 /// enough for the owner's logout save to land before the bot reads the character, and for a quick
 /// relog to find the character still free.
 const ALWAYS_ONLINE_GRACE_S: u32 = 60;
+/// Short handoff grace (seconds) when an always-online character logs out with Auto (`.bot self`)
+/// active — just enough for `map.leave` + DB persist flush to complete so the character resumes
+/// playing on Auto almost immediately.
+const ALWAYS_ONLINE_SELF_BOT_GRACE_S: u32 = 2;
 
 /// Keeps the always-online characters in the world as bots: each character named in
 /// `toggle_always_online_chars`, every character of each account in
@@ -470,21 +489,59 @@ const ALWAYS_ONLINE_GRACE_S: u32 = 60;
 /// the config says. Only characters on player accounts: the random-bot pool has its own login
 /// manager. Bots are not sessions of the account, so they play beside their owner.
 ///
-/// A character logs in once it has been out of its owner's hands for [`ALWAYS_ONLINE_GRACE_S`].
-/// Its owner logging it in takes it out again (`WorldHandle::hand_character_to_player`), and it
-/// comes back once they have gone.
+/// A character logs in once it has been out of its owner's hands for [`ALWAYS_ONLINE_GRACE_S`] (or
+/// [`ALWAYS_ONLINE_SELF_BOT_GRACE_S`] after logging out while on Auto). Its owner logging it in
+/// takes it out again (`WorldHandle::hand_character_to_player`), and it comes back once they have
+/// gone.
 ///
 /// upstream: classic/src/modules/PlayerBots/playerbot/RandomPlayerbotMgr.cpp — the
 /// `ToggleAlwaysOnlineChars` / `ToggleAlwaysOnlineAccounts` login of offline player characters
 /// (`BotAlwaysOnline`)
 #[derive(Default)]
 struct AlwaysOnline {
+    last_refresh_s: u32,
     last_pass_s: u32,
+    /// Cached always-online characters `(guid, account_id)`.
+    chars: Vec<(u32, u32)>,
     /// character → when its owner was last seen playing it.
     last_played_s: std::collections::HashMap<u32, u32>,
+    /// Always-online characters whose human session just logged out while Auto was active,
+    /// eligible for fast re-login after [`ALWAYS_ONLINE_SELF_BOT_GRACE_S`].
+    fast_handoff: std::collections::HashSet<u32>,
 }
 
 impl AlwaysOnline {
+    fn refresh(&mut self, pool: &PgPool, rt: &tokio::runtime::Handle) {
+        let now = now_epoch_s();
+        if self.last_refresh_s != 0
+            && now.saturating_sub(self.last_refresh_s) < ALWAYS_ONLINE_INTERVAL_S
+        {
+            return;
+        }
+        self.last_refresh_s = now;
+        let cfg = config::get();
+        if let Some(chars) = load_always_online_chars(
+            pool,
+            rt,
+            &cfg.toggle_always_online_chars,
+            &cfg.toggle_always_online_accounts,
+        ) {
+            self.chars = chars;
+        }
+    }
+
+    fn contains(&self, guid: u32) -> bool {
+        self.chars.iter().any(|&(g, _)| g == guid)
+    }
+
+    fn note_selfbot_logout(&mut self, guid: u32) {
+        if self.contains(guid) {
+            let now = now_epoch_s();
+            self.last_played_s.insert(guid, now);
+            self.fast_handoff.insert(guid);
+        }
+    }
+
     fn run(
         &mut self,
         login: &LoginWorkerHandle,
@@ -492,22 +549,17 @@ impl AlwaysOnline {
         pool: &PgPool,
         rt: &tokio::runtime::Handle,
     ) {
-        let now = now_epoch_s();
-        if now.saturating_sub(self.last_pass_s) < ALWAYS_ONLINE_INTERVAL_S {
+        self.refresh(pool, rt);
+        if self.chars.is_empty() {
             return;
         }
-        self.last_pass_s = now;
-        let cfg = config::get();
-        let Some(chars) = load_always_online_chars(
-            pool,
-            rt,
-            &cfg.toggle_always_online_chars,
-            &cfg.toggle_always_online_accounts,
-        ) else {
+        let now = now_epoch_s();
+        let has_fast = !self.fast_handoff.is_empty();
+        if !has_fast && now.saturating_sub(self.last_pass_s) < ALWAYS_ONLINE_INTERVAL_S {
             return;
-        };
-        if chars.is_empty() {
-            return;
+        }
+        if !has_fast {
+            self.last_pass_s = now;
         }
         let humans: std::collections::HashSet<u32> = rt
             .block_on(world.online_real_player_guids())
@@ -515,14 +567,32 @@ impl AlwaysOnline {
             .collect();
         let bots: std::collections::HashSet<u32> =
             rt.block_on(world.online_bot_guids()).into_iter().collect();
-        for &(guid, _) in &chars {
+        for &(guid, _) in &self.chars {
             if humans.contains(&guid) {
                 self.last_played_s.insert(guid, now);
+                self.fast_handoff.remove(&guid);
             }
         }
-        for (guid, account) in due_logins(&chars, &humans, &bots, &self.last_played_s, now) {
+        let mut to_login = due_logins(&self.chars, &humans, &bots, &self.last_played_s, now);
+        // Also admit any fast-handoff always-online character whose human session just logged out
+        // on Auto once the short flush grace has elapsed.
+        for &(guid, account) in &self.chars {
+            if self.fast_handoff.contains(&guid)
+                && !humans.contains(&guid)
+                && !bots.contains(&guid)
+                && self
+                    .last_played_s
+                    .get(&guid)
+                    .is_none_or(|&at| now.saturating_sub(at) >= ALWAYS_ONLINE_SELF_BOT_GRACE_S)
+                && !to_login.iter().any(|&(g, _)| g == guid)
+            {
+                to_login.push((guid, account));
+            }
+        }
+        for (guid, account) in to_login {
             if login.login_character(account, guid) {
                 tracing::info!(guid, "an always-online character logged in as a bot");
+                self.fast_handoff.remove(&guid);
             } else {
                 tracing::warn!(guid, "an always-online character could not log in");
             }

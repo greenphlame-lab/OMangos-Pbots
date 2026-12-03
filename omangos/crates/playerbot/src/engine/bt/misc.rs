@@ -56,7 +56,7 @@ pub(crate) fn say_quest_done<W: World + 'static>(ctx: &mut TickContext<'_, W>, q
         "Finally finished that one.",
         "On to the next!",
     ];
-    if super::is_self_bot(ctx) {
+    if super::is_self_bot(ctx) || !ctx.interface.bot_human_player_nearby(60.0) {
         return;
     }
     let idx = (quest_id as usize) % PHRASES.len();

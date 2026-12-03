@@ -809,6 +809,10 @@ pub(crate) fn prepare_gossip(
 /// The filtered gossip window for `menu_id`, or `None` when player/giver are gone. A `None`
 /// state means the quest frame should replace the gossip window. `can_see_quests` is the
 /// reference's flag of that name as `prepare_gossip` computed it.
+#[expect(
+    clippy::too_many_lines,
+    reason = "sequential gossip menu filter and greeting fallback resolution"
+)]
 pub(crate) fn build_gossip(
     world: &MapState,
     player_guid: ObjectGuid,
@@ -895,7 +899,7 @@ pub(crate) fn build_gossip(
         // `bct->GetText(loc_idx, gender)` (`gender = pCreature->getGender()`) or the
         // `GetGossipMenuItemsLocale(MAKE_PAIR32(menuId, id))` override at
         // `GetSession()->GetSessionDbLocaleIndex()`.
-        let text = row.text_for(player.locale, creature.gender);
+        let text = friendly_option_text(row.text_for(player.locale, creature.gender));
         let message = if condition_failed {
             format!("{text} (GM ON)")
         } else {
@@ -926,7 +930,7 @@ pub(crate) fn build_gossip(
     if creature.npc_flags & npcflag::GOSSIP == 0 && !quests.is_empty() {
         return Some(GossipWindow::QuestFrame);
     }
-    let (title_text_id, script_id) = if menu_id == 0 {
+    let (mut title_text_id, script_id) = if menu_id == 0 {
         (world.sim.npc_store.spawn_text(giver.counter()), 0)
     } else {
         // The window text is chosen with the GIVER as the condition source, exactly as the option
@@ -941,6 +945,27 @@ pub(crate) fn build_gossip(
                 world.condition_satisfied_from(condition, player, Some(giver))
             })
     };
+    // When an NPC has no dedicated `gossip_menu` / `npc_gossip` text (so it would otherwise fall
+    // back to the bare `"Greetings $N"` placeholder), prefer its real Blizzard `questgiver_greeting`
+    // or `trainer_greeting` row if one exists, else a role-appropriate Vanilla RP greeting.
+    if title_text_id == npc::DEFAULT_GOSSIP_MESSAGE {
+        if (world
+            .sim
+            .npc_store
+            .questgiver_greeting(creature.entry)
+            .is_some()
+            || world
+                .sim
+                .npc_store
+                .trainer_greeting(creature.entry, player.locale)
+                .is_some())
+            && creature.entry <= npc::SYNTH_CREATURE_ENTRY_MASK
+        {
+            title_text_id = npc::SYNTH_CREATURE_GREETING_PREFIX | creature.entry;
+        } else if let Some(role_id) = role_greeting_text_id(creature.npc_flags) {
+            title_text_id = role_id;
+        }
+    }
     Some(GossipWindow::Menu(
         GossipMenuContents {
             giver,
@@ -951,6 +976,51 @@ pub(crate) fn build_gossip(
         },
         GossipState { giver, options },
     ))
+}
+
+/// Replaces raw CMaNGOS menu-0 symbolic option tokens (`GOSSIP_OPTION_AUCTIONEER`, etc.) with
+/// proper Vanilla interaction text.
+fn friendly_option_text(raw: &str) -> &str {
+    match raw {
+        "GOSSIP_OPTION_AUCTIONEER" => "I want to browse the auction house.",
+        "GOSSIP_OPTION_BANKER" => "I would like to check my deposit box.",
+        "GOSSIP_OPTION_SPIRITHEALER" | "GOSSIP_OPTION_SPIRITGUIDE" => "Return me to life.",
+        "GOSSIP_OPTION_ARMORER" => "I want to browse your goods.",
+        "GOSSIP_OPTION_QUESTGIVER" => "I have a quest.",
+        other => other,
+    }
+}
+
+/// Synthetic RP greeting `text_id` for an NPC whose `npc_flags` identify its role when no DB
+/// `gossip_menu` or `npc_gossip` row exists.
+const fn role_greeting_text_id(flags: u32) -> Option<u32> {
+    if flags & npcflag::AUCTIONEER != 0 {
+        Some(npc::SYNTH_GREETING_AUCTIONEER)
+    } else if flags & npcflag::BANKER != 0 {
+        Some(npc::SYNTH_GREETING_BANKER)
+    } else if flags & npcflag::INNKEEPER != 0 {
+        Some(npc::SYNTH_GREETING_INNKEEPER)
+    } else if flags & npcflag::FLIGHTMASTER != 0 {
+        Some(npc::SYNTH_GREETING_FLIGHTMASTER)
+    } else if flags & (npcflag::SPIRITHEALER | npcflag::SPIRITGUIDE) != 0 {
+        Some(npc::SYNTH_GREETING_SPIRITHEALER)
+    } else if flags & npcflag::TRAINER != 0 {
+        Some(npc::SYNTH_GREETING_TRAINER)
+    } else if flags & npcflag::STABLEMASTER != 0 {
+        Some(npc::SYNTH_GREETING_STABLEMASTER)
+    } else if flags & npcflag::BATTLEMASTER != 0 {
+        Some(npc::SYNTH_GREETING_BATTLEMASTER)
+    } else if flags & (npcflag::TABARDDESIGNER | npcflag::PETITIONER) != 0 {
+        Some(npc::SYNTH_GREETING_GUILD)
+    } else if flags & npcflag::REPAIR != 0 {
+        Some(npc::SYNTH_GREETING_REPAIR)
+    } else if flags & npcflag::VENDOR != 0 {
+        Some(npc::SYNTH_GREETING_VENDOR)
+    } else if flags & npcflag::QUESTGIVER != 0 {
+        Some(npc::SYNTH_GREETING_QUESTGIVER)
+    } else {
+        None
+    }
 }
 
 /// The filtered gossip window for a GAME OBJECT questgiver's menu `menu_id` — the GO analog of

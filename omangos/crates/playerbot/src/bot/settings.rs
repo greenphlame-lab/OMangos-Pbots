@@ -1210,6 +1210,9 @@ pub struct BotSettings {
     /// `wait for attack <N>` — seconds to delay before engaging after pull.
     /// 0 = engage immediately (default).
     pub wait_for_attack_secs: u32,
+    /// User-defined combat rotation priority list (`.bot pol rot Name:bits,...` from
+    /// `SilvermoonBrain`). Evaluated ahead of the class's default rotation; empty = class default.
+    pub custom_rotation: Vec<CustomRotationRule>,
 
     /// `blacklisted_spells` — spells the bot should never cast (from `ss`
     /// command). Different from `spell_blacklist` which is per-session; this
@@ -1304,6 +1307,23 @@ pub enum RtscAction {
     Jump,
 }
 
+/// One user-configured combat rotation rule (from `SilvermoonBrain` `.bot pol rot`).
+/// Condition bitflags match `SilvermoonBrain.lua`:
+/// - `1` = not active (debuff missing on target / buff missing on self)
+/// - `2` = target below 20% health
+/// - `4` = self below 50% health
+/// - `8` = opener (target above 90% health)
+/// - `32` = target is casting
+/// - `64` = 2+ enemies attacking self
+/// - `128` = target is humanoid
+/// - `(cond / 256) % 8` = at least N combo points (1..=5)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomRotationRule {
+    pub spell_id: u32,
+    pub name: String,
+    pub cond: u32,
+}
+
 impl Default for BotSettings {
     fn default() -> Self {
         Self {
@@ -1357,6 +1377,7 @@ impl Default for BotSettings {
             class_prefs: ClassPrefs::None,
             encounter_prefs: EncounterPrefs::default(),
             wait_for_attack_secs: 0,
+            custom_rotation: Vec::new(),
             blacklisted_spells: HashSet::new(),
             narration_verbosity: NarrationVerbosity::Normal,
         }

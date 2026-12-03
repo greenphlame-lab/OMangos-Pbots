@@ -692,6 +692,67 @@ impl ItemPoolManager {
     // under #[cfg(feature = "vanilla")], so extracting it would create
     // cfg-conditional unused-param warnings; kept inline and auditable like the
     // sibling calculate_stat_weight.
+    /// Live stat weight for an item the player ALREADY OWNS in their bags or equipment slots.
+    ///
+    /// Unlike [`Self::live_stat_weight`], which gates factory item generation on whether the player
+    /// can still acquire the item from a quest (`QuestStatus::IS_ACTIVE`), reputation, or PvP rank,
+    /// this scores an item already in the character's possession — e.g. a completed quest reward
+    /// sitting in their bags (`Blade of Cunning`). Level, team, skill, and no-stats accessory checks
+    /// still apply.
+    pub fn owned_stat_weight(
+        &self,
+        world: &dyn ItemWorld,
+        guid_low: u32,
+        item_id: u32,
+        mut spec_id: u32,
+    ) -> u32 {
+        if item_id == 0 {
+            return 0;
+        }
+        let Some(info) = self.item_info.get(&item_id) else {
+            return 0;
+        };
+        let Some(ctx) = world.player_item_ctx(guid_low) else {
+            return 0;
+        };
+        if spec_id == 0 {
+            spec_id = self.player_spec_id(world, guid_low);
+            if spec_id == 0 {
+                return 0;
+            }
+        }
+        if self.scale_for(spec_id).is_none() {
+            return 0;
+        }
+        if info.min_level > ctx.level {
+            return 0;
+        }
+        let ctx_team = match ctx.team {
+            0 => team::ALLIANCE,
+            1 => team::HORDE,
+            _ => team::NONE,
+        };
+        if info.team != team::NONE && info.team != team::BOTH && info.team != ctx_team {
+            return 0;
+        }
+        if info.req_skill != 0
+            && world.player_skill_value(guid_low, info.req_skill) < info.req_skill_rank
+        {
+            return 0;
+        }
+        let stat_weight = info.weight(spec_id);
+        if stat_weight == 1
+            && (info.slot == u32::from(slot::NECK)
+                || info.slot == u32::from(slot::TRINKET1)
+                || info.slot == u32::from(slot::TRINKET2)
+                || info.slot == u32::from(slot::FINGER1)
+                || info.slot == u32::from(slot::FINGER2))
+        {
+            return 0;
+        }
+        stat_weight
+    }
+
     pub fn live_stat_weight(
         &self,
         world: &dyn ItemWorld,

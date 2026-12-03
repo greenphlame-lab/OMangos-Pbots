@@ -450,6 +450,13 @@ pub fn tick<W: World + 'static>(bot: &mut BotState<W>, elapsed_ms: u32, minimal:
     // 4. Process push events
     process_events(bot, now_ms);
 
+    // One-shot startup equip sweep so any upgrades already sitting in the character's bags (e.g.
+    // completed quest rewards from before a restart) are equipped on the first out-of-combat tick.
+    if !bot.startup_equip_checked && !bot.self_in_combat() && bot.self_is_alive() {
+        bot.startup_equip_checked = true;
+        bot.interface.auto_equip_upgrades();
+    }
+
     // 4.1 Sync local encounter FSM → shared GroupState.
     // Every bot writes its local view; since all bots in the same zone see
     // the same events, they converge on the same state. The write is cheap

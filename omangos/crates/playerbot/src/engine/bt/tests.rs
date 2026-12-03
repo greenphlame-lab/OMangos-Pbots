@@ -187,10 +187,12 @@ fn cc_type_filter_matches_spell_to_creature() {
 #[test]
 fn announce_level_up_dings_only_on_the_flag() {
     let mut iface = MockWorld::new();
+    iface.set_human_player_nearby(true);
     let enc = MockEncounter { active: true };
 
-    // Flag set → Ding in /say.
+    // Flag set → Ding in /say (when a real human is nearby to hear it).
     let mut owned = TestCtxOwned::new();
+    owned.snap.human_player_nearby = true;
     owned.snap.just_leveled = 1;
     owned.snap.self_.level = 20;
     let mut ctx = make_encounter_ctx(
@@ -229,6 +231,7 @@ fn quest_turn_in_says_a_reaction() {
     let mut iface = MockWorld::new();
     let enc = MockEncounter { active: true };
     let mut owned = TestCtxOwned::new();
+    owned.snap.human_player_nearby = true;
     let mut ctx = make_encounter_ctx(
         &mut owned,
         &mut iface,
@@ -3193,6 +3196,7 @@ fn say_bark_aoe_speaks_with_three_attackers() {
     // the 75% of rolls `ai_playerbot_texts_chance` (`aoe` = 75) lets through, so across a spread
     // of ticks it both speaks and, sometimes, holds its tongue.
     let mut owned = TestCtxOwned::new();
+    owned.snap.human_player_nearby = true;
     owned.attackers = vec![1, 2, 3];
     let results: Vec<BtResult> = (0..64u64)
         .map(|t| {
@@ -4661,8 +4665,8 @@ fn world_interaction_actions_with_default_mock() {
     assert_eq!(Bt::TakeTaxi.tick(&mut ctx), BtResult::Failure);
     // CrossContinentTravel: no destination map → falls through.
     assert_eq!(Bt::CrossContinentTravel.tick(&mut ctx), BtResult::Failure);
-    // RandomEmote: the mock plays every text emote.
-    assert_eq!(Bt::RandomEmote.tick(&mut ctx), BtResult::Success);
+    // RandomEmote: silenced when no real human is nearby (default mock has human_player_nearby=false).
+    assert_eq!(Bt::RandomEmote.tick(&mut ctx), BtResult::Failure);
     assert_eq!(Bt::LfgAccept.tick(&mut ctx), BtResult::Failure);
     assert_eq!(Bt::AcceptBgInvite.tick(&mut ctx), BtResult::Failure);
     assert_eq!(Bt::CaptureFlag.tick(&mut ctx), BtResult::Failure);

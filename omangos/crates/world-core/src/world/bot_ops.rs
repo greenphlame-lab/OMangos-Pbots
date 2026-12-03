@@ -16,8 +16,8 @@ use super::{
     SolicitSource, TempSpawn, Vector3d, aggro_radius_with, aura_state, auras, bg,
     block_on_in_place, bot_item_facts, cast_state, chat_wire, decide_loot_vote, distance_3d,
     duel_ops, entities, gossip_state, horizontal_distance, inventory, is_bank_slot, item_chat_link,
-    item_quality_levels, loot, loot_item_metas, loot_state, mail, mail_ops, motion_state,
-    mount_ground_speed, now_unix, npcflag, pets, power_kind, questgiver_ops, quests,
+    item_equip_metas, item_quality_levels, loot, loot_item_metas, loot_state, mail, mail_ops,
+    motion_state, mount_ground_speed, now_unix, npcflag, pets, power_kind, questgiver_ops, quests,
     resolve_taught_recipes, resurrect_ops, reward_choice_rank, taxi_known, taxi_state, trade,
     trade_ops, tradeskill_recipes, unix_seconds, update,
 };
@@ -2901,30 +2901,74 @@ impl crate::bot_host::MapAccess for MapState {
 
     #[expect(clippy::too_many_lines)]
     fn bot_auto_equip_upgrades(&mut self, guid: u64, scores: Vec<(u32, u64)>) -> u32 {
-        /// Lexicographic equip order: spec stat weight (BiS-first), then quality, then item level.
-        type EquipScore = (u64, u8, u32);
-        /// A carried gear item and the equip slot it would target.
+        /// Lexicographic equip order:
+        /// `(armor_tier_rank, primary_power_score, secondary_armor_or_dps, quality, item_level)`.
+        type EquipScore = (u8, u64, u64, u8, u32);
+        /// `ITEM_CLASS_WEAPON` / `ITEM_CLASS_ARMOR`.
+        const ITEM_CLASS_WEAPON: u8 = 2;
+        const ITEM_CLASS_ARMOR: u8 = 4;
+        /// BiS floor from `playerbot::itempool::bis` (`1 << 40`).
+        const BIS_FLOOR: u64 = 1 << 40;
+        /// `INVTYPE_WEAPON` (usable in either hand when dual-wielding).
+        const INVTYPE_WEAPON: u8 = 13;
+        /// Preferred body-armor subclass (`1`=Cloth, `2`=Leather, `3`=Mail, `4`=Plate) for a
+        /// class/level, so bots prioritize their own armor class (e.g. Rogue → Leather, never
+        /// equipping Cloth over Leather).
+        fn armor_tier_rank(player_class: u8, player_level: u8, meta: super::EquipItemMeta) -> u8 {
+            if meta.class != ITEM_CLASS_ARMOR {
+                return 2;
+            }
+            // Only enforce armor-material preference on body armor slots (Head, Shoulder, Chest,
+            // Waist, Legs, Feet, Wrists, Hands, Robe) — cloaks/shields/accessories stay neutral.
+            if !matches!(meta.inventory_type, 1 | 3 | 5 | 6 | 7 | 8 | 9 | 10 | 20) {
+                return 2;
+            }
+            let preferred: u8 = match player_class {
+                1 | 2 => {
+                    if player_level >= 40 {
+                        4
+                    } else {
+                        3
+                    }
+                }
+                3 | 7 => {
+                    if player_level >= 40 {
+                        3
+                    } else {
+                        2
+                    }
+                }
+                4 | 11 => 2,
+                _ => 1,
+            };
+            if meta.subclass == preferred {
+                2
+            } else {
+                u8::from(meta.subclass.saturating_add(1) == preferred)
+            }
+        }
+        /// A carried gear item and its viable equipment slots.
         struct Candidate {
             bag: u8,
             slot: u8,
             entry: u32,
-            target: u8,
+            viable_slots: Vec<u8>,
         }
         let bot = ObjectGuid::from_raw(guid);
         // Phase 1 (immutable borrow): the entry worn in each equipment slot, and the usable carried
-        // gear candidates with the equip slot each would target (empty-first, else the first).
-        let (candidates, equipped) = {
+        // gear candidates with all viable equip slots for each.
+        let (candidates, equipped, player_class, player_level, can_dual_wield) = {
             let Some(Entity::Player(player)) = self.sim.map.get(bot) else {
                 return 0;
             };
-            let equipped: HashMap<u8, u32> = player
+            let equipped: HashMap<u8, (u32, u8)> = player
                 .items
                 .iter()
                 .filter(|item| {
                     item.bag == inventory::BUILTIN_BAG
                         && item.slot <= inventory::LAST_EQUIPMENT_SLOT
                 })
-                .map(|item| (item.slot, item.entry))
+                .map(|item| (item.slot, (item.entry, item.inventory_type)))
                 .collect();
             let in_carry_bags = |bag: u8, slot: u8| {
                 (bag == inventory::BUILTIN_BAG
@@ -2933,7 +2977,7 @@ impl crate::bot_host::MapAccess for MapState {
             };
             // Whether this player may wield a weapon in the off-hand at all. A non-dual-wielder's
             // off-hand is NOT a viable weapon target, so we must not pretend a carried 1H weapon
-            // fills the empty off-hand — see below.
+            // fills the empty off-hand.
             let can_dual_wield = inventory::can_dual_wield(player);
             let candidates: Vec<Candidate> = player
                 .items
@@ -2948,42 +2992,39 @@ impl crate::bot_host::MapAccess for MapState {
                     else {
                         return None;
                     };
-                    // Target the SAME slot `auto_equip_item` will actually use, or the upgrade
-                    // decision is made against the wrong worn item. A 1H weapon (or held-in-off-hand)
-                    // lists the off-hand as a candidate slot, but the off-hand is only viable for a
-                    // dual-wielder; for everyone else `auto_equip_item` re-routes the item to the
-                    // MAIN hand instead — evicting whatever is there (e.g. a two-handed staff). If we
-                    // targeted the empty off-hand here we'd score the item against "nothing" → a
-                    // guaranteed "upgrade" every poll, while the equip actually swaps out the main-hand
-                    // weapon; the evicted weapon then re-equips next poll and the two ping-pong forever
-                    // (the dagger<->staff thrash). Mirroring the viability filter targets the main hand
-                    // so the dagger is compared against the staff and only equips if strictly better.
-                    // upstream: `Player::ViableEquipSlots` (INVTYPE_WEAPON/WEAPONOFFHAND CanDualWield).
+                    // Mirror `Player::ViableEquipSlots` so a non-dual-wielder never scores a 1H
+                    // weapon against an empty off-hand (avoiding dagger<->staff thrash).
                     let viable = |s: u8| {
                         s != inventory::SLOT_OFF_HAND
                             || can_dual_wield
                             || !matches!(item.inventory_type, 13 | 22)
                     };
-                    let target = slots
-                        .iter()
-                        .copied()
-                        .filter(|&s| viable(s))
-                        .find(|s| !equipped.contains_key(s))
-                        .or_else(|| slots.iter().copied().find(|&s| viable(s)))?;
+                    let viable_slots: Vec<u8> =
+                        slots.iter().copied().filter(|&s| viable(s)).collect();
+                    if viable_slots.is_empty() {
+                        return None;
+                    }
                     Some(Candidate {
                         bag: item.bag,
                         slot: item.slot,
                         entry: item.entry,
-                        target,
+                        viable_slots,
                     })
                 })
                 .collect();
-            (candidates, equipped)
+            (
+                candidates,
+                equipped,
+                player.class,
+                player.level,
+                can_dual_wield,
+            )
         };
         if candidates.is_empty() {
             return 0;
         }
-        // Phase 2: (quality, item level) for every candidate and worn entry, in one query.
+        // Phase 2: full equip metadata (class, subclass, quality, ilvl, armor, weapon dmg/delay)
+        // for every candidate and worn entry, in one query.
         let mut entries: Vec<i32> = candidates
             .iter()
             .filter_map(|cand| i32::try_from(cand.entry).ok())
@@ -2991,55 +3032,105 @@ impl crate::bot_host::MapAccess for MapState {
         entries.extend(
             equipped
                 .values()
-                .filter_map(|&entry| i32::try_from(entry).ok()),
+                .filter_map(|&(entry, _)| i32::try_from(entry).ok()),
         );
-        let meta = item_quality_levels(&self.sim.pool, &entries);
-        // Host-computed spec-aware stat weight per item entry (BiS-first; see
-        // `playerbot::itempool::bis`). The equip order is the lexicographic tuple
-        // `(stat_weight, quality, item level)`: a spec-appropriate item (higher stat weight) wins
-        // even when a rival is higher quality/ilvl — so a healer keeps its int/spirit piece over a
-        // higher-ilvl strength one. An entry the host did not score (stat-less item, or itempool not
-        // yet built) gets weight 0 and orders purely by (quality, item level) — the pre-spec
-        // behaviour, so no-stat items never regress. Strict `>` per slot keeps gear monotonic
-        // upgrade-only (never downgrades). upstream: `RandomItemMgr::CalculateStatWeight`.
+        entries.sort_unstable();
+        entries.dedup();
+        let metas = item_equip_metas(&self.sim.pool, &entries);
         let stat_weights: HashMap<u32, u64> = scores.into_iter().collect();
+        let is_pure_caster = matches!(player_class, 5 | 8 | 9);
         let score = |entry: u32| -> EquipScore {
-            let (quality, item_level) = meta.get(&entry).copied().unwrap_or((0, 0));
-            (
-                stat_weights.get(&entry).copied().unwrap_or(0),
-                quality,
-                item_level,
-            )
+            let meta = metas.get(&entry).copied().unwrap_or_default();
+            let stat_weight = stat_weights.get(&entry).copied().unwrap_or(0);
+            if meta.class == ITEM_CLASS_WEAPON {
+                let dps_milli = meta.weapon_dps_milli();
+                let power = if is_pure_caster || stat_weight >= BIS_FLOOR {
+                    stat_weight
+                } else {
+                    // For melee/physical/hybrid classes, weapon DPS + spec stat weight
+                    // (1 stat weight unit ≈ 0.01 DPS) guarantees higher-DPS weapons beat
+                    // lower-DPS ones while keeping +Agility/+Strength green upgrades ahead
+                    // of equal-DPS white weapons.
+                    dps_milli.saturating_add(stat_weight.saturating_mul(10))
+                };
+                (2, power, dps_milli, meta.quality, meta.item_level)
+            } else {
+                let tier = armor_tier_rank(player_class, player_level, meta);
+                (
+                    tier,
+                    stat_weight,
+                    u64::from(meta.armor),
+                    meta.quality,
+                    meta.item_level,
+                )
+            }
         };
-        // Phase 3: the best strict upgrade per target slot.
+        // Phase 3: for each candidate pick its best target slot (an empty viable slot first, else
+        // the lowest-scoring occupied viable slot so dual-wield off-hand, ring2, and trinket2 get
+        // upgraded cleanly) and keep the single best strict upgrade per target slot.
         let mut best_per_slot: HashMap<u8, (u8, u8, u32, EquipScore)> = HashMap::new();
         for cand in &candidates {
+            let target = cand
+                .viable_slots
+                .iter()
+                .copied()
+                .find(|s| !equipped.contains_key(s))
+                .or_else(|| {
+                    cand.viable_slots.iter().copied().min_by_key(|s| {
+                        equipped
+                            .get(s)
+                            .map_or((0, 0, 0, 0, 0), |&(entry, _)| score(entry))
+                    })
+                });
+            let Some(target) = target else {
+                continue;
+            };
             let candidate = score(cand.entry);
             let worn = equipped
-                .get(&cand.target)
-                .map_or((0, 0, 0), |&entry| score(entry));
+                .get(&target)
+                .map_or((0, 0, 0, 0, 0), |&(entry, _)| score(entry));
             if candidate <= worn {
                 continue;
             }
             if best_per_slot
-                .get(&cand.target)
+                .get(&target)
                 .is_none_or(|&(_, _, _, best)| candidate > best)
             {
-                best_per_slot.insert(cand.target, (cand.bag, cand.slot, cand.entry, candidate));
+                best_per_slot.insert(target, (cand.bag, cand.slot, cand.entry, candidate));
             }
         }
-        // Phase 4: equip the chosen upgrades (the auto-equip path re-validates and picks the slot), and
-        // announce each in /say with a clickable item link — the event-driven brain's visible
-        // "Equipped [X]!" feedback (docs/design/bot-event-driven-brain.md §4). Only strict upgrades that
-        // passed the usability + score filters reach here, so this announces real equips, not every
-        // received item.
+        // Phase 4: equip each chosen upgrade directly into its chosen target slot. Announce in
+        // `/say` only for non-self bots when a real human player is nearby to see it.
         let count = u32::try_from(best_per_slot.len()).unwrap_or(u32::MAX);
         let is_self_bot = self.sim.sessions.contains_key(&bot);
-        for (_target, (bag, slot, entry, _)) in best_per_slot {
-            self.auto_equip_item(bot, bag, slot);
-            if !is_self_bot && let Some((name, quality)) = self.sim.bot_item_info(entry) {
+        let announce = !is_self_bot && self.bot_human_player_nearby(guid, 60.0);
+        for (target, (bag, slot, entry, _)) in best_per_slot {
+            self.move_item(bot, (bag, slot), (inventory::BUILTIN_BAG, target));
+            if announce && let Some((name, quality)) = self.sim.bot_item_info(entry) {
                 let link = item_chat_link(entry, &name, quality);
                 self.player_chat(bot, ChatKind::Say, 0, &format!("Equipped {link}!"));
+            }
+        }
+        // Keep the higher-scoring 1H weapon in Main Hand when dual-wielding.
+        if can_dual_wield && let Some(Entity::Player(player)) = self.sim.map.get(bot) {
+            let mh = player
+                .items
+                .iter()
+                .find(|i| i.bag == inventory::BUILTIN_BAG && i.slot == inventory::SLOT_MAIN_HAND);
+            let oh = player
+                .items
+                .iter()
+                .find(|i| i.bag == inventory::BUILTIN_BAG && i.slot == inventory::SLOT_OFF_HAND);
+            if let (Some(mh), Some(oh)) = (mh, oh)
+                && mh.inventory_type == INVTYPE_WEAPON
+                && oh.inventory_type == INVTYPE_WEAPON
+                && score(oh.entry) > score(mh.entry)
+            {
+                self.move_item(
+                    bot,
+                    (inventory::BUILTIN_BAG, inventory::SLOT_OFF_HAND),
+                    (inventory::BUILTIN_BAG, inventory::SLOT_MAIN_HAND),
+                );
             }
         }
         count

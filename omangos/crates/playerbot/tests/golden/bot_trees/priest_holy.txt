@@ -266,53 +266,55 @@ Sel
           Throttle(2000ms) T15
             MaintainConfiguredCurse
           Sel
-            Seq
-              StrategyEnabled(StrategyFlags(8589934592, 0))
-              InCombat
-              Aura { unit: Self_, key: Spell(SpellId(14751)), pred: Missing }
-              CastOnSelf(SpellId(14751))
-            Seq
-              TargetOfAttacker
-              Aura { unit: Self_, key: AnyRank([SpellId(17), SpellId(592), SpellId(600), SpellId(3747), SpellId(6065), SpellId(6066), SpellId(10898), SpellId(10899), SpellId(10900), SpellId(10901)]), pred: Missing }
-              Aura { unit: Self_, key: Spell(SpellId(6788)), pred: Missing }
-              CastOnSelf(SpellId(10901))
-            Seq
-              Cmp(AttackerCount, AtLeast(1))
-              CastOnSelf(SpellId(10942))
+            Custom(BehaviorLeaf { label: "custom_rotation", display_text: None, .. })
             Sel
-              HealLowest(SpellId(10917), 0.35)
-              HealLowest(SpellId(25314), 0.35)
-              HealLowest(SpellId(6064), 0.35)
-              HealLowest(SpellId(2053), 0.35)
-            Sel
-              HealInjuredParty(SpellId(10917), 0.35)
-              HealInjuredParty(SpellId(25314), 0.35)
-              HealInjuredParty(SpellId(6064), 0.35)
-              HealInjuredParty(SpellId(2053), 0.35)
-            Sel
-              HealLowest(SpellId(25314), 0.55)
-              HealLowest(SpellId(6064), 0.55)
-              HealLowest(SpellId(2053), 0.55)
-            Sel
-              HealInjuredParty(SpellId(25314), 0.55)
-              HealInjuredParty(SpellId(6064), 0.55)
-              HealInjuredParty(SpellId(2053), 0.55)
-            HealInjuredParty(SpellId(25315), 0.9)
-            HealLowest(SpellId(25315), 0.9)
-            Seq
-              GroupMembersBelow(3, 0.7)
-              HealInjuredParty(SpellId(25316), 0.7)
-            Seq
-              InCombat
+              Seq
+                StrategyEnabled(StrategyFlags(8589934592, 0))
+                InCombat
+                Aura { unit: Self_, key: Spell(SpellId(14751)), pred: Missing }
+                CastOnSelf(SpellId(14751))
+              Seq
+                TargetOfAttacker
+                Aura { unit: Self_, key: AnyRank([SpellId(17), SpellId(592), SpellId(600), SpellId(3747), SpellId(6065), SpellId(6066), SpellId(10898), SpellId(10899), SpellId(10900), SpellId(10901)]), pred: Missing }
+                Aura { unit: Self_, key: Spell(SpellId(6788)), pred: Missing }
+                CastOnSelf(SpellId(10901))
+              Seq
+                Cmp(AttackerCount, AtLeast(1))
+                CastOnSelf(SpellId(10942))
               Sel
-                StrategyEnabled(StrategyFlags(34359738368, 0))
-                Custom(BehaviorLeaf { label: "WildSolo", display_text: None, .. })
+                HealLowest(SpellId(10917), 0.35)
+                HealLowest(SpellId(25314), 0.35)
+                HealLowest(SpellId(6064), 0.35)
+                HealLowest(SpellId(2053), 0.35)
               Sel
-                Seq
-                  Aura { unit: Target, key: AnyRank([SpellId(589), SpellId(594), SpellId(970), SpellId(992), SpellId(2767), SpellId(10892), SpellId(10893), SpellId(10894)]), pred: Missing }
-                  CastOnTarget(SpellId(10894))
-                CastOnTarget(SpellId(15261))
-                CastOnTarget(SpellId(10934))
+                HealInjuredParty(SpellId(10917), 0.35)
+                HealInjuredParty(SpellId(25314), 0.35)
+                HealInjuredParty(SpellId(6064), 0.35)
+                HealInjuredParty(SpellId(2053), 0.35)
+              Sel
+                HealLowest(SpellId(25314), 0.55)
+                HealLowest(SpellId(6064), 0.55)
+                HealLowest(SpellId(2053), 0.55)
+              Sel
+                HealInjuredParty(SpellId(25314), 0.55)
+                HealInjuredParty(SpellId(6064), 0.55)
+                HealInjuredParty(SpellId(2053), 0.55)
+              HealInjuredParty(SpellId(25315), 0.9)
+              HealLowest(SpellId(25315), 0.9)
+              Seq
+                GroupMembersBelow(3, 0.7)
+                HealInjuredParty(SpellId(25316), 0.7)
+              Seq
+                InCombat
+                Sel
+                  StrategyEnabled(StrategyFlags(34359738368, 0))
+                  Custom(BehaviorLeaf { label: "WildSolo", display_text: None, .. })
+                Sel
+                  Seq
+                    Aura { unit: Target, key: AnyRank([SpellId(589), SpellId(594), SpellId(970), SpellId(992), SpellId(2767), SpellId(10892), SpellId(10893), SpellId(10894)]), pred: Missing }
+                    CastOnTarget(SpellId(10894))
+                  CastOnTarget(SpellId(15261))
+                  CastOnTarget(SpellId(10934))
           Noop
   Noop
 == world ==

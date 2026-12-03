@@ -51,6 +51,9 @@ pub(crate) struct BotMirror {
     /// `CMSG_AREATRIGGER` themselves; bots have no client, so the map detects the crossing. Keyed by
     /// the bot's guid. upstream: `LastMovement::lastAreaTrigger` / `WithinAreaTrigger`.
     pub(crate) area_trigger: HashMap<ObjectGuid, u32>,
+    /// Last `"SMBRAIN"` addon status line pushed to each human session and when it was sent, so
+    /// the `SilvermoonBrain` status panel updates immediately on change and heartbeats every 15 s.
+    pub(crate) brain_push: HashMap<ObjectGuid, (String, tokio::time::Instant)>,
     /// Live positions (and copies) of every player a bot may follow that is online ANYWHERE — each
     /// real (human) player and each bot that leads a group — keyed by low guid, refreshed once per
     /// ~second by the bot host (`refresh_cross_map_masters`). This is the only cross-map window a
