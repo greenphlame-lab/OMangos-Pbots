@@ -2604,6 +2604,35 @@ async fn an_onlooker_sees_a_standing_bot_turn() {
     assert_eq!(beat.get(..packed.len()), Some(&packed[..]), "the bot");
 }
 
+#[tokio::test]
+async fn a_standing_self_bot_receives_normalized_facing_on_its_own_session() {
+    use crate::bot_host::MapAccess as _;
+    use wire::opcodes::SMSG_MONSTER_MOVE;
+    let mut fixture = TestMap::new();
+    let self_bot = fixture.spawn_player(|_| {});
+    let _ = fixture.drain_packets(self_bot);
+
+    // Negative raw atan2 angle (-π/2) must normalize into [0, 2π) and reach the player's own client.
+    fixture
+        .map()
+        .bot_set_facing(self_bot.raw(), -std::f32::consts::FRAC_PI_2);
+
+    let ori = position_of(&mut fixture, self_bot).orientation;
+    let want = 3.0 * std::f32::consts::FRAC_PI_2;
+    assert!(
+        (ori - want).abs() < 1e-4,
+        "stored orientation must normalize to 3π/2 ({want}), got {ori}"
+    );
+    let own_packets = fixture.drain_packets(self_bot);
+    assert!(
+        own_packets.iter().any(|packet| matches!(
+            packet,
+            crate::world::Outgoing::Packet { opcode, .. } if *opcode == SMSG_MONSTER_MOVE
+        )),
+        "a connected self-bot must receive SMSG_MONSTER_MOVE facing update on its own session"
+    );
+}
+
 /// A chaser that arrives facing away from its victim is turned to it (`SetInFront`); one already
 /// facing it is left as it is.
 ///

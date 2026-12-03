@@ -855,7 +855,7 @@ impl<'a> LosView<'a> {
         to: NavPoint,
         filter: PathFilter,
     ) -> Option<FilteredRoute> {
-        self.plan_with(
+        self.route_with_pad(
             from,
             to,
             |handle| handle.route_filtered(from, to, filter),
@@ -878,7 +878,7 @@ impl<'a> LosView<'a> {
         filter: PathFilter,
         zones: &[AvoidZone],
     ) -> Option<FilteredRoute> {
-        self.plan_with(
+        self.route_with_pad(
             from,
             to,
             |handle| handle.route_filtered_avoiding(from, to, filter, zones),
@@ -1004,6 +1004,72 @@ impl<'a> LosView<'a> {
         }
         let set = TileSet::new(set_tiles);
         stitched(&set)
+    }
+
+    /// Silvermoon: runs `plan_with` on the tight tile rectangle first (zero overhead on the fast
+    /// path); when that returns `None` or an INCOMPLETE route (e.g. leaving south Ironforge in tile
+    /// `(41, 34)` for a south Dun Morogh target in `(42, 34)` where the Front Gate sits one tile
+    /// north in `(41, 33)`), retries once over the 1-tile-padded resident neighbourhood so the
+    /// corridor can detour out through the real exit instead of dead-ending at the wall.
+    fn route_with_pad(
+        self,
+        from: NavPoint,
+        to: NavPoint,
+        single: impl FnOnce(&MeshHandle) -> Option<FilteredRoute>,
+        stitched: impl Fn(&TileSet<'_, ArchivedPolyNavMesh>) -> Option<FilteredRoute>,
+    ) -> Option<FilteredRoute> {
+        let tight = self.plan_with(from, to, single, &stitched);
+        if tight.as_ref().is_some_and(|route| route.complete) {
+            return tight;
+        }
+        let tiles = self.tiles?;
+        let a = tile_of(from.0, from.1);
+        let b = tile_of(to.0, to.1);
+        if (a.0 - b.0).abs() + (a.1 - b.1).abs() > CROSS_ADT_SPAN {
+            return tight;
+        }
+        let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
+        let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
+        let mut tight_count = 0usize;
+        let mut padded_tiles = Vec::new();
+        for kx in (x0 - 1)..=(x1 + 1) {
+            for ky in (y0 - 1)..=(y1 + 1) {
+                if let Some(handle) = tiles
+                    .get(&(kx, ky))
+                    .and_then(|res| res.data.mesh.as_deref())
+                {
+                    if (x0..=x1).contains(&kx) && (y0..=y1).contains(&ky) {
+                        tight_count += 1;
+                    }
+                    padded_tiles.push((handle.mesh(), (kx, ky), handle.agent_climb()));
+                }
+            }
+        }
+        if padded_tiles.len() <= tight_count
+            || !padded_tiles.iter().any(|&(_, k, _)| k == a)
+            || !padded_tiles.iter().any(|&(_, k, _)| k == b)
+        {
+            return tight;
+        }
+        let set = TileSet::new(padded_tiles);
+        let padded = stitched(&set);
+        match (tight, padded) {
+            (_, Some(p)) if p.complete => Some(p),
+            (None, p) => p,
+            (Some(t), Some(p)) => {
+                let end_dist_sq = |route: &FilteredRoute| {
+                    route.points.last().map_or(f32::INFINITY, |&(x, y, _)| {
+                        (x - to.0).powi(2) + (y - to.1).powi(2)
+                    })
+                };
+                if end_dist_sq(&p) < end_dist_sq(&t) {
+                    Some(p)
+                } else {
+                    Some(t)
+                }
+            }
+            (Some(t), None) => Some(t),
+        }
     }
 
     /// The resident collision BVH for ADT `key`, if that tile is resident and has one.
@@ -1870,7 +1936,11 @@ impl NavMap {
         filter: PathFilter,
     ) -> Option<FilteredRoute> {
         self.warm_path(from, to);
-        self.los_view().route_filtered(from, to, filter)
+        let route = self.los_view().route_filtered(from, to, filter);
+        if route.as_ref().is_none_or(|r| !r.complete) {
+            self.warm_path_padded(from, to);
+        }
+        route
     }
 
     /// Requests (off-thread) every tile a `from`→`to` path query needs, so the subsequent resident-only
@@ -1906,6 +1976,25 @@ impl NavMap {
         }
     }
 
+    /// Requests the 1-tile-padded neighbourhood around `from`→`to` when a tight route came back
+    /// incomplete, so a U-shaped detour across a tile seam (e.g. exiting Ironforge's Front Gate)
+    /// streams its detour tile for the next query.
+    fn warm_path_padded(&mut self, from: NavPoint, to: NavPoint) {
+        let a = tile_of(from.0, from.1);
+        let b = tile_of(to.0, to.1);
+        if (a.0 - b.0).abs() + (a.1 - b.1).abs() > CROSS_ADT_SPAN {
+            return;
+        }
+        let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
+        let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
+        self.drain_built();
+        for kx in (x0 - 1)..=(x1 + 1) {
+            for ky in (y0 - 1)..=(y1 + 1) {
+                self.ensure_key((kx, ky));
+            }
+        }
+    }
+
     /// [`route_filtered`](Self::route_filtered) biased away from avoid `zones`
     /// ([`LosView::route_filtered_avoiding`]): loads the tiles the query needs, then plans over the
     /// resident view, every polygon a zone touches costing that zone's multiplier to cross.
@@ -1917,8 +2006,13 @@ impl NavMap {
         zones: &[AvoidZone],
     ) -> Option<FilteredRoute> {
         self.warm_path(from, to);
-        self.los_view()
-            .route_filtered_avoiding(from, to, filter, zones)
+        let route = self
+            .los_view()
+            .route_filtered_avoiding(from, to, filter, zones);
+        if route.as_ref().is_none_or(|r| !r.complete) {
+            self.warm_path_padded(from, to);
+        }
+        route
     }
 
     /// Whether an unobstructed straight line connects `from` and `to`. Loads the endpoints' tiles,

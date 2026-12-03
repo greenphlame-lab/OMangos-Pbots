@@ -52326,6 +52326,7 @@ impl MapState {
     /// upstream: classic/src/game/Entities/Unit.cpp `Unit::SetFacingTo` (:4433) — `MoveSplineInit`
     /// `SetFacing(ori)` + `Launch()`, then `UpdateSplinePosition()` writing the orientation.
     fn face_unit_to(&mut self, unit: ObjectGuid, orientation: f32) {
+        let orientation = orientation.rem_euclid(std::f32::consts::TAU);
         // The in-place facing is itself a spline launch, so it REPLACES a leg in flight: the unit
         // stops where its spline has carried it and turns there, and the generator that owned the
         // leg sees it finished. upstream: classic/src/game/Entities/Unit.cpp `Unit::SetFacingTo`

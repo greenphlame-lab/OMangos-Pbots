@@ -295,9 +295,11 @@ impl MoveSpline {
             point.z = if z_now < final_z { final_z } else { z_now };
         }
         // The direction of travel — the default facing and the fallback for the target branch.
+        // Normalized to `[0, 2π)` (`MapManager::NormalizeOrientation`), matching WoW 1.12's facing
+        // convention so clients never receive negative radians.
         let tangent = || {
             let d = self.spline.evaluate_derivative_segment(index, u);
-            d.y.atan2(d.x)
+            d.y.atan2(d.x).rem_euclid(std::f32::consts::TAU)
         };
         // upstream: `ComputePosition` branches on `Mask_Final_Facing` only once the spline is
         // finished — `Final_Angle` holds the fixed angle, `Final_Point` faces the world spot
@@ -305,8 +307,10 @@ impl MoveSpline {
         // override; an unfinished spline (or `Tangent`) always faces its direction of travel.
         let orientation = if self.done {
             match self.facing {
-                Facing::Angle(angle) => angle,
-                Facing::Spot(spot) => (spot.y - point.y).atan2(spot.x - point.x),
+                Facing::Angle(angle) => angle.rem_euclid(std::f32::consts::TAU),
+                Facing::Spot(spot) => (spot.y - point.y)
+                    .atan2(spot.x - point.x)
+                    .rem_euclid(std::f32::consts::TAU),
                 Facing::Tangent | Facing::Target(_) => tangent(),
             }
         } else {
@@ -822,6 +826,28 @@ mod tests {
             (landed.z - 60.0).abs() < 1e-3,
             "the drop lands on the ground, got {}",
             landed.z
+        );
+    }
+
+    #[test]
+    fn spline_orientation_is_normalized_into_zero_to_tau() {
+        // Heading due south (-y) gives raw atan2 = -π/2; WoW 1.12 expects [0, 2π) = 3π/2.
+        let s = MoveSpline::init(
+            &[Vec3::new(0.0, 10.0, 0.0), Vec3::new(0.0, 0.0, 0.0)],
+            EvaluationMode::Linear,
+            7.0,
+            Facing::Tangent,
+            false,
+        );
+        let ori = s.current_location().orientation;
+        assert!(
+            (0.0..std::f32::consts::TAU).contains(&ori),
+            "orientation must be in [0, 2π), got {ori}"
+        );
+        let want = 3.0 * std::f32::consts::FRAC_PI_2;
+        assert!(
+            (ori - want).abs() < 1e-3,
+            "south heading should be 3π/2 ({want}), got {ori}"
         );
     }
 }

@@ -1974,8 +1974,17 @@ fn route<M: MeshView>(
     Some((with_heights, corridor))
 }
 
+/// Maximum 2D distance (yards) from a funnel corner or smooth sample to search the corridor's own
+/// polygon boundaries when `point_in_poly` misses by floating-point edge rounding or a tiny seam.
+const CORRIDOR_NEAR_XY: f32 = 2.0;
+/// Maximum vertical jump (yards) allowed if `corridor_height` falls back outside the corridor to
+/// the global mesh — prevents a 1-millimeter edge miss inside a multi-layer city (Ironforge's
+/// mountain roof 200-330 yd overhead, or the Great Forge lava pit 79 yd below) from spiking the
+/// waypoint into the sky or underground.
+const CORRIDOR_FALLBACK_MAX_DZ: f32 = 4.0;
+
 /// Height at `(x, y)` restricted to `corridor`'s polygons — so the smooth densifier follows the
-/// corridor's surface instead of snapping to a stacked buried layer under the path.
+/// corridor's surface instead of snapping to a stacked buried layer or overhead roof.
 fn corridor_height<M: MeshView>(m: &M, corridor: &[PolyRef], x: f32, y: f32, hint_z: f32) -> f32 {
     let mut best: Option<f32> = None;
     let mut best_dz = f32::MAX;
@@ -1990,7 +1999,42 @@ fn corridor_height<M: MeshView>(m: &M, corridor: &[PolyRef], x: f32, y: f32, hin
             }
         }
     }
-    best.or_else(|| height_at(m, x, y, hint_z))
+    if let Some(h) = best {
+        return h;
+    }
+    // Silvermoon: funnel corners sit directly on corridor polygon vertices/edges where strict
+    // `point_in_poly` can miss by float epsilon, and smooth chords can graze a sub-tile seam. Clamp
+    // to the nearest polygon IN THE CORRIDOR before ever consulting the global tile, so Ironforge's
+    // mountain roof (200-330 yd up) or Great Forge pit (79 yd down) can never hijack a waypoint.
+    let query = Vec3::new(x, y, hint_z);
+    let max_xy_sq = CORRIDOR_NEAR_XY * CORRIDOR_NEAR_XY;
+    let mut near_best: Option<(f32, f32, f32)> = None; // (xy_dist_sq, dz, z)
+    for &p in corridor {
+        let poly = m.poly(p);
+        if x + CORRIDOR_NEAR_XY < poly.bmin.x
+            || x - CORRIDOR_NEAR_XY > poly.bmax.x
+            || y + CORRIDOR_NEAR_XY < poly.bmin.y
+            || y - CORRIDOR_NEAR_XY > poly.bmax.y
+        {
+            continue;
+        }
+        let (closest, _) = closest_point_on_poly(m, p, query);
+        let xy_sq = (closest.x - x).powi(2) + (closest.y - y).powi(2);
+        if xy_sq > max_xy_sq {
+            continue;
+        }
+        let dz = (closest.z - hint_z).abs();
+        if near_best.is_none_or(|(b_xy, b_dz, _)| {
+            xy_sq < b_xy - 1e-4 || ((xy_sq - b_xy).abs() <= 1e-4 && dz < b_dz)
+        }) {
+            near_best = Some((xy_sq, dz, closest.z));
+        }
+    }
+    if let Some((_, _, z)) = near_best {
+        return z;
+    }
+    height_at(m, x, y, hint_z)
+        .filter(|&h| (h - hint_z).abs() <= CORRIDOR_FALLBACK_MAX_DZ)
         .unwrap_or(hint_z)
 }
 
@@ -2844,7 +2888,7 @@ impl<'a, M: MeshView> TileSet<'a, M> {
     }
 
     /// Height at `(x, y)` restricted to the cross-tile `corridor` polygons — so the smooth densifier
-    /// follows the corridor's surface instead of snapping to a stacked buried layer under the path.
+    /// follows the corridor's surface instead of snapping to a stacked buried layer or overhead roof.
     fn corridor_height(&self, corridor: &[(usize, PolyRef)], x: f32, y: f32, hint_z: f32) -> f32 {
         let mut best: Option<f32> = None;
         let mut best_dz = f32::MAX;
@@ -2860,7 +2904,41 @@ impl<'a, M: MeshView> TileSet<'a, M> {
                 }
             }
         }
-        best.or_else(|| self.height_at_any(x, y, hint_z))
+        if let Some(h) = best {
+            return h;
+        }
+        // Silvermoon: same corridor-boundary guard as single-tile `corridor_height` — stay on the
+        // corridor's own polygons before ever falling back to a capped global sample.
+        let query = Vec3::new(x, y, hint_z);
+        let max_xy_sq = CORRIDOR_NEAR_XY * CORRIDOR_NEAR_XY;
+        let mut near_best: Option<(f32, f32, f32)> = None;
+        for &(slot, p) in corridor {
+            let mesh = self.tiles[slot].0;
+            let poly = mesh.poly(p);
+            if x + CORRIDOR_NEAR_XY < poly.bmin.x
+                || x - CORRIDOR_NEAR_XY > poly.bmax.x
+                || y + CORRIDOR_NEAR_XY < poly.bmin.y
+                || y - CORRIDOR_NEAR_XY > poly.bmax.y
+            {
+                continue;
+            }
+            let (closest, _) = closest_point_on_poly(mesh, p, query);
+            let xy_sq = (closest.x - x).powi(2) + (closest.y - y).powi(2);
+            if xy_sq > max_xy_sq {
+                continue;
+            }
+            let dz = (closest.z - hint_z).abs();
+            if near_best.is_none_or(|(b_xy, b_dz, _)| {
+                xy_sq < b_xy - 1e-4 || ((xy_sq - b_xy).abs() <= 1e-4 && dz < b_dz)
+            }) {
+                near_best = Some((xy_sq, dz, closest.z));
+            }
+        }
+        if let Some((_, _, z)) = near_best {
+            return z;
+        }
+        self.height_at_any(x, y, hint_z)
+            .filter(|&h| (h - hint_z).abs() <= CORRIDOR_FALLBACK_MAX_DZ)
             .unwrap_or(hint_z)
     }
 
@@ -4240,5 +4318,35 @@ mod tests {
         assert_eq!(smooth_steps(1e30, p, (1.0, 0.0, 0.0)), MAX_SMOOTH_STEPS);
         // NaN saturates the cast to 0 (a degenerate segment), which is already safe.
         assert_eq!(smooth_steps(f32::NAN, p, (1.0, 0.0, 0.0)), 0);
+    }
+
+    /// Silvermoon: when a corridor point grazes the edge of a floor polygon beneath a much higher
+    /// surface (like Ironforge's mountain top 200+ yd over the city floor), `corridor_height` must
+    /// stay on the corridor's own surface instead of snapping up onto the roof.
+    #[test]
+    fn corridor_height_does_not_spike_onto_an_overhead_roof_at_poly_edge() {
+        let floor_sub = unit_sub((0, 0), Vec3::new(0.0, 0.0, 0.0));
+        let roof_sub = unit_sub((0, 0), Vec3::new(0.0, 200.0, 0.0));
+        let tile = NavmeshTile {
+            submeshes: vec![floor_sub, roof_sub],
+        };
+        let mesh = PolyNavMesh::from_tile(tile, (32, 32));
+        let (cx, cy) = sub_center(0, 0);
+        // Query just outside the floor polygon's edge (within `CORRIDOR_NEAR_XY`), passing only
+        // the floor polygon as the corridor.
+        let floor_poly = super::nearest_poly(&mesh, cx, cy, 0.0).expect("floor polygon exists");
+        let edge_x = cx - SUBTILE_SIZE * 0.5 - 0.1;
+        let z = super::corridor_height(&mesh, &[floor_poly], edge_x, cy, 0.0);
+        assert!(
+            z.abs() < 5.0,
+            "corridor_height must stay near floor z=0 instead of jumping to roof z=200, got {z}"
+        );
+
+        let set = super::TileSet::new(vec![(&mesh, (32, 32), mesh.agent_climb())]);
+        let set_z = set.corridor_height(&[(0, floor_poly)], edge_x, cy, 0.0);
+        assert!(
+            set_z.abs() < 5.0,
+            "TileSet::corridor_height must stay near floor z=0, got {set_z}"
+        );
     }
 }

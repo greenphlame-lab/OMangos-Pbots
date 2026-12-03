@@ -2742,6 +2742,7 @@ impl crate::bot_host::MapAccess for MapState {
     /// unit->SendHeartBeat(); }`
     fn bot_set_facing(&mut self, guid: u64, angle: f32) {
         use wire::opcodes::MSG_MOVE_HEARTBEAT;
+        let angle = angle.rem_euclid(std::f32::consts::TAU);
         let bot = ObjectGuid::from_raw(guid);
         let Some(pos) = self.sim.map.get(bot).map(Entity::position) else {
             return;
@@ -2782,6 +2783,19 @@ impl crate::bot_host::MapAccess for MapState {
         let body = wire::movement_relay_body(bot.raw(), &movement_bytes);
         for observer in self.players_near(bot) {
             self.send_raw(observer, MSG_MOVE_HEARTBEAT, body.clone());
+        }
+        // Silvermoon: a real player running Auto (`.bot self`) is NOT in `players_near(bot)`, and
+        // the 1.12 client ignores `MSG_MOVE_HEARTBEAT` for the active mover anyway — send an
+        // in-place facing spline to the player's own session so the character and follow-camera
+        // turn to match.
+        if self.sim.sessions.contains_key(&bot) {
+            let at = Vector3d {
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+            };
+            let (opcode, body) = update::create_facing_move(bot, at, angle);
+            self.send_raw(bot, opcode, body);
         }
     }
 
