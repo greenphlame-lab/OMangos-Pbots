@@ -26,7 +26,10 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
                 ),
                 Bt::Noop, // still waiting for the master — stand still, claim the tick
             ))
-            .when(Bt::HasMaster)
+            // Silvermoon: a real player's own character on Auto (`.bot self`) is its own master
+            // (`HasMaster == true`), so gating on `HasMaster` trapped it dead forever waiting for
+            // itself to rez instead of releasing spirit and running back to its corpse.
+            .when(Bt::HasOtherMaster)
         },
     }
 }

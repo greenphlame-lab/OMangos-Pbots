@@ -76321,6 +76321,9 @@ impl MapState {
             wire::server::movement_force::force_move_unroot(player_guid.raw(), counter);
         self.send_raw(player_guid, opcode, body);
         self.sim.corpse.death_timers.remove(&player_guid);
+        // Clear `PLAYER_FIELD_BYTE_RELEASE_TIMER` on return to life too (e.g. direct rez without
+        // releasing). upstream: `Player::ResurrectPlayer`.
+        self.send_player_field_bytes(player_guid);
         // upstream Eluna: on_resurrect — the single point every resurrect path returns to life
         // through. Queued for dispatch after this tick/command.
         #[cfg(feature = "plugins")]

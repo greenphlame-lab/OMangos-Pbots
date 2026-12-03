@@ -593,7 +593,7 @@ Seq
         InInstance
       Custom(BehaviorLeaf { label: "recover_unseen", display_text: Some("recovering out of sight"), .. })
     Seq
-      HasMaster
+      HasOtherMaster
       Sel
         Seq
           ShouldSpiritHealer
@@ -854,7 +854,7 @@ Sel
         InCombat
         IsIndoor
         Seq
-          HasMaster
+          HasOtherMaster
           Not
             MasterIsMounted
       Dismount
@@ -872,7 +872,7 @@ Sel
       Not
         IsMounted
       Not
-        HasMaster
+        HasOtherMaster
       Not
         InCombat
       Not

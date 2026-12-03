@@ -27,7 +27,7 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
                     Sel!(
                         Bt::InCombat,
                         Bt::IsIndoor,
-                        Seq!(Bt::HasMaster, Bt::MasterIsMounted.not())
+                        Seq!(Bt::HasOtherMaster, Bt::MasterIsMounted.not())
                     ),
                     Bt::Dismount,
                 ),
@@ -40,14 +40,14 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
                     Bt::SettingEnabled(Setting::AutoMount),
                     Bt::MountUp,
                 ),
-                // Masterless bot: mount up to get around, like a real player. Outdoors,
-                // out of combat, AutoMount on. `MountUp` no-ops (Failure) if the bot
+                // Masterless (or `.bot self` Auto) bot: mount up to get around, like a real player.
+                // Outdoors, out of combat, AutoMount on. `MountUp` no-ops (Failure) if the bot
                 // has no mount (e.g. too low level), so low-level bots just run. Not while
                 // it stands at an errand counter or loiters in town (D24): that business is
                 // done on foot.
                 Seq!(
                     Bt::IsMounted.not(),
-                    Bt::HasMaster.not(),
+                    Bt::HasOtherMaster.not(),
                     Bt::InCombat.not(),
                     Bt::IsIndoor.not(),
                     Bt::SettingEnabled(Setting::AutoMount),

@@ -134,6 +134,9 @@ async fn release_spirit(world: &mut MapState, player_guid: ObjectGuid, logging_o
     });
     world.broadcast_player_flags(player_guid, flags);
     world.broadcast_health(player_guid, 1, true);
+    // Clear `PLAYER_FIELD_BYTE_RELEASE_TIMER` now that the spirit has been released.
+    // upstream: `Player::BuildPlayerRepop` (`RemoveByteFlag(PLAYER_FIELD_BYTES, 0, PLAYER_FIELD_BYTE_RELEASE_TIMER)`).
+    world.send_player_field_bytes(player_guid);
     // Ghost form: +25% corpse-run speed (and night-elf wisp). upstream: BuildPlayerRepop.
     world.become_ghost(player_guid);
     // The ghost is freed to run for its corpse. upstream: BuildPlayerRepop → SendMoveRoot(false).

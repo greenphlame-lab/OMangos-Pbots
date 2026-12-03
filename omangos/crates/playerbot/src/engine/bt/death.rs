@@ -289,4 +289,27 @@ mod run_back_tests {
             "self-bot must not silently trigger Spirit Healer Resurrection Sickness"
         );
     }
+
+    /// A dead `.bot self` character (who is its own master) must skip `wait_for_master_rez` and
+    /// release spirit so it can corpse-run back to its body.
+    #[test]
+    fn a_dead_self_bot_releases_spirit_instead_of_waiting_for_itself() {
+        use crate::bot::init::build_bot_trees;
+        use crate::bot::state::PlayerSpec;
+        use crate::engine::bt::PlayerClass;
+
+        let mut owned = TestCtxOwned::new();
+        owned.snap.self_.is_alive = false;
+        owned.snap.self_.is_ghost = false;
+        let trees = build_bot_trees::<MockWorld>(PlayerClass::Rogue, PlayerSpec::RogueCombat);
+        {
+            let mut ctx = owned.ctx();
+            ctx.master_guid = Some(ctx.bot_handle);
+            let _ = trees.dead.tick(&mut ctx);
+        }
+        assert!(
+            owned.interface.events().contains(&MockEvent::ReleaseSpirit),
+            "self-bot must release spirit instead of waiting for itself in wait_for_master_rez"
+        );
+    }
 }
