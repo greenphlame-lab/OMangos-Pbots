@@ -1838,8 +1838,8 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
     }
 }
 
-/// Where a death-loop rescue lands. A bot whose gear is failing and that can pay for repairs goes
-/// to its nearest repairer: put in an easier area instead, it walked straight back to the town by
+/// Where a death-loop rescue lands. A bot with a pressing town need goes to the nearest NPC who
+/// serves it (failing gear it can pay to mend: a repairer; full bags: a vendor): put in an easier area instead, it walked straight back to the town by
 /// the mobs that killed it to mend its gear (Brohvynlu, rescued three times in seven minutes to
 /// the same Arathi grind spot, each time walked by his repair errand to Refuge Pointe through the
 /// Highland Striders and died there again within half a minute). Otherwise an area fitted four
@@ -1849,12 +1849,15 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
     let here = bot.self_pos();
     let same_map = |d: &playerbot_world::BotTravelDest| d.map_id == here.map_id;
     let distance = |d: &playerbot_world::BotTravelDest| (d.x - here.x).hypot(d.y - here.y);
-    if crate::bot::policy::gear_failing(&bot.interface)
-        && crate::bot::policy::can_repair(&bot.interface, &bot.blackboard, bot.server_time_ms)
-    {
-        let repairers =
-            bot.interface
-                .find_travel_dests(TravelPurpose::REPAIR.bits(), RESCUE_RANGE, 20);
+    if crate::bot::policy::has_pressing_town_need(bot) {
+        let purpose = if crate::bot::policy::gear_failing(&bot.interface) {
+            TravelPurpose::REPAIR
+        } else {
+            TravelPurpose::VENDOR
+        };
+        let repairers = bot
+            .interface
+            .find_travel_dests(purpose.bits(), RESCUE_RANGE, 20);
         if let Some(repairer) = repairers
             .iter()
             .copied()
