@@ -72,6 +72,15 @@ fn watched_faction(raw: i64) -> i32 {
     i32::try_from(raw).unwrap_or(-1)
 }
 
+/// Strips session-scoped `PLAYER_FLAGS` bits (`GROUP_LEADER`, `AFK`, `DND`, `FFA_PVP`,
+/// `CONTESTED_PVP`) from a migrated `characters.playerFlags` word so a dirty source row never
+/// lands a character AFK or stale-flagged on login.
+fn migrated_player_flags(raw: i64) -> i32 {
+    const TRANSIENT_MASK: u32 = 0x0000_0001 | 0x0000_0002 | 0x0000_0004 | 0x0000_0080 | 0x0000_0100;
+    let bits = u32::try_from(raw).unwrap_or(0) & !TRANSIENT_MASK;
+    i32::from_ne_bytes(bits.to_ne_bytes())
+}
+
 /// Migrates every in-scope character and its dependent rows.
 ///
 /// # Errors
@@ -244,7 +253,7 @@ async fn insert_character(
     .bind(row.float(13)?)
     .bind(row.float(14)?)
     .bind(row.float(16)?)
-    .bind(narrow(row.int(11)?))
+    .bind(migrated_player_flags(row.int(11)?))
     .bind(narrow(row.int(31)?))
     .bind(narrow(row.int(7)?))
     .bind(row.int(8)?)
@@ -1111,5 +1120,16 @@ mod tests {
     fn hex_blobs_decode_to_bytes() {
         assert_eq!(decode_hex("48656C6C6F").expect("valid hex"), b"Hello");
         assert_eq!(decode_hex("").expect("empty hex"), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn migrated_player_flags_strips_transient_bits() {
+        // 34 = RESTING (0x20) | AFK (0x02) -> keeps RESTING, clears AFK.
+        assert_eq!(migrated_player_flags(34), 32);
+        // Keeps GHOST (0x10) | RESTING (0x20) | HIDE_HELM (0x400) | HIDE_CLOAK (0x800),
+        // strips GROUP_LEADER (0x01) | AFK (0x02) | DND (0x04) | FFA_PVP (0x80) | CONTESTED_PVP (0x100).
+        let persistent = 0x10 | 0x20 | 0x400 | 0x800;
+        let transient = 0x01 | 0x02 | 0x04 | 0x80 | 0x100;
+        assert_eq!(migrated_player_flags(persistent | transient), 0xC30);
     }
 }

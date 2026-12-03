@@ -23,8 +23,8 @@ use super::{load_cooldowns, load_stored_auras};
 use crate::entities::{
     ActionButton, Appearance, LoadError, OwnedItem, PLAYER_FLAGS_RESTING, Player, Position,
     PowerKind, PvpInfo, QuestSlot, REST_STATE_NORMAL, REST_STATE_RESTED, SkillRank, Stats,
-    UNIT_FLAG_PLAYER_CONTROLLED, byte, count, count_i64, count16, load_honor_history, power_kind,
-    stat_bonus,
+    UNIT_FLAG_PLAYER_CONTROLLED, byte, count, count_i64, count16, load_honor_history,
+    persistent_player_flags, power_kind, stat_bonus,
 };
 
 /// A saved vital pool as `characters.health` / `characters.power` holds it, or `fresh` for a row
@@ -360,8 +360,10 @@ pub async fn load(
             intellect: count16(attrs.inte, "inte")?,
             spirit: count16(attrs.spi, "spi")?,
         },
-        // Flags are bitmasks: reinterpret the stored i32 bits as u32 (a high bit is not negative).
-        player_flags: u32::from_ne_bytes(row.player_flags.to_ne_bytes())
+        // Flags are bitmasks: reinterpret the stored i32 bits as u32 (a high bit is not negative)
+        // and strip session-scoped bits (AFK/DND/group-leader/ephemeral PvP) so a dirty row from a
+        // crash or migration never lands a player AFK on login.
+        player_flags: persistent_player_flags(u32::from_ne_bytes(row.player_flags.to_ne_bytes()))
             | if row.rest_source > 0 {
                 PLAYER_FLAGS_RESTING
             } else {

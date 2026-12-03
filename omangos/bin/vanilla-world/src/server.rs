@@ -4062,21 +4062,16 @@ async fn write_notification(
 }
 
 /// Writes one hand-serialized server packet (encrypted header + raw body) to the client.
+///
+/// Delegates to [`write_raw_server`] so query and session replies go through the same framing and
+/// `OMANGOS_TRACE_SOCKET` / `OMANGOS_TRACE_SOCKET=hex` hooks as outbound map packets.
 async fn write_raw_reply(
     writer: &mut tokio::net::tcp::WriteHalf<'_>,
     encrypter: &mut EncrypterHalf,
     opcode: wire::ServerOpcode,
     body: &[u8],
 ) -> Result<()> {
-    let size = u16::try_from(body.len() + 2).context("raw query response too large")?;
-    let header = encrypter.encrypt_server_header(size, opcode.get());
-    tokio::io::AsyncWriteExt::write_all(&mut *writer, &header)
-        .await
-        .context("writing raw reply header")?;
-    tokio::io::AsyncWriteExt::write_all(&mut *writer, body)
-        .await
-        .context("writing raw reply body")?;
-    Ok(())
+    write_raw_server(writer, encrypter, opcode, body).await
 }
 
 /// Writes the account's tutorial words back, off the session task.

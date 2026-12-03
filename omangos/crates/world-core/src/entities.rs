@@ -729,6 +729,9 @@ impl ReputationRank {
 /// `UNIT_FLAG_PLAYER_CONTROLLED` — set on every player ("must be set" per the reference).
 /// upstream: Unit.h `UnitFlags`.
 pub const UNIT_FLAG_PLAYER_CONTROLLED: u32 = 0x8;
+/// `PLAYER_FLAGS_GROUP_LEADER` — set while the player leads a live group. upstream: Player.h
+/// `PlayerFlags`.
+pub const PLAYER_FLAGS_GROUP_LEADER: u32 = 0x1;
 /// `PLAYER_FLAGS_AFK` — the player marked themselves away (`/afk`). upstream: Player.h `PlayerFlags`.
 pub const PLAYER_FLAGS_AFK: u32 = 0x2;
 /// `PLAYER_FLAGS_DND` — the player marked themselves do-not-disturb (`/dnd`). upstream: Player.h
@@ -778,6 +781,23 @@ pub const PLAYER_FLAGS_FFA_PVP: u32 = 0x0000_0080;
 /// `PLAYER_FLAGS_PVP_DESIRED` — the player opted into PvP (`.pvp on` / toggle); freezes the
 /// 5-minute drop timer. upstream: Player.h.
 pub const PLAYER_FLAGS_PVP_DESIRED: u32 = 0x0000_0200;
+/// Session-scoped `PLAYER_FLAGS` bits that must never survive logout or load across sessions:
+/// AFK, DND, live group-leader badge, and ephemeral arena/contested PvP bits. Carrying `AFK`
+/// across login leaves the 1.12 client's `g_isAFK` set at world entry.
+///
+/// upstream: classic/src/game/Entities/Player.cpp (`Player::LoadFromDB` / `Player::SaveToDB`).
+pub const PLAYER_FLAGS_TRANSIENT: u32 = PLAYER_FLAGS_GROUP_LEADER
+    | PLAYER_FLAGS_AFK
+    | PLAYER_FLAGS_DND
+    | PLAYER_FLAGS_FFA_PVP
+    | PLAYER_FLAGS_CONTESTED_PVP;
+
+/// Clears session-scoped [`PLAYER_FLAGS_TRANSIENT`] bits, keeping persistent state (`GHOST`,
+/// `RESTING`, `HIDE_HELM`, `HIDE_CLOAK`, `PVP_DESIRED`, `GM`, …).
+#[must_use]
+pub const fn persistent_player_flags(flags: u32) -> u32 {
+    flags & !PLAYER_FLAGS_TRANSIENT
+}
 /// `AT_LOGIN_ADD_BG_DESERTER` — the `at_login` bit a battleground sets on a character who was still
 /// on its roster when their five offline minutes ran out. It is read at their NEXT login, which
 /// casts the Deserter debuff and clears the bit; the battleground itself never casts anything.
@@ -2759,6 +2779,26 @@ mod tests {
             flags,
             corpse_flag::UNK2 | corpse_flag::HIDE_HELM | corpse_flag::HIDE_CLOAK,
             "the corpse must render helm/cloak-hidden like its owner did"
+        );
+    }
+
+    #[test]
+    fn persistent_player_flags_strips_transient_session_bits_and_keeps_persistent_ones() {
+        let persistent = PLAYER_FLAGS_GHOST
+            | PLAYER_FLAGS_RESTING
+            | PLAYER_FLAGS_PVP_DESIRED
+            | PLAYER_FLAGS_HIDE_HELM
+            | PLAYER_FLAGS_HIDE_CLOAK;
+        let transient = PLAYER_FLAGS_GROUP_LEADER
+            | PLAYER_FLAGS_AFK
+            | PLAYER_FLAGS_DND
+            | PLAYER_FLAGS_FFA_PVP
+            | PLAYER_FLAGS_CONTESTED_PVP;
+
+        assert_eq!(persistent_player_flags(persistent | transient), persistent);
+        assert_eq!(
+            persistent_player_flags(PLAYER_FLAGS_RESTING | PLAYER_FLAGS_AFK),
+            PLAYER_FLAGS_RESTING
         );
     }
 

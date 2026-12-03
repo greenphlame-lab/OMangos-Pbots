@@ -9,7 +9,7 @@ use db::PgPool;
 
 use crate::entities::{
     ActionButton, FRESH_INSTANCE, LoadError, Player, Position, Stats, byte, count, count_i64,
-    count16,
+    count16, persistent_player_flags,
 };
 
 /// Rewrites an OFFLINE character's saved position: where they will stand at their next login.
@@ -147,6 +147,7 @@ pub async fn save_death_state(
         Some((map, x, y, z)) => (Some(i32::try_from(map).unwrap_or_default()), x, y, z),
         None => (None, 0.0, 0.0, 0.0),
     };
+    let persisted_flags = persistent_player_flags(player_flags);
     sqlx::query!(
         "UPDATE vanilla.character \
          SET health = $1, power = $2, player_flags = $3, \
@@ -154,7 +155,7 @@ pub async fn save_death_state(
          WHERE guid = $8",
         i32::try_from(health).unwrap_or(i32::MAX),
         i32::try_from(power).unwrap_or(i32::MAX),
-        i32::from_ne_bytes(player_flags.to_ne_bytes()),
+        i32::from_ne_bytes(persisted_flags.to_ne_bytes()),
         corpse_map,
         corpse_x,
         corpse_y,
