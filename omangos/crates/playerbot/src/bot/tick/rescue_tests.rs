@@ -105,3 +105,35 @@ fn no_rescue_for_a_young_bot_or_one_in_an_instance() {
     death_loop_rescue(&mut inside);
     assert!(teleports(&inside).is_empty());
 }
+
+/// Rescued with broken gear and money for repairs, the bot lands at its nearest repairer, not in
+/// a grind area it would walk back out of, past the mobs that killed it, to have the gear mended.
+#[test]
+fn a_bot_with_broken_gear_is_rescued_to_the_nearest_repairer() {
+    let mut bot = bot(25);
+    bot.interface.with_state(|s| {
+        s.lowest_item_durability_pct = Some(0);
+        s.money = 10_000;
+        s.travel_dests = vec![dest(2_000.0), dest(300.0), dest(900.0)];
+    });
+    for t in 0..5 {
+        bot.recovery.note_death(t * 1_000);
+    }
+    death_loop_rescue(&mut bot);
+    assert_eq!(teleports(&bot), vec![(300.0, 0.0)], "the nearest repairer");
+
+    let mut broke = self::bot(25);
+    broke.interface.with_state(|s| {
+        s.lowest_item_durability_pct = Some(0);
+        s.money = 0;
+    });
+    for t in 0..5 {
+        broke.recovery.note_death(t * 1_000);
+    }
+    death_loop_rescue(&mut broke);
+    assert_eq!(
+        teleports(&broke),
+        vec![(2_000.0, 0.0)],
+        "no money for repairs: the easier area"
+    );
+}

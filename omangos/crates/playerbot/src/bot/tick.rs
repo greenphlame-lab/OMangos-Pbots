@@ -1805,7 +1805,6 @@ const RESCUE_MIN_YARDS: f32 = crate::bot::recovery::AVOID_RADIUS;
 /// `SilvermoonRecentDeaths(bot, HOUR) >= 5` → `SilvermoonClearDeaths`, `SilvermoonMarkStruggling`,
 /// `SilvermoonHubTeleport` or `RandomTeleportForLevel`)
 fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
-    use crate::travel::destination::TravelPurpose;
     if bot.recovery.deaths_last_hour() < crate::bot::recovery::DEATH_LOOP_DEATHS
         || bot.self_level() < 6
         || !bot.self_is_alive()
@@ -1818,20 +1817,7 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
     {
         return;
     }
-    let level = bot
-        .self_level()
-        .saturating_sub(crate::bot::recovery::STRUGGLE_LEVEL_DROP)
-        .max(1);
-    let here = bot.self_pos();
-    let dests = bot.interface.find_travel_dests_at_level(
-        (TravelPurpose::GRIND | TravelPurpose::QUEST_ALL_OBJ).bits(),
-        RESCUE_RANGE,
-        20,
-        level,
-    );
-    let Some(dest) = dests.iter().copied().find(|d| {
-        d.map_id == here.map_id && (d.x - here.x).hypot(d.y - here.y) >= RESCUE_MIN_YARDS
-    }) else {
+    let Some(dest) = rescue_dest(bot) else {
         return;
     };
     tracing::info!(
@@ -1850,6 +1836,48 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
         crate::travel::planner::clear_travel_dest(&mut bot.blackboard);
         bot.travel_target.clear();
     }
+}
+
+/// Where a death-loop rescue lands. A bot whose gear is failing and that can pay for repairs goes
+/// to its nearest repairer: put in an easier area instead, it walked straight back to the town by
+/// the mobs that killed it to mend its gear (Brohvynlu, rescued three times in seven minutes to
+/// the same Arathi grind spot, each time walked by his repair errand to Refuge Pointe through the
+/// Highland Striders and died there again within half a minute). Otherwise an area fitted four
+/// levels below its own, away from the death spot.
+fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world::BotTravelDest> {
+    use crate::travel::destination::TravelPurpose;
+    let here = bot.self_pos();
+    let same_map = |d: &playerbot_world::BotTravelDest| d.map_id == here.map_id;
+    let distance = |d: &playerbot_world::BotTravelDest| (d.x - here.x).hypot(d.y - here.y);
+    if crate::bot::policy::gear_failing(&bot.interface)
+        && crate::bot::policy::can_repair(&bot.interface, &bot.blackboard, bot.server_time_ms)
+    {
+        let repairers =
+            bot.interface
+                .find_travel_dests(TravelPurpose::REPAIR.bits(), RESCUE_RANGE, 20);
+        if let Some(repairer) = repairers
+            .iter()
+            .copied()
+            .filter(same_map)
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+        {
+            return Some(repairer);
+        }
+    }
+    let level = bot
+        .self_level()
+        .saturating_sub(crate::bot::recovery::STRUGGLE_LEVEL_DROP)
+        .max(1);
+    bot.interface
+        .find_travel_dests_at_level(
+            (TravelPurpose::GRIND | TravelPurpose::QUEST_ALL_OBJ).bits(),
+            RESCUE_RANGE,
+            20,
+            level,
+        )
+        .iter()
+        .copied()
+        .find(|d| same_map(d) && distance(d) >= RESCUE_MIN_YARDS)
 }
 
 /// Silvermoon recovery: feed the rolling death/money window, publish the struggling level drop for
