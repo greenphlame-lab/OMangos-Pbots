@@ -16,10 +16,52 @@ use super::{
     Instant, MapState, QUEST_FLAGS_PARTY_ACCEPT, QuestPushResult, ScriptKind, apply_rate,
     quest_keeps_starter_item, quest_reputation_gain,
 };
+use crate::bot_host::MapAccess as _;
 use crate::entities::{self, Entity};
 use crate::mail;
 use crate::quests;
 use wire::server::quest_giver::{self, QuestItemRow, QuestRewardRow, RequestItems};
+
+/// Maximum horizontal distance (yards) at which a human master's grouped companion bots mirror
+/// quest accepts, speak-to credit, and turn-ins at a questgiver.
+const COMPANION_QUEST_SYNC_RANGE: f32 = 60.0;
+
+/// Outcome of [`choose_reward_inner`], distinguishing a clean completion from a bag-full refusal
+/// (which a synced companion whispers to its master) and any other silent refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RewardOutcome {
+    Rewarded,
+    BagsFull,
+    Refused,
+}
+
+/// Returns every living companion bot in `master`'s group on this map within
+/// [`COMPANION_QUEST_SYNC_RANGE`]. Returns empty when `master` is itself a bot or ungrouped, so
+/// autonomous bots never recursively trigger companion sync.
+fn nearby_companion_bots(world: &MapState, master: ObjectGuid) -> Vec<ObjectGuid> {
+    let Some(Entity::Player(master_player)) = world.sim.map.get(master) else {
+        return Vec::new();
+    };
+    if master_player.is_bot {
+        return Vec::new();
+    }
+    let master_pos = master_player.position;
+    let Some(roster) = world.sim.group_rosters.get(&master) else {
+        return Vec::new();
+    };
+    roster
+        .iter()
+        .copied()
+        .filter(|&member| {
+            member != master
+                && matches!(world.sim.map.get(member), Some(Entity::Player(other))
+                    if other.is_bot
+                        && !other.is_dead()
+                        && super::geometry::horizontal_distance(&master_pos, &other.position)
+                            <= COMPANION_QUEST_SYNC_RANGE)
+        })
+        .collect()
+}
 
 /// Answers `CMSG_QUESTGIVER_STATUS_QUERY` with the giver's floating icon.
 pub(crate) fn questgiver_status_query(
@@ -147,6 +189,9 @@ pub(crate) fn talked_to_creature(
 ) {
     let credit = i32::try_from(entry).unwrap_or(0);
     world.quest_credit(player_guid, credit, source, 0, false);
+    for bot in nearby_companion_bots(world, player_guid) {
+        world.quest_credit(bot, credit, source, 0, false);
+    }
 }
 
 /// Sends the accept dialog for one quest (hand-serialized; the typed crate's reward records
@@ -202,6 +247,16 @@ pub(crate) fn questgiver_accept_quest(
     giver: ObjectGuid,
     quest: u32,
 ) {
+    accept_quest_inner(world, player_guid, giver, quest, false);
+}
+
+fn accept_quest_inner(
+    world: &mut MapState,
+    player_guid: ObjectGuid,
+    giver: ObjectGuid,
+    quest: u32,
+    synced_companion: bool,
+) {
     let Some(template) = world.sim.quest_store.get(quest).cloned() else {
         return;
     };
@@ -236,37 +291,40 @@ pub(crate) fn questgiver_accept_quest(
         None
     };
     if !world.quest_offer_available(player, &template) {
-        // Name the refusal instead of closing in silence. The fork is upstream's evaluation
-        // order: `CanTakeQuest` runs every other predicate first and answers
-        // `SMSG_QUESTGIVER_QUEST_INVALID`; only once those all pass does `CanAddQuest` consult
-        // `SatisfyQuestLog` and answer `SMSG_QUESTLOG_FULL`. So a full log with a wrong-race quest
-        // reports the race, not the log.
-        //
-        // The reason byte is `INVALIDREASON_DONT_HAVE_REQ` (0), which is upstream's documented
-        // "this is default case" and the only value every classic `Satisfy*` predicate that lacks
-        // a specific code passes. Deriving the more specific codes means splitting `can_take` into
-        // per-predicate verdicts, which is a larger change than this send.
-        //
-        // upstream: classic/src/game/Quests/QuestHandler.cpp
-        // `HandleQuestgiverAcceptQuestOpcode` (:143, :156) →
-        // `Player::SendCanTakeQuestResponse` (Player.cpp:13900) / `Player::SatisfyQuestLog`
-        // (Player.cpp:12891).
-        const INVALIDREASON_DONT_HAVE_REQ: u32 = 0;
-        if world.quest_offer_available_ignoring_log_space(player, &template) {
-            let (opcode, body) = wire::server::quest_log::questlog_full();
-            world.send_raw(player_guid, opcode, body);
-        } else {
-            let (opcode, body) =
-                wire::server::quest_log::quest_invalid(INVALIDREASON_DONT_HAVE_REQ);
-            world.send_raw(player_guid, opcode, body);
+        if !synced_companion {
+            // Name the refusal instead of closing in silence. The fork is upstream's evaluation
+            // order: `CanTakeQuest` runs every other predicate first and answers
+            // `SMSG_QUESTGIVER_QUEST_INVALID`; only once those all pass does `CanAddQuest` consult
+            // `SatisfyQuestLog` and answer `SMSG_QUESTLOG_FULL`. So a full log with a wrong-race
+            // quest reports the race, not the log.
+            //
+            // The reason byte is `INVALIDREASON_DONT_HAVE_REQ` (0), which is upstream's documented
+            // "this is default case" and the only value every classic `Satisfy*` predicate that
+            // lacks a specific code passes. Deriving the more specific codes means splitting
+            // `can_take` into per-predicate verdicts, which is a larger change than this send.
+            //
+            // upstream: classic/src/game/Quests/QuestHandler.cpp
+            // `HandleQuestgiverAcceptQuestOpcode` (:143, :156) →
+            // `Player::SendCanTakeQuestResponse` (Player.cpp:13900) / `Player::SatisfyQuestLog`
+            // (Player.cpp:12891).
+            const INVALIDREASON_DONT_HAVE_REQ: u32 = 0;
+            if world.quest_offer_available_ignoring_log_space(player, &template) {
+                let (opcode, body) = wire::server::quest_log::questlog_full();
+                world.send_raw(player_guid, opcode, body);
+            } else {
+                let (opcode, body) =
+                    wire::server::quest_log::quest_invalid(INVALIDREASON_DONT_HAVE_REQ);
+                world.send_raw(player_guid, opcode, body);
+            }
+            world.sim.quest_dividers.remove(&player_guid);
         }
-        world.sim.quest_dividers.remove(&player_guid);
         return;
     }
     // The groupmate whose share put this quest in front of the player hears that it was taken, and
     // the offer is spent. upstream: `if (Player* pPlayer = FindPlayer(GetDividerGuid()))
     // { pPlayer->SendPushToPartyResponse(_player, QUEST_PARTY_MSG_ACCEPT_QUEST); ClearDividerGuid(); }`
-    if let Some(&sharer) = world.sim.quest_dividers.get(&player_guid)
+    if !synced_companion
+        && let Some(&sharer) = world.sim.quest_dividers.get(&player_guid)
         && matches!(world.sim.map.get(sharer), Some(Entity::Player(_)))
     {
         world.send_push_to_party_response(sharer, player_guid, QuestPushResult::ACCEPT_QUEST);
@@ -284,6 +342,11 @@ pub(crate) fn questgiver_accept_quest(
         world.destroy_item(player_guid, bag, slot, 0);
     }
     world.add_quest_to_log(player_guid, giver, quest);
+    if synced_companion {
+        // Synced companion accepts mirror the master's log entry without re-firing the giver's
+        // quest-start / escort scripts or re-broadcasting party confirmations.
+        return;
+    }
     raise_party_accept_confirmations(world, player_guid, &template);
     // upstream: Player::AddQuest → quest_template.StartScript, unique by the questgiver
     // (Player.cpp:12534 `SCRIPT_EXEC_PARAM_UNIQUE_BY_SOURCE`).
@@ -332,6 +395,49 @@ pub(crate) fn questgiver_accept_quest(
         }
         _ => {}
     }
+    // Mirror creature/gameobject quest accepts to nearby grouped companion bots. Player-shared
+    // quests are already auto-accepted for bots in `push_quest_to_party`, and item-started quests
+    // require owning the drop item.
+    if giver.is_creature() || giver.is_game_object() {
+        sync_companion_bots_accept(world, player_guid, giver, &template);
+    }
+}
+
+/// Auto-accepts `template` for each nearby grouped companion bot that qualifies, whispering the
+/// master when accepted or when blocked solely by a full quest log.
+fn sync_companion_bots_accept(
+    world: &mut MapState,
+    master: ObjectGuid,
+    giver: ObjectGuid,
+    template: &quests::QuestTemplate,
+) {
+    for bot in nearby_companion_bots(world, master) {
+        let (can_take, log_full_only) = match world.sim.map.get(bot) {
+            Some(Entity::Player(other)) => {
+                if world.quest_offer_available(other, template) {
+                    (true, false)
+                } else {
+                    (
+                        false,
+                        world.quest_offer_available_ignoring_log_space(other, template),
+                    )
+                }
+            }
+            _ => (false, false),
+        };
+        if can_take {
+            accept_quest_inner(world, bot, giver, template.entry, true);
+            if matches!(world.sim.map.get(bot), Some(Entity::Player(other))
+                if other.quest_slot(template.entry).is_some())
+            {
+                let msg = format!("Quest accepted: {}", template.title);
+                world.bot_whisper(bot.raw(), master.raw(), &msg);
+            }
+        } else if log_full_only {
+            let msg = format!("Cannot accept {} — my quest log is full.", template.title);
+            world.bot_whisper(bot.raw(), master.raw(), &msg);
+        }
+    }
 }
 
 /// A `QUEST_FLAGS_PARTY_ACCEPT` quest raises a confirmation box on every groupmate who could take
@@ -358,8 +464,13 @@ fn raise_party_accept_confirmations(
         .unwrap_or_default();
     for member in roster {
         // upstream: `pPlayer->CanTakeQuest(qInfo, true)`, the same gate the accept itself ran.
+        // Server-side bots have no client to answer `SMSG_QUEST_CONFIRM_ACCEPT` (putting one in
+        // `quest_dividers` would leave it permanently BUSY on later shares); nearby companion bots
+        // are auto-accepted directly by `sync_companion_bots_accept`.
         let eligible = match world.sim.map.get(member) {
-            Some(Entity::Player(other)) => world.quest_offer_available(other, template),
+            Some(Entity::Player(other)) => {
+                !other.is_bot && world.quest_offer_available(other, template)
+            }
             _ => false,
         };
         if !eligible {
@@ -570,8 +681,6 @@ pub(crate) fn quest_reward_values(
 
 /// Finishes a quest: required items leave, rewards land, money and XP pay out.
 /// upstream: `Player::RewardQuest`.
-// One turn-in end-to-end; the length is the reward fan-out, not branching complexity.
-#[expect(clippy::too_many_lines)]
 pub(crate) fn questgiver_choose_reward(
     world: &mut MapState,
     player_guid: ObjectGuid,
@@ -580,6 +689,20 @@ pub(crate) fn questgiver_choose_reward(
     reward: u32,
     adjust: Option<RewardAdjust>,
 ) {
+    let _ = choose_reward_inner(world, player_guid, giver, quest, reward, adjust, false);
+}
+
+// One turn-in end-to-end; the length is the reward fan-out, not branching complexity.
+#[expect(clippy::too_many_lines)]
+fn choose_reward_inner(
+    world: &mut MapState,
+    player_guid: ObjectGuid,
+    giver: ObjectGuid,
+    quest: u32,
+    reward: u32,
+    adjust: Option<RewardAdjust>,
+    synced_companion: bool,
+) -> RewardOutcome {
     // upstream: `MaxPlayerLevel` (quest XP converts to money at the cap).
     let max_level = world.sim.config.server.max_player_level;
     // No gossip-complete on the turn-in itself: the reward panel closes off the
@@ -587,33 +710,51 @@ pub(crate) fn questgiver_choose_reward(
     // leave that panel stuck open. The gossip menu of a gossip-driven giver was already closed
     // when its reward offer replaced it (see `questgiver_complete_quest`).
     let Some(template) = world.sim.quest_store.get(quest).cloned() else {
-        return;
+        return RewardOutcome::Refused;
     };
     let Some(Entity::Player(player)) = world.sim.map.get(player_guid) else {
-        return;
+        return RewardOutcome::Refused;
     };
     let status = player.quest_status(quest);
-    let in_log = status == quests::status::COMPLETE
-        || (template.is_auto_complete() && status != quests::status::NONE);
+    // A companion bot turning in alongside its human master may still be INCOMPLETE on a
+    // non-repeatable, non-pay-gold quest (e.g. a drop-collection quest where the master finished
+    // looting first). Repeatable and pay-gold quests stay strictly gated so they cannot be
+    // farmed for free.
+    let waive_objectives =
+        synced_companion && !template.is_repeatable() && template.rew_or_req_money >= 0;
+    let in_log = if waive_objectives {
+        status != quests::status::NONE
+    } else {
+        status == quests::status::COMPLETE
+            || (template.is_auto_complete() && status != quests::status::NONE)
+    };
     // `CanRewardQuest(pQuest, reward, true)`: the quest must be complete and not yet rewarded, every
     // DELIVER item must be in the BAGS (a banked or sold-off item refuses with
     // `EQUIP_ERR_ITEM_NOT_FOUND`), and a "pay N gold" quest must still have the gold. A refusal
     // shows the reward panel again. upstream: classic/src/game/Quests/QuestHandler.cpp
     // `HandleQuestgiverChooseRewardOpcode` (:372-382) — `else SendQuestGiverOfferReward(..)`.
-    let refusal = if in_log {
-        world.reward_quest_refusal(player_guid, &template)
-    } else {
+    let refusal = if !in_log {
         Some(super::RewardRefusal::Silent)
+    } else if waive_objectives {
+        if player.completed_quests.contains(&template.entry) {
+            Some(super::RewardRefusal::Silent)
+        } else {
+            None
+        }
+    } else {
+        world.reward_quest_refusal(player_guid, &template)
     };
     if let Some(refusal) = refusal {
-        if refusal == super::RewardRefusal::ItemMissing {
-            world.inventory_fail(player_guid, crate::inventory::fail::NOT_FOUND);
+        if !synced_companion {
+            if refusal == super::RewardRefusal::ItemMissing {
+                world.inventory_fail(player_guid, crate::inventory::fail::NOT_FOUND);
+            }
+            world.send_offer_reward(player_guid, giver, &template);
         }
-        world.send_offer_reward(player_guid, giver, &template);
-        return;
+        return RewardOutcome::Refused;
     }
     let Some(Entity::Player(player)) = world.sim.map.get(player_guid) else {
-        return;
+        return RewardOutcome::Refused;
     };
     // The chosen reward indexes the non-zero choice list.
     let choices: Vec<(u32, u32)> = template
@@ -628,7 +769,7 @@ pub(crate) fn questgiver_choose_reward(
     } else {
         match choices.get(reward as usize) {
             Some(&pair) => Some(pair),
-            None => return, // out-of-range choice: ignore, like the reference
+            None => return RewardOutcome::Refused, // out-of-range choice: ignore, like the reference
         }
     };
     let fixed: Vec<(u32, u32)> = template
@@ -660,9 +801,11 @@ pub(crate) fn questgiver_choose_reward(
             }
             Err(code) => {
                 // The same `CanRewardQuest` refusal: the error, then the reward panel again.
-                world.inventory_fail(player_guid, code);
-                world.send_offer_reward(player_guid, giver, &template);
-                return;
+                if !synced_companion {
+                    world.inventory_fail(player_guid, code);
+                    world.send_offer_reward(player_guid, giver, &template);
+                }
+                return RewardOutcome::BagsFull;
             }
         }
     }
@@ -670,43 +813,46 @@ pub(crate) fn questgiver_choose_reward(
     #[cfg(feature = "metrics")]
     metrics::counter!("world_quests_completed_total").increment(1);
 
-    // A native script on the giver hears the turn-in first (a creature collector; the Scarab
-    // Gong GO is handled below). A handler that calls `ctx.suppress_quest_end()` fully consumed
-    // the turn-in and suppresses the default DB completescript — Darkshore `npc_terenthis`
-    // dedup-guards the DB-driven Selarin/Grimclaw summon this way. The flag is cleared before the
-    // hook and read after. upstream: the `pQuestRewardedNPC` callback's `bool` return gating
-    // `quest_template.CompleteScript`.
-    world.sim.quest_end_suppressed = false;
-    world.dispatch_script(giver, |script, ctx| {
-        script.on_quest_rewarded(ctx, player_guid, quest);
-    });
-    // upstream: Player::RewardQuest → quest_template.CompleteScript, unique by the questgiver
-    // (Player.cpp:12713 `SCRIPT_EXEC_PARAM_UNIQUE_BY_SOURCE`).
-    if !std::mem::take(&mut world.sim.quest_end_suppressed) {
-        world.start_dbscript_with(
-            ScriptKind::QuestEnd,
-            template.complete_script,
-            giver,
-            player_guid,
-            Instant::now(),
-            super::ScriptExec::Source,
-        );
+    if !synced_companion {
+        // A native script on the giver hears the turn-in first (a creature collector; the Scarab
+        // Gong GO is handled below). A handler that calls `ctx.suppress_quest_end()` fully consumed
+        // the turn-in and suppresses the default DB completescript — Darkshore `npc_terenthis`
+        // dedup-guards the DB-driven Selarin/Grimclaw summon this way. The flag is cleared before
+        // the hook and read after. upstream: the `pQuestRewardedNPC` callback's `bool` return
+        // gating `quest_template.CompleteScript`.
+        world.sim.quest_end_suppressed = false;
+        world.dispatch_script(giver, |script, ctx| {
+            script.on_quest_rewarded(ctx, player_guid, quest);
+        });
+        // upstream: Player::RewardQuest → quest_template.CompleteScript, unique by the questgiver
+        // (Player.cpp:12713 `SCRIPT_EXEC_PARAM_UNIQUE_BY_SOURCE`).
+        if !std::mem::take(&mut world.sim.quest_end_suppressed) {
+            world.start_dbscript_with(
+                ScriptKind::QuestEnd,
+                template.complete_script,
+                giver,
+                player_guid,
+                Instant::now(),
+                super::ScriptExec::Source,
+            );
+        }
+        // upstream Eluna: CREATURE_EVENT_ON_QUEST_REWARD — the turn-in is committed (capacity
+        // checks passed). Keyed by the questgiver's entry, only when the giver is a creature.
+        #[cfg(feature = "plugins")]
+        if matches!(world.sim.map.get(giver), Some(Entity::Creature(_))) {
+            world
+                .sim
+                .pending_plugin_events
+                .push(PendingPluginEvent::CreatureQuestReward {
+                    entry: giver.entry(),
+                    guid: giver,
+                    player: player_guid,
+                    quest,
+                });
+        }
     }
-    // upstream Eluna: CREATURE_EVENT_ON_QUEST_REWARD — the turn-in is committed (capacity
-    // checks passed). Keyed by the questgiver's entry, only when the giver is a creature.
-    #[cfg(feature = "plugins")]
-    if matches!(world.sim.map.get(giver), Some(Entity::Creature(_))) {
-        world
-            .sim
-            .pending_plugin_events
-            .push(PendingPluginEvent::CreatureQuestReward {
-                entry: giver.entry(),
-                guid: giver,
-                player: player_guid,
-                quest,
-            });
-    }
-    // Take the required turn-in items.
+    // Take the required turn-in items (for a synced companion holding fewer than `required`,
+    // `take_item` cleanly consumes whatever they carry and stops).
     for (&item, &required) in template.req_item.iter().zip(&template.req_item_count) {
         if item != 0 {
             world.take_item(player_guid, item, required);
@@ -908,41 +1054,81 @@ pub(crate) fn questgiver_choose_reward(
             true,
         );
     }
-    // The gameobject questgiver (the Scarab Gong) hears the turn-in here; the creature
-    // `on_quest_rewarded` already fired above (where its suppression gates the completescript).
-    // upstream: the `pQuestRewardedGO` callback.
-    world.dispatch_go_quest_rewarded(giver, player_guid, quest);
-    // …and so does the battleground the turn-in happened inside: Alterac Valley books its own quests
-    // against the turning-in team's counters, which pays team reputation and — for the armour-scrap
-    // chain — upgrades the guards at the graveyards that team holds. A no-op on any other map.
-    //
-    // The reference declares and defines `BattleGroundAV::HandleQuestComplete` but never calls it
-    // from anywhere (filed as U15 in `docs/porting/UPSTREAM_BUGS.md`), so none of it runs there;
-    // `Player::RewardQuest` is where it belongs and this is that point.
-    // upstream: classic/src/game/BattleGround/BattleGroundAV.cpp
-    // `BattleGroundAV::HandleQuestComplete`
-    world.with_battleground(|bg, world| bg.handle_quest_complete(world, player_guid, quest));
+    if !synced_companion {
+        // The gameobject questgiver (the Scarab Gong) hears the turn-in here; the creature
+        // `on_quest_rewarded` already fired above (where its suppression gates the completescript).
+        // upstream: the `pQuestRewardedGO` callback.
+        world.dispatch_go_quest_rewarded(giver, player_guid, quest);
+        // …and so does the battleground the turn-in happened inside: Alterac Valley books its own
+        // quests against the turning-in team's counters, which pays team reputation and — for the
+        // armour-scrap chain — upgrades the guards at the graveyards that team holds. A no-op on
+        // any other map.
+        //
+        // The reference declares and defines `BattleGroundAV::HandleQuestComplete` but never calls
+        // it from anywhere (filed as U15 in `docs/porting/UPSTREAM_BUGS.md`), so none of it runs
+        // there; `Player::RewardQuest` is where it belongs and this is that point.
+        // upstream: classic/src/game/BattleGround/BattleGroundAV.cpp
+        // `BattleGroundAV::HandleQuestComplete`
+        world.with_battleground(|bg, world| bg.handle_quest_complete(world, player_guid, quest));
+    }
     // The quest is out of the log and into the history, so its objects go dark — and the next
     // link's, if this turn-in unlocked one, light up. Last statement of the reward, as upstream.
     // upstream: the trailing `// resend quests status directly` + `UpdateForQuestWorldObjects()`
     // of `Player::RewardQuest` (classic/src/game/Entities/Player.cpp:12766).
     world.update_for_quest_world_objects(player_guid);
-    // A chain quest hands off to its next link when the same giver offers it: the client holds
-    // the reward window open expecting the follow-up's details, so they must be sent or it sticks
-    // open (a broken window on any turn-in that starts a chain, e.g. The Deathstalkers → its
-    // next part). Gated on the giver actually starting the next quest and the player being able
-    // to take it now — otherwise the window simply closes.
-    // upstream: `HandleQuestgiverChooseRewardOpcode` — `GetNextQuest → SendQuestGiverQuestDetails`.
-    let next = template.next_quest_in_chain;
-    let offers_next = next != 0
-        && world
-            .giver_relations(giver)
-            .is_some_and(|(starts, _)| starts.contains(&next));
-    let can_take_next = offers_next
-        && matches!(world.sim.map.get(player_guid), Some(Entity::Player(p))
-                if world.sim.quest_store.get(next).is_some_and(|nq| world.quest_offer_available(p, nq)));
-    if can_take_next {
-        questgiver_query_quest(world, player_guid, giver, next);
+    if !synced_companion {
+        // Mirror the turn-in to nearby grouped companion bots that hold this quest, BEFORE the
+        // follow-up chain query so any immediately accepted next link sees them as having finished
+        // this prerequisite.
+        sync_companion_bots_reward(world, player_guid, giver, &template);
+        // A chain quest hands off to its next link when the same giver offers it: the client holds
+        // the reward window open expecting the follow-up's details, so they must be sent or it
+        // sticks open (a broken window on any turn-in that starts a chain, e.g. The Deathstalkers
+        // → its next part). Gated on the giver actually starting the next quest and the player
+        // being able to take it now — otherwise the window simply closes.
+        // upstream: `HandleQuestgiverChooseRewardOpcode` — `GetNextQuest → SendQuestGiverQuestDetails`.
+        let next = template.next_quest_in_chain;
+        let offers_next = next != 0
+            && world
+                .giver_relations(giver)
+                .is_some_and(|(starts, _)| starts.contains(&next));
+        let can_take_next = offers_next
+            && matches!(world.sim.map.get(player_guid), Some(Entity::Player(p))
+                    if world.sim.quest_store.get(next).is_some_and(|nq| world.quest_offer_available(p, nq)));
+        if can_take_next {
+            questgiver_query_quest(world, player_guid, giver, next);
+        }
+    }
+    RewardOutcome::Rewarded
+}
+
+/// Auto-turns-in `template` for each nearby grouped companion bot that currently holds it in its
+/// quest log, choosing the bot's best gear upgrade and whispering the master on completion or full
+/// bags.
+fn sync_companion_bots_reward(
+    world: &mut MapState,
+    master: ObjectGuid,
+    giver: ObjectGuid,
+    template: &quests::QuestTemplate,
+) {
+    for bot in nearby_companion_bots(world, master) {
+        let holds_quest = matches!(world.sim.map.get(bot), Some(Entity::Player(other))
+            if other.quest_status(template.entry) != quests::status::NONE);
+        if !holds_quest {
+            continue;
+        }
+        let bot_reward = world.bot_best_reward_choice(bot, template);
+        match choose_reward_inner(world, bot, giver, template.entry, bot_reward, None, true) {
+            RewardOutcome::Rewarded => {
+                let msg = format!("Quest completed: {}", template.title);
+                world.bot_whisper(bot.raw(), master.raw(), &msg);
+            }
+            RewardOutcome::BagsFull => {
+                let msg = format!("Cannot turn in {} — my bags are full.", template.title);
+                world.bot_whisper(bot.raw(), master.raw(), &msg);
+            }
+            RewardOutcome::Refused => {}
+        }
     }
 }
 
@@ -1838,6 +2024,356 @@ mod tests {
             emote_words(&mut fixture),
             Some(vec![0xFA, 0, 0, 0, 5, 0, 0, 0]),
             "completable: CompleteEmoteDelay, CompleteEmote"
+        );
+    }
+
+    /// Accepting a quest from an NPC or gameobject as a human master auto-accepts it for nearby
+    /// living companion bots in the same group (within 60 yd), leaving out-of-range bots and
+    /// human groupmates untouched, and never cascading when a bot accepts a quest.
+    #[tokio::test]
+    async fn master_accepting_quest_auto_accepts_for_nearby_companion_bot() {
+        let mut fixture = quest_fixture();
+        let mut quest = fixture
+            .map()
+            .sim
+            .quest_store
+            .get(QUEST)
+            .cloned()
+            .expect("the fixture quest");
+        quest.title = "Reclaimers' Business".to_owned();
+        quest.max_level = 255;
+        fixture.map().sim.quest_store = Arc::new(quests::QuestStore::from_templates([quest]));
+
+        let master = fixture.spawn_player(|_| {});
+        let near_bot = fixture.spawn_player(|p| {
+            p.is_bot = true;
+            p.position.x = 12.0;
+        });
+        let far_bot = fixture.spawn_player(|p| {
+            p.is_bot = true;
+            p.position.x = 95.0;
+        });
+        let human_mate = fixture.spawn_player(|p| {
+            p.position.x = 10.0;
+        });
+        let giver = fixture.spawn_creature(|_| {});
+        fixture
+            .map()
+            .sim
+            .group_rosters
+            .insert(master, vec![near_bot, far_bot, human_mate]);
+        let _ = fixture.drain_packets(master);
+
+        super::questgiver_accept_quest(fixture.map(), master, giver, QUEST);
+
+        assert!(
+            matches!(fixture.map().sim.map.get(near_bot), Some(Entity::Player(p))
+                if p.quest_slot(QUEST).is_some()),
+            "nearby grouped companion bot must auto-accept the master's quest"
+        );
+        assert!(
+            matches!(fixture.map().sim.map.get(far_bot), Some(Entity::Player(p))
+                if p.quest_slot(QUEST).is_none()),
+            "companion bot beyond sync range must not auto-accept"
+        );
+        assert!(
+            matches!(fixture.map().sim.map.get(human_mate), Some(Entity::Player(p))
+                if p.quest_slot(QUEST).is_none()),
+            "another human groupmate must not be force-accepted"
+        );
+        assert!(
+            fixture
+                .sent_opcodes(master)
+                .contains(&wire::opcodes::SMSG_MESSAGECHAT),
+            "companion bot must whisper acceptance to its master"
+        );
+
+        // Control: a bot accepting a quest must not auto-accept for another bot in its group.
+        let bot_leader = fixture.spawn_player(|p| p.is_bot = true);
+        let bot_follower = fixture.spawn_player(|p| {
+            p.is_bot = true;
+            p.position.x = 5.0;
+        });
+        fixture
+            .map()
+            .sim
+            .group_rosters
+            .insert(bot_leader, vec![bot_follower]);
+        super::questgiver_accept_quest(fixture.map(), bot_leader, giver, QUEST);
+        assert!(
+            matches!(fixture.map().sim.map.get(bot_leader), Some(Entity::Player(p))
+                if p.quest_slot(QUEST).is_some()),
+            "bot leader itself accepts normally"
+        );
+        assert!(
+            matches!(fixture.map().sim.map.get(bot_follower), Some(Entity::Player(p))
+                if p.quest_slot(QUEST).is_none()),
+            "bot accept must not recursively sync to other bots"
+        );
+    }
+
+    /// Turning in a completed quest as a human master auto-turns-in the same quest for nearby
+    /// grouped companion bots (granting their rewards and recording completion), immediately
+    /// unlocking the follow-up quest in the chain for them when the master accepts it.
+    #[tokio::test]
+    async fn master_turning_in_quest_auto_turns_in_completed_companion_quest() {
+        const FOLLOW_UP: u32 = QUEST + 1;
+        let mut fixture = quest_fixture();
+        let mut first = fixture
+            .map()
+            .sim
+            .quest_store
+            .get(QUEST)
+            .cloned()
+            .expect("the fixture quest");
+        first.title = "Reclaimers' Business".to_owned();
+        first.rew_or_req_money = 500;
+        first.next_quest_in_chain = FOLLOW_UP;
+        let follow_up = QuestTemplate {
+            entry: FOLLOW_UP,
+            title: "The Karnitol Shipwreck".to_owned(),
+            prev_quest: i32::try_from(QUEST).expect("quest id fits i32"),
+            max_level: 255,
+            ..QuestTemplate::default()
+        };
+        fixture.map().sim.quest_store =
+            Arc::new(quests::QuestStore::from_templates([first, follow_up]));
+
+        let master = fixture.spawn_player(|player| {
+            player.quest_log.push(QuestSlot {
+                quest: QUEST,
+                status: quests::status::COMPLETE,
+                counts: [1, 0, 0, 0],
+                explored: false,
+                fail_at: 0,
+            });
+            player
+                .items
+                .push(stack(1, REQ_ITEM, 1, BUILTIN_BAG, BACKPACK_START));
+        });
+        let companion = fixture.spawn_player(|player| {
+            player.is_bot = true;
+            player.position.x = 8.0;
+            player.quest_log.push(QuestSlot {
+                quest: QUEST,
+                status: quests::status::COMPLETE,
+                counts: [1, 0, 0, 0],
+                explored: false,
+                fail_at: 0,
+            });
+            player
+                .items
+                .push(stack(2, REQ_ITEM, 1, BUILTIN_BAG, BACKPACK_START));
+        });
+        let giver = fixture.spawn_creature(|_| {});
+        fixture
+            .map()
+            .sim
+            .group_rosters
+            .insert(master, vec![companion]);
+        let _ = fixture.drain_packets(master);
+
+        super::questgiver_choose_reward(fixture.map(), master, giver, QUEST, 0, None);
+
+        assert!(
+            matches!(fixture.map().sim.map.get(companion), Some(Entity::Player(p))
+                if p.quest_slot(QUEST).is_none()
+                    && p.completed_quests.contains(&QUEST)
+                    && p.money >= 500),
+            "companion must complete the quest and receive its reward money"
+        );
+        assert_eq!(held(&mut fixture, companion, REQ_ITEM), 0);
+        assert_eq!(held(&mut fixture, companion, REWARD), 1);
+        assert!(
+            fixture
+                .sent_opcodes(master)
+                .contains(&wire::opcodes::SMSG_MESSAGECHAT),
+            "companion must whisper turn-in confirmation to its master"
+        );
+
+        // Immediately accepting the follow-up quest must also auto-accept for the companion now that
+        // the prerequisite is in `completed_quests`.
+        super::questgiver_accept_quest(fixture.map(), master, giver, FOLLOW_UP);
+        assert!(
+            matches!(fixture.map().sim.map.get(companion), Some(Entity::Player(p))
+                if p.quest_slot(FOLLOW_UP).is_some()),
+            "companion must immediately qualify for and auto-accept the chain follow-up"
+        );
+    }
+
+    /// A grouped companion bot still marked INCOMPLETE on a non-repeatable quest turns in alongside
+    /// its master (consuming whatever partial quest items it carries), while a repeatable quest at
+    /// INCOMPLETE is never auto-completed for free.
+    #[tokio::test]
+    async fn master_turning_in_quest_completes_incomplete_non_repeatable_but_not_repeatable() {
+        const REPEATABLE: u32 = QUEST + 2;
+        let mut fixture = quest_fixture();
+        let mut normal = fixture
+            .map()
+            .sim
+            .quest_store
+            .get(QUEST)
+            .cloned()
+            .expect("the fixture quest");
+        normal.title = "Some Assembly Required".to_owned();
+        normal.req_item_count[0] = 5;
+
+        let mut repeatable = normal.clone();
+        repeatable.entry = REPEATABLE;
+        repeatable.title = "Donation of Wool".to_owned();
+        repeatable.special_flags = 0x1; // QUEST_SPECIAL_FLAG_REPEATABLE
+
+        fixture.map().sim.quest_store =
+            Arc::new(quests::QuestStore::from_templates([normal, repeatable]));
+
+        let master = fixture.spawn_player(|player| {
+            player.quest_log.push(QuestSlot {
+                quest: QUEST,
+                status: quests::status::COMPLETE,
+                counts: [5, 0, 0, 0],
+                explored: false,
+                fail_at: 0,
+            });
+            player.quest_log.push(QuestSlot {
+                quest: REPEATABLE,
+                status: quests::status::COMPLETE,
+                counts: [5, 0, 0, 0],
+                explored: false,
+                fail_at: 0,
+            });
+            player
+                .items
+                .push(stack(1, REQ_ITEM, 10, BUILTIN_BAG, BACKPACK_START));
+        });
+        let companion = fixture.spawn_player(|player| {
+            player.is_bot = true;
+            player.position.x = 6.0;
+            // Behind on the non-repeatable drop quest (2/5) and holding 0 items for the repeatable.
+            player.quest_log.push(QuestSlot {
+                quest: QUEST,
+                status: quests::status::INCOMPLETE,
+                counts: [2, 0, 0, 0],
+                explored: false,
+                fail_at: 0,
+            });
+            player.quest_log.push(QuestSlot {
+                quest: REPEATABLE,
+                status: quests::status::INCOMPLETE,
+                counts: [0, 0, 0, 0],
+                explored: false,
+                fail_at: 0,
+            });
+            player
+                .items
+                .push(stack(2, REQ_ITEM, 2, BUILTIN_BAG, BACKPACK_START));
+        });
+        let giver = fixture.spawn_creature(|_| {});
+        fixture
+            .map()
+            .sim
+            .group_rosters
+            .insert(master, vec![companion]);
+
+        super::questgiver_choose_reward(fixture.map(), master, giver, QUEST, 0, None);
+        assert!(
+            matches!(fixture.map().sim.map.get(companion), Some(Entity::Player(p))
+                if p.quest_slot(QUEST).is_none() && p.completed_quests.contains(&QUEST)),
+            "incomplete non-repeatable companion quest must sync-complete with master"
+        );
+        assert_eq!(
+            held(&mut fixture, companion, REQ_ITEM),
+            0,
+            "partial quest items held by companion must be consumed cleanly"
+        );
+        assert_eq!(held(&mut fixture, companion, REWARD), 1);
+
+        super::questgiver_choose_reward(fixture.map(), master, giver, REPEATABLE, 0, None);
+        assert!(
+            matches!(fixture.map().sim.map.get(companion), Some(Entity::Player(p))
+                if p.quest_slot(REPEATABLE).is_some()
+                    && !p.rewarded_repeatable_quests.contains(&REPEATABLE)),
+            "incomplete repeatable quest must NOT be auto-completed for free"
+        );
+        assert_eq!(
+            held(&mut fixture, companion, REWARD),
+            1,
+            "companion must not receive a second reward from the unfulfilled repeatable quest"
+        );
+    }
+
+    /// A companion bot whose bags cannot fit the quest's reward items keeps the quest in its log
+    /// and keeps its required items intact, while whispering its master about the full bags.
+    #[tokio::test]
+    async fn master_turning_in_quest_refuses_companion_with_full_bags_and_keeps_items() {
+        let mut fixture = quest_fixture();
+        let master = fixture.spawn_player(|player| {
+            player.quest_log.push(QuestSlot {
+                quest: QUEST,
+                status: quests::status::COMPLETE,
+                counts: [1, 0, 0, 0],
+                explored: false,
+                fail_at: 0,
+            });
+            player
+                .items
+                .push(stack(1, REQ_ITEM, 1, BUILTIN_BAG, BACKPACK_START));
+        });
+        let companion = fixture.spawn_player(|player| {
+            player.is_bot = true;
+            player.position.x = 5.0;
+            player.quest_log.push(QuestSlot {
+                quest: QUEST,
+                status: quests::status::COMPLETE,
+                counts: [1, 0, 0, 0],
+                explored: false,
+                fail_at: 0,
+            });
+            // Occupy every backpack slot (stack of 2 REQ_ITEM so taking 1 frees no slot, filler in
+            // the remaining 15 slots).
+            player
+                .items
+                .push(stack(10, REQ_ITEM, 2, BUILTIN_BAG, BACKPACK_START));
+            for offset in 1..16u8 {
+                player.items.push(stack(
+                    10 + u32::from(offset),
+                    FILLER,
+                    STACK,
+                    BUILTIN_BAG,
+                    BACKPACK_START + offset,
+                ));
+            }
+        });
+        let giver = fixture.spawn_creature(|_| {});
+        fixture
+            .map()
+            .sim
+            .group_rosters
+            .insert(master, vec![companion]);
+        let _ = fixture.drain_packets(master);
+
+        super::questgiver_choose_reward(fixture.map(), master, giver, QUEST, 0, None);
+
+        assert!(
+            matches!(fixture.map().sim.map.get(master), Some(Entity::Player(p))
+                if p.completed_quests.contains(&QUEST)),
+            "master's own turn-in must still succeed"
+        );
+        assert!(
+            matches!(fixture.map().sim.map.get(companion), Some(Entity::Player(p))
+                if p.quest_slot(QUEST).is_some() && !p.completed_quests.contains(&QUEST)),
+            "companion with full bags must keep the quest in its log"
+        );
+        assert_eq!(
+            held(&mut fixture, companion, REQ_ITEM),
+            2,
+            "companion's required items must not be destroyed when bags are full"
+        );
+        assert_eq!(held(&mut fixture, companion, REWARD), 0);
+        assert!(
+            fixture
+                .sent_opcodes(master)
+                .contains(&wire::opcodes::SMSG_MESSAGECHAT),
+            "companion must whisper its master that its bags are full"
         );
     }
 }

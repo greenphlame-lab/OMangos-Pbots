@@ -5917,7 +5917,11 @@ impl MapState {
     /// equippable that is no upgrade, then any other usable item, else the first choice. upstream:
     /// `PlayerBots` `TalkToQuestGiverAction::BestRewards` — `EQUIP` > `BAD_EQUIP` > any usable >
     /// index 0 (the loot-roll usability test stands in for `ItemUsageValue`).
-    fn bot_best_reward_choice(&self, bot: ObjectGuid, template: &quests::QuestTemplate) -> u32 {
+    pub(crate) fn bot_best_reward_choice(
+        &self,
+        bot: ObjectGuid,
+        template: &quests::QuestTemplate,
+    ) -> u32 {
         // The non-zero choices, in the order the reward handler enumerates them.
         let choices: Vec<u32> = template
             .rew_choice_item
