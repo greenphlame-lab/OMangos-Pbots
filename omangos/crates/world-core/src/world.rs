@@ -106892,7 +106892,10 @@ impl MapState {
                     let form = if apply {
                         u8::try_from(spell.misc_value.get(slot).copied().unwrap_or(0)).unwrap_or(0)
                     } else {
-                        0
+                        // A direct form-to-form switch (Battle -> Defensive Stance, Bear -> Cat)
+                        // removes the prior aura while the new aura is already in the book; do not
+                        // clobber `shapeshift_form` back to 0 when another shapeshift aura holds.
+                        self.active_shapeshift_form(holder)
                     };
                     if let Some(Entity::Player(player)) = self.sim.map.get_mut(holder) {
                         player.shapeshift_form = form;
@@ -106901,6 +106904,13 @@ impl MapState {
                     // The form's full side effects: display swap, power-type swap, movement-aura
                     // purge, prior-form removal, and the linked passive boosts.
                     self.handle_shapeshift(holder, spell, apply);
+                    // Re-assert the active form after prior-form teardown so `UNIT_FIELD_BYTES_1`
+                    // and set-bonus refresh always see the surviving stance/form.
+                    if apply
+                        && let Some(Entity::Player(player)) = self.sim.map.get_mut(holder)
+                    {
+                        player.shapeshift_form = form;
+                    }
                     // Set bonuses have no source item, but their stance restrictions follow form
                     // changes just like ordinary equip spells.
                     // upstream: `Player::UpdateEquipSpellsAtFormChange`.
@@ -107920,6 +107930,26 @@ impl MapState {
     /// display, power-type, and aura purges all land.
     ///
     /// upstream: `Aura::HandleAuraModShapeshift` + `HandleShapeshiftBoosts`.
+    /// Current shapeshift form carried by any active `AURA_MOD_SHAPESHIFT` aura on `holder`,
+    /// or `0` when the unit is in humanoid / default form.
+    fn active_shapeshift_form(&self, holder: ObjectGuid) -> u8 {
+        self.sim
+            .aura
+            .book
+            .of(holder)
+            .iter()
+            .rev()
+            .find_map(|aura| {
+                let tpl = self.sim.spell_store.get(aura.spell)?;
+                let slot = tpl
+                    .apply_aura
+                    .iter()
+                    .position(|&kind| kind == auras::AURA_MOD_SHAPESHIFT)?;
+                Some(u8::try_from(tpl.misc_value.get(slot).copied().unwrap_or(0)).unwrap_or(0))
+            })
+            .unwrap_or(0)
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one per-form display/power/aura dispatch"
@@ -108065,10 +108095,11 @@ impl MapState {
             // Shifting form breaks auras flagged to end on shapeshift (some buffs/food).
             // upstream: RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_SHAPESHIFTING).
             aura_state::interrupt_auras(self, holder, AURA_INTERRUPT_FLAG_SHAPESHIFTING);
-        } else {
+        } else if self.active_shapeshift_form(holder) == 0 {
             // Restore the model down the ladder — a transform still on the wearer (a Noggenfogger
             // elixir that outlives the form) keeps its model instead of being dropped for the
-            // native one — and, for druids, mana.
+            // native one — and, for druids, mana. Skipped when a direct form-to-form switch
+            // (Battle -> Defensive Stance, Bear -> Cat) already holds the replacement aura.
             // upstream: RestoreDisplayId + CLASS_DRUID -> SetPowerType(POWER_MANA).
             self.restore_display_id(holder);
             if class == CLASS_DRUID {
@@ -185529,6 +185560,76 @@ mod tests {
             rage_after_the_stance(true),
             250,
             "Tactical Mastery 5/5 keeps 25 rage"
+        );
+    }
+
+    /// Direct stance-to-stance (or druid form-to-form) switches remove the prior `MOD_SHAPESHIFT`
+    /// aura while the new one is already applied. Previously the recursive removal unconditionally
+    /// zeroed `player.shapeshift_form` and broadcast `UNIT_FIELD_BYTES_1` with form `0`, leaving
+    /// the 1.12.1 client unable to flip the Warrior stance action bar.
+    #[tokio::test]
+    async fn switching_warrior_stances_keeps_new_form_and_broadcasts_bytes1() {
+        const FORM_BATTLE: i32 = 0x11;
+        const FORM_DEFENSIVE: i32 = 0x12;
+        const FORM_BERSERKER: i32 = 0x13;
+        const MOD_SHAPESHIFT: u32 = 36;
+        const APPLY_AURA: i32 = 6;
+        const BATTLE_STANCE: u32 = 2457;
+        const DEFENSIVE_STANCE: u32 = 71;
+        const BERSERKER_STANCE: u32 = 2458;
+
+        let make_stance = |id: u32, form: i32| {
+            let mut tpl = spells::SpellTemplate::test_zeroed();
+            tpl.id = id;
+            tpl.effect = [APPLY_AURA, 0, 0];
+            tpl.apply_aura = [MOD_SHAPESHIFT, 0, 0];
+            tpl.misc_value = [form, 0, 0];
+            tpl.duration_index = 21;
+            tpl
+        };
+        let mut fixture = TestMap::new()
+            .with_spells([
+                make_stance(BATTLE_STANCE, FORM_BATTLE),
+                make_stance(DEFENSIVE_STANCE, FORM_DEFENSIVE),
+                make_stance(BERSERKER_STANCE, FORM_BERSERKER),
+            ])
+            .with_dbc(|dbc| {
+                dbc.push_spell_shapeshift_form(0x11, 0);
+                dbc.push_spell_shapeshift_form(0x12, 0);
+                dbc.push_spell_shapeshift_form(0x13, 0);
+            });
+        let warrior = fixture.spawn_player(|player| {
+            player.class = 1;
+            player.level = 60;
+            player.max_power = 1_000;
+            player
+                .spells
+                .extend([BATTLE_STANCE, DEFENSIVE_STANCE, BERSERKER_STANCE]);
+        });
+
+        let cast = |fixture: &mut TestMap, spell: u32| {
+            cast_state::execute_cast(fixture.map(), warrior, spell, warrior, 0, None, None, true);
+        };
+        let form = |fixture: &mut TestMap| match fixture.map().sim.map.get(warrior) {
+            Some(Entity::Player(player)) => player.shapeshift_form,
+            _ => 0,
+        };
+
+        cast(&mut fixture, BATTLE_STANCE);
+        assert_eq!(form(&mut fixture), 0x11, "entered Battle Stance");
+
+        cast(&mut fixture, DEFENSIVE_STANCE);
+        assert_eq!(
+            form(&mut fixture),
+            0x12,
+            "switching Battle -> Defensive must keep Defensive Stance form (0x12), not 0"
+        );
+
+        cast(&mut fixture, BERSERKER_STANCE);
+        assert_eq!(
+            form(&mut fixture),
+            0x13,
+            "switching Defensive -> Berserker must keep Berserker Stance form (0x13), not 0"
         );
     }
 
