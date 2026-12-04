@@ -1,16 +1,25 @@
 //! Character spell persistence (`character_spell`) — load/save/delete + active-flag toggle. Grouped
 //! from the by-direction `entities.rs` load/save split. Byte-identical.
 
+use std::collections::HashSet;
+
 use db::PgPool;
 
 use crate::entities::{LoadError, count};
 
 /// Loads a character's known spells as `(all, disabled)`: every learned spell stays in the book; the
 /// `active = false` (superseded) rows are also returned so the spellbook can omit them from
-/// `SMSG_INITIAL_SPELLS`. upstream: `Player::_LoadSpells` (which keeps inactive spells in the map).
+/// `SMSG_INITIAL_SPELLS`. Also merges any race/class starter spells from `playercreateinfo_spell`
+/// that are absent from `character_spell` (such as the universal `Opening` / `Closing` lock spells
+/// `3365` / `6477` / `6478` / `22810`, which CMaNGOS grants on login via `learnDefaultSpells()`
+/// without necessarily persisting them to `character_spell`).
+///
+/// upstream: `Player::_LoadSpells` + `Player::learnDefaultSpells`
 pub(crate) async fn load_spells(
     pool: &PgPool,
     guid: i32,
+    race: i16,
+    class: i16,
 ) -> Result<(Vec<u32>, Vec<u32>), LoadError> {
     let rows = sqlx::query!(
         "SELECT spell, active FROM vanilla.character_spell WHERE character_guid = $1 ORDER BY spell",
@@ -27,7 +36,35 @@ pub(crate) async fn load_spells(
             disabled.push(spell);
         }
     }
+    let default_rows: Vec<i32> = sqlx::query_scalar(
+        "SELECT spell FROM vanilla.playercreateinfo_spell WHERE race = $1 AND class = $2",
+    )
+    .bind(race)
+    .bind(class)
+    .fetch_all(pool)
+    .await?;
+    let defaults = default_rows
+        .into_iter()
+        .map(|spell| count(spell, "playercreateinfo_spell.spell"))
+        .collect::<Result<Vec<u32>, _>>()?;
+    merge_default_spells(&mut all, defaults);
     Ok((all, disabled))
+}
+
+/// Folds `defaults` (from `playercreateinfo_spell`) into a character's loaded spell list without
+/// duplicating any spell already present (active or disabled/superseded) and keeping `all` sorted.
+fn merge_default_spells(all: &mut Vec<u32>, defaults: impl IntoIterator<Item = u32>) {
+    let mut known: HashSet<u32> = all.iter().copied().collect();
+    let mut added = false;
+    for spell in defaults {
+        if known.insert(spell) {
+            all.push(spell);
+            added = true;
+        }
+    }
+    if added {
+        all.sort_unstable();
+    }
 }
 
 /// Persists a freshly learned spell.
@@ -107,4 +144,23 @@ pub async fn set_spell_active(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::merge_default_spells;
+
+    #[test]
+    fn merge_default_spells_adds_missing_opening_spells_without_duplicating_known() {
+        let mut known = vec![78, 2457, 2575];
+        merge_default_spells(&mut known, [78, 3365, 6478, 22810, 6478]);
+        assert_eq!(known, vec![78, 2457, 2575, 3365, 6478, 22810]);
+    }
+
+    #[test]
+    fn merge_default_spells_keeps_already_loaded_superseded_spell_untouched() {
+        let mut known = vec![78, 284];
+        merge_default_spells(&mut known, [78, 6603]);
+        assert_eq!(known, vec![78, 284, 6603]);
+    }
 }

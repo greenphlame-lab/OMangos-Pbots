@@ -465,6 +465,21 @@ async fn spells(
         .await
         .context("inserting character_spell")?;
     }
+    // CMaNGOS grants `playercreateinfo_spell` (including the universal Opening / Closing lock
+    // spells 3365/6247/6477/6478/21651/21652/22810, Attack 6603, Duel 7266, Remove Insignia 22027,
+    // and race/class passives) on every login via `Player::learnDefaultSpells()` without always
+    // persisting them to `character_spell`. Backfill any missing starter rows so migrated
+    // characters can immediately open quest chests and objects like Karnitol's Chest.
+    sqlx::query(
+        "INSERT INTO vanilla.character_spell (character_guid, spell, active) \
+         SELECT c.guid, p.spell, true \
+         FROM vanilla.character c \
+         JOIN vanilla.playercreateinfo_spell p ON p.race = c.race AND p.class = c.class \
+         ON CONFLICT (character_guid, spell) DO NOTHING",
+    )
+    .execute(&mut **tx)
+    .await
+    .context("backfilling playercreateinfo_spell into character_spell")?;
     if dropped > 0 {
         report.note(
             Topic::ContentDrift,

@@ -142,7 +142,7 @@ pub async fn load(
     .await?
     .map_or(0, |xp| count_i64(xp, "xp_for_next_level").unwrap_or(0));
 
-    let outfit = load_outfit(pool, guid_low, loot_store).await?;
+    let outfit = load_outfit(pool, guid_low, row.race, row.class, loot_store).await?;
 
     // The `CASE` is upstream's `else quest_time = 0`: a deadline is only read back for a quest that
     // has one, is not already rewarded, and is actually in the log. The column is written on every
@@ -562,9 +562,11 @@ struct Outfit {
 async fn load_outfit(
     pool: &PgPool,
     guid: i32,
+    race: i16,
+    class: i16,
     loot_store: &crate::loot::LootStore,
 ) -> Result<Outfit, LoadError> {
-    let (spells, disabled_spells) = load_spells(pool, guid).await?;
+    let (spells, disabled_spells) = load_spells(pool, guid, race, class).await?;
     let items = load_items(pool, guid, loot_store).await?;
     let restored_item_loot = load_open_container_loot(pool, &items).await?;
     Ok(Outfit {
