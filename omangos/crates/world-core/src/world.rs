@@ -106905,15 +106905,27 @@ impl MapState {
         for (slot, &kind) in spell.apply_aura.iter().enumerate() {
             match kind {
                 auras::AURA_MOD_SHAPESHIFT => {
+                    // When replacing one shapeshift aura with another in `apply_spell_auras`,
+                    // skip emitting an intermediate `UNIT_FIELD_BYTES_1 = 0` (`FORM_NONE`) packet
+                    // during the old aura's teardown: the incoming aura's `apply = true` pass runs
+                    // immediately after and broadcasts the direct old -> new form transition.
+                    let replacing = !apply
+                        && matches!(
+                            self.sim.aura.pending_shapeshift_form,
+                            Some((pending_holder, _)) if pending_holder == holder
+                        );
                     let form = if apply {
                         u8::try_from(spell.misc_value.get(slot).copied().unwrap_or(0)).unwrap_or(0)
                     } else {
                         // A direct form-to-form switch (Battle -> Defensive Stance, Bear -> Cat)
-                        // removes the prior aura while the new aura is already in the book; do not
-                        // clobber `shapeshift_form` back to 0 when another shapeshift aura holds.
+                        // removes the prior aura while the new aura is already in the book or
+                        // pending; do not clobber `shapeshift_form` back to 0 when another
+                        // shapeshift aura holds.
                         self.active_shapeshift_form(holder)
                     };
-                    if let Some(Entity::Player(player)) = self.sim.map.get_mut(holder) {
+                    if !replacing
+                        && let Some(Entity::Player(player)) = self.sim.map.get_mut(holder)
+                    {
                         player.shapeshift_form = form;
                         bytes_changed = true;
                     }
@@ -107949,6 +107961,11 @@ impl MapState {
     /// Current shapeshift form carried by any active `AURA_MOD_SHAPESHIFT` aura on `holder`,
     /// or `0` when the unit is in humanoid / default form.
     fn active_shapeshift_form(&self, holder: ObjectGuid) -> u8 {
+        if let Some((pending_holder, form)) = self.sim.aura.pending_shapeshift_form
+            && pending_holder == holder
+        {
+            return form;
+        }
         self.sim
             .aura
             .book
@@ -108141,9 +108158,13 @@ impl MapState {
 
         // The form's swing time and feral damage range (or, leaving it, the weapon's again) on the
         // paperdoll — the `SetAttackTime` half of `InitDataForForm`; the swing itself reads the
-        // form directly. upstream: classic/src/game/Entities/Player.cpp `Player::InitDataForForm`
+        // form directly. Skipped on the old-form teardown half of a direct form-to-form switch
+        // since the incoming form immediately broadcasts the real stats.
+        // upstream: classic/src/game/Entities/Player.cpp `Player::InitDataForForm`
         // (:17452-17473), run from `Aura::HandleAuraModShapeshift` (SpellAuras.cpp:1939).
-        if let Some(Entity::Player(player)) = self.sim.map.get(holder) {
+        if (apply || self.active_shapeshift_form(holder) == 0)
+            && let Some(Entity::Player(player)) = self.sim.map.get(holder)
+        {
             let (opcode, body) = update::weapon_stats_update(holder, player);
             self.broadcast_near_raw(holder, opcode, &body);
         }
@@ -185641,14 +185662,42 @@ mod tests {
             _ => 0,
         };
 
+        let bytes1_forms = |fixture: &mut TestMap| -> Vec<u8> {
+            const UNIT_FIELD_BYTES_1: u16 = 138;
+            fixture
+                .drain_packets(warrior)
+                .into_iter()
+                .filter_map(|packet| match packet {
+                    crate::world::Outgoing::Packet { opcode, body }
+                        if opcode == wire::opcodes::SMSG_UPDATE_OBJECT =>
+                    {
+                        wire::server::update_object::values_blocks_of(&body)
+                    }
+                    _ => None,
+                })
+                .flatten()
+                .filter(|block| block.guid == warrior.raw())
+                .flat_map(|block| block.fields)
+                .filter(|&(field, _)| field == UNIT_FIELD_BYTES_1)
+                .map(|(_, value)| u8::try_from((value >> 16) & 0xFF).unwrap_or(0))
+                .collect()
+        };
+
+        let _ = fixture.drain_packets(warrior);
         cast(&mut fixture, BATTLE_STANCE);
         assert_eq!(form(&mut fixture), 0x11, "entered Battle Stance");
+        assert_eq!(bytes1_forms(&mut fixture), vec![0x11]);
 
         cast(&mut fixture, DEFENSIVE_STANCE);
         assert_eq!(
             form(&mut fixture),
             0x12,
             "switching Battle -> Defensive must keep Defensive Stance form (0x12), not 0"
+        );
+        assert_eq!(
+            bytes1_forms(&mut fixture),
+            vec![0x12],
+            "Battle -> Defensive must emit ONE direct UNIT_FIELD_BYTES_1 update (0x12) with NO intermediate 0 (FORM_NONE) flicker"
         );
 
         cast(&mut fixture, BERSERKER_STANCE);
@@ -185657,6 +185706,16 @@ mod tests {
             0x13,
             "switching Defensive -> Berserker must keep Berserker Stance form (0x13), not 0"
         );
+        assert_eq!(
+            bytes1_forms(&mut fixture),
+            vec![0x13],
+            "Defensive -> Berserker must emit ONE direct UNIT_FIELD_BYTES_1 update (0x13) with NO intermediate 0 (FORM_NONE) flicker"
+        );
+
+        // Manually dropping the stance with no replacement still clears the form back to 0.
+        aura_state::remove_aura(fixture.map(), warrior, BERSERKER_STANCE);
+        assert_eq!(form(&mut fixture), 0);
+        assert_eq!(bytes1_forms(&mut fixture), vec![0]);
     }
 
     /// Charging a mob from 20 yards away snaps the server position to melee contact while the

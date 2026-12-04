@@ -113,6 +113,12 @@ pub(crate) struct AuraState {
     /// from). Each is re-validated every aura beat and stripped when its rules stop holding.
     /// upstream: the non-caster `AreaAura` instances (`m_originalRankSpellId`).
     pub(crate) party_area_copies: HashMap<(ObjectGuid, ObjectGuid, u32), u32>,
+    /// Transient replacement form `(holder, new_form)` held while `apply_spell_auras` tears down a
+    /// non-stacking `AURA_MOD_SHAPESHIFT` aura ahead of applying the incoming one. Keeps direct
+    /// stance/form switches (Battle → Defensive Stance, Bear → Cat) from broadcasting an
+    /// intermediate `UNIT_FIELD_BYTES_1 = 0` (`FORM_NONE`) packet that trips the 1.12.1 client's
+    /// `HideBonusActionBar()` animation race.
+    pub(crate) pending_shapeshift_form: Option<(ObjectGuid, u8)>,
     /// The remaining duration an area-aura copy about to land takes from its caster's own aura
     /// (`None` inside: the caster's aura never expires), set by the area-aura collector around its
     /// one `apply_spell_auras` call and consumed by that call. The copy keeps its own maximum. A
@@ -989,7 +995,7 @@ pub(crate) fn apply_spell_auras(
         }
         return;
     }
-    {
+    let incoming_shapeshift = {
         // The incoming holder's per-effect-slot amounts, as `IsSimilarExistingAuraStronger` reads
         // them — a fresh holder is one stack, so the rolled value IS the per-stack amount.
         let incoming_amounts = rolled.map(|(_, value)| value.cast_signed());
@@ -1008,16 +1014,33 @@ pub(crate) fn apply_spell_auras(
                 &rank_depth,
             )
         };
+        let incoming_shapeshift = if outcome.blocked {
+            None
+        } else {
+            spell
+                .apply_aura
+                .iter()
+                .position(|&kind| kind == auras::AURA_MOD_SHAPESHIFT)
+                .and_then(|slot| spell.misc_value.get(slot).copied())
+                .and_then(|value| u8::try_from(value).ok())
+                .filter(|&form| form != 0)
+        };
+        let prev_pending_form = world.sim.aura.pending_shapeshift_form;
+        if let Some(form) = incoming_shapeshift {
+            world.sim.aura.pending_shapeshift_form = Some((target, form));
+        }
         for removal in outcome.removals {
             match removal.caster {
                 Some(owner) => remove_caster_aura(world, target, removal.spell, owner),
                 None => remove_all_auras_of_spell(world, target, removal.spell),
             }
         }
+        world.sim.aura.pending_shapeshift_form = prev_pending_form;
         if outcome.blocked {
             return;
         }
-    }
+        incoming_shapeshift
+    };
     // Buff/debuff polarity (the aura slot range, the client-cancelable bit, and the dispel/
     // duel-strip side) is decided over the aura effects alone — an aura-only debuff (a slow, a
     // curse, Hunter's Mark) is negative even though it deals no direct damage, while a self-buff
@@ -1293,6 +1316,23 @@ pub(crate) fn apply_spell_auras(
         // The Zandalarian trinket dummies cast their stacking buff as they land.
         zandalarian_trinket_dummy(world, caster, target, spell.id, true);
         dispatch_new_holder_scripts(world, caster, target, spell, effect_mask);
+    } else if incoming_shapeshift.is_some() {
+        // Fallback: if the incoming shapeshift holder unexpectedly failed to apply (e.g. full aura
+        // book) after `no_stack_removals` stripped the prior stance, reconcile `shapeshift_form`
+        // and `UNIT_FIELD_BYTES_1` with the surviving aura book.
+        let active = world.active_shapeshift_form(target);
+        let broadcast = if let Some(Entity::Player(player)) = world.sim.map.get_mut(target)
+            && player.shapeshift_form != active
+        {
+            player.shapeshift_form = active;
+            Some((player.stand_state, player.vis_flags))
+        } else {
+            None
+        };
+        if let Some((stand, vis)) = broadcast {
+            let (opcode, body) = update::unit_bytes1_update(target, stand, active, vis);
+            world.broadcast_near_raw(target, opcode, &body);
+        }
     }
 }
 
