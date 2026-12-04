@@ -1868,6 +1868,9 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
 /// levels below its own, away from the death spot.
 fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world::BotTravelDest> {
     use crate::travel::destination::TravelPurpose;
+    /// Prefer a rescue area at least 1,500 yd away (genuinely different subzone/zone) so a bot
+    /// dying in a hot zone doesn't ping-pong 600 yd back and forth across the same lethal area.
+    const RESCUE_PREFER_MIN_YARDS: f32 = 1_500.0;
     let here = bot.self_pos();
     let same_map = |d: &playerbot_world::BotTravelDest| d.map_id == here.map_id;
     let distance = |d: &playerbot_world::BotTravelDest| (d.x - here.x).hypot(d.y - here.y);
@@ -1889,20 +1892,37 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
             return Some(repairer);
         }
     }
+    // Fall back to `RESCUE_MIN_YARDS` (600 yd) when nothing farther is indexed, and rotate across
+    // qualifying candidates instead of deterministically picking the single closest spot.
     let level = bot
         .self_level()
         .saturating_sub(crate::bot::recovery::STRUGGLE_LEVEL_DROP)
         .max(1);
-    bot.interface
-        .find_travel_dests_at_level(
-            (TravelPurpose::GRIND | TravelPurpose::QUEST_ALL_OBJ).bits(),
-            RESCUE_RANGE,
-            20,
-            level,
-        )
+    let candidates = bot.interface.find_travel_dests_at_level(
+        (TravelPurpose::GRIND | TravelPurpose::QUEST_ALL_OBJ).bits(),
+        RESCUE_RANGE,
+        50,
+        level,
+    );
+    let far: Vec<playerbot_world::BotTravelDest> = candidates
         .iter()
         .copied()
-        .find(|d| same_map(d) && distance(d) >= RESCUE_MIN_YARDS)
+        .filter(|d| same_map(d) && distance(d) >= RESCUE_PREFER_MIN_YARDS)
+        .collect();
+    let pool: Vec<playerbot_world::BotTravelDest> = if far.is_empty() {
+        candidates
+            .iter()
+            .copied()
+            .filter(|d| same_map(d) && distance(d) >= RESCUE_MIN_YARDS)
+            .collect()
+    } else {
+        far
+    };
+    if pool.is_empty() {
+        return None;
+    }
+    let idx = usize::try_from((bot.handle ^ bot.server_time_ms) % (pool.len() as u64)).unwrap_or(0);
+    pool.get(idx).copied()
 }
 
 /// Silvermoon recovery: feed the rolling death/money window, publish the struggling level drop for

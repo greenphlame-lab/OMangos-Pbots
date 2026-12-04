@@ -282,6 +282,7 @@ pub(crate) fn tick_turn_in_quest<W: World + 'static>(ctx: &mut TickContext<'_, W
             }
             ctx.blackboard.clear(Key::TurnInTryQ);
             if ctx.interface.turn_in_quest(npc, quest_id) {
+                crate::log_info!("QUEST: bot {} turned in quest {}", ctx.bot_handle, quest_id);
                 say_quest_done(ctx, quest_id);
                 return BtResult::Success;
             }

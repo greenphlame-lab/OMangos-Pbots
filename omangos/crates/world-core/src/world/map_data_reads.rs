@@ -2050,6 +2050,15 @@ impl MapData {
         {
             return false;
         }
+        // Never initiate an attack on a town / service / questgiver NPC (e.g. neutral Goblin
+        // vendors and questgivers like Kzixx, Ironzar, Mebok Mizzyrix, Zizzek) unless it is
+        // already engaged with us or our party.
+        if let Entity::Creature(creature) = entity
+            && creature.npc_flags != 0
+            && !self.engaged_with_party(bot, target)
+        {
+            return false;
+        }
         // Never steal a mob tapped by someone outside our group or jump into an ungrouped
         // stranger's fight (unless the creature is already attacking us or our party).
         if self.tapped_or_engaged_by_outsider(bot, target) {
@@ -8106,6 +8115,29 @@ mod bot_target_validity_tests {
         let sim = &fixture.map().sim;
         assert!(sim.bot_can_attack(bot.raw(), target.raw()));
         assert!(!sim.bot_is_attackable(bot.raw(), target.raw()));
+    }
+
+    #[tokio::test]
+    async fn neutral_town_vendor_or_questgiver_is_never_pulled_unless_engaged() {
+        let (mut fixture, bot) = world();
+        let vendor = fixture.spawn_creature(|creature| {
+            creature.faction = NEUTRAL_TEMPLATE;
+            creature.npc_flags = 0x0004 | 0x0002; // VENDOR | QUESTGIVER (e.g. Kzixx / Ironzar)
+        });
+        assert!(
+            !fixture.map().sim.bot_can_attack(bot.raw(), vendor.raw()),
+            "bots must never pull a neutral vendor/questgiver NPC"
+        );
+        // If it ever attacks the bot, self-defence is still allowed.
+        fixture
+            .map()
+            .sim
+            .threat_state
+            .attacked_by
+            .entry(vendor)
+            .or_default()
+            .insert(bot, tokio::time::Instant::now());
+        assert!(fixture.map().sim.bot_can_attack(bot.raw(), vendor.raw()));
     }
 }
 

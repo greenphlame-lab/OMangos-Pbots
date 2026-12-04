@@ -653,9 +653,14 @@ fn try_unstuck_off_mesh<W: World + 'static>(
     dy: f32,
     dz: f32,
 ) -> bool {
-    const CAPITAL_RESCUE_RANGE: f32 = 350.0;
+    // 600 yd covers every capital interior including Ironforge's Military Ward / Hall of Explorers
+    // (531 yd from Ironforge Front Square) and Stormwind Keep (551 yd), matching
+    // `CAPITAL_EXCLUSION_YARDS`.
+    const CAPITAL_RESCUE_RANGE: f32 = 600.0;
+    const CAPITAL_RESCUE_MIN_DIST: f32 = 60.0;
     const CAPITAL_RESCUE_MAX_DZ: f32 = 45.0;
     const TAXI_RESCUE_RANGE: f32 = 1_200.0;
+    const TAXI_RESCUE_MIN_DIST: f32 = 40.0;
     const TAXI_RESCUE_MAX_DZ: f32 = 35.0;
     const OBSERVE: f32 = crate::login::population::HUMAN_RENDER_KEEPOUT;
 
@@ -667,38 +672,47 @@ fn try_unstuck_off_mesh<W: World + 'static>(
         return false;
     }
     let pos = ctx.self_pos();
-    // 1. Only when ACTUALLY inside a capital city (and on the same vertical level as its street):
-    //    step back onto the capital's known-safe main street. Never pull an outdoor Tirisfal or
-    //    Mulgore bot back underground into Undercity or back up onto Thunder Bluff!
-    if ctx.interface.is_in_capital()
-        && let Some((map, sx, sy, sz)) = super::travel_select::nearest_capital_square(
+    // 1. Inside a capital city: step back onto the capital's known-safe main square/exit unless
+    //    we are already right next to it (in which case fall through to `teleport_hop_toward` to
+    //    clear the exit bottleneck). Never fall through to the outdoor flight-master rescue while
+    //    inside a capital — Ironforge bots in Military/Mystic Ward (531 yd from Front Square) were
+    //    repeatedly warped onto Gryth Thurden inside the Great Forge and looped 5,000+ times.
+    if ctx.interface.is_in_capital() {
+        if let Some((map, sx, sy, sz)) = super::travel_select::nearest_capital_square(
             pos.map_id,
             pos.x,
             pos.y,
             CAPITAL_RESCUE_RANGE,
-        )
-        && (sz - pos.z).abs() <= CAPITAL_RESCUE_MAX_DZ
-        && !ctx.interface.human_player_near_point(sx, sy, OBSERVE)
-        && ctx.interface.teleport_to(map, sx, sy, sz, 0.0)
-    {
-        tracing::info!(
-            bot = ctx.interface.factory_bot_guid_low(),
-            map,
-            from_x = pos.x,
-            from_y = pos.y,
-            from_z = pos.z,
-            to_x = sx,
-            to_y = sy,
-            to_z = sz,
-            "silvermoon unstuck: rescued stalled city bot to capital street"
+        ) && (sx - pos.x).hypot(sy - pos.y) > CAPITAL_RESCUE_MIN_DIST
+            && (sz - pos.z).abs() <= CAPITAL_RESCUE_MAX_DZ
+            && !ctx.interface.human_player_near_point(sx, sy, OBSERVE)
+            && ctx.interface.teleport_to(map, sx, sy, sz, 0.0)
+        {
+            tracing::info!(
+                bot = ctx.interface.factory_bot_guid_low(),
+                map,
+                from_x = pos.x,
+                from_y = pos.y,
+                from_z = pos.z,
+                to_x = sx,
+                to_y = sy,
+                to_z = sz,
+                "silvermoon unstuck: rescued stalled city bot to capital street"
+            );
+            return true;
+        }
+        return matches!(
+            teleport_hop_toward(ctx, dx, dy, dz),
+            BtResult::Running | BtResult::Success
         );
-        return true;
     }
-    // 2. Outdoors: step to the nearest same-map flight master only if it's on a comparable
-    //    elevation (so a Mulgore or Tirisfal bot isn't warped up onto Thunder Bluff or down into
-    //    Undercity); otherwise hop cleanly toward the outdoor destination.
+    // 2. Outdoors: step to the nearest same-map flight master only if we aren't already standing
+    //    right beside it and it's on a comparable elevation (so a Mulgore or Tirisfal bot isn't
+    //    warped up onto Thunder Bluff or down into Undercity); otherwise hop cleanly toward the
+    //    outdoor destination.
     if let Some(fm) = ctx.interface.nearest_taxi_node_pos()
         && fm.map_id == pos.map_id
+        && (fm.x - pos.x).hypot(fm.y - pos.y) > TAXI_RESCUE_MIN_DIST
         && (fm.x - pos.x).hypot(fm.y - pos.y) <= TAXI_RESCUE_RANGE
         && (fm.z - pos.z).abs() <= TAXI_RESCUE_MAX_DZ
         && !ctx.interface.human_player_near_point(fm.x, fm.y, OBSERVE)
@@ -1019,6 +1033,52 @@ mod tests {
         assert!(
             owned.blackboard.get_vec3(Key::TravelDest).is_none(),
             "unreachable >1500yd dest must be dropped & blacklisted instead of walking into the bay"
+        );
+    }
+
+    #[test]
+    fn ironforge_interior_unstuck_rescues_to_front_square_not_flight_master() {
+        use playerbot_world::{BotPosition, MockEvent};
+
+        let mut owned = TestCtxOwned::new();
+        owned.snap.human_player_nearby = false;
+        owned.snap.self_.pos = BotPosition {
+            x: -4_630.0,
+            y: -1_280.0,
+            z: 503.0,
+            o: 0.0,
+            map_id: 0,
+        };
+        owned.interface.with_state(|s| {
+            s.in_capital = true;
+            // Gryth Thurden (Ironforge flight master) inside the Great Forge.
+            s.nearest_taxi_node = Some(BotPosition {
+                x: -4_821.8,
+                y: -1_155.4,
+                z: 502.2,
+                o: 0.0,
+                map_id: 0,
+            });
+        });
+        {
+            let mut ctx = owned.ctx();
+            assert!(super::try_unstuck_off_mesh(
+                &mut ctx, -5_600.0, -500.0, 396.0
+            ));
+        }
+        let teleports: Vec<(f32, f32)> = owned
+            .interface
+            .events()
+            .into_iter()
+            .filter_map(|e| match e {
+                MockEvent::Teleport { x, y, .. } => Some((x, y)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            teleports,
+            vec![(-4_981.2, -881.5)],
+            "stalled bot in Ironforge Military/Mystic Ward (531 yd away) must rescue to Ironforge Front Square, not Gryth Thurden"
         );
     }
 }

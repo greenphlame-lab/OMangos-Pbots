@@ -112,6 +112,11 @@ const SPOT_DANGER_LEVELS: i16 = 2;
 /// the spot's own pull area.
 const SPOT_DANGER_RADIUS: f32 = 45.0;
 
+/// Patrol/aggro buffer (yards) around an enemy-faction town guard (e.g. Ghost Walker Brave lv50,
+/// Tarren Mill Deathguard lv55, Southshore Guard lv55) inside which opposing-faction bots should
+/// not be routed to grind, quest, gather, or death-loop-rescue.
+const ENEMY_GUARD_RADIUS: f32 = 120.0;
+
 /// Grid cell (world units) for the per-map surrounding-grind-level lookup that tags each service
 /// destination with its `zone_level`. ~ one-third of a 533yd map tile; a service samples its own
 /// cell + the 8 neighbours (≈600yd), enough to see the zone's mobs without reaching the next zone.
@@ -155,6 +160,11 @@ struct TravelEntry {
     /// within [`SPOT_DANGER_RADIUS`] of it (`0` when none) — a Young Wolf objective spawned among
     /// Mangy Wolves five levels above it is no place for a level-1 bot. `0` for other destinations.
     danger_level: u8,
+    /// Highest-level opposing-faction guard (`lootid == 0`, hostile to one side only) spawned
+    /// within [`ENEMY_GUARD_RADIUS`] of this destination — keeps Alliance bots out of Ghost Walker
+    /// Post / Tarren Mill guard range and Horde bots out of Southshore / Nijel's Point guard range.
+    guard_danger_alliance: u8,
+    guard_danger_horde: u8,
     /// Whose land the destination is on — the `AreaTable` team of its zone, tagged at build
     /// ([`crate::area_team`]). A bot is never routed onto the other side's land, for any purpose.
     zone_team: ZoneTeam,
@@ -359,6 +369,19 @@ impl TravelIndex {
                 // every level, see `playerbot_world::zone_team`).
                 if bot_team <= 1 && entry.zone_team.forbids(u32::from(bot_team)) {
                     return false;
+                }
+                // Never route a bot into the patrol/aggro perimeter of high-level enemy-faction
+                // town guards (e.g. Alliance bots near Ghost Walker Post's L50 Braves or Tarren
+                // Mill's L55 Deathguards; Horde bots near Southshore or Nijel's Point).
+                if bot_level > 0 {
+                    let guard_danger = match bot_team {
+                        0 => entry.guard_danger_alliance,
+                        1 => entry.guard_danger_horde,
+                        _ => 0,
+                    };
+                    if i16::from(guard_danger) > lvl + SPOT_DANGER_LEVELS {
+                        return false;
+                    }
                 }
                 // Quest givers / objectives: only quests the bot would plausibly be on (D23).
                 if bot_level > 0
@@ -665,6 +688,53 @@ fn mark_spot_danger(entries: &mut [TravelEntry]) {
     }
 }
 
+/// Tag every destination on one map with the highest-level opposing-faction guard spawned within
+/// [`ENEMY_GUARD_RADIUS`] of it, for Alliance and Horde separately.
+#[expect(clippy::cast_possible_truncation)] // map coordinates are ±17,066 yd; /120 fits i32
+fn mark_enemy_guard_danger(
+    entries: &mut [TravelEntry],
+    alliance_hazards: &[MobAt],
+    horde_hazards: &[MobAt],
+) {
+    let cell = |x: f32, y: f32| {
+        (
+            (x / ENEMY_GUARD_RADIUS).floor() as i32,
+            (y / ENEMY_GUARD_RADIUS).floor() as i32,
+        )
+    };
+    let build_grid = |hazards: &[MobAt]| {
+        let mut grid: HashMap<(i32, i32), Vec<MobAt>> = HashMap::new();
+        for &mob in hazards {
+            grid.entry(cell(mob.0, mob.1)).or_default().push(mob);
+        }
+        grid
+    };
+    let a_grid = build_grid(alliance_hazards);
+    let h_grid = build_grid(horde_hazards);
+    let r_sq = ENEMY_GUARD_RADIUS * ENEMY_GUARD_RADIUS;
+    let max_within = |grid: &HashMap<(i32, i32), Vec<MobAt>>, ex: f32, ey: f32| -> u8 {
+        if grid.is_empty() {
+            return 0;
+        }
+        let (cx, cy) = cell(ex, ey);
+        let mut danger = 0u8;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for &(x, y, level) in grid.get(&(cx + dx, cy + dy)).into_iter().flatten() {
+                    if (x - ex).powi(2) + (y - ey).powi(2) <= r_sq {
+                        danger = danger.max(level);
+                    }
+                }
+            }
+        }
+        danger
+    };
+    for entry in entries.iter_mut() {
+        entry.guard_danger_alliance = max_within(&a_grid, entry.x, entry.y);
+        entry.guard_danger_horde = max_within(&h_grid, entry.x, entry.y);
+    }
+}
+
 /// A creature's representative level — the midpoint of its `[minlevel, maxlevel]` template band,
 /// clamped to a `u8`. Used to level-gate grind/boss travel destinations.
 fn mid_level(minlevel: i16, maxlevel: i16) -> u8 {
@@ -829,6 +899,9 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
     let objectives = QuestObjectives::load(pool, &quests).await?;
 
     let mut by_map: HashMap<u32, Vec<TravelEntry>> = HashMap::new();
+    // Opposing-faction guard spawns (`lootid == 0`, hostile to one side only) per map:
+    // `(alliance_hazards, horde_hazards)`.
+    let mut guard_hazards_by_map: HashMap<u32, (Vec<MobAt>, Vec<MobAt>)> = HashMap::new();
     for spawn in spawns {
         let map = u32::try_from(spawn.map).unwrap_or(0);
         let npcflags = u32::try_from(spawn.npcflags).unwrap_or(0);
@@ -837,8 +910,27 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
         let (x, y, z) = (spawn.position_x, spawn.position_y, spawn.position_z);
 
         let ft = u32::try_from(spawn.faction).unwrap_or(0);
+        let hostile_alliance = dbc.is_hostile(ft, PLAYER_FT_ALLIANCE);
+        let hostile_horde = dbc.is_hostile(ft, PLAYER_FT_HORDE);
         let friendly_alliance = dbc.is_friendly(ft, PLAYER_FT_ALLIANCE);
         let friendly_horde = dbc.is_friendly(ft, PLAYER_FT_HORDE);
+        // Faction guards (Ghost Walker Brave, Tarren Mill Deathguard, Southshore Guard, Nijel's
+        // Point Sentinel, …) have no loot table so they aren't indexed as GRIND mobs, yet they
+        // insta-kill opposing-faction bots who grind or quest beside their patrol perimeter.
+        if unitflags & NON_GRIND_UNIT_FLAGS == 0
+            && spawn.lootid == 0
+            && hostile_alliance != hostile_horde
+        {
+            let guard_level = u8::try_from(spawn.maxlevel.max(0)).unwrap_or(u8::MAX);
+            if guard_level > 0 {
+                let (a_haz, h_haz) = guard_hazards_by_map.entry(map).or_default();
+                if hostile_alliance {
+                    a_haz.push((x, y, guard_level));
+                } else {
+                    h_haz.push((x, y, guard_level));
+                }
+            }
+        }
         let mut base = base_purpose(
             npcflags,
             unitflags,
@@ -865,13 +957,15 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
                 quest_id: 0,
                 level,
                 required_skill: 0,
-                hostile_alliance: dbc.is_hostile(ft, PLAYER_FT_ALLIANCE),
-                hostile_horde: dbc.is_hostile(ft, PLAYER_FT_HORDE),
+                hostile_alliance,
+                hostile_horde,
                 friendly_alliance,
                 friendly_horde,
                 zone_level: 0, // filled by the surrounding-grind pass below
                 quest: None,
                 danger_level: 0,
+                guard_danger_alliance: 0,
+                guard_danger_horde: 0,
                 zone_team: ZoneTeam::Contested, // filled by the zone-team pass below
                 x,
                 y,
@@ -1037,8 +1131,11 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
 
     // Danger round each quest destination: the highest-level mob spawned within
     // `SPOT_DANGER_RADIUS` of it, so a bot is not sent to quest among mobs far above it.
-    for entries in by_map.values_mut() {
+    for (&map, entries) in &mut by_map {
         mark_spot_danger(entries);
+        if let Some((a_haz, h_haz)) = guard_hazards_by_map.get(&map) {
+            mark_enemy_guard_danger(entries, a_haz, h_haz);
+        }
     }
 
     // Whose land each destination is on, so `find` never routes a bot onto the other side's.
@@ -2110,6 +2207,52 @@ mod tests {
             alliance_hits.iter().map(|d| d.entry).collect::<Vec<_>>(),
             vec![2408],
             "Alliance bot must skip friendly Alliance NPCs when searching for GRIND spots"
+        );
+    }
+
+    #[test]
+    fn enemy_guard_perimeter_blocks_opposing_faction_grind_but_not_friendly_faction() {
+        let mut entries = vec![
+            // Scorpashi Snapper right outside Ghost Walker Post (lv50 Horde guard at (-1314, 1694)).
+            TravelEntry {
+                purpose: purpose::GRIND,
+                entry: 4696,
+                level: 31,
+                x: -1421.0,
+                y: 1674.0,
+                ..Default::default()
+            },
+            // Safe Scorpashi Snapper far from Ghost Walker Post.
+            TravelEntry {
+                purpose: purpose::GRIND,
+                entry: 4697,
+                level: 31,
+                x: -1800.0,
+                y: 1674.0,
+                ..Default::default()
+            },
+        ];
+        // Horde lv50 Ghost Walker Brave (hostile to Alliance only).
+        mark_enemy_guard_danger(&mut entries, &[(-1314.0, 1694.0, 50)], &[]);
+        let mut by_map = HashMap::new();
+        by_map.insert(1, entries);
+        let index = TravelIndex {
+            by_map,
+            explore: HashMap::new(),
+        };
+
+        let alliance = index.find(purpose::GRIND, 1, -1421.0, 1674.0, 2000.0, 5, 33, 0);
+        assert_eq!(
+            alliance.iter().map(|d| d.entry).collect::<Vec<_>>(),
+            vec![4697],
+            "lv33 Alliance bot must skip grind spot inside lv50 Horde guard perimeter"
+        );
+
+        let horde = index.find(purpose::GRIND, 1, -1421.0, 1674.0, 2000.0, 5, 33, 1);
+        assert_eq!(
+            horde.iter().map(|d| d.entry).collect::<Vec<_>>(),
+            vec![4696, 4697],
+            "lv33 Horde bot is friendly to Ghost Walker Braves and keeps both spots"
         );
     }
 }

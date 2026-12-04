@@ -152,3 +152,22 @@ fn a_bot_with_full_bags_is_rescued_to_the_nearest_vendor() {
     death_loop_rescue(&mut bot);
     assert_eq!(teleports(&bot), vec![(300.0, 0.0)]);
 }
+
+/// Prefer a rescue destination at least 1,500 yd away (genuinely different zone/subzone) over a
+/// closer 700 yd spot in the same lethal zone, preventing 2-spot ping-pong loops.
+#[test]
+fn death_loop_rescue_prefers_far_zone_over_nearby_spot() {
+    let mut bot = bot(33);
+    bot.interface.with_state(|s| {
+        s.travel_dests = vec![dest(700.0), dest(2_200.0)];
+    });
+    for t in 0..5 {
+        bot.recovery.note_death(t * 1_000);
+    }
+    death_loop_rescue(&mut bot);
+    assert_eq!(
+        teleports(&bot),
+        vec![(2_200.0, 0.0)],
+        "must prefer >= 1,500 yd zone shift over a 700 yd spot in the same zone"
+    );
+}
