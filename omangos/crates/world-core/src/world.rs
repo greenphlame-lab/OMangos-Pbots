@@ -87780,8 +87780,9 @@ impl MapState {
     ///
     /// upstream: `WorldSession::HandleAutoStoreBankItemOpcode` (`Player::IsBankPos` split).
     fn auto_store_bank_item(&mut self, player_guid: ObjectGuid, bag: u8, slot: u8) {
-        use crate::inventory::{BANK_BAG_END, BANK_ITEM_START, fail};
-        let from_bank = bag == BUILTIN_BAG && (BANK_ITEM_START..BANK_BAG_END).contains(&slot);
+        use crate::inventory::{BANK_BAG_END, BANK_BAG_START, BANK_ITEM_START, fail};
+        let from_bank = (bag == BUILTIN_BAG && (BANK_ITEM_START..BANK_BAG_END).contains(&slot))
+            || (BANK_BAG_START..BANK_BAG_END).contains(&bag);
         if !from_bank {
             return self.auto_bank_item(player_guid, bag, slot);
         }
@@ -164687,6 +164688,72 @@ mod tests {
             stack_at(&mut fixture, banker, BUILTIN_BAG, BANK_ITEM_START),
             None,
             "nothing is left in the bank"
+        );
+    }
+
+    /// Right-clicking an item stored inside a purchased bank bag (`bag` in `BANK_BAG_START..END`)
+    /// must withdraw it to the player's bags, not treat it as an inventory item and try to deposit
+    /// it back into the bank (which failed with `EQUIP_ERR_BANK_FULL` when the bank was full).
+    ///
+    /// upstream: classic/src/game/Entities/Player.cpp `Player::IsBankPos`
+    #[tokio::test]
+    async fn withdrawing_from_a_bank_bag_succeeds_even_when_the_bank_is_full() {
+        use crate::inventory::{BANK_BAG_START, BANK_ITEM_END, BANK_ITEM_START};
+
+        const GOLD_ORE: u32 = 2_776;
+        const BAG_ENTRY: u32 = 4_498;
+        const FILLER: u32 = 4_306;
+
+        let mut fixture = cloth_bank_fixture(GOLD_ORE, 20);
+        let banker = fixture.spawn_player(|player| {
+            player.bank_bag_slots = 1;
+            let mut bank_bag = OwnedItem::test_dummy(100);
+            bank_bag.entry = BAG_ENTRY;
+            bank_bag.bag = BUILTIN_BAG;
+            bank_bag.slot = BANK_BAG_START;
+            bank_bag.container_slots = 8;
+            player.items.push(bank_bag);
+            // Fill every core bank slot so a mistaken deposit would return BANK_FULL.
+            for slot in BANK_ITEM_START..BANK_ITEM_END {
+                player.items.push(cloth_stack(
+                    200 + u32::from(slot),
+                    FILLER,
+                    20,
+                    BUILTIN_BAG,
+                    slot,
+                ));
+            }
+            // Fill every bank-bag slot except slot 2, which holds 7x Gold Ore.
+            for slot in 0..8_u8 {
+                if slot == 2 {
+                    player
+                        .items
+                        .push(cloth_stack(300, GOLD_ORE, 7, BANK_BAG_START, slot));
+                } else {
+                    player.items.push(cloth_stack(
+                        301 + u32::from(slot),
+                        FILLER,
+                        20,
+                        BANK_BAG_START,
+                        slot,
+                    ));
+                }
+            }
+        });
+
+        fixture
+            .map()
+            .auto_store_bank_item(banker, BANK_BAG_START, 2);
+
+        assert_eq!(
+            stack_at(&mut fixture, banker, BUILTIN_BAG, BACKPACK_START),
+            Some(7),
+            "Gold Ore is withdrawn from the bank bag into the backpack"
+        );
+        assert_eq!(
+            stack_at(&mut fixture, banker, BANK_BAG_START, 2),
+            None,
+            "the bank-bag slot is now empty"
         );
     }
 
