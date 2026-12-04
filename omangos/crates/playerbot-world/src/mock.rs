@@ -1504,6 +1504,7 @@ impl MockWorld {
         {
             let s = &mut self.0;
             s.nearest_taxi_node = node;
+            s.has_taxi_route = node.is_some() && can_fly;
             s.take_taxi_result = can_fly;
         }
         self

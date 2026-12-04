@@ -35,11 +35,17 @@ fn approach_via_taxi<W: World + 'static>(
     }
     let pos = ctx.self_pos();
 
-    // Locate the nearest flight master (taxi node). No taxi network in reach → the flight can't be the
-    // way there, so fall back to the PlayerBots teleport-hop toward the target.
+    // Locate the nearest flight master (taxi node), and verify the bot actually has a boardable,
+    // affordable flight route that gets it closer to the destination BEFORE walking over. Walking
+    // a broke or unroutable bot to the flight master causes an endless ping-pong loop whenever a
+    // watching human suppresses `teleport_hop_toward` (walk to flight master -> boarding fails ->
+    // walk 9 yd away -> walk back to flight master).
     let Some(fm) = ctx.interface.nearest_taxi_node_pos() else {
         return teleport_hop_toward(ctx, tx, ty, tz);
     };
+    if !ctx.interface.has_taxi_route_to(pos.map_id, tx, ty, tz) {
+        return teleport_hop_toward(ctx, tx, ty, tz);
+    }
 
     // Walk to the flight master first if not already standing at it.
     let fm_dist_sq = (pos.x - fm.x).powi(2) + (pos.y - fm.y).powi(2);
@@ -207,7 +213,21 @@ pub(crate) fn tick_take_taxi<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
         }
     }
 
-    approach_via_taxi(ctx, dx, dy, dz)
+    let res = approach_via_taxi(ctx, dx, dy, dz);
+    // If the destination is beyond Detour's walkable range (>= 1,500 yd), we have no affordable
+    // flight route, AND a watching human suppressed the teleport hop, don't let an autonomous bot
+    // fall through to `tick_travel` and straight-line into ocean/cliffs (e.g. Menethil Harbor bay
+    // toward Dun Morogh). Drop & blacklist the unreachable far target so it picks a local spot.
+    if res == BtResult::Failure
+        && dest_dist_sq >= TAXI_MIN_DIST * TAXI_MIN_DIST
+        && !ctx.interface.factory_has_real_player_master()
+        && !ctx.interface.nav_can_pathfind_to(dx, dy, dz)
+    {
+        blacklist_dest(ctx, dx, dy, ctx.server_time_ms);
+        ctx.blackboard.clear(Key::TravelDest);
+        clear_travel_tracking(ctx);
+    }
+    res
 }
 
 pub(crate) fn tick_cross_continent<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
@@ -954,6 +974,51 @@ mod tests {
         assert!(
             tx > 1_870.0 && tz > 20.0,
             "outdoor Tirisfal bot must hop outward instead of being yanked underground into Undercity: {teleports:?}"
+        );
+    }
+
+    #[test]
+    fn broke_or_unroutable_bot_does_not_walk_to_flight_master_when_human_watches() {
+        use crate::engine::blackboard::{Key, Value};
+        use crate::engine::bt_nodes::BtResult;
+        use playerbot_world::BotPosition;
+
+        let mut owned = TestCtxOwned::new();
+        owned.snap.human_player_nearby = true;
+        owned.snap.self_.pos = BotPosition {
+            x: -3_816.0,
+            y: -787.0,
+            z: 11.0,
+            o: 0.0,
+            map_id: 0,
+        };
+        owned.interface.with_state(|s| {
+            s.nearest_taxi_node = Some(BotPosition {
+                x: -3_792.0,
+                y: -783.0,
+                z: 9.1,
+                o: 0.0,
+                map_id: 0,
+            });
+            s.has_taxi_route = false; // e.g. cannot afford fare
+            s.take_taxi_result = false;
+            s.can_reach_default = false; // Dun Morogh across mountains is unpathable
+        });
+        owned
+            .blackboard
+            .set(Key::TravelDest, Value::Vec3(-5_451.6, -617.3, 394.5));
+        owned.blackboard.set(Key::TravelDestMap, Value::U32(0));
+        {
+            let mut ctx = owned.ctx();
+            assert_eq!(super::tick_take_taxi(&mut ctx), BtResult::Failure);
+        }
+        assert!(
+            owned.interface.events().is_empty(),
+            "broke bot must not walk back toward Shellei Brondir or blink while watched"
+        );
+        assert!(
+            owned.blackboard.get_vec3(Key::TravelDest).is_none(),
+            "unreachable >1500yd dest must be dropped & blacklisted instead of walking into the bay"
         );
     }
 }
