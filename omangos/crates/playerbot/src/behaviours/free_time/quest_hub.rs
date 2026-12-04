@@ -54,8 +54,16 @@ const MOVE_ON_DISTANCE: f32 = 60.0;
 const GIVER_VISIT_MS: u64 = 15_000;
 /// Minimum pause (ms) at a quest giver once all available turn-ins and pickups are done.
 const GIVER_DONE_PAUSE_MS: u64 = 2_000;
-/// One spot in this many is a quest giver's hub (when there is one).
+/// One spot in this many is a quest giver's hub when the bot already has active objectives here.
 const GIVER_ONE_IN: u32 = 5;
+/// One spot in this many is a quest giver's hub when none of the bot's active quests have an
+/// objective in range (encourages picking up local quests promptly).
+const GIVER_NEED_ONE_IN: u32 = 2;
+/// How far (yards) a bot searches on the current map to turn in a completed quest from its log.
+const TURN_IN_SEARCH_RANGE: f32 = 2_500.0;
+/// Kill cap while working an objective for an active incomplete quest in the bot's log — high
+/// enough to finish 10–15 kill/drop Vanilla quests instead of leaving after 3–6 kills.
+const ACTIVE_QUEST_MAX_KILLS: u32 = 25;
 /// Within this many yards of a quest object the bot uses it.
 const OBJECT_REACH: f32 = 4.0;
 /// How long (ms) the bot stands at a quest object before using it.
@@ -153,6 +161,12 @@ pub(crate) fn tick_quest_hub<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
                 ctx.blackboard.set(Key::TravelDest, Value::Vec3(sx, sy, sz));
                 ctx.blackboard.set(Key::TravelDestMap, Value::U32(map));
             }
+            if matches!(
+                crate::engine::bt::tick_take_taxi(ctx),
+                BtResult::Running | BtResult::Success
+            ) {
+                return BtResult::Running;
+            }
             return match crate::engine::bt::tick_travel(ctx) {
                 BtResult::Failure => {
                     // The travel leg gave up on the spot (unreachable: blacklisted): pick another.
@@ -200,6 +214,29 @@ fn spot_done<W: World + 'static>(ctx: &TickContext<'_, W>, now: u64) -> bool {
         .blackboard
         .get_u64(Key::QuestHubSpotLastFightMs)
         .unwrap_or(arrived);
+    let active_quest_id = ctx
+        .blackboard
+        .get_u32(Key::QuestHubSpotQuestId)
+        .unwrap_or(0);
+    if active_quest_id != 0
+        && let Some(entry) = ctx
+            .interface
+            .get_quest_log()
+            .iter()
+            .find(|q| q.quest_id == active_quest_id)
+    {
+        if entry.complete {
+            // Active quest just finished — leave the camp immediately and go turn it in!
+            return true;
+        }
+        // Still working an active incomplete quest in our log: stay past the generic 3-6 kill cap
+        // so 10-15 kill/drop Vanilla quests actually finish instead of being abandoned halfway.
+        let kill_cap = goal.max(ACTIVE_QUEST_MAX_KILLS);
+        let max_ms = u64::from(cfg.spot_max_secs).saturating_mul(3_000);
+        return kills >= kill_cap
+            || at_spot >= max_ms
+            || now.saturating_sub(last_fight) >= u64::from(cfg.spot_empty_secs) * 1_000;
+    }
     kills >= goal
         || at_spot >= u64::from(cfg.spot_max_secs) * 1_000
         || now.saturating_sub(last_fight) >= u64::from(cfg.spot_empty_secs) * 1_000
@@ -246,16 +283,49 @@ pub(crate) fn clear_spot_keys(bb: &mut crate::engine::blackboard::Blackboard) {
     }
 }
 
+/// Search up to [`TURN_IN_SEARCH_RANGE`] on the current map for turn-in NPCs matching any
+/// completed quest in the bot's log (unfiltered by level so completed grey quests still hand in).
+fn wide_turn_in_dests<W: World + 'static>(
+    ctx: &TickContext<'_, W>,
+    completed_ids: &[u32],
+    now: u64,
+) -> Vec<playerbot_world::BotTravelDest> {
+    if completed_ids.is_empty() {
+        return Vec::new();
+    }
+    let me = ctx.self_pos();
+    let last = ctx.blackboard.get_vec3(Key::QuestHubLastSpot);
+    let move_on_sq = MOVE_ON_DISTANCE * MOVE_ON_DISTANCE;
+    ctx.interface
+        .find_travel_dests(TravelPurpose::QUEST_TAKER.bits(), TURN_IN_SEARCH_RANGE, 60)
+        .iter()
+        .filter(|d| {
+            d.map_id == me.map_id
+                && completed_ids.contains(&d.quest_id)
+                && !crate::engine::bt::turn_in_on_cooldown(ctx, d.quest_id, now)
+                && !crate::engine::bt::dest_blacklisted(ctx, d.x, d.y, now)
+                && last
+                    .is_none_or(|(lx, ly, _)| (d.x - lx).powi(2) + (d.y - ly).powi(2) > move_on_sq)
+        })
+        .copied()
+        .collect()
+}
+
 /// Partition nearby quest destinations into the winning candidate pool and its spot role
 /// (`QUEST_SPOT_ROLE_TURNIN`, `_PICKUP`, or `_OBJECTIVE`), or `None` if there is no work in range.
 fn select_spot_pool<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
     usable: &[playerbot_world::BotTravelDest],
+    now: u64,
 ) -> Option<(Vec<playerbot_world::BotTravelDest>, u32)> {
     let quest_log = ctx.interface.get_quest_log();
     let completed_ids: Vec<u32> = quest_log
         .iter()
-        .filter(|q| q.complete && q.quest_id != 0)
+        .filter(|q| {
+            q.complete
+                && q.quest_id != 0
+                && !crate::engine::bt::turn_in_on_cooldown(ctx, q.quest_id, now)
+        })
         .map(|q| q.quest_id)
         .collect();
     let active_ids: Vec<u32> = quest_log
@@ -263,7 +333,7 @@ fn select_spot_pool<W: World + 'static>(
         .filter(|q| !q.complete && q.quest_id != 0)
         .map(|q| q.quest_id)
         .collect();
-    let turn_ins: Vec<_> = usable
+    let mut turn_ins: Vec<_> = usable
         .iter()
         .filter(|d| {
             d.purpose & (TravelPurpose::QUEST_TAKER | TravelPurpose::QUEST_GIVER).bits() != 0
@@ -271,6 +341,9 @@ fn select_spot_pool<W: World + 'static>(
         })
         .copied()
         .collect();
+    if turn_ins.is_empty() && !completed_ids.is_empty() {
+        turn_ins = wide_turn_in_dests(ctx, &completed_ids, now);
+    }
     let objectives: Vec<_> = usable
         .iter()
         .filter(|d| d.purpose & TravelPurpose::QUEST_ALL_OBJ.bits() != 0)
@@ -296,9 +369,14 @@ fn select_spot_pool<W: World + 'static>(
     if turn_ins.is_empty() && objectives.is_empty() {
         return None;
     }
+    let giver_chance = if active_objectives.is_empty() {
+        GIVER_NEED_ONE_IN
+    } else {
+        GIVER_ONE_IN
+    };
     if !turn_ins.is_empty() {
         Some((turn_ins, QUEST_SPOT_ROLE_TURNIN))
-    } else if !givers.is_empty() && ctx.interface.random_u32(1, GIVER_ONE_IN) == GIVER_ONE_IN {
+    } else if !givers.is_empty() && ctx.interface.random_u32(1, giver_chance) == giver_chance {
         Some((givers, QUEST_SPOT_ROLE_PICKUP))
     } else if !active_objectives.is_empty() {
         Some((active_objectives, QUEST_SPOT_ROLE_OBJECTIVE))
@@ -333,7 +411,7 @@ fn choose_spot<W: World + 'static>(ctx: &mut TickContext<'_, W>, now: u64) -> bo
         })
         .copied()
         .collect();
-    let Some((pool, role)) = select_spot_pool(ctx, &usable) else {
+    let Some((pool, role)) = select_spot_pool(ctx, &usable, now) else {
         return false;
     };
     let is_giver_spot = role != QUEST_SPOT_ROLE_OBJECTIVE;
@@ -416,8 +494,33 @@ fn work_giver_spot<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult
     BtResult::Running
 }
 
-/// At the spot: turn in / accept quests at a giver hub, use its quest object once, fight its mobs,
-/// or wait for them to respawn.
+/// Walk up to and talk to a nearby friendly "speak to" quest-objective NPC, if one is in sight.
+fn try_talk_to_quest_npc<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> Option<BtResult> {
+    let npc = ctx.nearby.iter().copied().find(|&u| {
+        !ctx.interface.can_attack(u)
+            && ctx
+                .interface
+                .is_quest_objective_creature(ctx.interface.unit_npc_entry(u))
+    })?;
+    if ctx.interface.unit_distance(npc) > 5.0 {
+        let p = ctx.interface.unit_position(npc);
+        return if ctx.interface.move_to(p.x, p.y, p.z) {
+            ctx.why("walking to quest NPC");
+            Some(BtResult::Running)
+        } else {
+            None
+        };
+    }
+    if ctx.interface.talk_to_nearby_quest_npc(0.0) {
+        ctx.why("spoke to quest NPC");
+        Some(BtResult::Running)
+    } else {
+        None
+    }
+}
+
+/// At the spot: turn in / accept quests at a giver hub, loot quest containers / talk to quest
+/// NPCs / use quest objects, fight its mobs, or wait for them to respawn.
 fn work_spot<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
     now: u64,
@@ -431,6 +534,27 @@ fn work_spot<W: World + 'static>(
         .unwrap_or(0);
     if goal == 0 {
         return work_giver_spot(ctx);
+    }
+    // Complete nearby quest containers (crates/chests/stashes), friendly "speak to" NPCs, and
+    // active-quest gameobjects before falling through to combat pulls.
+    match crate::engine::bt::tick_loot_quest_container(ctx) {
+        BtResult::Running | BtResult::Success => {
+            ctx.blackboard
+                .set(Key::QuestHubSpotLastFightMs, Value::U64(now));
+            return BtResult::Running;
+        }
+        BtResult::Failure => {}
+    }
+    if let Some(result) = try_talk_to_quest_npc(ctx) {
+        ctx.blackboard
+            .set(Key::QuestHubSpotLastFightMs, Value::U64(now));
+        return result;
+    }
+    if ctx.interface.use_nearby_quest_object(25.0) {
+        ctx.blackboard
+            .set(Key::QuestHubSpotLastFightMs, Value::U64(now));
+        ctx.why("used quest object");
+        return BtResult::Running;
     }
     if entry < 0
         && ctx.blackboard.get_bool(Key::QuestHubSpotObjectUsed) != Some(true)
@@ -1160,6 +1284,42 @@ mod tests {
         assert_eq!(
             owned.blackboard.get_u32(Key::QuestHubSpotRole),
             Some(QUEST_SPOT_ROLE_TURNIN)
+        );
+    }
+
+    #[test]
+    fn active_quest_spot_stays_past_generic_kill_goal_until_complete() {
+        let mut owned = owned(Vec::new());
+        owned.time_ms = 20_000;
+        owned.interface.with_state(|s| {
+            s.quest_log.push(playerbot_world::BotQuestInfo {
+                quest_id: 312,
+                complete: false,
+            });
+        });
+        let bb = &mut owned.blackboard;
+        bb.set(Key::QuestHubSpot, Value::Vec3(0.0, 0.0, 0.0));
+        bb.set(Key::QuestHubSpotQuestId, Value::U32(312));
+        bb.set(Key::QuestHubSpotKillGoal, Value::U32(4));
+        bb.set(Key::QuestHubSpotKills, Value::U32(8));
+        bb.set(Key::QuestHubSpotSinceMs, Value::U64(15_000));
+        bb.set(Key::QuestHubSpotLastFightMs, Value::U64(19_000));
+        {
+            let ctx = owned.ctx();
+            assert!(
+                !spot_done(&ctx, 20_000),
+                "must keep working active incomplete quest past generic 4-kill cap"
+            );
+        }
+        owned.interface.with_state(|s| {
+            if let Some(q) = s.quest_log.first_mut() {
+                q.complete = true;
+            }
+        });
+        let ctx = owned.ctx();
+        assert!(
+            spot_done(&ctx, 20_000),
+            "must leave the camp immediately once the active quest completes"
         );
     }
 }

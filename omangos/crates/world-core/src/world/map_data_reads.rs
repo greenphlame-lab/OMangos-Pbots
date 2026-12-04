@@ -3482,6 +3482,22 @@ impl MapData {
     /// activates the taxi) and the parallel decide worker (which defers only the activation), instead
     /// of the old fire-and-forget placeholder that faked a flight a wilderness bot could never board.
     /// upstream: the boardability half of `Player::ActivateTaxiPathTo`.
+    /// Sum the base copper fare across all legs of `route` and verify `player` has enough money.
+    /// Prevents broke bots from walking to a flight master and getting silently refused with
+    /// `ERR_TAXINOTENOUGHMONEY`.
+    fn can_afford_taxi_route(&self, player: &Player, route: &[u32]) -> bool {
+        let mut total: u32 = 0;
+        for pair in route.windows(2) {
+            let &[from, to] = pair else {
+                return false;
+            };
+            let Some((_, cost)) = self.dbc.taxi_path(from, to) else {
+                return false;
+            };
+            total = total.saturating_add(cost);
+        }
+        player.money >= total
+    }
     pub(crate) fn taxi_plan(
         &self,
         guid: u64,
@@ -3513,12 +3529,12 @@ impl MapData {
         let dest = nearest_taxi_node(&self.dbc, alliance, dest_map, x, y, z)?;
         let route = taxi_route(&self.dbc, &taximask, start, dest)?;
         // A route of one node means the bot is already at (or has no known flight to) the dest node.
-        (route.len() >= 2).then_some((master, route))
+        (route.len() >= 2 && self.can_afford_taxi_route(player, &route)).then_some((master, route))
     }
-    /// Read-only "does this bot have a discovered flight-path route from its nearest taxi node to a
-    /// *different* taxi node that gets it closer to `(dest_map, x, y, z)`?" Used by `tick_take_taxi`
-    /// when straight-line distance is under 1,500 yd but walking is blocked (e.g. Undercity →
-    /// Silverpine/Hillsbrad, Ironforge → Wetlands, Thunder Bluff → Barrens/Stonetalon).
+    /// Read-only "does this bot have a discovered, affordable flight-path route from its nearest
+    /// taxi node to a *different* taxi node that gets it closer to `(dest_map, x, y, z)`?" Used by
+    /// `tick_take_taxi` when straight-line distance is under 1,500 yd but walking is blocked (e.g.
+    /// Undercity → Silverpine/Hillsbrad, Ironforge → Wetlands, Thunder Bluff → Barrens/Stonetalon).
     pub(crate) fn bot_has_taxi_route_to(
         &self,
         guid: u64,
@@ -3556,7 +3572,7 @@ impl MapData {
         let Some(route) = taxi_route(&self.dbc, &taximask, start, dest) else {
             return false;
         };
-        if route.len() < 2 {
+        if route.len() < 2 || !self.can_afford_taxi_route(player, &route) {
             return false;
         }
         // Only fly if the destination flight node actually lands closer to the goal than where we

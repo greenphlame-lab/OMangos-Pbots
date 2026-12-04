@@ -283,7 +283,19 @@ pub(crate) fn tick_rpg_errands<W: World + 'static>(ctx: &mut TickContext<'_, W>)
             });
         }
     }
-    // (No quest hand-in: a bot only works its quest log in the human-ordered `quest` mode, D25.)
+    // 3) Hand in completed quests to nearby quest givers while visiting town.
+    match super::tick_turn_in_quest(ctx) {
+        BtResult::Failure => {}
+        other => return other,
+    }
+    // 4) Drop grey incomplete quests and pick up available non-grey quests in town.
+    let _ = super::tick_abandon_grey_quests(ctx);
+    if ctx.settings.auto_accept_quest {
+        match super::tick_accept_quests(ctx) {
+            BtResult::Failure => {}
+            other => return other,
+        }
+    }
     BtResult::Failure
 }
 

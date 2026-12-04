@@ -211,7 +211,7 @@ fn turn_in_cooldown<W: World + 'static>(ctx: &mut TickContext<'_, W>, quest_id: 
 }
 
 /// True if `quest_id` is in a non-expired turn-in cooldown slot.
-fn turn_in_on_cooldown<W: World + 'static>(
+pub(crate) fn turn_in_on_cooldown<W: World + 'static>(
     ctx: &TickContext<'_, W>,
     quest_id: u32,
     now: u64,

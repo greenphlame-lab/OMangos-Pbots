@@ -633,8 +633,10 @@ fn try_unstuck_off_mesh<W: World + 'static>(
     dy: f32,
     dz: f32,
 ) -> bool {
-    const CAPITAL_RESCUE_RANGE: f32 = 700.0;
+    const CAPITAL_RESCUE_RANGE: f32 = 350.0;
+    const CAPITAL_RESCUE_MAX_DZ: f32 = 45.0;
     const TAXI_RESCUE_RANGE: f32 = 1_200.0;
+    const TAXI_RESCUE_MAX_DZ: f32 = 35.0;
     const OBSERVE: f32 = crate::login::population::HUMAN_RENDER_KEEPOUT;
 
     if ctx.in_combat()
@@ -645,9 +647,17 @@ fn try_unstuck_off_mesh<W: World + 'static>(
         return false;
     }
     let pos = ctx.self_pos();
-    // 1. Inside or adjacent to a capital city: step back onto the capital's known-safe main street.
-    if let Some((map, sx, sy, sz)) =
-        super::travel_select::nearest_capital_square(pos.map_id, pos.x, pos.y, CAPITAL_RESCUE_RANGE)
+    // 1. Only when ACTUALLY inside a capital city (and on the same vertical level as its street):
+    //    step back onto the capital's known-safe main street. Never pull an outdoor Tirisfal or
+    //    Mulgore bot back underground into Undercity or back up onto Thunder Bluff!
+    if ctx.interface.is_in_capital()
+        && let Some((map, sx, sy, sz)) = super::travel_select::nearest_capital_square(
+            pos.map_id,
+            pos.x,
+            pos.y,
+            CAPITAL_RESCUE_RANGE,
+        )
+        && (sz - pos.z).abs() <= CAPITAL_RESCUE_MAX_DZ
         && !ctx.interface.human_player_near_point(sx, sy, OBSERVE)
         && ctx.interface.teleport_to(map, sx, sy, sz, 0.0)
     {
@@ -664,11 +674,13 @@ fn try_unstuck_off_mesh<W: World + 'static>(
         );
         return true;
     }
-    // 2. Outdoors: step to the nearest same-map flight master if within reach (guaranteed on-mesh),
-    //    otherwise nudge toward the target via `teleport_hop_toward` (which ground-snaps on apply).
+    // 2. Outdoors: step to the nearest same-map flight master only if it's on a comparable
+    //    elevation (so a Mulgore or Tirisfal bot isn't warped up onto Thunder Bluff or down into
+    //    Undercity); otherwise hop cleanly toward the outdoor destination.
     if let Some(fm) = ctx.interface.nearest_taxi_node_pos()
         && fm.map_id == pos.map_id
         && (fm.x - pos.x).hypot(fm.y - pos.y) <= TAXI_RESCUE_RANGE
+        && (fm.z - pos.z).abs() <= TAXI_RESCUE_MAX_DZ
         && !ctx.interface.human_player_near_point(fm.x, fm.y, OBSERVE)
         && ctx.interface.teleport_to(fm.map_id, fm.x, fm.y, fm.z, 0.0)
     {
@@ -762,6 +774,7 @@ mod tests {
         use playerbot_world::MockEvent;
 
         let mut owned = TestCtxOwned::new();
+        owned.interface.with_state(|s| s.in_capital = true);
         owned.snap.self_.pos.map_id = 0;
         owned.snap.self_.pos.x = -8_846.4;
         owned.snap.self_.pos.y = 490.7;
@@ -882,6 +895,65 @@ mod tests {
                 .events()
                 .iter()
                 .any(|ev| matches!(ev, MockEvent::StopMoving))
+        );
+    }
+
+    #[test]
+    fn outdoor_tirisfal_bot_is_never_pulled_back_underground_into_undercity() {
+        use crate::engine::blackboard::{Key, Value};
+        use crate::engine::bt_nodes::BtResult;
+        use playerbot_world::{BotPosition, MockEvent};
+
+        let mut owned = TestCtxOwned::new();
+        owned.snap.self_.pos = BotPosition {
+            x: 1_870.0,
+            y: 302.0,
+            z: 62.0,
+            o: 0.0,
+            map_id: 0,
+        };
+        owned.interface.with_state(|s| {
+            s.in_capital = false;
+            s.nearest_taxi_node = Some(BotPosition {
+                x: 1_569.0,
+                y: 268.0,
+                z: -43.0,
+                o: 0.0,
+                map_id: 0,
+            });
+        });
+        owned.time_ms = 50_000;
+        owned
+            .blackboard
+            .set(Key::TravelDest, Value::Vec3(2_200.0, 400.0, 50.0));
+        owned.blackboard.set(Key::TravelDestMap, Value::U32(0));
+        owned
+            .blackboard
+            .set(Key::TravelTrack, Value::Vec2(2_200.0, 400.0));
+        owned
+            .blackboard
+            .set(Key::TravelMinDistSq, Value::F32(100_000.0));
+        owned
+            .blackboard
+            .set(Key::TravelProgressMs, Value::U64(30_000));
+        owned.blackboard.set(Key::TravelFailStreak, Value::U32(2));
+
+        let mut ctx = owned.ctx();
+        assert_eq!(super::tick_travel(&mut ctx), BtResult::Running);
+        let teleports: Vec<_> = owned
+            .interface
+            .events()
+            .iter()
+            .filter_map(|e| match e {
+                MockEvent::Teleport { x, y, z, .. } => Some((*x, *y, *z)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(teleports.len(), 1);
+        let (tx, _ty, tz) = teleports.first().copied().expect("one hop teleport");
+        assert!(
+            tx > 1_870.0 && tz > 20.0,
+            "outdoor Tirisfal bot must hop outward instead of being yanked underground into Undercity: {teleports:?}"
         );
     }
 }

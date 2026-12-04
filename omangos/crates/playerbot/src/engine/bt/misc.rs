@@ -65,12 +65,9 @@ pub(crate) fn say_quest_done<W: World + 'static>(ctx: &mut TickContext<'_, W>, q
         .say(PHRASES.get(idx).copied().unwrap_or_default(), 0);
 }
 
-/// Stop collecting MORE quests once the bot is carrying a healthy batch — go
-/// WORK them instead. Without this, at a hub like Brill (20+ quest givers, all
-/// with quests the bot hasn't taken yet) the bot walks from giver to giver
-/// forever, never leaving to do the quests it already holds. A real player
-/// grabs a handful and heads out. ~8 active quests is a full, workable plate.
-pub(crate) const MAX_ACTIVE_QUESTS: usize = 8;
+/// Vanilla `WoW`'s quest log holds 20 quests; cap autonomous pickups at 18 so 2 slots stay open for
+/// follow-ups / item-started quests while unblocking migrated bots carrying 10+ active quests.
+pub(crate) const MAX_ACTIVE_QUESTS: usize = 18;
 
 /// `Bt::CrossContinentTravel`. When the blackboard travel destination is on a
 /// different continent (map), board a boat/zeppelin toward it. The C++ side

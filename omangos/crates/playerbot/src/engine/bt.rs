@@ -115,7 +115,7 @@ mod town;
 pub(crate) use town::ammo_restock_plan;
 pub(crate) use town::{
     tick_check_mail, tick_repair, tick_restock_ammo, tick_smart_destroy, tick_turn_in_quest,
-    tick_vendor,
+    tick_vendor, turn_in_on_cooldown,
 };
 
 mod loot;
