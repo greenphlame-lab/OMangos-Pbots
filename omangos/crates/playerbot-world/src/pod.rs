@@ -100,6 +100,14 @@ pub struct BotSkillEntry {
     pub value: u32,
     pub max: u32,
 }
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
+pub struct BotAhListing {
+    pub auction_id: u32,
+    pub item_id: u32,
+    pub count: u32,
+    pub buyout: u32,
+    pub owner: u32,
+}
 #[derive(Debug, Default, Copy, Clone)]
 pub struct BotMailSummary {
     pub total_mails: u32,

@@ -115,6 +115,8 @@ pub struct LfgQueueEntry {
 /// Auction-house mirror row — one per row in the live auction table.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct AhMirrorRow {
+    /// The `vanilla.auction.id` primary key so in-map bots can buy out a listing directly.
+    pub auction_id: u32,
     pub item_id: u32,
     pub buyout: u32,
     pub count: u32,

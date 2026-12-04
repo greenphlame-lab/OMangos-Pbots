@@ -933,10 +933,18 @@ Sel
     Throttle(60000ms) T86
       Custom(BehaviorLeaf { label: "mail_in_passing", display_text: None, .. })
   Seq
+    Not
+      InCombat
+    Not
+      OnTaxi
+    SettingEnabled(AutoVendor)
+    Throttle(120000ms) T87
+      Custom(BehaviorLeaf { label: "buy_auctions", display_text: None, .. })
+  Seq
     StrategyEnabled(StrategyFlags(81129638414606681695789005144064, 0))
     Not
       InCombat
-    Throttle(10000ms) T87
+    Throttle(10000ms) T88
       SmartDestroyJunk
   Seq
     Not
@@ -944,7 +952,7 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T88
+    Throttle(60000ms) T89
       Custom(BehaviorLeaf { label: "post_auctions", display_text: None, .. })
   Seq
     Not
@@ -952,7 +960,7 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(300000ms) T89
+    Throttle(300000ms) T90
       Custom(BehaviorLeaf { label: "weapon_upgrade", display_text: None, .. })
   Seq
     Not
@@ -960,25 +968,25 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(300000ms) T90
+    Throttle(300000ms) T91
       Custom(BehaviorLeaf { label: "buy_bag", display_text: None, .. })
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T91
+    Throttle(60000ms) T92
       Custom(BehaviorLeaf { label: "restock_supplies", display_text: None, .. })
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T92
+    Throttle(60000ms) T93
       RestockAmmo
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(10000ms) T93
+    Throttle(10000ms) T94
       Custom(BehaviorLeaf { label: "cash_out", display_text: None, .. })
   Seq
     Not
@@ -988,32 +996,32 @@ Sel
       DurabilityBelow(0.3)
       LowestItemDurabilityBelow(0.1)
       LowestItemDurabilityBelow(1.0)
-    Throttle(60000ms) T94
+    Throttle(60000ms) T95
       RepairEquipment
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T95
+    Throttle(60000ms) T96
       Custom(BehaviorLeaf { label: "train_class", display_text: None, .. })
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(5000ms) T96
+    Throttle(5000ms) T97
       BroadcastChatter
   Seq
     Not
       InCombat
-    Throttle(30000ms) T97
+    Throttle(30000ms) T98
       RandomEmote
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(20000ms) T98
+    Throttle(20000ms) T99
       GreetNearbyPlayer
   Seq
     Not
@@ -1023,5 +1031,5 @@ Sel
     Not
       Recovering
     Custom(BehaviorLeaf { label: "not_meeting_at_a_stone", display_text: None, .. })
-    Throttle(2000ms) T99
+    Throttle(2000ms) T100
       Follow

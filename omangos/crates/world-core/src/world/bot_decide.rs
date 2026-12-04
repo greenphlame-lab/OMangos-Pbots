@@ -42,6 +42,11 @@ pub enum BotIntent {
         start_bid: u32,
         buyout: u32,
     },
+    BotAuctionBuy {
+        guid: u64,
+        auction_id: u32,
+        buyout: u32,
+    },
     BotSellGreyItems {
         guid: u64,
     },
@@ -1465,6 +1470,31 @@ impl MapAccess for DecideAccess<'_> {
         });
         true
     }
+    fn bot_auction_buy(&mut self, guid: u64, auction_id: u32, buyout: u32) -> bool {
+        if auction_id == 0 || buyout == 0 {
+            return false;
+        }
+        let bot = ObjectGuid::from_raw(guid);
+        if self
+            .md
+            .bot_nearest_npc_with_flag(bot, super::npcflag::AUCTIONEER)
+            .is_none()
+        {
+            return false;
+        }
+        if !matches!(
+            self.md.map.get(bot),
+            Some(Entity::Player(player)) if player.money >= buyout
+        ) {
+            return false;
+        }
+        self.intents.push(BotIntent::BotAuctionBuy {
+            guid,
+            auction_id,
+            buyout,
+        });
+        true
+    }
     fn bot_sell_grey_items(&mut self, guid: u64) -> u32 {
         self.intents.push(BotIntent::BotSellGreyItems { guid });
         0
@@ -2693,6 +2723,13 @@ pub fn apply_bot_intent(map: &mut dyn MapAccess, intent: BotIntent) {
             buyout,
         } => {
             map.bot_auction_post(guid, item_id, start_bid, buyout);
+        }
+        BotIntent::BotAuctionBuy {
+            guid,
+            auction_id,
+            buyout,
+        } => {
+            map.bot_auction_buy(guid, auction_id, buyout);
         }
         BotIntent::BotSellGreyItems { guid } => {
             map.bot_sell_grey_items(guid);

@@ -2563,6 +2563,26 @@ impl World for NativeWorld {
         crate::market::current().listings_of(item_id, house)
     }
 
+    fn ah_house_listings(&self, house: u8, max_price: u32) -> Vec<playerbot_world::BotAhListing> {
+        let me = ObjectGuid::from_raw(self.bot).counter();
+        crate::market::current()
+            .house_listings(house, me, max_price)
+            .into_iter()
+            .map(|entry| playerbot_world::BotAhListing {
+                auction_id: entry.auction_id,
+                item_id: entry.item_id,
+                count: entry.count,
+                buyout: entry.buyout,
+                owner: entry.owner,
+            })
+            .collect()
+    }
+
+    fn auction_buy(&mut self, auction_id: u32, buyout: u32) -> bool {
+        let bot = self.bot;
+        self.access_mut().bot_auction_buy(bot, auction_id, buyout)
+    }
+
     fn buy_from_vendor(&mut self, item_id: u32, qty: u32) -> bool {
         let bot = self.bot;
         self.access_mut().bot_buy_from_vendor(bot, item_id, qty)

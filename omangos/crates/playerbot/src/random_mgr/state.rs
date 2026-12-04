@@ -141,6 +141,7 @@ pub struct RandomMgrState {
 /// pulled from `AuctionEntry`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct AhMirrorEntry {
+    pub auction_id: u32,
     pub item_id: u32,
     pub buyout: u32,
     pub count: u32,
@@ -267,6 +268,7 @@ mod tests {
         s.ah_mirror.insert(
             1234,
             vec![AhMirrorEntry {
+                auction_id: 1,
                 item_id: 1234,
                 buyout: 1000,
                 count: 1,

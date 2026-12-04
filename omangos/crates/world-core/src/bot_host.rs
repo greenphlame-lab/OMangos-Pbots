@@ -553,6 +553,11 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// `AhAction::PostItem` → `WorldSession::HandleAuctionSellItem`.
     fn bot_auction_post(&mut self, guid: u64, item_id: u32, start_bid: u32, buyout: u32) -> bool;
 
+    /// Buy out `auction_id` for `buyout` copper at an auctioneer within interaction range, paying
+    /// from the bot's purse and receiving the item by mail (and paying the seller minus the AH
+    /// cut). Returns whether the purchase succeeded. upstream: `HandleAuctionPlaceBid`.
+    fn bot_auction_buy(&mut self, guid: u64, auction_id: u32, buyout: u32) -> bool;
+
     /// Sell every grey-quality (poor) item from the bot's bags to a nearby vendor, **holding back any
     /// stack the town-economy policy wants auctioned** (a whitelisted or trade-good grey). Returns the
     /// count sold. upstream: the bot "sell trash" routine over `HandleSellItemOpcode`.

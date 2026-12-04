@@ -69,6 +69,7 @@ pub fn into_mirror_entry(row: &AhMirrorRow) -> Option<AhMirrorEntry> {
         return None;
     }
     Some(AhMirrorEntry {
+        auction_id: row.auction_id,
         item_id: row.item_id,
         buyout: row.buyout,
         count: row.count,
@@ -160,6 +161,32 @@ impl MarketSnapshot {
         })
     }
 
+    /// All live buyout listings at `house` priced at or below `max_price` (excluding
+    /// `exclude_owner`'s own auctions), sorted cheapest-first.
+    #[must_use]
+    pub fn house_listings(
+        &self,
+        house: u8,
+        exclude_owner: u32,
+        max_price: u32,
+    ) -> Vec<AhMirrorEntry> {
+        let mut out: Vec<AhMirrorEntry> = self
+            .by_item
+            .values()
+            .flatten()
+            .filter(|entry| {
+                entry.auction_id != 0
+                    && entry.house == house
+                    && entry.owner != exclude_owner
+                    && entry.buyout > 0
+                    && entry.buyout <= max_price
+            })
+            .copied()
+            .collect();
+        out.sort_by_key(|entry| (entry.buyout, entry.auction_id));
+        out
+    }
+
     /// True when no auctions are mirrored — e.g. before the manager's first `RefreshAh`.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -212,6 +239,7 @@ mod tests {
         let mut state = RandomMgrState::new();
         let world = MockRandomMgrWorld::new();
         world.set_ah_rows(vec![AhMirrorRow {
+            auction_id: 1,
             item_id: 6948,
             buyout: 100,
             count: 1,
@@ -240,6 +268,7 @@ mod tests {
         let world = MockRandomMgrWorld::new();
         world.set_ah_rows(vec![
             AhMirrorRow {
+                auction_id: 1,
                 item_id: 6948,
                 buyout: 100,
                 count: 1,
@@ -247,6 +276,7 @@ mod tests {
                 house: 0,
             },
             AhMirrorRow {
+                auction_id: 2,
                 item_id: 6948,
                 buyout: 150,
                 count: 2,
@@ -254,6 +284,7 @@ mod tests {
                 house: 0,
             },
             AhMirrorRow {
+                auction_id: 3,
                 item_id: 2589,
                 buyout: 50,
                 count: 20,
@@ -280,6 +311,7 @@ mod tests {
         let world = MockRandomMgrWorld::new();
         world.set_ah_rows(vec![
             AhMirrorRow {
+                auction_id: 1,
                 item_id: 1,
                 buyout: 0,
                 count: 5,
@@ -287,6 +319,7 @@ mod tests {
                 house: 0,
             },
             AhMirrorRow {
+                auction_id: 2,
                 item_id: 2,
                 buyout: 100,
                 count: 0,
@@ -294,6 +327,7 @@ mod tests {
                 house: 0,
             },
             AhMirrorRow {
+                auction_id: 3,
                 item_id: 3,
                 buyout: 100,
                 count: 5,
@@ -312,6 +346,7 @@ mod tests {
     fn rebuild_drops_previous_contents() {
         let mut state = RandomMgrState::new();
         state.ah_mirror.entry(999).or_default().push(AhMirrorEntry {
+            auction_id: 1,
             item_id: 999,
             buyout: 1,
             count: 1,
@@ -331,6 +366,7 @@ mod tests {
             2589,
             vec![
                 AhMirrorEntry {
+                    auction_id: 1,
                     item_id: 2589,
                     buyout: 100,
                     count: 1,
@@ -338,6 +374,7 @@ mod tests {
                     house: 0,
                 },
                 AhMirrorEntry {
+                    auction_id: 2,
                     item_id: 2589,
                     buyout: 80,
                     count: 1,
@@ -360,6 +397,7 @@ mod tests {
             vec![
                 // The bot's own listing — ignored.
                 AhMirrorEntry {
+                    auction_id: 1,
                     item_id: 2589,
                     buyout: 50,
                     count: 1,
@@ -368,6 +406,7 @@ mod tests {
                 },
                 // A different stack size — ignored.
                 AhMirrorEntry {
+                    auction_id: 2,
                     item_id: 2589,
                     buyout: 60,
                     count: 5,
@@ -389,6 +428,7 @@ mod tests {
         state.ah_mirror.insert(
             2589,
             vec![AhMirrorEntry {
+                auction_id: 1,
                 item_id: 2589,
                 buyout: 100,
                 count: 1,

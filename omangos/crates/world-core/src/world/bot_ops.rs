@@ -752,6 +752,27 @@ impl crate::bot_host::MapAccess for MapState {
         true
     }
 
+    fn bot_auction_buy(&mut self, guid: u64, auction_id: u32, buyout: u32) -> bool {
+        if auction_id == 0 || buyout == 0 {
+            return false;
+        }
+        let bot = ObjectGuid::from_raw(guid);
+        let Some(auctioneer) = self.bot_nearest_npc_with_flag(bot, npcflag::AUCTIONEER) else {
+            return false;
+        };
+        let money_before = match self.sim.map.get(bot) {
+            Some(Entity::Player(player)) if player.money >= buyout => player.money,
+            _ => return false,
+        };
+        super::block_on_in_place(super::auction_state::auction_place_bid(
+            self, bot, auctioneer, auction_id, buyout,
+        ));
+        matches!(
+            self.sim.map.get(bot),
+            Some(Entity::Player(player)) if player.money < money_before
+        )
+    }
+
     fn bot_sell_grey_items(&mut self, guid: u64) -> u32 {
         let bot = ObjectGuid::from_raw(guid);
         let Some(vendor) = self.bot_nearest_npc_with_flag(bot, npcflag::VENDOR) else {

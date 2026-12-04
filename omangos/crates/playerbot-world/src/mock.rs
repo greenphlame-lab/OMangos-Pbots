@@ -448,6 +448,11 @@ pub enum MockEvent {
     /// A `factory_enchant_all_equipment()` call — the atomic per-slot enchant
     /// template dispatch delegated to C++.
     EnchantAllEquipment,
+    /// `World::auction_buy` — the bot bought out an auction house listing.
+    AuctionBuy {
+        auction_id: u32,
+        buyout: u32,
+    },
 }
 
 /// Descriptor for a tameable creature in [`MockState::tameable_creatures`].
@@ -859,6 +864,10 @@ pub struct MockState {
     pub lowest_item_durability_pct: Option<u8>,
     /// `travel_route_exists` result for every map (default `true`, the trait default).
     pub travel_route_exists: bool,
+    /// Active listings returned by `ah_house_listings` (filtered by `max_price`).
+    pub ah_house_listings: Vec<crate::BotAhListing>,
+    /// Return value of `auction_buy` (default `true`).
+    pub auction_buy_result: bool,
 }
 
 impl Default for MockState {
@@ -1031,6 +1040,8 @@ impl Default for MockState {
             behind_target: false,
             lowest_item_durability_pct: None,
             travel_route_exists: true,
+            ah_house_listings: Vec::new(),
+            auction_buy_result: true,
         }
     }
 }
@@ -1212,6 +1223,13 @@ impl MockWorld {
     #[must_use]
     pub fn with_group_leader(mut self, leader: UnitHandle) -> Self {
         self.0.group_leader = Some(leader);
+        self
+    }
+
+    /// Add a live faction Auction House listing returned by `ah_house_listings`.
+    #[must_use]
+    pub fn with_ah_house_listing(mut self, listing: crate::BotAhListing) -> Self {
+        self.0.ah_house_listings.push(listing);
         self
     }
 
@@ -4194,6 +4212,32 @@ impl World for MockWorld {
 
     fn bot_read_log_file(&self, name: &str) -> Option<String> {
         self.0.log_files.borrow().get(name).cloned()
+    }
+
+    /* ── Auction House ───────────────────────────────────────────────── */
+
+    fn ah_house_listings(&self, _house: u8, max_price: u32) -> Vec<crate::BotAhListing> {
+        let mut out: Vec<crate::BotAhListing> = self
+            .0
+            .ah_house_listings
+            .iter()
+            .copied()
+            .filter(|l| l.buyout > 0 && l.buyout <= max_price)
+            .collect();
+        out.sort_by_key(|l| l.buyout);
+        out
+    }
+
+    fn auction_buy(&mut self, auction_id: u32, buyout: u32) -> bool {
+        if !self.0.auction_buy_result || self.0.money < buyout {
+            return false;
+        }
+        self.0.money -= buyout;
+        self.0
+            .ah_house_listings
+            .retain(|l| l.auction_id != auction_id);
+        record(&mut self.0, MockEvent::AuctionBuy { auction_id, buyout });
+        true
     }
 }
 

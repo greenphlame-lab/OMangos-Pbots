@@ -17,8 +17,8 @@
 //! back a snapshot struct — see `docs/porting/PLAYERBOTS.md` D1.
 
 use crate::{
-    BotAuraInfo, BotLootSlot, BotMailSummary, BotPendingRoll, BotPosition, BotRole, BotSpellInfo,
-    BotTradeOffer, ItemId, SpellId, UnitHandle,
+    BotAhListing, BotAuraInfo, BotLootSlot, BotMailSummary, BotPendingRoll, BotPosition, BotRole,
+    BotSpellInfo, BotTradeOffer, ItemId, SpellId, UnitHandle,
     owned::{
         AuraList, BotSpellList, GatherableList, InventoryList, OwnedList, QuestLog, ReputationList,
         SkillList, TalentList, TaxiNodeList, ThreatList, TravelDestList, UnitList,
@@ -2594,6 +2594,18 @@ pub trait World: Send {
     /// 2 neutral), from the market snapshot the manager republishes every minute.
     fn ah_listings_of(&self, _item_id: u32, _house: u8) -> usize {
         0
+    }
+
+    /// Affordable live buyout listings at `house` (excluding this bot's own listings) up to
+    /// `max_price` copper, sorted cheapest-first, read lock-free from the market snapshot.
+    fn ah_house_listings(&self, _house: u8, _max_price: u32) -> Vec<BotAhListing> {
+        Vec::new()
+    }
+
+    /// Buy out `auction_id` at a nearby auctioneer for `buyout` copper (deducts real copper and
+    /// settles item + proceeds by mail through the real player auction handler).
+    fn auction_buy(&mut self, _auction_id: u32, _buyout: u32) -> bool {
+        false
     }
 
     fn buy_from_vendor(&mut self, _item_id: u32, _qty: u32) -> bool {

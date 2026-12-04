@@ -48,6 +48,7 @@ mod tests {
         mirror.insert(
             2589,
             vec![AhMirrorEntry {
+                auction_id: 1,
                 item_id: 2589,
                 buyout: 100,
                 count: 1,
