@@ -70718,7 +70718,7 @@ impl MapState {
         let (start, to) = deck.map_or((start, to), |(_, deck)| {
             (deck_point(deck, start), deck_point(deck, to))
         });
-        let ((opcode, body), _) = update::charge_move(caster, start, to);
+        let ((opcode, body), duration_ms) = update::charge_move(caster, start, to);
         let Some((opcode, body)) = deck.map_or(Some((opcode, body.clone())), |(transport, _)| {
             monster_move::on_transport(&body, transport.raw())
         }) else {
@@ -70758,13 +70758,29 @@ impl MapState {
         // casts a charge spell in the 1.12 data, so the totem-owner resolution does not reach it;
         // the pet and the confused/fleeing player it over-admits are a pre-existing divergence,
         // left alone here rather than changed without a test to hold it.
+        let now = Instant::now();
         if self.controlling_player(caster).is_player()
             && self
                 .sim
                 .dbc
                 .is_hostile(self.unit_faction(caster), self.unit_faction(target))
         {
-            self.begin_attack(caster, target, Instant::now());
+            self.begin_attack(caster, target, now);
+        }
+        // Hold the charger's melee swings until the charge rush spline finishes on the client:
+        // because `update_position` above places the server copy at melee contact immediately,
+        // leaving `next_swing_at == now` caused the Warrior to swing mid-charge before reaching
+        // the mob (both on opening Charge and on mid-combat Intercept with auto-attack active).
+        let arrival = now + Duration::from_millis(u64::from(duration_ms));
+        if let Some(combat) = self.sim.melee.state.get_mut(&caster) {
+            if combat.next_swing_at < arrival {
+                combat.next_swing_at = arrival;
+            }
+            if let Some(offhand) = combat.next_offhand_at.as_mut()
+                && *offhand < arrival
+            {
+                *offhand = arrival;
+            }
         }
     }
 
@@ -185630,6 +185646,51 @@ mod tests {
             form(&mut fixture),
             0x13,
             "switching Defensive -> Berserker must keep Berserker Stance form (0x13), not 0"
+        );
+    }
+
+    /// Charging a mob from 20 yards away snaps the server position to melee contact while the
+    /// client plays the ~740 ms charge spline; the charger's first melee swing must wait until
+    /// that charge spline finishes instead of swinging mid-charge.
+    #[tokio::test]
+    async fn charge_delays_melee_swing_until_charge_spline_completes() {
+        let mut fixture = TestMap::new().with_dbc(|dbc| {
+            // Human player faction template 1 hostile to monster faction template 14.
+            dbc.push_faction_template(1, 10, 0b01, 0b01, 0b10);
+            dbc.push_faction_template(14, 20, 0b10, 0b10, 0b01);
+        });
+        let warrior = fixture.spawn_player(|player| {
+            player.class = 1;
+            player.race = 1;
+            player.level = 40;
+            player.charm_faction = Some(1);
+            player.position.x = 0.0;
+            player.position.y = 0.0;
+            player.position.z = 0.0;
+        });
+        let mob = fixture.spawn_creature(|creature| {
+            creature.faction = 14;
+            creature.health = 500;
+            creature.max_health = 500;
+            creature.position.x = 20.0;
+            creature.position.y = 0.0;
+            creature.position.z = 0.0;
+        });
+
+        let before = Instant::now();
+        fixture.map().charge_to(warrior, mob);
+
+        let combat = fixture
+            .map()
+            .sim
+            .melee
+            .state
+            .get(&warrior)
+            .expect("charge starts auto-attack on hostile target");
+        // ~18.5 yd at 27 yd/s is ~685 ms; swing timer must sit at least 500 ms ahead of `before`.
+        assert!(
+            combat.next_swing_at >= before + Duration::from_millis(500),
+            "melee swing must wait for the charge rush animation instead of firing immediately"
         );
     }
 
