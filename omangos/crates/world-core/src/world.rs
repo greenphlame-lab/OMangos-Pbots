@@ -111434,33 +111434,43 @@ impl MapState {
         }
     }
 
-    /// Broadcasts a unit's current health to the players who can see it. For a *player* target the
+    /// Broadcasts a unit's current health to the players who can see it, and maintains
+    /// `AURA_STATE_HEALTHLESS_20_PERCENT` on `UNIT_FIELD_AURASTATE` so reactive execute-phase
+    /// abilities (Warrior Execute, Paladin Hammer of Wrath) light up on the 1.12.1 action bar
+    /// below 20% health and turn off when healed or killed. For a *player* target the
     /// per-observer fog-of-war rewrite applies: an observer without health visibility gets the
     /// percentage (against the player's create-block max of 100), matching the create block so the
-    /// health bar stays consistent. upstream: `Object::BuildValuesUpdate` health rewrite on the
-    /// per-target value update.
-    fn broadcast_health(&self, guid: ObjectGuid, health: u32, is_player: bool) {
-        let Some(entity) = self.sim.map.get(guid) else {
+    /// health bar stays consistent. upstream: `Unit::SetHealth` (`ModifyAuraState`) +
+    /// `Object::BuildValuesUpdate` health rewrite.
+    fn broadcast_health(&mut self, guid: ObjectGuid, health: u32, is_player: bool) {
+        /// `AURA_STATE_HEALTHLESS_20_PERCENT` (state 2, bit `1 << 1`).
+        /// upstream: SharedDefines.h `AuraState`.
+        const AURA_STATE_HEALTHLESS_20_PERCENT: u32 = 2;
+        let Some((pos, max_health)) = self.sim.map.get(guid).map(|entity| {
+            let max = match entity {
+                Entity::Player(player) => player.max_health,
+                Entity::Creature(creature) => creature.max_health,
+                Entity::GameObject(_) => 0,
+            };
+            (entity.position(), max)
+        }) else {
             return;
         };
-        let pos = entity.position();
-        // A non-player target carries no health fog-of-war: one shared body to every observer.
-        if !is_player {
+        if is_player {
+            for observer in self.players_near_pos(&pos) {
+                let (shown, _) = self.fog_of_war_health(guid, observer, health, max_health);
+                let (opcode, body) = update::health_update(guid, shown);
+                self.send_raw(observer, opcode, body);
+            }
+        } else {
+            // A non-player target carries no health fog-of-war: one shared body to every observer.
             let (opcode, body) = update::health_update(guid, health);
             for observer in self.players_near_pos(&pos) {
                 self.send_raw(observer, opcode, body.clone());
             }
-            return;
         }
-        let max = match entity {
-            Entity::Player(player) => player.max_health,
-            _ => 0,
-        };
-        for observer in self.players_near_pos(&pos) {
-            let (shown, _) = self.fog_of_war_health(guid, observer, health, max);
-            let (opcode, body) = update::health_update(guid, shown);
-            self.send_raw(observer, opcode, body);
-        }
+        let under_20 = health > 0 && u64::from(health) * 5 < u64::from(max_health);
+        aura_state::modify_aura_state(self, guid, AURA_STATE_HEALTHLESS_20_PERCENT, under_20);
     }
 
     /// Broadcasts a player's changed max-health (and, for mana classes, max/current mana) to nearby
@@ -185691,6 +185701,50 @@ mod tests {
         assert!(
             combat.next_swing_at >= before + Duration::from_millis(500),
             "melee swing must wait for the charge rush animation instead of firing immediately"
+        );
+    }
+
+    /// Dropping a unit below 20% health sets `AURA_STATE_HEALTHLESS_20_PERCENT` (state 2) on
+    /// `UNIT_FIELD_AURASTATE` so Warrior Execute and Paladin Hammer of Wrath light up on the
+    /// 1.12.1 action bar; healing back to >= 20% or dying clears the bit.
+    #[tokio::test]
+    async fn health_below_twenty_percent_toggles_execute_aura_state() {
+        const AURA_STATE_HEALTHLESS_20_PERCENT: u32 = 2;
+        let mut fixture = TestMap::new();
+        let _warrior = fixture.spawn_player(|_| {});
+        let mob = fixture.spawn_creature(|creature| {
+            creature.health = 500;
+            creature.max_health = 500;
+        });
+
+        fixture.map().broadcast_health(mob, 120, false); // 24% -> off
+        assert!(
+            !aura_state::has_aura_state(fixture.map(), mob, AURA_STATE_HEALTHLESS_20_PERCENT),
+            "above 20% health must not light Execute"
+        );
+
+        fixture.map().broadcast_health(mob, 95, false); // 19% -> on
+        assert!(
+            aura_state::has_aura_state(fixture.map(), mob, AURA_STATE_HEALTHLESS_20_PERCENT),
+            "below 20% health must set AURA_STATE_HEALTHLESS_20_PERCENT"
+        );
+
+        fixture.map().broadcast_health(mob, 150, false); // healed to 30% -> off
+        assert!(
+            !aura_state::has_aura_state(fixture.map(), mob, AURA_STATE_HEALTHLESS_20_PERCENT),
+            "healing above 20% must clear the execute aura state"
+        );
+
+        fixture.map().broadcast_health(mob, 50, false); // 10% -> on
+        assert!(aura_state::has_aura_state(
+            fixture.map(),
+            mob,
+            AURA_STATE_HEALTHLESS_20_PERCENT
+        ));
+        fixture.map().broadcast_health(mob, 0, false); // dead -> off
+        assert!(
+            !aura_state::has_aura_state(fixture.map(), mob, AURA_STATE_HEALTHLESS_20_PERCENT),
+            "a dead unit must not retain AURA_STATE_HEALTHLESS_20_PERCENT"
         );
     }
 
