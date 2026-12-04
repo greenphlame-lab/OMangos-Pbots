@@ -1545,6 +1545,16 @@ pub(crate) fn loot_corpse(world: &mut MapState, player_guid: ObjectGuid, target:
         if show_content_to(world, player_guid, target, loot::client_loot::CORPSE) {
             maybe_send_master_list(world, player_guid, target);
         }
+    } else {
+        // The client already entered its loot-kneel animation on `CMSG_LOOT`: if a party member
+        // just emptied the corpse or the body vanished before the packet landed, returning in
+        // silence leaves the 1.12.1 client permanently stuck kneeling and unable to loot until
+        // logout. Always send `SMSG_LOOT_RELEASE_RESPONSE` (and resync creature sparkles) so the
+        // client exits the loot state cleanly.
+        send_release_for(world, player_guid, target);
+        if target.is_creature() && matches!(found, LootTarget::Present { .. }) {
+            world.broadcast_dynamic_flags(target);
+        }
     }
     world.interrupt_cast(player_guid);
 }
@@ -1652,6 +1662,9 @@ pub(crate) fn show_content_to(
         .is_some_and(|target_loot| !target_loot.items.is_empty());
     if has_items && !can_loot(&world.sim, viewer, target) {
         send_release_for(world, viewer, target);
+        if target.is_creature() {
+            world.broadcast_dynamic_flags(target);
+        }
         // upstream logs this as an error: reaching it means the client asked for a window it was
         // never offered (a cheat, or loot rights out of step with what the client was shown).
         // The refusal itself is the faithful, correct answer.
@@ -2662,6 +2675,11 @@ pub(crate) fn take_loot_money(world: &mut MapState, player_guid: ObjectGuid) {
     // pay it out twice. upstream: `Loot::SendGold`'s `item->SetLootState(ITEM_LOOT_CHANGED)`.
     if let Some(target) = target {
         persist_item_loot_window(world, target);
+        // Taking the coin off a shared creature corpse can flip `can_loot` from true to false for
+        // non-round-robin party members; resync dynamic flags so their client drops the sparkle.
+        if target.is_creature() {
+            world.broadcast_dynamic_flags(target);
+        }
     }
     let (opcode, body) = wire::server::loot::loot_clear_money();
     world.send_raw(player_guid, opcode, body);
@@ -3102,6 +3120,9 @@ pub(crate) fn release_loot(world: &mut MapState, player_guid: ObjectGuid, target
         world.set_gameobject_in_use(target, false);
     }
     if release_action(loot_exists, false) == ReleaseAction::Nothing {
+        // Still acknowledge the release so a client racing with a party member's finish never
+        // stays stuck kneeling in the loot animation, while skipping the end-of-loot machine.
+        send_release_for(world, player_guid, target);
         return;
     }
     send_release_for(world, player_guid, target);
@@ -3223,6 +3244,10 @@ pub(crate) fn release_loot(world: &mut MapState, player_guid: ObjectGuid, target
             .chest_despawns
             .entry(target)
             .or_insert_with(|| Instant::now() + Duration::from_mins(5));
+    } else if target.is_creature() && world.sim.loot_state.loot.contains_key(&target) {
+        // Round-robin release may have just opened remaining items to other party members (or
+        // removed a stale sparkle): resync `UNIT_DYNAMIC_FLAGS` for nearby observers.
+        world.broadcast_dynamic_flags(target);
     }
 }
 
@@ -4908,6 +4933,74 @@ mod corpse_loot_tests {
             vec![bones.raw()],
             "one SMSG_LOOT_RELEASE_RESPONSE for the body that was refused"
         );
+    }
+
+    /// Clicking a corpse whose loot was just emptied (e.g. by a party member) must still send
+    /// `SMSG_LOOT_RELEASE_RESPONSE` so the 1.12.1 client exits the loot-kneel animation instead of
+    /// staying stuck unable to loot until logout.
+    #[tokio::test]
+    async fn looting_an_already_emptied_corpse_sends_release_so_client_exits_kneel() {
+        let mut map = TestMap::new();
+        let looter = looter_at(&mut map, 1.0);
+        let corpse = map.spawn_creature(|creature| {
+            creature.position = CORPSE_AT;
+            creature.health = 0;
+        });
+        map.drain_packets(looter);
+
+        // Act: loot object is already gone (`loot_state.loot` has no entry for `corpse`).
+        loot_corpse(map.map(), looter, corpse);
+
+        let releases: Vec<u64> = map
+            .drain_packets(looter)
+            .into_iter()
+            .filter_map(|packet| match packet {
+                Outgoing::Packet { opcode, body }
+                    if opcode == wire::opcodes::SMSG_LOOT_RELEASE_RESPONSE =>
+                {
+                    body.get(0..8)
+                        .and_then(|guid| guid.try_into().ok())
+                        .map(u64::from_le_bytes)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            releases,
+            vec![corpse.raw()],
+            "client must get SMSG_LOOT_RELEASE_RESPONSE even when the loot is already gone"
+        );
+    }
+
+    /// A late `CMSG_LOOT_RELEASE` after a party member already emptied the corpse still replies
+    /// with `SMSG_LOOT_RELEASE_RESPONSE` without re-running the end-of-loot machine.
+    #[tokio::test]
+    async fn release_after_corpse_emptied_still_sends_release_response() {
+        let mut map = TestMap::new();
+        let looter = looter_at(&mut map, 1.0);
+        let corpse = map.spawn_creature(|creature| {
+            creature.position = CORPSE_AT;
+            creature.health = 0;
+        });
+        map.drain_packets(looter);
+
+        release_loot(map.map(), looter, corpse);
+
+        let releases: Vec<u64> = map
+            .drain_packets(looter)
+            .into_iter()
+            .filter_map(|packet| match packet {
+                Outgoing::Packet { opcode, body }
+                    if opcode == wire::opcodes::SMSG_LOOT_RELEASE_RESPONSE =>
+                {
+                    body.get(0..8)
+                        .and_then(|guid| guid.try_into().ok())
+                        .map(u64::from_le_bytes)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(releases, vec![corpse.raw()]);
     }
 }
 
