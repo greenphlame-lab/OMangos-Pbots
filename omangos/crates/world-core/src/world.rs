@@ -96157,13 +96157,29 @@ impl MapState {
                 // `if (pPlayer->GetPlayerbotAI()) AcceptQuest(pQuest, _player); else { … }`.
                 if matches!(self.sim.map.get(member), Some(Entity::Player(other)) if other.is_bot) {
                     questgiver_ops::questgiver_accept_quest(self, member, sharer, quest);
-                } else {
-                    questgiver_ops::questgiver_query_quest(self, member, sharer, quest);
-                    // The offer's owner: the member's answer (`CMSG_QUEST_CONFIRM_ACCEPT` for a
-                    // `PARTY_ACCEPT` quest, `MSG_QUEST_PUSH_RESULT` otherwise) routes back by it.
-                    // upstream: `pPlayer->SetDividerGuid(_player->GetObjectGuid())`.
-                    self.sim.quest_dividers.insert(member, sharer);
+                    // The sharer hears "X is sharing…" and then that the bot took it: with no
+                    // divider the accept path's own ACCEPT_QUEST report never fires, so the sharer
+                    // only ever saw the share go out and read it as the bot ignoring the quest.
+                    // upstream: a human's accept answers `QUEST_PARTY_MSG_ACCEPT_QUEST` the same way.
+                    self.send_push_to_party_response(sharer, member, outcome);
+                    let taken = matches!(
+                        self.sim.map.get(member),
+                        Some(Entity::Player(other)) if other.quest_slot(quest).is_some()
+                    );
+                    if taken {
+                        self.send_push_to_party_response(
+                            sharer,
+                            member,
+                            QuestPushResult::ACCEPT_QUEST,
+                        );
+                    }
+                    continue;
                 }
+                questgiver_ops::questgiver_query_quest(self, member, sharer, quest);
+                // The offer's owner: the member's answer (`CMSG_QUEST_CONFIRM_ACCEPT` for a
+                // `PARTY_ACCEPT` quest, `MSG_QUEST_PUSH_RESULT` otherwise) routes back by it.
+                // upstream: `pPlayer->SetDividerGuid(_player->GetObjectGuid())`.
+                self.sim.quest_dividers.insert(member, sharer);
             }
             self.send_push_to_party_response(sharer, member, outcome);
         }

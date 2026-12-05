@@ -2376,4 +2376,55 @@ mod tests {
             "companion must whisper its master that its bags are full"
         );
     }
+
+    /// The reported bug: a shared quest went into a bot's log silently. A bot gets no dialog and
+    /// no divider, so the accept path's own "accepted" report never fired, and the sharer saw only
+    /// "Sharing quest with …" and read it as the bot ignoring the quest. The sharer now hears the
+    /// bot take it.
+    #[tokio::test]
+    async fn sharing_a_quest_with_a_bot_reports_that_the_bot_took_it() {
+        const SHARED: u32 = 1050;
+        let quest = QuestTemplate {
+            entry: SHARED,
+            flags: 0x8, // QUEST_FLAGS_SHARABLE
+            max_level: 255,
+            ..Default::default()
+        };
+        let mut fixture =
+            TestMap::new().with_quest_store(quests::QuestStore::from_templates([quest]));
+        let sharer = fixture.spawn_player(|player| {
+            player.quest_log.push(QuestSlot {
+                quest: SHARED,
+                status: quests::status::INCOMPLETE,
+                counts: [0; 4],
+                explored: false,
+                fail_at: 0,
+            });
+        });
+        let bot = fixture.spawn_player(|player| player.is_bot = true);
+        fixture.map().sim.group_rosters.insert(sharer, vec![bot]);
+        let _ = fixture.drain_packets(sharer);
+
+        fixture.map().push_quest_to_party(sharer, SHARED);
+
+        let has_it = matches!(
+            fixture.map().sim.map.get(bot),
+            Some(Entity::Player(player)) if player.quest_slot(SHARED).is_some()
+        );
+        let results: Vec<u8> = fixture
+            .drain_packets(sharer)
+            .into_iter()
+            .filter_map(|outgoing| match outgoing {
+                crate::world::Outgoing::Packet { opcode, body }
+                    if opcode == wire::opcodes::MSG_QUEST_PUSH_RESULT =>
+                {
+                    body.last().copied()
+                }
+                _ => None,
+            })
+            .collect();
+        // QUEST_PARTY_MSG_SHARING_QUEST, then QUEST_PARTY_MSG_ACCEPT_QUEST.
+        assert_eq!(results, vec![0, 2]);
+        assert!(has_it, "the bot takes the shared quest");
+    }
 }
