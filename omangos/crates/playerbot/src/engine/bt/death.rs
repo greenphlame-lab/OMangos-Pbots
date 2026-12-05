@@ -5,8 +5,8 @@ use crate::engine::context::TickContext;
 use playerbot_world::World;
 
 /// Whether a dead bot should revive at the spirit healer rather than run back to its corpse — the
-/// playerbots' corpse-first preference: the healer only when there is nothing to lose (already
-/// resurrection-sick, gear nearly broken), when the bot is dying in a loop, when there is no corpse,
+/// playerbots' corpse-first preference: the healer only when there is nothing to lose (gear nearly
+/// broken), when the bot is dying in a loop, when there is no corpse,
 /// when it has been dead too long (or its corpse run is stuck), or when mobs camp the corpse.
 /// Otherwise it sticks to the corpse — reclaiming it costs no Resurrection Sickness.
 ///
@@ -14,7 +14,6 @@ use playerbot_world::World;
 /// `ShouldSpiritHealerValue::Calculate`
 pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> bool {
     use crate::engine::blackboard::Key;
-    use crate::world::wild::RESURRECTION_SICKNESS;
     /// Gear nearly broken (durability %). upstream: `durability < 10`.
     const MIN_DURABILITY: u8 = 10;
     /// upstream: `DEATH_COUNT_BEFORE_REVIVING_AT_SPIRIT_HEALER`.
@@ -24,24 +23,26 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     const LONG_DEAD_REPEAT_MS: u64 = 10 * 60 * 1000;
     /// Dead this long regardless of death count. upstream: `deadTime > 20 * MINUTE`.
     const LONG_DEAD_MS: u64 = 20 * 60 * 1000;
-    /// Corpse-run give-up: a ghost still dead this long is stuck — its corpse is too far to
-    /// path to, is mob-camped out of the 100yd sight check below, or nav can't route the
-    /// run at all — so `CorpseRun` returns `Running` forever and the step-7 spirit-heal
-    /// fallback is never reached (dead bots pooled for minutes — observed live). Cut losses
-    /// and revive at the spirit healer. Longer than a normal same-zone corpse run so a bot
-    /// making real progress is never yanked; far shorter than upstream's 10/20-minute gates,
-    /// which are unusably slow for a living world. A stuck bot self-rescuing here reads as a
-    /// player who gave up and released — legit to any onlooker.
-    const CORPSE_RUN_GIVEUP_MS: u64 = 90 * 1000;
-    /// The farthest corpse a ghost can reach inside `CORPSE_RUN_GIVEUP_MS` at run speed (7 yd/s,
-    /// `baseMoveSpeed[MOVE_RUN]`), with a quarter spare for the path not being a straight line.
-    const CORPSE_RUN_MAX_YARDS: f32 = 7.0 * 90.0 * 0.75;
+    /// Corpse-run give-up: a ghost that has come no closer to its corpse for this long is stuck
+    /// (no path, a mountain in the way, a body on a ledge) and revives at the spirit healer.
+    /// Silvermoon: the old flat 90 s cut every run longer than that — a 500-yard graveyard walk
+    /// was "stuck" halfway there — and 5,768 of 5,855 bot deaths in one afternoon ended at the
+    /// healer, each taking a quarter off every item: half the bots ran with broken gear (S watched
+    /// their own character pulled back to the graveyard halfway to its body, 2026-12-05).
+    const CORPSE_RUN_STALL_MS: u64 = 60 * 1000;
+    /// Progress closer than this (yards, squared) counts as coming closer to the body.
+    const CORPSE_RUN_PROGRESS_SQ: f32 = 3.0 * 3.0;
+    /// A run still going this long gives up whatever its progress.
+    const CORPSE_RUN_GIVEUP_MS: u64 = 6 * 60 * 1000;
+    /// The farthest corpse a ghost sets out for: what it runs in the give-up window at run speed
+    /// (7 yd/s, `baseMoveSpeed[MOVE_RUN]`) with half spare for the path not being a straight line.
+    const CORPSE_RUN_MAX_YARDS: f32 = 7.0 * 360.0 * 0.5;
     /// `sPlayerbotAIConfig.sightDistance` — the enemies-near / in-sight radius.
     const SIGHT: f32 = 100.0;
-    // Silvermoon: a real player's own character in Auto mode (`.bot self`) must never be silently
-    // teleported to a graveyard and given Spirit Healer Resurrection Sickness / durability loss
-    // without the player choosing it themselves.
-    if super::is_self_bot(ctx) {
+    // Silvermoon: a real player's own character — `.bot self`, or one of their characters the
+    // bot AI plays for them — must never be silently teleported to a graveyard and given Spirit
+    // Healer Resurrection Sickness and durability loss without the player choosing it themselves.
+    if super::is_self_bot(ctx) || ctx.interface.self_is_owned_character() {
         return false;
     }
     let death_count = ctx.blackboard.get_u32(Key::DeathCount).unwrap_or(0);
@@ -53,8 +54,8 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
         .map_or(0, |died_at| ctx.server_time_ms.saturating_sub(died_at));
     let dead_too_long =
         (dead_ms > LONG_DEAD_REPEAT_MS && death_count > 1) || dead_ms > LONG_DEAD_MS;
-    // Stuck corpse-running (can't reach the body) → give up and spirit-heal. See constant.
-    let corpse_run_stuck = dead_ms > CORPSE_RUN_GIVEUP_MS;
+    let corpse_run_stuck = dead_ms > CORPSE_RUN_GIVEUP_MS
+        || corpse_run_stalled(ctx, CORPSE_RUN_STALL_MS, CORPSE_RUN_PROGRESS_SQ);
     // HARD GIVE-UP — overrides the wait-for-master courtesy below. A bot (grouped or not)
     // that has lain dead this long is not getting a rez; self-rescue at the spirit healer
     // (sanctioned teleport/revive) rather than break the illusion by lying dead for minutes.
@@ -70,10 +71,11 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     if ctx.interface.factory_has_real_player_master() {
         return false;
     }
-    let nothing_to_lose = ctx
-        .interface
-        .has_aura(ctx.bot_handle, RESURRECTION_SICKNESS)
-        || ctx.interface.bot_durability_pct() < MIN_DURABILITY;
+    // Gear already broken: the healer's durability cost takes nothing more. Silvermoon: not
+    // Resurrection Sickness (upstream's other "nothing to lose") — the healer renews the sickness
+    // and takes another quarter off the gear, so a sick bot that died again went straight back to
+    // the healer, sick again, until its gear broke. Reclaiming the body costs neither.
+    let nothing_to_lose = ctx.interface.bot_durability_pct() < MIN_DURABILITY;
     let dying_in_a_loop = death_count > MAX_DEATHS;
     // No body to run back to → revive at the healer. upstream: `!bot->GetCorpse()`. The
     // dead subtree releases (creating the corpse) before this evaluates, so this is the
@@ -107,6 +109,40 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
         }
     }
     // Stick to the corpse run.
+    false
+}
+
+/// Whether a ghost's run to its corpse has stalled: it has come no closer than
+/// `progress_sq` (squared yards) to its best distance for `stall_ms`. Each call books the run's
+/// best distance and when it last improved ([`Key::CorpseRunBestDistSq`],
+/// [`Key::CorpseRunProgressMs`]); a living bot, or one with no corpse on this map, clears them.
+fn corpse_run_stalled<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    stall_ms: u64,
+    progress_sq: f32,
+) -> bool {
+    use crate::engine::blackboard::{Key, Value};
+    let now = ctx.server_time_ms;
+    let corpse = ctx.interface.get_corpse_position();
+    let (Some(corpse), true) = (corpse, ctx.self_is_ghost()) else {
+        ctx.blackboard.clear(Key::CorpseRunBestDistSq);
+        ctx.blackboard.clear(Key::CorpseRunProgressMs);
+        return false;
+    };
+    let me = ctx.self_pos();
+    let dist_sq = (corpse.x - me.x).powi(2) + (corpse.y - me.y).powi(2);
+    let best = ctx.blackboard.get_f32(Key::CorpseRunBestDistSq);
+    let since = ctx.blackboard.get_u64(Key::CorpseRunProgressMs);
+    if let (Some(best), Some(since)) = (best, since)
+        && dist_sq + progress_sq >= best
+    {
+        return now.saturating_sub(since) > stall_ms;
+    }
+    // The first look at this run, or a step closer.
+    ctx.blackboard
+        .set(Key::CorpseRunBestDistSq, Value::F32(dist_sq));
+    ctx.blackboard
+        .set(Key::CorpseRunProgressMs, Value::U64(now));
     false
 }
 

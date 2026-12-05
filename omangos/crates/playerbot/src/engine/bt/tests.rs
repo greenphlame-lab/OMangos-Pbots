@@ -829,6 +829,20 @@ fn should_spirit_healer_when_gear_is_broken() {
     );
 }
 
+/// A player's own character the bot AI plays for them never takes the spirit healer on its own,
+/// even with broken gear (Silvermoon: S's Chino was revived at the healer half a second after
+/// dying, then again halfway back to its body).
+#[test]
+fn an_owned_character_never_spirit_heals_on_its_own() {
+    let mut mock = BtTestWorld::new();
+    mock.corpse_present = true;
+    mock.owned_character = true;
+    let mut owned = TestCtxOwned::new();
+    owned.snap.durability_pct = 0;
+    let mut ctx = ctx_with_iface(&mut owned, &mut mock);
+    assert_eq!(Bt::ShouldSpiritHealer.tick(&mut ctx), BtResult::Failure);
+}
+
 /// A dead bot with intact gear, a corpse to run to, and a fresh death corpse-runs rather than
 /// spirit-heals — the baseline where none of the gates trip.
 #[test]
@@ -903,7 +917,7 @@ fn mastered_bot_waits_for_master_before_giveup() {
     owned.time_ms = 100_000;
     owned
         .blackboard
-        .set(Key::DeathTimestampMs, Value::U64(90_000)); // dead 10s < the 90s give-up
+        .set(Key::DeathTimestampMs, Value::U64(90_000)); // dead 10s, well inside the give-up
     let mut ctx = ctx_with_iface(&mut owned, &mut mock);
     assert_eq!(Bt::ShouldSpiritHealer.tick(&mut ctx), BtResult::Failure);
 }
@@ -920,10 +934,10 @@ fn mastered_bot_self_rescues_after_corpse_run_giveup() {
     mock.has_real_player_master = true;
     let mut owned = TestCtxOwned::new();
     owned.snap.durability_pct = 100;
-    owned.time_ms = 200_000;
+    owned.time_ms = 500_000;
     owned
         .blackboard
-        .set(Key::DeathTimestampMs, Value::U64(100_000)); // dead 100s > the 90s give-up
+        .set(Key::DeathTimestampMs, Value::U64(100_000)); // dead 400s > the 6-minute give-up
     let mut ctx = ctx_with_iface(&mut owned, &mut mock);
     assert_eq!(Bt::ShouldSpiritHealer.tick(&mut ctx), BtResult::Success);
 }
@@ -1881,6 +1895,8 @@ struct BtTestWorld {
     /// Whether the bot is under a real-player master (`factory_has_real_player_master`). Lets the
     /// spirit-healer tests exercise the wait-for-master gate and its hard-give-up override.
     has_real_player_master: bool,
+    /// Whether the bot plays a player's own character (`self_is_owned_character`).
+    owned_character: bool,
     /// Per-owner active combat pet handles for `unit_pet_handle`. Lets buff-target tests give a
     /// group member a pet (the pet's `MockUnit` lives in `group_snapshots` like any unit).
     member_pets: std::collections::HashMap<UnitHandle, UnitHandle>,
@@ -1973,6 +1989,7 @@ impl BtTestWorld {
             corpse_present: false,
             graveyard_pos: None,
             has_real_player_master: false,
+            owned_character: false,
             member_pets: std::collections::HashMap::new(),
             nearby_hostiles: Vec::new(),
             unit_threats: std::collections::HashMap::new(),
@@ -2076,6 +2093,9 @@ impl playerbot_world::World for BtTestWorld {
     }
     fn factory_has_real_player_master(&self) -> bool {
         self.has_real_player_master
+    }
+    fn self_is_owned_character(&self) -> bool {
+        self.owned_character
     }
     fn bot_graveyard_position(&self) -> Option<playerbot_world::BotPosition> {
         self.graveyard_pos

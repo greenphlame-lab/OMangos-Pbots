@@ -323,29 +323,35 @@ mod tests {
         assert!(happened(&owned, &MockEvent::ReclaimCorpse));
     }
 
-    /// Already resurrection-sick there is nothing to lose: the unwatched spirit healer it is.
-    /// upstream: `ShouldSpiritHealerValue` ("Nothing to lose").
+    /// Resurrection-sick, the ghost still runs back for its body: the healer would renew the
+    /// sickness and take another quarter off its gear (Silvermoon; upstream counts sickness as
+    /// "nothing to lose").
     #[test]
-    fn a_resurrection_sick_ghost_takes_the_unwatched_healer() {
+    fn a_resurrection_sick_ghost_still_runs_back_for_its_body() {
         let mut owned = owned(MockWorld::builder(), GUID + 7);
+        owned
+            .blackboard
+            .set(Key::DeathTimestampMs, Value::U64(owned.time_ms));
         owned.interface.with_state(|s| {
             s.global_auras
                 .insert(crate::world::wild::RESURRECTION_SICKNESS.raw());
         });
         let _ = tick(&mut owned); // release
-        assert_eq!(tick(&mut owned), BtResult::Success);
-        assert!(happened(&owned, &MockEvent::UseSpiritHealer));
-        assert!(!happened(&owned, &MockEvent::ReclaimCorpse));
+        for _ in 0..3 {
+            assert_eq!(tick(&mut owned), BtResult::Running);
+        }
+        assert!(moved_to_corpse(&owned), "runs back to its corpse");
+        assert!(!happened(&owned, &MockEvent::UseSpiritHealer));
     }
 
     /// A corpse further off than a ghost runs in the give-up window, or a run gone on that long,
     /// takes the unwatched healer instead.
     #[test]
     fn a_corpse_out_of_reach_takes_the_unwatched_healer() {
-        // Far: the corpse 800 yards from the graveyard the ghost stands at.
+        // Far: the corpse 1,500 yards from the graveyard the ghost stands at.
         let mut far = TestCtxOwned::new();
         far.interface = MockWorld::builder()
-            .graveyard_at(pos(800.0, 0.0))
+            .graveyard_at(pos(1_500.0, 0.0))
             .corpse_at(pos(0.0, 0.0))
             .build();
         far.interface.with_state(|s| s.bot_guid_low = GUID + 8);
@@ -366,11 +372,52 @@ mod tests {
         let _ = tick(&mut long);
         assert!(!happened(&long, &MockEvent::UseSpiritHealer));
         // Back at the graveyard, the run given up.
-        long.time_ms += 91_000;
+        long.time_ms += 6 * 60 * 1_000 + 1_000;
         assert_eq!(tick(&mut long), BtResult::Success);
         assert!(
             happened(&long, &MockEvent::UseSpiritHealer),
             "a run that long is stuck"
+        );
+    }
+
+    /// A ghost that keeps coming closer to its body runs on past the old 90-second cut — S's own
+    /// character was pulled back to the graveyard halfway there — while one that comes no closer
+    /// for a minute is stuck and takes the unwatched healer.
+    #[test]
+    fn a_corpse_run_gives_up_only_when_it_stops_getting_closer() {
+        let set_pos = |owned: &mut TestCtxOwned, x: f32| {
+            owned
+                .interface
+                .with_state(|s| s.world_snap.self_.pos = pos(x, 0.0));
+            owned.snap.self_.pos = pos(x, 0.0);
+        };
+        let mut run = owned(MockWorld::builder(), GUID + 10);
+        run.blackboard
+            .set(Key::DeathTimestampMs, Value::U64(run.time_ms));
+        let _ = tick(&mut run); // release
+        // Back from the graveyard 20 yards every 9 seconds: past 90 s and still coming closer.
+        let mut x = 300.0;
+        for _ in 0..12 {
+            run.time_ms += 9_000;
+            x -= 20.0;
+            set_pos(&mut run, x);
+            let _ = tick(&mut run);
+        }
+        assert!(
+            !happened(&run, &MockEvent::UseSpiritHealer),
+            "a run that is getting there is never cut short"
+        );
+
+        // Stuck where it stands for over a minute: it gives up and makes for the healer.
+        run.time_ms += 61_000;
+        let _ = tick(&mut run);
+        assert!(
+            run.interface
+                .events()
+                .iter()
+                .any(|e| matches!(e, MockEvent::MoveTo { x, .. } if (x - 300.0).abs() < 0.1))
+                || happened(&run, &MockEvent::UseSpiritHealer),
+            "a stalled run gives up for the spirit healer"
         );
     }
 

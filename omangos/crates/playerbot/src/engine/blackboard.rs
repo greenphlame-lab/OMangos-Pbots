@@ -299,6 +299,10 @@ pub enum Key {
     /// bool: a dead wild bot found its body camped (every spot in reclaim range inside a mob's
     /// reach); it takes the spirit healer instead of running back again.
     CorpseCamped,
+    /// f32: the closest (squared yards) a ghost has come to its corpse on this run.
+    CorpseRunBestDistSq,
+    /// u64: when the ghost last came closer to its corpse ([`Key::CorpseRunBestDistSq`]).
+    CorpseRunProgressMs,
     /// u64: upstream's "last said" for `suggest what to do` — the next suggestion waits until 30 s
     /// past it (it is set up to a minute into the future).
     SuggestLastSaidMs,
@@ -481,6 +485,8 @@ impl Key {
         Key::TravelLegChosen,
         Key::QuietDeathSinceMs,
         Key::CorpseCamped,
+        Key::CorpseRunBestDistSq,
+        Key::CorpseRunProgressMs,
         Key::SuggestLastSaidMs,
         Key::HoldSpotAsked,
         Key::HoldSpotChosen,
