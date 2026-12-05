@@ -156,6 +156,13 @@ pub(crate) fn tick_gather<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
     // checked, node depleted / vein refilled). Keep `GatherApproachSinceMs` stamped on `1` so
     // `Tree::World` yields on the handoff tick before `self_is_casting()` flips true.
     ctx.interface.stop_moving();
+    // Drop the travel leg that brought the bot here: its point is the index's spawn spot, a few
+    // yards off the node, and a travel executor still walking to it breaks the cast (S watched
+    // Iylysea start on a Mageroyal, stop, walk off and come straight back, 2026-12-05).
+    if crate::travel::planner::has_travel_dest(ctx.blackboard) {
+        crate::travel::planner::clear_travel_dest(ctx.blackboard);
+        ctx.interface.clear_travel_target();
+    }
     let me = ctx.self_pos();
     ctx.interface.set_facing((pos.y - me.y).atan2(pos.x - me.x));
     match ctx.interface.gather_node(node) {

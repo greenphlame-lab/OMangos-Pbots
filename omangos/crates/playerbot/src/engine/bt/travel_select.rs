@@ -222,6 +222,28 @@ fn try_select_travel_dest<W: World + 'static>(
                 && !dest_blacklisted(ctx, d.x, d.y, now)
         })
         .collect();
+    // A gather run skips spawn points in sight with no node standing there: herbs and veins come
+    // in spawn pools, so most indexed points are empty at any moment, and a bot walked from one
+    // empty Silverleaf point to the next (Iylysea in Loch Modan, Silvermoon, 2026-12-05). Points
+    // beyond sight are unknown and stay candidates.
+    if skill_cap.is_some() {
+        /// How far the bot sees nodes; the gatherable scan's reach.
+        const NODE_SIGHT: f32 = 90.0;
+        /// A live node within this of an indexed point stands on it.
+        const ON_POINT_SQ: f32 = 6.0 * 6.0;
+        let live: Vec<playerbot_world::BotPosition> = ctx
+            .interface
+            .get_nearby_gatherables(NODE_SIGHT)
+            .iter()
+            .map(|&node| ctx.interface.gameobject_position(node))
+            .collect();
+        candidates.retain(|d| {
+            (d.x - pos.x).powi(2) + (d.y - pos.y).powi(2) > NODE_SIGHT * NODE_SIGHT
+                || live
+                    .iter()
+                    .any(|n| (n.x - d.x).powi(2) + (n.y - d.y).powi(2) <= ON_POINT_SQ)
+        });
+    }
     candidates.sort_by(|a, b| {
         let da = (a.x - pos.x).powi(2) + (a.y - pos.y).powi(2);
         let db = (b.x - pos.x).powi(2) + (b.y - pos.y).powi(2);
