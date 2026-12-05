@@ -23,8 +23,11 @@ fn approach_via_taxi<W: World + 'static>(
     ty: f32,
     tz: f32,
 ) -> BtResult {
-    /// How close (yards) to the flight master counts as "standing at it".
-    const AT_MASTER: f32 = 8.0;
+    /// How close (yards) to the flight master counts as "standing at it": inside the server's
+    /// 5-yard interaction distance (`INTERACTION_DISTANCE`), which boarding checks.
+    const AT_MASTER: f32 = 4.0;
+    /// Within this of the taxi node, the bot makes for the flight master NPC itself.
+    const NEAR_NODE: f32 = 60.0;
 
     // Already on a flight — let the server fly the bot. Return RUNNING (not Failure) so the travel
     // Sel stops here and does NOT fall through to a `move_to` that would fight the taxi spline and
@@ -40,12 +43,31 @@ fn approach_via_taxi<W: World + 'static>(
     // a broke or unroutable bot to the flight master causes an endless ping-pong loop whenever a
     // watching human suppresses `teleport_hop_toward` (walk to flight master -> boarding fails ->
     // walk 9 yd away -> walk back to flight master).
-    let Some(fm) = ctx.interface.nearest_taxi_node_pos() else {
+    let Some(node) = ctx.interface.nearest_taxi_node_pos() else {
         return teleport_hop_toward(ctx, tx, ty, tz);
     };
     if !ctx.interface.has_taxi_route_to(pos.map_id, tx, ty, tz) {
         return teleport_hop_toward(ctx, tx, ty, tz);
     }
+    // The taxi node is where flights land, not where the flight master stands: the two are 6 yards
+    // apart at Splintertree Post and The Sepulcher, outside the 5-yard reach boarding needs. Bots
+    // walked to the node, could not board, hopped 150 yards on toward the goal, and walked back to
+    // the node, over and over (Blenaku, Totempole and Lazybiscuit on every auction house trip,
+    // Silvermoon, 2026-12-05). Near the node, walk to the flight master NPC instead.
+    let fm = if (pos.x - node.x).hypot(pos.y - node.y) <= NEAR_NODE {
+        ctx.interface
+            .get_nearby_npcs(NEAR_NODE, crate::npc_flags::FLIGHTMASTER)
+            .iter()
+            .map(|&npc| ctx.interface.unit_position(npc))
+            .min_by(|a, b| {
+                let da = (a.x - node.x).powi(2) + (a.y - node.y).powi(2);
+                let db = (b.x - node.x).powi(2) + (b.y - node.y).powi(2);
+                da.total_cmp(&db)
+            })
+            .unwrap_or(node)
+    } else {
+        node
+    };
 
     // Walk to the flight master first if not already standing at it.
     let fm_dist_sq = (pos.x - fm.x).powi(2) + (pos.y - fm.y).powi(2);

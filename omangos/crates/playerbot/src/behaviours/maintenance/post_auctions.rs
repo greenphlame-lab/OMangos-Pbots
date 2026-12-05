@@ -181,6 +181,20 @@ struct Post {
     buyout: u32,
 }
 
+/// At the auctioneer with nothing it may or can list: the visit is over. A trip that got here says
+/// so, or the trip log reads as if it never arrived.
+fn nothing_to_post<W: World + 'static>(ctx: &mut TickContext<'_, W>, trip: bool) {
+    if trip {
+        crate::log_info!(
+            "AUCTION: bot {} reached the auction house with nothing to list (money {})",
+            ctx.bot_handle,
+            ctx.interface.bot_get_money()
+        );
+    }
+    ctx.blackboard
+        .clear(crate::engine::blackboard::Key::AhTripUntilMs);
+}
+
 /// List auctionable loot at an auctioneer in reach.
 fn post_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     if ctx.interface.self_is_owned_character() {
@@ -255,8 +269,7 @@ fn post_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         }
     }
     if posts.is_empty() {
-        ctx.blackboard
-            .clear(crate::engine::blackboard::Key::AhTripUntilMs);
+        nothing_to_post(ctx, trip);
         return BtResult::Failure;
     }
     approach_and_interact(ctx, auctioneer, move |ctx| {
