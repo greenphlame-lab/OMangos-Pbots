@@ -67,6 +67,8 @@ services:
       dockerfile: bin/vanilla-world/Dockerfile
       args:
         GIT_SHA: 5f73e373406a
+        # Bot brains (decision trace, why line, InspectBotBrain) for troubleshooting (S, 2026-12-05).
+        CARGO_FEATURES: bot-debug
     image: silvermoon-vanilla:5f73e373
     depends_on:
       postgres:
