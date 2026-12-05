@@ -1724,10 +1724,21 @@ impl MapData {
         total
     }
     pub(crate) fn bot_repair_bill(&self, guid: u64) -> u32 {
+        self.bot_repair_costs(guid)
+            .iter()
+            .fold(0u32, |total, &cost| total.saturating_add(cost))
+    }
+    /// The cheapest single repair among the items "Repair All" covers: what a bot must hold for a
+    /// repairer visit to mend anything at all. 0 when nothing is damaged.
+    pub(crate) fn bot_cheapest_repair(&self, guid: u64) -> u32 {
+        self.bot_repair_costs(guid).into_iter().min().unwrap_or(0)
+    }
+    /// The repair cost of each damaged item "Repair All" covers, before any reputation discount.
+    fn bot_repair_costs(&self, guid: u64) -> Vec<u32> {
         let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
-            return 0;
+            return Vec::new();
         };
-        let mut total = 0u32;
+        let mut costs = Vec::new();
         for item in &player.items {
             if item.max_durability == 0 || item.durability >= item.max_durability {
                 continue;
@@ -1752,10 +1763,10 @@ impl MapData {
                 item.item_subclass,
                 info.quality,
             ) {
-                total = total.saturating_add(cost);
+                costs.push(cost);
             }
         }
-        total
+        costs
     }
     pub(crate) fn bot_sell_multiplier_read(&self, guid: u64) -> u32 {
         // The same stored value bot_sell_multiplier rolls; 100 (1.0x) until one exists. Remembered

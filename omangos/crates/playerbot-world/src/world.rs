@@ -355,6 +355,12 @@ pub trait World: Send {
     fn bot_repair_bill(&self) -> u32 {
         0
     }
+    /// The cheapest single repair among the damaged items "Repair All" covers: the least a
+    /// repairer visit needs to mend anything. 0 when nothing is damaged, or when the host can't
+    /// tell.
+    fn bot_cheapest_repair(&self) -> u32 {
+        0
+    }
     /// Whether crafting `spell_id` would still raise the bot's skill. upstream:
     /// `ShouldCraftSpellValue::SpellGivesSkillUp`.
     fn bot_spell_gives_skill_up(&self, _spell_id: u32) -> bool {

@@ -972,6 +972,10 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// is damaged.
     fn bot_repair_bill(&self, guid: u64) -> u32;
 
+    /// The cheapest single repair among the damaged items "Repair All" covers (0 when nothing is
+    /// damaged): the least a repairer visit needs to mend anything.
+    fn bot_cheapest_repair(&self, guid: u64) -> u32;
+
     /// Whether casting craft spell `spell_id` would still raise the bot's skill (the recipe is below
     /// grey and the skill is not maxed). upstream: `ShouldCraftSpellValue::SpellGivesSkillUp`.
     fn bot_spell_gives_skill_up(&self, guid: u64, spell_id: u32) -> bool;

@@ -936,6 +936,9 @@ impl MapAccess for DecideAccess<'_> {
     fn bot_repair_bill(&self, guid: u64) -> u32 {
         self.md.bot_repair_bill(guid)
     }
+    fn bot_cheapest_repair(&self, guid: u64) -> u32 {
+        self.md.bot_cheapest_repair(guid)
+    }
     fn bot_spell_gives_skill_up(&self, guid: u64, spell_id: u32) -> bool {
         self.md.bot_spell_gives_skill_up(guid, spell_id)
     }

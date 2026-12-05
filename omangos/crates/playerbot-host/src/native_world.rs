@@ -1015,6 +1015,10 @@ impl World for NativeWorld {
         self.access().bot_repair_bill(self.bot)
     }
 
+    fn bot_cheapest_repair(&self) -> u32 {
+        self.access().bot_cheapest_repair(self.bot)
+    }
+
     fn bot_spell_gives_skill_up(&self, spell_id: u32) -> bool {
         self.access().bot_spell_gives_skill_up(self.bot, spell_id)
     }

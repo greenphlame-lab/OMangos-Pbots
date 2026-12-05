@@ -864,6 +864,8 @@ pub struct MockState {
     pub lowest_item_durability_pct: Option<u8>,
     /// `bot_repair_bill` (default 0, the trait default — nothing to pay).
     pub repair_bill: u32,
+    /// `bot_cheapest_repair` (default 0, the trait default).
+    pub cheapest_repair: u32,
     /// `travel_route_exists` result for every map (default `true`, the trait default).
     pub travel_route_exists: bool,
     /// Active listings returned by `ah_house_listings` (filtered by `max_price`).
@@ -1042,6 +1044,7 @@ impl Default for MockState {
             behind_target: false,
             lowest_item_durability_pct: None,
             repair_bill: 0,
+            cheapest_repair: 0,
             travel_route_exists: true,
             ah_house_listings: Vec::new(),
             auction_buy_result: true,
@@ -2450,6 +2453,9 @@ impl World for MockWorld {
     }
     fn bot_repair_bill(&self) -> u32 {
         self.0.repair_bill
+    }
+    fn bot_cheapest_repair(&self) -> u32 {
+        self.0.cheapest_repair
     }
     fn bot_bag_space_pct(&self) -> u8 {
         self.0.world_snap.bag_space_pct

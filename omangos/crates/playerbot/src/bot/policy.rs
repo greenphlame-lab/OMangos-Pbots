@@ -383,16 +383,23 @@ pub(crate) fn can_repair<W: World + ?Sized>(
     !cooling
 }
 
-/// Whether the bot's money covers what "Repair All" would cost it right now. Some copper is not
-/// enough: the repairer mends only what the bot can pay for item by item, so 19 copper against
-/// three broken pieces mends nothing, and every trip after the cooldown was another walk for nothing
-/// (Chino, Dec 5: level 17, 19 copper, belt, boots and gloves at 0, sent back to the repairer every
-/// half hour). Until it can pay, the bot keeps grinding, looting and selling, and with a piece at 0
-/// the broken-gear recovery points it at easier mobs (`tick::recovery_tick`). A host that can't
-/// price the bill (0) falls back to "has any money".
+/// Whether a repairer visit would mend anything: the bot's money covers at least its cheapest
+/// single repair. The repairer mends item by item, weapon first, while the money lasts
+/// (`bot_repair_all`), so a bot that can pay for one piece is worth the walk. Less is not: 19
+/// copper against three broken pieces mends nothing, and every trip after the cooldown was
+/// another walk for nothing (Chino, Dec 5). Asking for the whole bill instead left bots with
+/// every piece at 0 and a bill of several gold never repairing at all, held seven levels down by
+/// the broken-gear recovery where nothing paid enough to clear it (Nongu, level 44, 68 copper,
+/// Loch Modan's Tunnel Rats, S, 2026-12-05). The repair-visit cooldown in [`can_repair`] keeps a
+/// bot that mended part of its gear from walking back before it has earned more. A host that
+/// can't price a repair (0) falls back to "has any money".
 pub(crate) fn can_pay_repair_bill<W: World + ?Sized>(world: &W) -> bool {
     let money = world.bot_get_money();
-    money > 0 && money >= world.bot_repair_bill()
+    let least = match world.bot_cheapest_repair() {
+        0 => world.bot_repair_bill(),
+        cheapest => cheapest,
+    };
+    money > 0 && money >= least
 }
 
 /// Whether `handle` was recently abandoned as a stalled/unreachable target and is still inside its
