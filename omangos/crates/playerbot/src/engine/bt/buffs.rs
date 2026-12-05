@@ -100,6 +100,44 @@ pub(crate) fn tick_buff<W: World + 'static>(
     BtResult::Failure
 }
 
+/// The group's tanks, for a buff meant for them (Thorns on the tank): the designated main tank when
+/// the group has one; otherwise every other member who tanks (a warrior or paladin, a druid in bear
+/// form), and the bot itself only when its own role is tank.
+///
+/// This used `group_tank`, whose fallback walks the bot first and takes the first tank-CAPABLE
+/// class, so a druid always picked itself, saw its own Thorns, and never buffed the warrior it was
+/// grouped with. upstream: `BuffOnTankTrigger` → `PartyMemberWithoutAuraValue` filtered on
+/// `PlayerbotAI::IsTank` (a bot's tank strategy; a player's class, bear form for a druid).
+fn group_tanks<W: World + 'static>(ctx: &TickContext<'_, W>) -> Vec<UnitHandle> {
+    /// `CLASS_WARRIOR`, `CLASS_PALADIN`, `CLASS_DRUID`.
+    const WARRIOR: u8 = 1;
+    const PALADIN: u8 = 2;
+    const DRUID: u8 = 11;
+    /// `FORM_BEAR`, `FORM_DIREBEAR`.
+    const BEAR_FORMS: [u8; 2] = [5, 8];
+    if let Some(gs) = ctx.group_state
+        && let Some(main_tank) = gs.coordination.main_tank()
+    {
+        return vec![main_tank];
+    }
+    let me = ctx.bot_handle;
+    let mut tanks: Vec<UnitHandle> = ctx
+        .group_members()
+        .iter()
+        .copied()
+        .filter(|&h| h != 0 && h != me)
+        .filter(|&h| match ctx.interface.unit_class(h) {
+            WARRIOR | PALADIN => true,
+            DRUID => BEAR_FORMS.contains(&ctx.interface.unit_shapeshift_form(h)),
+            _ => false,
+        })
+        .collect();
+    if ctx.is_tank() {
+        tanks.push(me);
+    }
+    tanks
+}
+
 /// How many party members one buff poll offers a buff to before moving on (a full party plus pets).
 const MAX_BUFF_TARGET_TRIES: usize = 10;
 
@@ -134,10 +172,10 @@ fn find_buff_target_excluding<W: World + 'static>(
                 Some(me).filter(fresh)
             }
         }
-        BuffTarget::Tank => ctx
-            .group_tank()
-            .filter(|&t| !has_any_rank(ctx.interface, t, buff.aura_ranks))
-            .filter(fresh),
+        BuffTarget::Tank => group_tanks(ctx)
+            .into_iter()
+            .filter(fresh)
+            .find(|&t| !has_any_rank(ctx.interface, t, buff.aura_ranks)),
         BuffTarget::Healer => ctx
             .interface
             .group_get_healer()

@@ -3045,6 +3045,55 @@ fn a_party_buff_goes_out_at_the_highest_learned_rank_and_skips_a_refused_member(
     assert_eq!(mock.casts, vec![(RANK_4, 5)]);
 }
 
+/// The reported bug: a druid grouped with a warrior never put Thorns on the warrior. The host's
+/// fallback tank is the first tank-CAPABLE class with the bot first, so the druid found itself
+/// (already wearing its own Thorns) and stopped there. The warrior is the tank.
+#[test]
+fn a_druid_puts_thorns_on_the_warrior_not_on_itself() {
+    let mut mock = BtTestWorld::new();
+    // What the live host answers for a druid bot: the druid itself.
+    mock.tank = Some(0);
+    mock.group_snapshots.insert(
+        5,
+        MockUnit {
+            class_id: 1, // Warrior
+            is_alive: true,
+            ..Default::default()
+        },
+    );
+    let mut owned = TestCtxOwned::new();
+    owned.snap.self_.class_id = 11; // Druid, playing DPS
+    owned.snap.group_members[0] = 5;
+    owned.snap.group_size = 1;
+    let mut ctx = ctx_with_iface(&mut owned, &mut mock);
+
+    let thorns = GroupBuff::on_tank(SpellId(9910), &[SpellId(9910)]);
+    assert_eq!(find_buff_target(&mut ctx, &thorns), Some(5));
+}
+
+/// With no one who tanks in the group (a rogue), a DPS druid has no tank to put Thorns on.
+#[test]
+fn a_tank_buff_finds_no_tank_among_rogues() {
+    let mut mock = BtTestWorld::new();
+    mock.tank = Some(0);
+    mock.group_snapshots.insert(
+        5,
+        MockUnit {
+            class_id: 4, // Rogue
+            is_alive: true,
+            ..Default::default()
+        },
+    );
+    let mut owned = TestCtxOwned::new();
+    owned.snap.self_.class_id = 11;
+    owned.snap.group_members[0] = 5;
+    owned.snap.group_size = 1;
+    let mut ctx = ctx_with_iface(&mut owned, &mut mock);
+
+    let thorns = GroupBuff::on_tank(SpellId(9910), &[SpellId(9910)]);
+    assert_eq!(find_buff_target(&mut ctx, &thorns), None);
+}
+
 #[test]
 fn party_buff_targets_self_first() {
     // A plain (non-mana) party buff: the bot itself lacks it, so it wins before any member.
