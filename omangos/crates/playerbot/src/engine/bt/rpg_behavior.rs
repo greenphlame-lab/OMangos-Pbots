@@ -106,6 +106,14 @@ pub(crate) fn is_self_bot<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool 
     ctx.master_guid == Some(ctx.bot_handle)
 }
 
+/// Whether the bot keeps its idle emotes (social text emotes, the chat animation, the town
+/// loiter's `/bored`) to itself: a player's own self-botted character, and any bot in a party with a
+/// real player. A human playing with bots does not want them waving and dancing at them all day
+/// (S, 2026-12-05). Emotes a player orders by command are not idle emotes and still play.
+pub(crate) fn emotes_squelched<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
+    is_self_bot(ctx) || ctx.interface.factory_group_has_real_player()
+}
+
 pub(crate) fn is_traced_bot<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
     // Any low-level bot OR the player's self-bot (any level): the random-bot
     // population has almost no fresh starting-zone bots, so widen the net.
@@ -183,7 +191,7 @@ pub(crate) fn qtrace<W: World + 'static>(ctx: &TickContext<'_, W>, what: &str) {
 }
 
 pub(crate) fn tick_rpg_emote<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    if is_self_bot(ctx) || !ctx.interface.bot_human_player_nearby(60.0) {
+    if emotes_squelched(ctx) || !ctx.interface.bot_human_player_nearby(60.0) {
         return BtResult::Failure;
     }
     // Pick a pseudo-random emote based on server time.
@@ -567,7 +575,7 @@ pub(crate) fn tick_rpg_town_chore<W: World + 'static>(ctx: &mut TickContext<'_, 
             let talk_at = ctx.blackboard.town.dwell_talk_at_ms;
             if talk_at != 0 && ctx.server_time_ms >= talk_at {
                 ctx.blackboard.town.dwell_talk_at_ms = 0;
-                if !is_self_bot(ctx) && ctx.interface.bot_human_player_nearby(60.0) {
+                if !emotes_squelched(ctx) && ctx.interface.bot_human_player_nearby(60.0) {
                     ctx.interface.emote(EMOTE_ONESHOT_TALK);
                 }
             }

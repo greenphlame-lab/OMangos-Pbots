@@ -406,6 +406,9 @@ impl TestMap {
             map_script: None,
             persisted_instance_data: None,
             bot_host: None,
+            // Tests drive bots outside the map loop's bot pass, so nothing resets the budget: leave
+            // it unbounded.
+            elevator_boardings_left: u32::MAX,
         };
         Self {
             map,

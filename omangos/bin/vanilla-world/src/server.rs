@@ -1068,8 +1068,11 @@ async fn enter_world(
     .await;
 
     // However the loop ended, the player leaves the map (which persists its position) and drops
-    // out of the whisper directory.
-    map.leave(player_guid);
+    // out of the whisper directory. The session waits for that save before it goes back to
+    // character select: the client asks for the character list the moment its logout completes,
+    // and a list read before the save landed showed the previous one (a blank zone, an old level).
+    map.leave_and_wait(player_guid, std::time::Duration::from_secs(10))
+        .await;
     world.logout(player_guid);
     exit
 }

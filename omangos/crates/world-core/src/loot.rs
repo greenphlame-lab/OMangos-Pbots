@@ -411,6 +411,11 @@ pub struct Loot {
     /// upstream: classic/src/game/Loot/LootMgr.h `Loot::m_ownerSet`, as filled by the
     /// `Loot::Loot(Player*, …)` constructors that end in `m_ownerSet.insert(player->GetObjectGuid())`.
     pub owner: Option<ObjectGuid>,
+    /// A `Corpse.EmptyLootShow` window: the corpse rolled nothing, but sparkles and opens to an
+    /// empty window anyway, so a mob that dropped nothing is not told apart from one already
+    /// looted. Releasing it marks the corpse looted for everyone.
+    /// upstream: `Loot::m_isFakeLoot` / `LOOT_STATUS_FAKE_LOOT`.
+    pub fake: bool,
 }
 
 impl Loot {
@@ -1319,6 +1324,7 @@ impl LootStore {
             gold: roll_gold(min_gold, max_gold, drop_rates.money, rng),
             items: index_slots(&drops, self),
             owner: None,
+            fake: false,
         }
     }
 
@@ -1365,6 +1371,7 @@ impl LootStore {
             gold: 0,
             items: index_slots(&drops, self),
             owner: None,
+            fake: false,
         }
     }
 
@@ -1393,6 +1400,7 @@ impl LootStore {
             gold: roll_gold(min_money, max_money, drop_rates.money, rng),
             items: index_slots(&drops, self),
             owner: None,
+            fake: false,
         }
     }
 
@@ -1432,6 +1440,7 @@ impl LootStore {
             gold: saved.gold,
             items,
             owner: Some(owner),
+            fake: false,
         }
     }
 
@@ -1455,6 +1464,7 @@ impl LootStore {
             gold: 0,
             items: index_slots(&drops, self),
             owner: None,
+            fake: false,
         }
     }
 
@@ -1476,6 +1486,7 @@ impl LootStore {
             gold: 0,
             items: index_slots(&drops, self),
             owner: None,
+            fake: false,
         }
     }
 
@@ -1497,6 +1508,7 @@ impl LootStore {
             gold: 0,
             items: index_slots(&drops, self),
             owner: None,
+            fake: false,
         }
     }
 
@@ -1519,6 +1531,7 @@ impl LootStore {
             gold: 0,
             items: index_slots(&drops, self),
             owner: None,
+            fake: false,
         }
     }
 
@@ -1559,6 +1572,7 @@ impl LootStore {
             gold: 0,
             items: index_slots(&drops, self),
             owner: None,
+            fake: false,
         }
     }
 
@@ -1581,6 +1595,7 @@ impl LootStore {
             gold: 0,
             items: index_slots(&drops, self),
             owner: None,
+            fake: false,
         }
     }
 
@@ -3833,6 +3848,7 @@ mod tests {
                 current_looter_pass: false,
             }],
             owner: None,
+            fake: false,
         };
 
         // Act
@@ -3872,6 +3888,7 @@ mod tests {
                 current_looter_pass: false,
             }],
             owner: None,
+            fake: false,
         };
 
         // Act

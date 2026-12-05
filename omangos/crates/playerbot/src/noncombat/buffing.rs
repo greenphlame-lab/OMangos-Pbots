@@ -95,10 +95,13 @@ pub fn build_buff_subtree<W: World + 'static>(buffs: Vec<GroupBuff>) -> Box<dyn 
             5_000,
             action(move |ctx: &mut TickContext<'_, W>| {
                 for buff in &buffs {
+                    // The highest rank the bot has learned, not the list's top rank (which a
+                    // leveling bot's spellbook refuses).
+                    let spell = ctx.interface.highest_known_rank(buff.spell_id);
                     if let Some(target_handle) = find_buff_target(ctx, buff)
-                        && ctx.interface.cast_spell(buff.spell_id, target_handle)
+                        && ctx.interface.cast_spell(spell, target_handle)
                     {
-                        ctx.note_spell_cast(buff.spell_id);
+                        ctx.note_spell_cast(spell);
                         return BtResult::Success;
                     }
                 }

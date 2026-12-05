@@ -1157,6 +1157,14 @@ pub(crate) fn gm_bot_self(world: &mut MapState, player_guid: ObjectGuid, persist
             on,
         });
     }
+    if matches!(outcome, SelfBotOutcome::Disabled) {
+        // Hand the character back at a standstill: detaching the AI leaves the map-side follow
+        // (the movement arbiter), any in-flight leg and the core travel job running, so a grouped
+        // character kept trailing its master after "Disable player ai".
+        let raw = player_guid.raw();
+        world.bot_clear_travel_target(raw);
+        crate::bot_host::MapAccess::stop_moving(world, raw);
+    }
     let reply = match (outcome, persist) {
         (SelfBotOutcome::Enabled, false) => "Enable player ai",
         (SelfBotOutcome::Enabled, true) => "Enable player ai (on login)",

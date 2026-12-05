@@ -280,4 +280,44 @@ mod tests {
             u16::try_from(HERB_REQUIREMENT).unwrap_or(0) + 31
         );
     }
+
+    /// The once-per-spawn record is per PLAYER: a second gatherer on a node the first already
+    /// skilled up on still earns their own point — and the first, opening it again after the
+    /// node's loot has been refilled (a mining vein's second, third… swing), earns nothing more.
+    ///
+    /// upstream: `GameObject::m_SkillupSet` holds player guids; `Loot::Release`'s vein refill
+    /// (`Clear` + `FillLoot` + `GO_READY`) does not touch it.
+    #[tokio::test]
+    async fn the_skill_up_is_once_per_player_and_survives_a_refill() {
+        // Arrange
+        let (mut fixture, first, node) = a_herbalist_at(30);
+        let value = u16::try_from(HERB_REQUIREMENT).unwrap_or(0) + 30;
+        let second = fixture.spawn_player(|player| {
+            player.skills.push(SkillRank {
+                skill: SKILL_HERBALISM,
+                value,
+                max: 300,
+                temp_bonus: 0,
+                perm_bonus: 0,
+            });
+        });
+
+        // Act: the first opens it, the node refills (its loot is re-rolled), both open it.
+        fixture.map().open_lock(first, node, LOCKTYPE_HERBALISM);
+        fixture.map().sim.loot_state.loot.remove(&node);
+        fixture.map().open_lock(first, node, LOCKTYPE_HERBALISM);
+        fixture.map().open_lock(second, node, LOCKTYPE_HERBALISM);
+
+        // Assert
+        assert_eq!(
+            herbalism_of(&mut fixture, first),
+            value + 1,
+            "one point for the first gatherer, however often the node refills"
+        );
+        assert_eq!(
+            herbalism_of(&mut fixture, second),
+            value + 1,
+            "the second gatherer earns their own point"
+        );
+    }
 }

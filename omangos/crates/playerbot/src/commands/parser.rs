@@ -215,9 +215,9 @@ const COMMANDS: &[CommandSpec] = &[
         names: &["reset"],
         parse: |_, a| {
             if a.first().copied() == Some("ai") {
-                Some(BotCommand::ResetStrategies)
+                Some(BotCommand::ResetAi)
             } else {
-                Some(BotCommand::Reset)
+                Some(BotCommand::ResetBehaviour)
             }
         },
     },
@@ -2156,8 +2156,10 @@ mod tests {
 
     #[test]
     fn reset_ai_alias() {
-        assert_eq!(parse("reset ai"), Some(BotCommand::ResetStrategies));
-        assert_eq!(parse("reset"), Some(BotCommand::Reset));
+        assert_eq!(parse("reset ai"), Some(BotCommand::ResetAi));
+        assert_eq!(parse("reset"), Some(BotCommand::ResetBehaviour));
+        assert_eq!(parse("reset strats"), Some(BotCommand::ResetStrategies));
+        assert_eq!(parse("reset values"), Some(BotCommand::Reset));
     }
 
     #[test]
@@ -2476,7 +2478,7 @@ mod tests {
         assert_eq!(parse("repair"), Some(BotCommand::Repair));
         assert_eq!(parse("vendor"), Some(BotCommand::Vendor));
         assert_eq!(parse("status"), Some(BotCommand::Status));
-        assert_eq!(parse("reset"), Some(BotCommand::Reset));
+        assert_eq!(parse("reset"), Some(BotCommand::ResetBehaviour));
         assert_eq!(parse("mount"), Some(BotCommand::Mount));
         assert_eq!(parse("rez"), Some(BotCommand::Resurrect));
     }

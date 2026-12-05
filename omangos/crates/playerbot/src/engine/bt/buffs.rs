@@ -61,7 +61,19 @@ pub(crate) fn tick_buff<W: World + 'static>(
     buffs: &[GroupBuff],
 ) -> BtResult {
     for buff in buffs {
-        if let Some(target_handle) = find_buff_target(ctx, buff) {
+        // The buff lists name each spell's top rank; a leveling bot casts the highest rank it has
+        // learned. Asking for an unlearned rank is refused by the spellbook check, which used to
+        // leave every bot below its class's top buff rank buffing nobody at all.
+        // upstream: casting by name → `Player::HasSpell` picks the highest learned rank.
+        let spell = ctx.interface.highest_known_rank(buff.spell_id);
+        // A refused cast on one member (out of range, out of sight) moves on to the next one who
+        // still needs the buff instead of giving up on the whole party for this poll.
+        let mut tried: Vec<u64> = Vec::new();
+        while tried.len() < MAX_BUFF_TARGET_TRIES {
+            let Some(target_handle) = find_buff_target_excluding(ctx, buff, &tried) else {
+                break;
+            };
+            tried.push(target_handle);
             // Claim the buff target via group state so other bots with the
             // same buff skip this target. TTL 10s covers cast + GCD.
             if let Some(gh) = ctx.group_handle {
@@ -79,8 +91,8 @@ pub(crate) fn tick_buff<W: World + 'static>(
                     continue;
                 }
             }
-            if ctx.interface.cast_spell(buff.spell_id, target_handle) {
-                ctx.note_spell_cast(buff.spell_id);
+            if ctx.interface.cast_spell(spell, target_handle) {
+                ctx.note_spell_cast(spell);
                 return BtResult::Success;
             }
         }
@@ -88,14 +100,28 @@ pub(crate) fn tick_buff<W: World + 'static>(
     BtResult::Failure
 }
 
+/// How many party members one buff poll offers a buff to before moving on (a full party plus pets).
+const MAX_BUFF_TARGET_TRIES: usize = 10;
+
+#[cfg(test)]
 pub(crate) fn find_buff_target<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
     buff: &GroupBuff,
+) -> Option<u64> {
+    find_buff_target_excluding(ctx, buff, &[])
+}
+
+/// [`find_buff_target`], passing over the units in `skip` (ones this poll already tried).
+fn find_buff_target_excluding<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    buff: &GroupBuff,
+    skip: &[u64],
 ) -> Option<u64> {
     use crate::engine::aura_helpers::has_any_rank;
     use crate::noncombat::buffing::BuffTarget;
 
     let me = ctx.bot_handle;
+    let fresh = |h: &u64| !skip.contains(h);
     match buff.target {
         BuffTarget::Me => {
             // A self-buff is a `CastBuffSpellAction` upstream — suppressed by `ConserveManaMultiplier`
@@ -105,22 +131,25 @@ pub(crate) fn find_buff_target<W: World + 'static>(
             {
                 None
             } else {
-                Some(me)
+                Some(me).filter(fresh)
             }
         }
         BuffTarget::Tank => ctx
             .group_tank()
-            .filter(|&t| !has_any_rank(ctx.interface, t, buff.aura_ranks)),
+            .filter(|&t| !has_any_rank(ctx.interface, t, buff.aura_ranks))
+            .filter(fresh),
         BuffTarget::Healer => ctx
             .interface
             .group_get_healer()
-            .filter(|&h| !has_any_rank(ctx.interface, h, buff.aura_ranks)),
+            .filter(|&h| !has_any_rank(ctx.interface, h, buff.aura_ranks))
+            .filter(fresh),
         BuffTarget::AnyMember => {
             // A unit needs the buff when it lacks every rank and — for an Intellect/Spirit buff —
             // is a mana user (upstream's MANGOSBOT_ZERO predicate skips mana buffs on Rage/Energy/
             // Focus units; `unit_power_type == 0` is `POWER_MANA`).
             let needs = |iface: &W, h: UnitHandle| {
-                !has_any_rank(iface, h, buff.aura_ranks)
+                !skip.contains(&h)
+                    && !has_any_rank(iface, h, buff.aura_ranks)
                     && (!buff.mana_only || iface.unit_power_type(h) == 0)
             };
             // Self first. Note: unlike heal, party-buffs do NOT consider the bot's OWN pet —

@@ -101,7 +101,7 @@ fn tick_loiter<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     ctx.interface.stop_moving();
     if rng.chance(cfg.sit_chance_pct) {
         ctx.blackboard.town.sitting = ctx.interface.set_stand_state(SIT);
-    } else if !crate::engine::bt::is_self_bot(ctx)
+    } else if !crate::engine::bt::emotes_squelched(ctx)
         && ctx.interface.bot_human_player_nearby(60.0)
         && rng.chance(50)
     {

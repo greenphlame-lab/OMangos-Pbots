@@ -764,10 +764,10 @@ pub(crate) fn roll_corpse_loot(
     // side — every exit of `Player::SendLoot`'s `HIGHGUID_UNIT` arm answers, `SendLootRelease` when
     // there is no loot recipient and `SMSG_LOOT_RESPONSE` otherwise.
     //
-    // Nothing starts sparkling because of this: `stored_dynamic_flags` derives
+    // Nothing starts sparkling because of this alone: `stored_dynamic_flags` derives
     // `UNIT_DYNFLAG_LOOTABLE` from the object's existence, but `observed_dynamic_flags` then masks
     // it per observer through `can_loot`, which refuses a window holding neither coin nor a visible
-    // item — upstream's own `if (!lootStatus) return false;`.
+    // item — upstream's own `if (!lootStatus) return false;` — unless it is the fake window below.
     //
     // upstream: classic/src/game/Entities/Creature.cpp `Creature::PrepareBodyLootState` (:1067) +
     // classic/src/game/Loot/LootMgr.cpp `Loot::FillLoot` / `Loot::ShowContentTo` (:1459)
@@ -784,6 +784,10 @@ pub(crate) fn roll_corpse_loot(
     // (sWorld.getConfig(CONFIG_BOOL_CORPSE_EMPTY_LOOT_SHOW)) { m_isFakeLoot = true; … } } }` (:1710-1722)
     let filled = world.sim.loot_state.store.has_creature_loot(loot_id) || max_gold > 0;
     let fake_loot = empty && filled && world.sim.config.corpse.empty_loot_show;
+    if fake_loot && let Some(loot) = world.sim.loot_state.loot.get_mut(&creature_guid) {
+        // upstream: `m_isFakeLoot = true;` — what lets `CanLoot` light the empty corpse.
+        loot.fake = true;
+    }
     if empty && !fake_loot {
         // A corpse that yields nothing is *already* looted the moment it hits the ground — which is
         // what puts the skinning flag on a beast whose template has no drops at all, and what
@@ -2047,9 +2051,11 @@ pub(crate) fn loot_is_done(world: &MapState, corpse: ObjectGuid, releaser: Objec
 /// is takeable by the master looter (under master loot) or by anyone (under roll methods); and
 /// otherwise only the current round-robin looter, or anyone once the corpse has been released.
 ///
-/// One of the reference's arms has no port counterpart and is named rather than silently dropped:
-/// `LOOT_STATUS_FAKE_LOOT` (the `Corpse.EmptyLootShow` teaser window is not modelled). The
-/// `LOOT_FISHINGHOLE` short-circuit below it needs none: a fishing hole's catch is rolled into the
+/// A `Corpse.EmptyLootShow` window ([`loot::Loot::fake`]) is `LOOT_STATUS_FAKE_LOOT`: it holds
+/// nothing, yet counts as not looted out, so it lights for whoever the method lets open it —
+/// every owner under free-for-all or solo loot. The first release ends it (the release path finds
+/// the window empty and marks the corpse looted), which is upstream's `m_playersOpened` check.
+/// The `LOOT_FISHINGHOLE` short-circuit below needs none: a fishing hole's catch is rolled into the
 /// bobber's window, whose [`loot::Loot::owner`] is the fisher and whose method is ungrouped, so the
 /// `NOT_GROUP_TYPE_LOOT` arm two lines above already returns `true` for every viewer that reaches
 /// it.
@@ -2092,8 +2098,9 @@ pub(crate) fn can_loot(world: &MapData, viewer: ObjectGuid, corpse: ObjectGuid) 
         contains_released |= view.slot_released(slot);
     }
     let contains_gold = corpse_loot.gold != 0;
-    // `if (!lootStatus) return false;` — already looted out for this viewer.
-    if !(not_fully_looted || contains_gold) {
+    // `if (!lootStatus) return false;` — already looted out for this viewer. A fake window is
+    // `LOOT_STATUS_FAKE_LOOT`, which is a status.
+    if !(not_fully_looted || contains_gold || corpse_loot.fake) {
         return false;
     }
     // "all player that have right too loot have right to loot dropped money"
@@ -3144,8 +3151,9 @@ pub(crate) fn release_loot(world: &mut MapState, player_guid: ObjectGuid, target
         // A gathering vein (a CHEST with a use budget) refills instead of despawning until its
         // budget is spent. upstream: Loot::Release's GAMEOBJECT_TYPE_CHEST vein arm.
         if target.is_game_object() && world.vein_refills(target, player_guid) {
-            // Re-roll on the next open: drop the loot + the once-per-spawn skill-up record, but
-            // keep the node spawned. upstream: Clear + FillLoot + GO_READY.
+            // Re-roll on the next open: drop the loot but keep the node spawned — and its skill-up
+            // record, so mining the same vein again pays nothing more. upstream: Clear + FillLoot
+            // + GO_READY, which touch the loot only, never `m_SkillupSet`.
             world.sim.loot_state.loot.remove(&target);
             world.sim.loot_state.context.remove(&target);
             world
@@ -3153,7 +3161,6 @@ pub(crate) fn release_loot(world: &mut MapState, player_guid: ObjectGuid, target
                 .loot_state
                 .ffa_taken
                 .retain(|(c, _), _| *c != target);
-            world.sim.go_use.skillups.remove(&target);
             return;
         }
         world.sim.loot_state.loot.remove(&target);
@@ -3171,7 +3178,8 @@ pub(crate) fn release_loot(world: &mut MapState, player_guid: ObjectGuid, target
             // upstream: the `GAMEOBJECT_TYPE_CHEST` arm of `GameObject::Update`'s
             // `GO_JUST_DEACTIVATED` block — `SetLootState(GO_NOT_READY)` + `return`.
             if let Some(delay) = chest_restock_delay(world, target) {
-                world.sim.go_use.skillups.remove(&target);
+                // The skill-up record outlives the restock (upstream's `m_reStockTimer` arm leaves
+                // `m_SkillupSet` alone); only a respawn clears it.
                 world
                     .sim
                     .respawn
@@ -3833,6 +3841,52 @@ mod loot_status_tests {
         );
     }
 
+    /// The fake window is a real, visible window for whoever may open it: the empty corpse
+    /// sparkles for its killer (it used to be masked dark, so a mob that dropped nothing looked
+    /// unlootable), and closing the blank window marks the corpse looted for everyone.
+    ///
+    /// upstream: `Loot::GetLootStatusFor` (`LOOT_STATUS_FAKE_LOOT`) → `Loot::CanLoot`, and
+    /// `Loot::Release`'s `if (m_isFakeLoot)` arm (`SetLootStatus(CREATURE_LOOT_STATUS_LOOTED)`).
+    #[tokio::test]
+    async fn an_empty_corpse_sparkles_for_its_killer_and_closing_it_loots_it_out() {
+        const EMPTY_LOOT: u32 = 31;
+        let mut map = TestMap::new().with_config(|config| config.corpse.empty_loot_show = true);
+        map.map().sim.loot_state = super::LootState::new(std::sync::Arc::new(
+            loot::LootStore::with_empty_creature_loot(EMPTY_LOOT),
+        ));
+        let killer = map.spawn_player(|_| {});
+        let body = corpse(&mut map, 0);
+        if let Some(Entity::Creature(creature)) = map.map().sim.map.get_mut(body) {
+            creature.loot_id = EMPTY_LOOT;
+            creature.tapper = Some(killer);
+        }
+        roll_corpse_loot(map.map(), body, killer, &[]);
+        assert!(
+            map.map()
+                .sim
+                .loot_state
+                .loot
+                .get(&body)
+                .is_some_and(|loot| loot.fake && loot.items.is_empty() && loot.gold == 0),
+            "the corpse holds a fake, empty window"
+        );
+        assert!(
+            super::can_loot(&map.map().sim, killer, body),
+            "the empty corpse sparkles for its killer"
+        );
+
+        // Act: the killer opens the blank window and closes it.
+        map.map().sim.loot_state.looting.insert(killer, body);
+        release_loot(map.map(), killer, body);
+
+        // Assert
+        assert_eq!(status(&mut map, body), CreatureLootStatus::Looted);
+        assert!(
+            !super::can_loot(&map.map().sim, killer, body),
+            "a closed fake window does not sparkle again"
+        );
+    }
+
     /// Emptying a corpse's own loot puts it on the `LOOTED` rung, and only there does the skinning
     /// flag appear — and only for a template that actually has skinning loot.
     ///
@@ -4313,6 +4367,7 @@ mod corpse_loot_tests {
                 // about a credential when there is nothing but gold, so these fixtures need no
                 // owner. The credential tests below build their own bones WITH items.
                 owner: None,
+                fake: false,
             },
         );
         guid
@@ -5107,6 +5162,7 @@ mod loot_credential_tests {
                 gold: COPPER,
                 items: Vec::new(),
                 owner: None,
+                fake: false,
             },
         );
         map.map().sim.loot_state.looting.insert(looter, corpse);

@@ -89,8 +89,8 @@ pub(crate) use battleground::{
 
 mod rpg_behavior;
 pub(crate) use rpg_behavior::{
-    ChoreKind, ERRAND_RANGE, is_self_bot, is_traced_bot, qtrace, tick_rpg_emote, tick_rpg_errands,
-    tick_rpg_heal, tick_rpg_town_chore, tick_rpg_wander,
+    ChoreKind, ERRAND_RANGE, emotes_squelched, is_self_bot, is_traced_bot, qtrace, tick_rpg_emote,
+    tick_rpg_errands, tick_rpg_heal, tick_rpg_town_chore, tick_rpg_wander,
 };
 
 mod rpg_economy;
@@ -145,6 +145,7 @@ mod social;
 pub(crate) use social::{tick_say_bark, tick_tell_target};
 
 mod buffs;
+#[cfg(test)]
 #[cfg(test)]
 pub(crate) use buffs::find_buff_target;
 pub(crate) use buffs::tick_buff;

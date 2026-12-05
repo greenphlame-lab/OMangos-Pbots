@@ -1898,6 +1898,12 @@ struct BtTestWorld {
     /// state (handle 0) plus the group/instance/zone the `bot_*` accessors
     /// report.
     applied: std::cell::RefCell<MockBot>,
+    /// The rank `highest_known_rank` resolves every spell to (`None` = identity, the default).
+    known_rank: Option<SpellId>,
+    /// Units `cast_spell` refuses (out of range / out of sight stand-ins).
+    refuse_casts_on: Vec<UnitHandle>,
+    /// Every cast `cast_spell` accepted, in order.
+    casts: Vec<(SpellId, UnitHandle)>,
     /// item id returned from `find_potion_in_bags(0)` (buff
     /// category). `0` = no potion available.
     buff_potion_id: u32,
@@ -1973,6 +1979,9 @@ impl BtTestWorld {
             player_handles: std::collections::HashSet::new(),
             duel_opponent: 0,
             applied: std::cell::RefCell::new(MockBot::default()),
+            known_rank: None,
+            refuse_casts_on: Vec::new(),
+            casts: Vec::new(),
             buff_potion_id: 0,
             potion_cd_ready: true,
             pvp_flagged: false,
@@ -2273,8 +2282,15 @@ impl playerbot_world::World for BtTestWorld {
     fn can_reach(&self, _: f32, _: f32, _: f32) -> bool {
         true
     }
-    fn cast_spell(&mut self, _: SpellId, _: UnitHandle) -> bool {
+    fn cast_spell(&mut self, spell: SpellId, target: UnitHandle) -> bool {
+        if self.refuse_casts_on.contains(&target) {
+            return false;
+        }
+        self.casts.push((spell, target));
         true
+    }
+    fn highest_known_rank(&self, spell_id: SpellId) -> SpellId {
+        self.known_rank.unwrap_or(spell_id)
     }
     fn cast_spell_pos(&mut self, _: SpellId, _: f32, _: f32, _: f32) -> bool {
         true
@@ -2984,6 +3000,29 @@ fn find_heal_target_includes_the_wounded_pet() {
 /// is the discriminator that lets a pet be reached (the player member is skipped first).
 fn mana_buff() -> GroupBuff {
     GroupBuff::on_party_aura(SpellId(1234), &[SpellId(1234)]).mana_only()
+}
+
+/// A level-34 druid knows Mark of the Wild rank 4, not the rank-7 spell the druid buff list names:
+/// the buff goes out at rank 4 (the spellbook refuses an unlearned rank, which left every leveling
+/// bot buffing nobody). When the cast on the first member is refused, the next one who needs it
+/// gets it in the same poll.
+#[test]
+fn a_party_buff_goes_out_at_the_highest_learned_rank_and_skips_a_refused_member() {
+    const RANK_7: SpellId = SpellId(9885);
+    const RANK_4: SpellId = SpellId(5234);
+    let mut mock = BtTestWorld::new();
+    mock.known_rank = Some(RANK_4);
+    // The bot itself (handle 0) cannot be buffed this poll; the member (5) can.
+    mock.refuse_casts_on = vec![0];
+    let mut owned = TestCtxOwned::new();
+    owned.snap.group_members[0] = 5;
+    owned.snap.group_size = 1;
+    {
+        let mut ctx = ctx_with_iface(&mut owned, &mut mock);
+        let buffs = [GroupBuff::on_party(RANK_7, &[RANK_7, RANK_4])];
+        assert_eq!(tick_buff(&mut ctx, &buffs), BtResult::Success);
+    }
+    assert_eq!(mock.casts, vec![(RANK_4, 5)]);
 }
 
 #[test]

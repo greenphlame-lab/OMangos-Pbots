@@ -111,6 +111,32 @@ fn coarse_per_call() -> usize {
 /// [`BOT_TICK_BUDGET_MS`] across the worker pool, keeping the map task's return prompt.
 const ROTATION_PER_CALL: usize = 64;
 
+/// The wall-clock length (ms) a whole bot pass should stay under: prepare, decide, apply and the
+/// bookkeeping around them. The pass runs on the map thread, so nothing else on the map — packets,
+/// movement, the world tick — moves while it runs; one that runs long is felt as a lag spike.
+const BOT_PASS_TARGET_MS: u64 = 60;
+
+/// The floor [`MapBotHost::cohort_scale_pct`] shrinks to, so the far world still creeps forward.
+const COHORT_SCALE_MIN_PCT: u32 = 20;
+
+/// The next pass's cohort scale after one that took `elapsed_ms`: cut by a quarter when it ran over
+/// [`BOT_PASS_TARGET_MS`], grown back five points when it used under half of it, else held.
+fn next_cohort_scale(scale_pct: u32, elapsed_ms: u64) -> u32 {
+    if elapsed_ms > BOT_PASS_TARGET_MS {
+        (scale_pct.saturating_mul(3) / 4).max(COHORT_SCALE_MIN_PCT)
+    } else if elapsed_ms.saturating_mul(2) < BOT_PASS_TARGET_MS {
+        scale_pct.saturating_add(5).min(100)
+    } else {
+        scale_pct
+    }
+}
+
+/// `cap` scaled to `scale_pct` percent, never below one.
+fn scaled_cap(cap: usize, scale_pct: u32) -> usize {
+    let pct = usize::try_from(scale_pct).unwrap_or(100);
+    (cap.saturating_mul(pct) / 100).max(1)
+}
+
 /// Bots within this many yards of a human player are promoted to Live so they actually act around the
 /// player (grind / quest / fight) instead of sitting frozen on the slow Coarse rotation. This is the
 /// "living world near the player" bound: cost tracks `humans × AOI`, not total bot count — with one
@@ -329,6 +355,12 @@ pub struct MapBotHost {
     /// Round-robin cursor over the Coarse pool, so the slow heartbeat sweeps all far-from-human bots
     /// in turn rather than always the same few.
     coarse_cursor: u64,
+    /// The share (percent, [`COHORT_SCALE_MIN_PCT`]..=100) of the away-from-human tier caps
+    /// ([`ROTATION_PER_CALL`], [`coarse_per_call`]) the next pass may take. A pass that ran over
+    /// [`BOT_PASS_TARGET_MS`] shrinks it, a quick one grows it back, so a busy map spreads its away
+    /// bots across more passes instead of blocking the map thread for one long one. The near-human
+    /// and commanded tiers are never scaled: they are what a player sees respond.
+    cohort_scale_pct: u32,
     /// Map-clock time (ms) at which the next Live/Coarse reclassification is due.
     next_classify_ms: u64,
     /// Telemetry: bots fully ticked since the last liveliness log flush, and when that flush is due.
@@ -378,6 +410,7 @@ impl MapBotHost {
             hot: HashSet::new(),
             live: HashSet::new(),
             coarse_cursor: 0,
+            cohort_scale_pct: 100,
             next_classify_ms: 0,
             ticked_since_log: 0,
             next_liveliness_log_ms: 0,
@@ -1162,6 +1195,7 @@ impl BotHost for MapBotHost {
             return;
         }
 
+        let pass_start = Instant::now();
         self.reclassify(map, now_ms);
         self.resolve_lfg_calls(map, now_ms);
 
@@ -1200,7 +1234,11 @@ impl BotHost for MapBotHost {
             })
             .collect();
         rotation.sort_unstable();
-        let t2 = coarse_slice(&rotation, self.resume_after, ROTATION_PER_CALL);
+        let t2 = coarse_slice(
+            &rotation,
+            self.resume_after,
+            scaled_cap(ROTATION_PER_CALL, self.cohort_scale_pct),
+        );
 
         // Tier 3: COARSE — far-from-any-human bots, slow round-robin, COARSE_PER_CALL per call so the
         // far world keeps creeping forward. Tracked in `coarse_set` so one found hot (it wandered into
@@ -1216,7 +1254,11 @@ impl BotHost for MapBotHost {
             })
             .collect();
         coarse_order.sort_unstable();
-        let t3 = coarse_slice(&coarse_order, self.coarse_cursor, coarse_per_call());
+        let t3 = coarse_slice(
+            &coarse_order,
+            self.coarse_cursor,
+            scaled_cap(coarse_per_call(), self.cohort_scale_pct),
+        );
         let coarse_set: HashSet<u64> = t3.iter().copied().collect();
 
         // Tier 0: COMMANDED — a bot holding a queued human command ticks THIS call, whatever its LOD
@@ -1349,6 +1391,8 @@ impl BotHost for MapBotHost {
                 self.hot.insert(guid);
             }
         }
+        let elapsed_ms = u64::try_from(pass_start.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.cohort_scale_pct = next_cohort_scale(self.cohort_scale_pct, elapsed_ms);
     }
 
     fn bot_entered(&mut self, guid: u64, carried: Option<BotAiCarry>) {
@@ -1844,10 +1888,42 @@ mod tests {
     use std::collections::HashSet;
 
     use super::{
-        ARRIVAL_ROSTER_GRACE_MS, DECIDE_MAX_WORKERS, LIVE_AOI_YARDS_SQ, MapBotHost, classify_live,
-        coarse_slice, decide_worker_count, min_dist_sq_to_any, roster_still_pending,
+        ARRIVAL_ROSTER_GRACE_MS, BOT_PASS_TARGET_MS, COHORT_SCALE_MIN_PCT, DECIDE_MAX_WORKERS,
+        LIVE_AOI_YARDS_SQ, MapBotHost, classify_live, coarse_slice, decide_worker_count,
+        min_dist_sq_to_any, next_cohort_scale, roster_still_pending, scaled_cap,
     };
     use world_core::bot_host::BotHost;
+
+    /// A pass that overran the target shrinks the next cohort, a run of them bottoms out at the floor
+    /// rather than starving the far world, and quick passes grow it back to the full caps.
+    #[test]
+    fn the_cohort_shrinks_after_a_long_pass_and_recovers_after_quick_ones() {
+        let long = BOT_PASS_TARGET_MS + 1;
+        assert_eq!(next_cohort_scale(100, long), 75);
+        let mut scale = 100;
+        for _ in 0..20 {
+            scale = next_cohort_scale(scale, long);
+        }
+        assert_eq!(
+            scale, COHORT_SCALE_MIN_PCT,
+            "a saturated map holds at the floor"
+        );
+        assert_eq!(
+            next_cohort_scale(40, BOT_PASS_TARGET_MS),
+            40,
+            "a pass inside the target but over half of it holds the scale"
+        );
+        for _ in 0..40 {
+            scale = next_cohort_scale(scale, 0);
+        }
+        assert_eq!(scale, 100, "quick passes restore the full caps, never more");
+        assert_eq!(scaled_cap(64, 20), 12);
+        assert_eq!(
+            scaled_cap(3, 20),
+            1,
+            "a scaled tier still ticks at least one bot"
+        );
+    }
 
     /// Test mirror of `reclassify`'s AOI membership test: is the bot within the Live radius of the
     /// nearest human? Exercises the exact production predicate (`min_dist_sq_to_any` + the squared

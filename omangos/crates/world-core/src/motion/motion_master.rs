@@ -1132,6 +1132,16 @@ pub struct ChaseGenerator {
     /// What the last relaunch decided about reaching the victim; only read once arrived.
     /// upstream: `m_reachable`.
     reachable: bool,
+    /// This generator has run a chase leg of its own toward the victim. Until it has, standing in
+    /// melee never arms the closeness debounce, so a creature that never moved to reach its victim
+    /// never backpedals or fans out.
+    ///
+    /// NAMED DIVERGENCE: upstream's `HandleFinalizedMovement` also fires for an owner that never
+    /// moved (`movespline->Finalized()` is true for a unit with no spline), so a creature the victim
+    /// came to — a Warrior's Charge lands at the creature's own combat reach, inside the 0.33 ×
+    /// reach² "too close" test — steps back two seconds after its stun ends. The server owner wants
+    /// a charged creature to hold its ground and fight (S, 2026-12-05).
+    approached: bool,
 }
 
 impl ChaseGenerator {
@@ -1160,6 +1170,7 @@ impl ChaseGenerator {
             target_reached: false,
             arrival_facing: false,
             reachable: true,
+            approached: false,
         }
     }
 }
@@ -1360,6 +1371,7 @@ impl ChaseGenerator {
             // melee contact). upstream: the `targetMoved` dispatch (`m_closenessAndFanningTimer = 0`).
             if distance_sq_3d(ctx.owner.point, chase.contact) > Self::RELAUNCH_EPSILON_SQ {
                 self.closeness = None;
+                self.approached = true;
                 return MotionAction::LaunchTo {
                     dest: chase.contact,
                     speed: chase.run_speed,
@@ -1392,8 +1404,12 @@ impl ChaseGenerator {
         if chase.in_melee {
             match self.closeness {
                 None => {
-                    // First melee contact: arm the debounce, reposition no earlier than 2 s from now.
-                    self.closeness = Some(ctx.now + Self::CLOSENESS_TIMER);
+                    // First melee contact after an approach of its own: arm the debounce, reposition
+                    // no earlier than 2 s from now. A chaser that never moved stays put (see
+                    // `approached`).
+                    if self.approached {
+                        self.closeness = Some(ctx.now + Self::CLOSENESS_TIMER);
+                    }
                 }
                 Some(expiry) if ctx.now < expiry => {}
                 Some(_) => {
@@ -4021,9 +4037,19 @@ mod tests {
 
     #[test]
     fn chase_backpedals_only_after_the_closeness_debounce_expires() {
-        let now = Instant::now();
+        let start = Instant::now();
         let target = ObjectGuid::from_high_counter(HighGuid::Player, 7);
         let mut chaser = ChaseGenerator::new(target);
+        // The chaser runs in from 10 yd first: only a creature that approached its victim itself
+        // ever backpedals.
+        let mut approach = base_ctx(start, loc(0.0, 0.0, 0.0));
+        approach.target = Some(target_at(10.0, 0.0));
+        approach.chase = Some(chase_input(Vec3::new(7.5, 0.0, 0.0), 5.0, false));
+        assert!(matches!(
+            chaser.decide(&approach),
+            MotionAction::LaunchTo { .. }
+        ));
+        let now = start + Duration::from_millis(300);
         // In melee, victim within band (not moved), a too-close backpedal point supplied.
         let mut ctx = base_ctx(now, loc(0.0, 0.0, 0.0));
         ctx.target = Some(target_at(2.0, 0.0)); // |target - owner(dest)| = 2 < 5 → not moved
@@ -4045,6 +4071,30 @@ mod tests {
                 assert!((dest.x + 1.5).abs() < 1e-3);
             }
             other => panic!("expected backpedal launch, got {other:?}"),
+        }
+    }
+
+    /// A Warrior charges a creature: the victim arrives at the creature's own combat reach, inside
+    /// the too-close test, and the creature — stunned, then free — never ran a leg of its own. It
+    /// must stand and fight where it was charged, not step back two seconds later.
+    #[test]
+    fn a_creature_that_never_moved_holds_its_ground_however_close_its_victim_stands() {
+        let now = Instant::now();
+        let target = ObjectGuid::from_high_counter(HighGuid::Player, 7);
+        let mut chaser = ChaseGenerator::new(target);
+        let mut ctx = base_ctx(now, loc(0.0, 0.0, 0.0));
+        ctx.target = Some(target_at(1.5, 0.0));
+        let mut chase = chase_input(Vec3::new(1.5, 0.0, 0.0), 5.0, true);
+        chase.too_close = true;
+        chase.backpedal = Vec3::new(-0.75, 0.0, 0.0);
+        ctx.chase = Some(chase);
+        for ms in [0_u64, 500, 2100, 4300, 8000] {
+            ctx.now = now + Duration::from_millis(ms);
+            assert_eq!(
+                chaser.decide(&ctx),
+                MotionAction::Idle,
+                "a charged creature stays put at {ms} ms"
+            );
         }
     }
 

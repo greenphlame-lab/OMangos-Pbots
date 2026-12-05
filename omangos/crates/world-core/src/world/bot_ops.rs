@@ -4195,6 +4195,12 @@ impl crate::bot_host::MapAccess for MapState {
                 elevator,
                 platform: (px, py, pz),
             } => {
+                // Over this pass's boarding budget: wait on the landing (`3`, as for a car that has
+                // not arrived) and board on a later pass. See `MapState::elevator_boardings_left`.
+                if self.elevator_boardings_left == 0 {
+                    return (3, None);
+                }
+                self.elevator_boardings_left = self.elevator_boardings_left.saturating_sub(1);
                 self.teleport_player(
                     bot,
                     Position {

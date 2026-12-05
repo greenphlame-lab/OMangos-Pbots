@@ -64,8 +64,15 @@ pub enum BotCommand {
         toggle: StrategyFlags,
         query: bool,
     },
-    /// Reset every strategy slot back to the default loadout (`reset ai`).
+    /// `reset strats` — every strategy slot back to the default loadout.
+    /// upstream: `ResetStratsAction` ("Strategies reset to defaults").
     ResetStrategies,
+    /// `reset ai` — settings and strategies back to defaults, and the current behaviour dropped.
+    /// upstream: `ResetAiAction` (`ResetValues` + `ResetStrategies`, "AI was reset to defaults").
+    ResetAi,
+    /// `reset` — drop what the bot is doing right now (targets, the travel job, the command
+    /// intention, movement) and keep its settings. upstream: `ResetAction` → `PlayerbotAI::Reset(true)`.
+    ResetBehaviour,
     SetReactivity(Reactivity),
     /// `spec <name>` — switch the bot's spec and rebuild its behavior tree.
     /// Clean replacement for the old 4-command `co +spec / nc +spec / de +spec / react +spec`.
@@ -196,6 +203,8 @@ pub enum BotCommand {
     Ready,
 
     // -- Utility --
+    /// `reset values` — settings back to defaults, keeping the strategy loadout and kit.
+    /// upstream: `ResetValuesAction` ("Settings reset to defaults").
     Reset,
     Mount,
     Resurrect,
@@ -625,25 +634,25 @@ impl BotCommand {
             Mount, MoveStyle, NeedRole, Outfit, Pet, PossibleAttackTargets, Preset, Pull, PullBack,
             PullRti, QueryAllStrategies, QueryCcRti, QueryFormation, QueryLootPolicy, QueryRange,
             QueryReactivity, QueryRti, QuerySaveMana, QueryStance, QueryStrategies, QuestAccept,
-            QuestDrop, QuestReward, Ready, ReleaseSpirit, Repair, Reset, ResetStrategies,
-            Resurrect, ReviveTarget, RtscCancel, RtscFileLoad, RtscFileSave, RtscGo, RtscJump,
-            RtscJumpReset, RtscLast, RtscMove, RtscMoveExact, RtscReset, RtscSave, RtscSaveHere,
-            RtscSelect, RtscShow, RtscSpellPosition, RtscToggle, RtscUnsave, SellItemByName,
-            SendMail, SetChatChannel, SetCheatFlags, SetCombatStrategies, SetDouseDuty,
-            SetFormation, SetHealThreshold, SetHunterAspect, SetHunterSting, SetHunterTrap,
-            SetMainAssist, SetMainAssistByName, SetMainTank, SetMode, SetNarrationVerbosity,
-            SetOffTank, SetPaladinAura, SetPaladinBlessing, SetPaladinGreaterBlessing,
-            SetPersonality, SetPoison, SetPositionStance, SetPreferredCcRti, SetPreferredRti,
-            SetRange, SetRangeQualified, SetReactivity, SetSaveMana, SetShamanImbue, SetSpec,
-            SetStance, SetSuppressionDuty, SetTotem, SetValue, SetWaitForAttack, SetWarlockCurse,
-            SetWarlockPet, SetWarriorForcedStance, ShareQuest, ShowAttackers, ShowEncounterPrefs,
-            ShowFaction, ShowHunterPrefs, ShowPaladinPrefs, ShowPersonality, ShowPoisons,
-            ShowShamanImbues, ShowTotems, ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak,
-            Status, Stop, Subscribe, Summon, Talk, TankAttack, TankQuery, Taxi, Teleport,
-            ToggleSaveMana, ToggleSelfRes, ToggleStrategies, Trade, TradeAddItem, Trainer,
-            TravelTo, UnassignCc, UnassignTankTarget, UnblacklistSpell, UnequipItemByName,
-            UnkeepItem, Unknown, UnsetTank, Unsubscribe, UseHearth, UseItemByName, Vendor,
-            WhatToSell, Where, Why,
+            QuestDrop, QuestReward, Ready, ReleaseSpirit, Repair, Reset, ResetAi, ResetBehaviour,
+            ResetStrategies, Resurrect, ReviveTarget, RtscCancel, RtscFileLoad, RtscFileSave,
+            RtscGo, RtscJump, RtscJumpReset, RtscLast, RtscMove, RtscMoveExact, RtscReset,
+            RtscSave, RtscSaveHere, RtscSelect, RtscShow, RtscSpellPosition, RtscToggle,
+            RtscUnsave, SellItemByName, SendMail, SetChatChannel, SetCheatFlags,
+            SetCombatStrategies, SetDouseDuty, SetFormation, SetHealThreshold, SetHunterAspect,
+            SetHunterSting, SetHunterTrap, SetMainAssist, SetMainAssistByName, SetMainTank,
+            SetMode, SetNarrationVerbosity, SetOffTank, SetPaladinAura, SetPaladinBlessing,
+            SetPaladinGreaterBlessing, SetPersonality, SetPoison, SetPositionStance,
+            SetPreferredCcRti, SetPreferredRti, SetRange, SetRangeQualified, SetReactivity,
+            SetSaveMana, SetShamanImbue, SetSpec, SetStance, SetSuppressionDuty, SetTotem,
+            SetValue, SetWaitForAttack, SetWarlockCurse, SetWarlockPet, SetWarriorForcedStance,
+            ShareQuest, ShowAttackers, ShowEncounterPrefs, ShowFaction, ShowHunterPrefs,
+            ShowPaladinPrefs, ShowPersonality, ShowPoisons, ShowShamanImbues, ShowTotems,
+            ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak, Status, Stop, Subscribe, Summon,
+            Talk, TankAttack, TankQuery, Taxi, Teleport, ToggleSaveMana, ToggleSelfRes,
+            ToggleStrategies, Trade, TradeAddItem, Trainer, TravelTo, UnassignCc,
+            UnassignTankTarget, UnblacklistSpell, UnequipItemByName, UnkeepItem, Unknown,
+            UnsetTank, Unsubscribe, UseHearth, UseItemByName, Vendor, WhatToSell, Where, Why,
         };
         match self {
             // The unsecured verbs: each action weighs the speaker itself. upstream:
@@ -669,6 +678,8 @@ impl BotCommand {
             // ops included, and `leave`: see `security::is_unsecured_command`).
             LeaveGroup
             | Reset
+            | ResetAi
+            | ResetBehaviour
             | ResetStrategies
             | BlacklistSpell(_)
             | UnblacklistSpell(_)
@@ -1441,6 +1452,25 @@ fn rti_icon_name(icon: Option<u8>) -> &'static str {
 /// them. A mode change that only touched `s.mode` (the old `ComeToMe`) was therefore not sticky: the
 /// next `enable`/`disable`/`strat` edit bridged the stale STAY flag back to `Stay` mode and a bot
 /// told to `come` silently stopped. Keeping the two in sync here fixes that.
+/// Settings back to defaults, keeping the default strategy loadout and the class kit.
+fn reset_settings(s: &mut BotSettings) {
+    let init = s.init_strategies;
+    let kit = s.kit;
+    *s = BotSettings::default();
+    s.strategies = init;
+    s.init_strategies = init;
+    s.kit = kit;
+}
+
+/// Drop what the bot is doing right now and keep its configuration: targets and engagement
+/// trackers, the command intention, the travel job and the movement in flight.
+/// upstream: `PlayerbotAI::Reset(true)` (clears the targets, expires the travel target, stops moving).
+fn drop_current_behaviour<W: World + 'static>(bot: &mut BotState<W>) {
+    bot.reset_after_map_change();
+    bot.interface.clear_travel_target();
+    bot.interface.stop_moving();
+}
+
 fn set_behavior_mode(s: &mut BotSettings, mode: BehaviorMode) {
     s.mode = mode;
     let mode_flags = StrategyFlags::PASSIVE
@@ -1611,6 +1641,15 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
         BotCommand::ResetStrategies => {
             let init = s.init_strategies;
             s.strategies.reset_to_defaults(&init);
+            reply(bot, pc, "Strategies reset to defaults");
+        }
+        BotCommand::ResetAi => {
+            reset_settings(s);
+            drop_current_behaviour(bot);
+            reply(bot, pc, "AI was reset to defaults");
+        }
+        BotCommand::ResetBehaviour => {
+            drop_current_behaviour(bot);
         }
         BotCommand::SetReactivity(level) => {
             s.reactivity = *level;
@@ -2008,12 +2047,8 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
             reply(bot, pc, &msg);
         }
         BotCommand::Reset => {
-            let init = s.init_strategies;
-            let kit = s.kit;
-            *s = BotSettings::default();
-            s.strategies = init;
-            s.init_strategies = init;
-            s.kit = kit;
+            reset_settings(s);
+            reply(bot, pc, "Settings reset to defaults");
         }
         BotCommand::Mount => {
             // Toggle mount: if already mounted, dismount; otherwise cast

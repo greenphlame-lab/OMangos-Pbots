@@ -20,7 +20,7 @@ pub(crate) const IDLE_SOCIAL_EMOTES: &[u32] = &[101, 17, 21, 34, 60, 41, 24, 55,
 pub(crate) fn tick_random_emote<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     // Do not spam social emotes on a player's own `.bot self` character or when no real human
     // player is around to see them.
-    if super::is_self_bot(ctx) || !ctx.interface.bot_human_player_nearby(60.0) {
+    if super::emotes_squelched(ctx) || !ctx.interface.bot_human_player_nearby(60.0) {
         return BtResult::Failure;
     }
     // One draw per bot and tick, so two bots and two ticks pick independently.
@@ -122,5 +122,27 @@ mod tests {
             seen.len() >= 4,
             "12 bots at one instant pick several emotes: {seen:?}"
         );
+    }
+
+    /// A bot in a party with a real player keeps its idle emotes to itself, however many humans are
+    /// around to see them; the same bot out of the party emotes again.
+    #[test]
+    fn a_bot_grouped_with_a_player_plays_no_idle_emote() {
+        for (grouped, expect_emote) in [(true, false), (false, true)] {
+            let mut owned = TestCtxOwned::new();
+            owned.interface.with_state(|s| {
+                s.self_handle = 7;
+                s.group_has_real_player = grouped;
+            });
+            owned.snap.human_player_nearby = true;
+            owned.time_ms = 10_000_000;
+            let _ = tick_random_emote(&mut owned.ctx());
+            let emoted = owned
+                .interface
+                .events()
+                .iter()
+                .any(|event| matches!(event, MockEvent::TextEmote(_)));
+            assert_eq!(emoted, expect_emote, "grouped with a player: {grouped}");
+        }
     }
 }

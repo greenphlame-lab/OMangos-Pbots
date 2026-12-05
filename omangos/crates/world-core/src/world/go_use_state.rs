@@ -17,8 +17,11 @@ use crate::entities;
 /// A map's per-spawn gameobject-use counters.
 #[derive(Default)]
 pub(crate) struct GoUseState {
-    /// Game objects that already paid their gather skill-up this spawn.
-    pub(crate) skillups: HashSet<ObjectGuid>,
+    /// `(object, player)` pairs: the players each game object already paid its gather skill-up to
+    /// this spawn. Kept across a vein's refills and a chest's restocks — one skill-up per player per
+    /// spawn however many times it is opened — and cleared only when the object respawns.
+    /// upstream: `GameObject::m_SkillupSet` (player guids), cleared by `ClearAllUsesData` on respawn.
+    pub(crate) skillups: HashSet<(ObjectGuid, ObjectGuid)>,
     /// How many times each gathering vein (`CHEST` with `minSuccessOpens`) has been mined this
     /// spawn — it refills until its use budget is spent. upstream: `GameObject::GetUseCount`.
     pub(crate) use_counts: HashMap<ObjectGuid, u32>,

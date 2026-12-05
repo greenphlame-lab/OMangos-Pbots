@@ -11089,8 +11089,12 @@ enum MapCommand {
         /// The packet's whole `MovementInfo`. upstream: `_player->m_movementInfo = mi`.
         movement: MovementInfo,
     },
-    /// A player left the map (logout or disconnect); the map persists and drops it.
-    Leave { guid: ObjectGuid },
+    /// A player left the map (logout or disconnect); the map persists and drops it. `done`, when
+    /// given, is signalled once the leave — and the position save inside it — has finished.
+    Leave {
+        guid: ObjectGuid,
+        done: Option<oneshot::Sender<()>>,
+    },
     /// The world layer summons an event creature on this map at a fixed point with no summoner
     /// (a Scourge Invasion Mouth of Kel'Thuzad, an Emerald Dream dragon). `path_id` walks the summon
     /// on a `creature_movement_template` patrol on arrival (`0` = stand still). upstream: a
@@ -12949,7 +12953,27 @@ impl MapHandle {
 
     /// Removes a player from the map, persisting its position.
     pub fn leave(&self, guid: ObjectGuid) {
-        self.send(MapCommand::Leave { guid });
+        self.send(MapCommand::Leave { guid, done: None });
+    }
+
+    /// [`Self::leave`], then waits until the map has finished it and every save it queued for the
+    /// character has reached the database — at most `limit`, so a stuck map cannot hold a session
+    /// open forever. Logout returns to character select only after this, so the character list it
+    /// reads shows the save just made (the zone, level, position) instead of the one before it.
+    /// upstream: `WorldSession::LogoutPlayer` calls `SaveToDB` before `SMSG_LOGOUT_COMPLETE`.
+    pub async fn leave_and_wait(&self, guid: ObjectGuid, limit: std::time::Duration) {
+        let (done, wait) = oneshot::channel();
+        self.send(MapCommand::Leave {
+            guid,
+            done: Some(done),
+        });
+        let saved = async {
+            let _ = wait.await;
+            crate::persist::flush_key(u64::from(guid.counter())).await;
+        };
+        if tokio::time::timeout(limit, saved).await.is_err() {
+            tracing::warn!(?guid, "logout save did not finish in time; continuing");
+        }
     }
 
     /// Ports `player` (currently on this map) into battleground `instance_id` at `dest`.
@@ -26086,6 +26110,7 @@ async fn run_map(
         map_script,
         persisted_instance_data: None,
         bot_host,
+        elevator_boardings_left: ELEVATOR_BOARDINGS_PER_PASS,
     };
     // Restore a saved raid's boss progress before any actor spawns, so doors and gates derive their
     // open/closed state from the loaded encounter slots as their gameobjects come in
@@ -26477,7 +26502,7 @@ async fn run_map(
                 Some(MapCommand::MoveNotActiveMover { player, old_mover, moving, walking, aboard, movement }) => {
                     task.move_not_active_mover(player, old_mover, moving, walking, aboard, movement);
                 }
-                Some(MapCommand::Leave { guid }) => {
+                Some(MapCommand::Leave { guid, done }) => {
                     // upstream Eluna: PLAYER_EVENT_ON_LOGOUT — fired while still on the map.
                     #[cfg(feature = "plugins")]
                     if let Some(dispatch) = plugins.as_mut() {
@@ -26487,6 +26512,9 @@ async fn run_map(
                     // saves the released state. upstream: `WorldSession::LogoutPlayer` (:646-660).
                     resurrect_ops::release_at_logout(&mut task, guid).await;
                     let _ = task.leave(guid, true).await; // logout: the player is dropped, not transferred
+                    if let Some(done) = done {
+                        let _ = done.send(());
+                    }
                 }
                 Some(MapCommand::SummonCreature { entry, x, y, z, o, path_id }) => {
                     task.summon_world_creature(entry, x, y, z, o, path_id);
@@ -28220,6 +28248,7 @@ async fn run_map(
                     let now = u64::try_from(task.sim.bot_clock_epoch.elapsed().as_millis())
                         .unwrap_or(u64::MAX);
                     let started = Instant::now();
+                    task.elevator_boardings_left = ELEVATOR_BOARDINGS_PER_PASS;
                     host.tick_bots(&mut task, now);
                     // Drive the CORE travel executor for every bot with an active job (human-mastered
                     // followers only). Runs here on the map thread — with `host` taken out, `task` is a
@@ -29882,7 +29911,17 @@ pub struct MapState {
     /// `MapState` wrapper (not the `Sync` [`MapData`]) because [`MapBotHost`] owns the bots'
     /// `NativeWorld`s, which are `!Sync`; the parallel decide phase borrows only `&self.sim`.
     bot_host: Option<Box<dyn crate::bot_host::BotHost>>,
+    /// How many more bots may BOARD a city elevator in the bot pass now running. Boarding is a
+    /// same-map teleport, and every teleport rebuilds the bot's whole visibility set: in a busy city
+    /// a burst of boardings in one pass was the single largest cost of the bot tick (a 300-480 ms
+    /// pass blocks the map for that long). Reset to [`ELEVATOR_BOARDINGS_PER_PASS`] before each pass;
+    /// a bot refused here waits on the landing and boards on a later pass. Disembarking is never
+    /// held back, so a rider cannot be carried past its stop.
+    elevator_boardings_left: u32,
 }
+
+/// The cap behind [`MapState::elevator_boardings_left`].
+const ELEVATOR_BOARDINGS_PER_PASS: u32 = 3;
 
 /// Spell ids the upstream `PlayerbotAI::canDispel` name-blacklist excludes from dispelling — the
 /// vanilla `spell_template` rows (with a dispel type) named demon skin / mage armor / frost armor /
@@ -76714,6 +76753,7 @@ impl MapState {
                 gold: 0,
                 items: Vec::new(),
                 owner: None,
+                fake: false,
             },
         };
         // …plus the level-scaled purse, which is the ONLY thing the bones hold in the two
@@ -81133,6 +81173,18 @@ impl MapState {
         }
     }
 
+    /// Whether `player` is a human, or grouped with one on this map — the parties whose tapping the
+    /// `loot_tap` log line records (logging every bot's tap would bury it).
+    fn in_a_human_party(&self, player: ObjectGuid) -> bool {
+        let human = |guid: &ObjectGuid| matches!(self.sim.map.get(*guid), Some(Entity::Player(p)) if !p.is_bot);
+        human(&player)
+            || self
+                .sim
+                .group_rosters
+                .get(&player)
+                .is_some_and(|roster| roster.iter().any(human))
+    }
+
     /// Records damage for kill-XP tapping: the first player(-controlled) dealer becomes the tapper,
     /// and any later damage from outside the tapper's group accrues to `damage_by_others` (which
     /// scales the kill XP down). upstream: `Unit::DealDamage`'s `SetLootRecipient` + `m_damageByOthers`.
@@ -81149,6 +81201,17 @@ impl MapState {
                     && let Some(Entity::Creature(creature)) = self.sim.map.get_mut(victim)
                 {
                     creature.tapper = Some(dealer);
+                    let entry = creature.entry;
+                    if self.in_a_human_party(dealer) {
+                        tracing::info!(
+                            target: "loot_tap",
+                            creature = victim.raw(),
+                            entry,
+                            tapper = dealer.raw(),
+                            attacker = attacker.raw(),
+                            "creature tapped"
+                        );
+                    }
                     // Publish the tap: every nearby client's `UNIT_DYNFLAG_TAPPED` bit has just
                     // changed meaning — the tapper's party loses the grey tint, everyone else gains
                     // it. upstream: `Creature::SetLootRecipient`'s
@@ -81164,6 +81227,19 @@ impl MapState {
                         .group_rosters
                         .get(&owner)
                         .is_some_and(|roster| roster.contains(&dealer));
+                if !in_owner_group && self.in_a_human_party(dealer) {
+                    // The grey-tag diagnosis: a human's party hitting a creature somebody outside it
+                    // already holds the tap on, and who that somebody is.
+                    tracing::info!(
+                        target: "loot_tap",
+                        creature = victim.raw(),
+                        tapper = owner.raw(),
+                        tapper_is_bot = matches!(self.sim.map.get(owner), Some(Entity::Player(p)) if p.is_bot),
+                        dealer = dealer.raw(),
+                        attacker = attacker.raw(),
+                        "hit on a creature tapped outside the dealer's party"
+                    );
+                }
                 if !in_owner_group
                     && let Some(Entity::Creature(creature)) = self.sim.map.get_mut(victim)
                 {
@@ -104557,7 +104633,10 @@ impl MapState {
             return;
         }
         self.sim.respawn.standing_indefinitely.remove(&object_guid);
-        self.sim.go_use.skillups.remove(&object_guid);
+        self.sim
+            .go_use
+            .skillups
+            .retain(|(object, _)| *object != object_guid);
         // A respawned vein starts its use budget over.
         self.sim.go_use.use_counts.remove(&object_guid);
         // …as does a respawned charged object's spent-use tally, and its ownership.
@@ -110476,10 +110555,10 @@ impl MapState {
             }
             return true;
         }
-        // One skill-up per spawn, paid on the first successful open. upstream:
-        // GameObject::IsInSkillupList.
-        if !self.sim.go_use.skillups.contains(&target) {
-            self.sim.go_use.skillups.insert(target);
+        // One skill-up per player per spawn, paid on that player's first successful open; a vein's
+        // refills and a chest's restocks do not reset it. upstream: `GameObject::IsInSkillupList`
+        // / `AddToSkillupList`, keyed by the player's guid.
+        if self.sim.go_use.skillups.insert((target, caster)) {
             self.gather_skill_up(caster, skill, required, 1);
         }
         true
