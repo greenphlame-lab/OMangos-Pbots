@@ -1697,6 +1697,50 @@ impl BotHost for MapBotHost {
         }
     }
 
+    fn guild_invite_prompt(
+        &mut self,
+        map: &mut dyn MapAccess,
+        bot: u64,
+        chat: BotChat<'_>,
+    ) -> Option<bool> {
+        use playerbot::commands::SecurityLevel;
+        if !self.bots.contains_key(&bot) {
+            return None;
+        }
+        // upstream `GuildAcceptAction`: a bot already in a guild says so and declines (the registry
+        // refuses such an invite before it is sent, so this is only a race).
+        if map.bot_guild(bot).is_some() {
+            return Some(false);
+        }
+        // The inviter needs invite-level trust, with the bot's group left out of it: upstream
+        // passes `ignoreGroup = true`, so a bot in someone else's group (the only arms that give
+        // `Guild`) still joins. Its master always may.
+        let is_master = self
+            .bots
+            .get(&bot)
+            .is_some_and(|s| s.master_guid == Some(chat.sender));
+        let trust = group_broker::trust_for(map, bot, &chat);
+        if is_master || trust.level >= SecurityLevel::Guild {
+            return Some(true);
+        }
+        // upstream: `CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, inviter, true)` tells the
+        // inviter why, then `TellError("Sorry, I don't want to join your guild :(")`. Never to a
+        // bot.
+        let sender_is_bot = self.bots.contains_key(&chat.sender)
+            || chat.sender_facts.is_some_and(|facts| facts.is_bot);
+        if group_broker::refusal_is_spoken(&chat, sender_is_bot) {
+            if let Some(line) = trust.refusal.as_deref() {
+                map.bot_whisper(bot, chat.sender, line);
+            }
+            map.bot_whisper(
+                bot,
+                chat.sender,
+                "Sorry, I don't want to join your guild :(",
+            );
+        }
+        Some(false)
+    }
+
     fn ready_check_prompt(&mut self, bot: u64, requester: u64) {
         if let Some(state) = self.bots.get(&bot) {
             state

@@ -683,7 +683,7 @@ pub(crate) fn system_chat_line(text: &str) -> (wire::ServerOpcode, Vec<u8>) {
 /// What the registry knows of a whisperer who may be on another map, for the receiving bot's trust
 /// check. upstream: the `Player*` `PlayerbotSecurity::LevelFor(from)` reads.
 #[cfg(feature = "playerbots")]
-fn bot_chat_facts(sender: &OnlinePlayer) -> crate::bot_host::ChatSenderFacts {
+pub(super) fn bot_chat_facts(sender: &OnlinePlayer) -> crate::bot_host::ChatSenderFacts {
     crate::bot_host::ChatSenderFacts {
         account_id: sender.account_id,
         alliance: sender.alliance,

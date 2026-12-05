@@ -1067,6 +1067,34 @@ pub(crate) fn note_guild_offer_on_maps(
     }
 }
 
+/// A guild invite sent to a server-side bot reaches that bot's map task: a bot has no session, so
+/// the `SMSG_GUILD_INVITE` popup is dropped for it and the invite stayed pending for good — every
+/// later invite then answered "already invited to a guild". The bot answers it (accept or decline)
+/// on its map. upstream: `WorldPacketHandlerStrategy`'s "guild invite" packet trigger →
+/// `GuildAcceptAction`.
+#[cfg(feature = "playerbots")]
+fn forward_guild_invite_to_bot(
+    online: &HashMap<ObjectGuid, OnlinePlayer>,
+    maps: &HashMap<(u32, u32), MapHandle>,
+    bot: ObjectGuid,
+    inviter: ObjectGuid,
+) {
+    let (Some(target), Some(from)) = (online.get(&bot), online.get(&inviter)) else {
+        return;
+    };
+    if !target.is_bot {
+        return;
+    }
+    if let Some(handle) = maps.get(&(target.map_id, target.instance_id)) {
+        handle.deliver_bot_guild_invite(
+            bot,
+            inviter,
+            from.is_gm(),
+            super::chat_state::bot_chat_facts(from),
+        );
+    }
+}
+
 /// The class-capability guild role facts for a member of `class` (vanilla has no server spec):
 /// tank/heal from [`lfg::class_roles`], ranged from the class (Hunter/Priest/Mage/Warlock, matching
 /// the bot AI's `is_ranged_dps_class`). `has_bot_ai` is passed through (a real player matches any
@@ -1474,6 +1502,8 @@ pub(crate) fn handle_guild_request(
             note_guild_offer_on_maps(maps, target, guild_id, false);
             let (opcode, body) = wire::server::guild::guild_invite(&inviter_name, &guild_name);
             send_raw_to(online, target, opcode, body);
+            #[cfg(feature = "playerbots")]
+            forward_guild_invite_to_bot(online, maps, target, player);
         }
         GuildRequest::Accept => {
             let Some((guild_id, _)) = registry.invite_of(player) else {
@@ -3017,6 +3047,75 @@ mod tests {
             // occupying an entry forever.
             let notes = notes_from(|_, _| {}, player);
             assert!(notes.is_empty(), "expected no note, got {notes:?}");
+        }
+
+        /// Invites `invitee` (a bot when `invitee_is_bot`) from the leader of a fresh guild, and
+        /// returns the `(bot, inviter)` pairs of every bot guild invite the maps were handed.
+        fn bot_invites_after_inviting(invitee_is_bot: bool) -> Vec<(ObjectGuid, ObjectGuid)> {
+            let leader = ObjectGuid::from_high_counter(HighGuid::Player, 8);
+            let invitee = ObjectGuid::from_high_counter(HighGuid::Player, 7);
+            let mut online = online_invitee(invitee);
+            if let Some(entry) = online.get_mut(&invitee) {
+                entry.name = "Thikinklon".to_owned();
+                entry.is_bot = invitee_is_bot;
+            }
+            let mut leader_entry = online_invitee(leader);
+            if let Some(mut entry) = leader_entry.remove(&leader) {
+                entry.name = "Lead".to_owned();
+                online.insert(leader, entry);
+            }
+            let mut registry = crate::guilds::GuildRegistry::default();
+            registry
+                .create(
+                    crate::guilds::NewMember {
+                        guid: leader,
+                        name: "Lead".to_owned(),
+                        level: 30,
+                        class: 1,
+                        race: 1,
+                        zone: 12,
+                        account_id: 8,
+                    },
+                    "Ironforge Irregulars".to_owned(),
+                    100,
+                    &MangosStrings::default(),
+                    crate::locales::DEFAULT_LOCALE,
+                )
+                .expect("create");
+            let (maps, mut rx) = one_map();
+            super::super::handle_guild_request(
+                &mut registry,
+                &online,
+                &maps,
+                leader,
+                super::super::GuildRequest::Invite {
+                    target_name: "thikinklon".to_owned(),
+                },
+                &crate::config::ServerConfig::default(),
+                &MangosStrings::default(),
+            );
+            let mut out = Vec::new();
+            while let Ok(command) = rx.try_recv() {
+                if let MapCommand::DeliverBotGuildInvite { bot, inviter, .. } = command {
+                    out.push((bot, inviter));
+                }
+            }
+            out
+        }
+
+        /// The reported bug: a bot has no session, so the invite popup went nowhere, the bot never
+        /// answered, and its invite stayed pending — the next invite said "already invited to a
+        /// guild". The invite now reaches the bot's map so the bot can answer it.
+        #[test]
+        fn a_guild_invite_to_a_bot_reaches_its_map() {
+            let leader = ObjectGuid::from_high_counter(HighGuid::Player, 8);
+            let bot = ObjectGuid::from_high_counter(HighGuid::Player, 7);
+            assert_eq!(bot_invites_after_inviting(true), vec![(bot, leader)]);
+        }
+
+        #[test]
+        fn a_guild_invite_to_a_player_stays_with_their_client() {
+            assert!(bot_invites_after_inviting(false).is_empty());
         }
 
         #[tokio::test]

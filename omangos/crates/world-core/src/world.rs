@@ -12010,6 +12010,21 @@ enum MapCommand {
     },
     /// A ready check `requester` started in a group this map's bot `bot` belongs to (the bot has no
     /// session to receive the prompt). Only sent with the `playerbots` feature.
+    /// A guild invite `inviter` sent to this map's bot `bot` (the bot has no session to receive
+    /// the popup), with what the registry knows of the inviter for the bot's trust check. The bot
+    /// answers it at once. Only sent with the `playerbots` feature. upstream: the "guild invite"
+    /// packet trigger → `GuildAcceptAction`.
+    #[cfg(feature = "playerbots")]
+    DeliverBotGuildInvite {
+        /// The bot invited.
+        bot: ObjectGuid,
+        /// Who asked.
+        inviter: ObjectGuid,
+        /// Whether the inviter holds a GM tier.
+        inviter_is_gm: bool,
+        /// The inviter's account, side, level and guild.
+        inviter_facts: crate::bot_host::ChatSenderFacts,
+    },
     #[cfg(feature = "playerbots")]
     DeliverBotReadyPrompt {
         /// The bot asked.
@@ -12752,6 +12767,23 @@ impl MapHandle {
             lang,
             text,
             sender_facts,
+        });
+    }
+
+    /// Hand a guild invite to this map's bot `bot`. See [`MapCommand::DeliverBotGuildInvite`].
+    #[cfg(feature = "playerbots")]
+    pub(crate) fn deliver_bot_guild_invite(
+        &self,
+        bot: ObjectGuid,
+        inviter: ObjectGuid,
+        inviter_is_gm: bool,
+        inviter_facts: crate::bot_host::ChatSenderFacts,
+    ) {
+        self.send(MapCommand::DeliverBotGuildInvite {
+            bot,
+            inviter,
+            inviter_is_gm,
+            inviter_facts,
         });
     }
 
@@ -27924,6 +27956,15 @@ async fn run_map(
                         &text,
                         sender_facts,
                     );
+                }
+                #[cfg(feature = "playerbots")]
+                Some(MapCommand::DeliverBotGuildInvite {
+                    bot,
+                    inviter,
+                    inviter_is_gm,
+                    inviter_facts,
+                }) => {
+                    task.deliver_bot_guild_invite_op(bot, inviter, inviter_is_gm, inviter_facts);
                 }
                 #[cfg(feature = "playerbots")]
                 Some(MapCommand::DeliverBotReadyPrompt { bot, requester }) => {
@@ -95835,6 +95876,43 @@ impl MapState {
             );
             self.bot_host = Some(host);
         }
+    }
+
+    /// The bot `bot` answers a guild invite from `inviter`: the host decides (its trust check), and
+    /// the answer goes back to the guild registry as the bot's `CMSG_GUILD_ACCEPT` or
+    /// `CMSG_GUILD_DECLINE`. Nothing is sent when the host does not own the bot. upstream:
+    /// `GuildAcceptAction::Execute`.
+    #[cfg(feature = "playerbots")]
+    fn deliver_bot_guild_invite_op(
+        &mut self,
+        bot: ObjectGuid,
+        inviter: ObjectGuid,
+        inviter_is_gm: bool,
+        inviter_facts: crate::bot_host::ChatSenderFacts,
+    ) {
+        let Some(mut host) = self.bot_host.take() else {
+            return;
+        };
+        let answer = host.guild_invite_prompt(
+            self,
+            bot.raw(),
+            crate::bot_host::BotChat {
+                sender: inviter.raw(),
+                sender_is_gm: inviter_is_gm,
+                // A refusal is whispered back to the inviter.
+                chat_type: 0x06,
+                lang: 0,
+                text: "",
+                sender_facts: Some(inviter_facts),
+            },
+        );
+        self.bot_host = Some(host);
+        let request = match answer {
+            Some(true) => GuildRequest::Accept,
+            Some(false) => GuildRequest::Decline,
+            None => return,
+        };
+        self.sim.script_services.world.guild(bot, request);
     }
 
     /// Queues a gated revive of `player` by `method`, to run on the next pass of this map's command

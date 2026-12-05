@@ -2576,6 +2576,20 @@ pub trait BotHost: Send {
     /// routes it here since the bot has no session). The bot coordinator paces pulls on it.
     fn ready_check_answer(&mut self, _leader: u64, _member: u64, _ready: bool) {}
 
+    /// `chat.sender` invited the owned bot `bot` into their guild (the server routes the invite
+    /// here since the bot has no session; `chat` carries no text, only who asked). Returns whether
+    /// the bot accepts, or `None` when `bot` is not owned, in which case the invite is left alone.
+    /// `map` is bound to read the bot's own state for the trust check. upstream:
+    /// `GuildAcceptAction::Execute`.
+    fn guild_invite_prompt(
+        &mut self,
+        _map: &mut dyn MapAccess,
+        _bot: u64,
+        _chat: BotChat<'_>,
+    ) -> Option<bool> {
+        None
+    }
+
     /// `requester` started a ready check in a group the owned bot `bot` belongs to (the server
     /// routes the prompt here since the bot has no session); the bot answers it on its next tick.
     fn ready_check_prompt(&mut self, _bot: u64, _requester: u64) {}
