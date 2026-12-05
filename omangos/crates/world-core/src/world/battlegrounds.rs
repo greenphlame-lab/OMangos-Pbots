@@ -5570,6 +5570,14 @@ fn handle_battleground_port(
     let Some(idx) = pending.iter().position(|m| {
         m.bg_type == bg_type && (m.alliance.contains(&player) || m.horde.contains(&player))
     }) else {
+        // Not invited yet: a decline is "Leave Queue" (the minimap battlefield menu sends it for a
+        // queued slot too). upstream: `HandleBattleFieldPortOpcode`'s `case 0: // leave queue`,
+        // which runs for any queued player — only `action == 1` needs the invitation.
+        if !accept && let Some(queue_slot) = bg_queue.queue_slot(player, bg_type) {
+            bg_queue.remove_player_from(player, bg_type);
+            let (opcode, body) = wire::server::bg::battlefield_status_cleared(queue_slot);
+            send_raw_to(online, player, opcode, body);
+        }
         return;
     };
     // The battleground the invitation named must still be taking players. It stops being so at
@@ -6240,6 +6248,63 @@ mod tests {
             !in_range
                 .iter()
                 .any(|(opcode, _)| *opcode == SMSG_NOTIFICATION)
+        );
+    }
+
+    /// The minimap battlefield menu's "Leave Queue" on a slot that is only queued (no invitation
+    /// yet) is a `CMSG_BATTLEFIELD_PORT` decline: it drops the player from that queue and clears the
+    /// client's slot.
+    ///
+    /// upstream: classic/src/game/BattleGround/BattleGroundHandler.cpp
+    /// `WorldSession::HandleBattleFieldPortOpcode` (`case 0: // leave queue`)
+    #[tokio::test]
+    async fn declining_a_port_while_only_queued_leaves_the_queue() {
+        let player = ObjectGuid::from_high_counter(shared::HighGuid::Player, 1);
+        let wsg = bg::BattlegroundType::WarsongGulch;
+        let mut queue = bg::BgQueue::new();
+        let slot = queue
+            .add_player(
+                wsg,
+                10,
+                bg::BgQueuedPlayer {
+                    guid: player,
+                    alliance: true,
+                    level: 30,
+                    group: None,
+                    client_instance_id: 0,
+                    joined_at: std::time::Instant::now(),
+                },
+            )
+            .expect("queued");
+        let (session, mut rx) = crate::session_channel::session_channel(0, "client");
+        let mut entry = online_entry(false, 0, 0);
+        entry.session = session;
+        let online = HashMap::from([(player, entry)]);
+        super::handle_battleground_request(
+            &mut queue,
+            &mut Vec::new(),
+            &wsg_template(),
+            &online,
+            &HashMap::new(),
+            &HashMap::new(),
+            &HashMap::new(),
+            &crate::groups::GroupRegistry::default(),
+            player,
+            bg::BgRequest::Port {
+                bg_type: wsg,
+                accept: false,
+            },
+        )
+        .await;
+        assert_eq!(queue.queue_slot(player, wsg), None, "left the queue");
+        let mut sent = Vec::new();
+        while let Ok(crate::world::Outgoing::Packet { opcode, body }) = rx.try_recv() {
+            sent.push((opcode, body));
+        }
+        assert_eq!(
+            sent,
+            vec![wire::server::bg::battlefield_status_cleared(slot)],
+            "the client's slot is cleared"
         );
     }
 
