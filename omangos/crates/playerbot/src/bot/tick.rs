@@ -1818,11 +1818,14 @@ const RESCUE_RANGE: f32 = 5_000.0;
 const RESCUE_MIN_YARDS: f32 = crate::bot::recovery::AVOID_RADIUS;
 
 /// Silvermoon's death-loop rescue: a free bot of level 6 or more that died five times within the
-/// hour is moved, alive and out of combat, to an area fitted four levels below its own, and its
+/// hour is moved, as soon as it is alive (in combat or not), to an area fitted four levels below its own, and its
 /// death count starts over. Walking out was not enough: Brohvynlu (level 25, Arathi Highlands) was
 /// resurrected by the spirit healer beside the Highland Striders that killed him, ran back into
 /// them, and died 52 times in 20 minutes with his hearthstone on cooldown. Not for a bot with a
-/// human master, in a group, a battleground or an instance.
+/// human master, in a group, a battleground or an instance. It does not wait for the bot to leave
+/// combat: a looping bot is attacked again the moment it revives beside its killers, so it was
+/// almost never out of combat while alive (Wobblyhammer died 374 times in the Wetlands in four
+/// hours and was never rescued); the teleport is what ends that fight.
 /// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` (the death-loop rescue:
 /// `SilvermoonRecentDeaths(bot, HOUR) >= 5` → `SilvermoonClearDeaths`, `SilvermoonMarkStruggling`,
 /// `SilvermoonHubTeleport` or `RandomTeleportForLevel`)
@@ -1830,7 +1833,6 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
     if bot.recovery.deaths_last_hour() < crate::bot::recovery::DEATH_LOOP_DEATHS
         || bot.self_level() < 6
         || !bot.self_is_alive()
-        || bot.self_in_combat()
         || bot.self_on_taxi()
         || bot.group_size() > 1
         || bot.interface.factory_has_real_player_master()

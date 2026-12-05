@@ -4177,6 +4177,9 @@ impl crate::bot_host::MapAccess for MapState {
                         nav.ensure_loaded(ex, ey);
                         nav.height_at(ex, ey, ez)
                     })
+                    // A floor far from the landing's own height is another level (the ground under
+                    // a mesa-top landing), not this one.
+                    .filter(|gz| (gz - ez).abs() <= 8.0)
                     .unwrap_or(ez);
                 self.teleport_player(
                     bot,

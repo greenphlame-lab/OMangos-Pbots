@@ -93,17 +93,20 @@ const CITY_ELEVATOR_SHAFTS: &[CityElevatorShaft] = &[
         high_landing: (-1275.0, 179.0, 130.5),
     },
     // Thunder Bluff South Lift (map 1): two alternating Mesa Elevators sharing top/bottom landings.
+    // The top landing is a mesa spot a creature spawn stands on (z 140.5): the old (-1052, -34) sat
+    // over the drop beside the shaft, so a rider stepped off at the top onto the ground far below
+    // and rode up again forever.
     CityElevatorShaft {
         map_id: 1,
         entry: 47_296,
         low_landing: (-1016.0, -39.0, 69.0),
-        high_landing: (-1052.0, -34.0, 140.5),
+        high_landing: (-1069.2, -17.5, 140.5),
     },
     CityElevatorShaft {
         map_id: 1,
         entry: 47_297,
         low_landing: (-1016.0, -39.0, 69.0),
-        high_landing: (-1052.0, -34.0, 140.5),
+        high_landing: (-1069.2, -17.5, 140.5),
     },
 ];
 

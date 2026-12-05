@@ -28,10 +28,15 @@ fn dest(x: f32) -> BotTravelDest {
 }
 
 fn bot(level: u8) -> BotState<MockWorld> {
+    bot_in(level, false)
+}
+
+fn bot_in(level: u8, in_combat: bool) -> BotState<MockWorld> {
     let world = MockWorldBuilder::default()
         .self_snap(MockUnit {
             is_alive: true,
             level,
+            in_combat,
             ..MockUnit::default()
         })
         .build();
@@ -86,6 +91,19 @@ fn five_deaths_in_an_hour_move_the_bot_away_to_an_easier_area() {
 }
 
 /// A bot playing with its human, in a battleground or an instance, or too young, is never moved.
+/// Wobblyhammer died 374 times in the Wetlands in four hours and was never rescued: each time it
+/// revived, the mobs that killed it attacked again at once, so it was never alive and out of
+/// combat. A looping bot is moved while it fights.
+#[test]
+fn a_looping_bot_is_rescued_even_in_combat() {
+    let mut bot = bot_in(27, true);
+    for t in 0..5 {
+        bot.recovery.note_death(t * 1_000);
+    }
+    death_loop_rescue(&mut bot);
+    assert_eq!(teleports(&bot), vec![(2_000.0, 0.0)]);
+}
+
 #[test]
 fn no_rescue_for_a_young_bot_or_one_in_an_instance() {
     let mut young = bot(5);
