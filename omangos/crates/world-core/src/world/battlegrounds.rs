@@ -4037,6 +4037,22 @@ impl BgState {
         }
     }
 
+    /// Whether a bot of `team` can do anything at objective `banner`: an Arathi Basin node its own
+    /// team already assaults or holds has nothing to take (only the other side can use that
+    /// banner), so a bot wandering to the nearest objective skips it. Every other objective is open.
+    pub(super) fn banner_contestable_by(&self, banner: ObjectGuid, team: bg_wsg::Team) -> bool {
+        match &self.mode {
+            BgMode::Ab(ab) => ab.banner_node.get(&banner).is_none_or(|&node| {
+                !matches!(
+                    ab.game.node_status(node),
+                    bg_ab::NodeStatus::Contested(holder) | bg_ab::NodeStatus::Occupied(holder)
+                        if holder == team
+                )
+            }),
+            BgMode::Av(_) | BgMode::Wsg(_) => true,
+        }
+    }
+
     /// The Alterac Valley end-game objective for a bot; `None` off an AV match. upstream:
     /// `SelectAvObjective`.
     pub(super) fn av_endgame_target(
@@ -4045,6 +4061,9 @@ impl BgState {
         bot: ObjectGuid,
         role: u8,
     ) -> Option<(f32, f32, f32)> {
+        if !self.shared.in_progress() {
+            return None;
+        }
         match &self.mode {
             BgMode::Av(av) => av.endgame_target(world, bot, role),
             _ => None,

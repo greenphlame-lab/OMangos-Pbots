@@ -1501,6 +1501,11 @@ impl MapData {
     pub(crate) fn bot_in_battleground(&self) -> bool {
         bg::BattlegroundType::from_map_id(self.map_id).is_some()
     }
+    /// Whether this map is a battleground whose match is being fought (past the start-delay
+    /// warmup, not yet decided). upstream: `BattleGround::GetStatus() == STATUS_IN_PROGRESS`.
+    fn bg_in_progress(&self) -> bool {
+        matches!(&self.kind, MapKind::Battleground(bg) if bg.shared.in_progress())
+    }
     pub(crate) fn bot_nearest_bg_objective(
         &self,
         guid: u64,
@@ -1514,8 +1519,18 @@ impl MapData {
         // flags near the bot (its small map keeps them in view). Capturing one the team already holds
         // is a no-op in the use-intercept, so "go to the nearest objective" naturally assaults the
         // contestable ones.
+        // Nothing is contestable before the gates open: the start-delay warmup keeps a bot in its
+        // start room (a bot's server-side path ignores the closed door objects).
+        // upstream: `BGTactics` waits for `STATUS_IN_PROGRESS` before choosing an objective.
+        if !self.bg_in_progress() {
+            return None;
+        }
+        let team = self.player_team(ObjectGuid::from_raw(guid));
         let mut candidates: Vec<ObjectGuid> = if let MapKind::Battleground(bg) = &self.kind {
             bg.bot_objective_banners()
+                .into_iter()
+                .filter(|&banner| team.is_some_and(|team| bg.banner_contestable_by(banner, team)))
+                .collect()
         } else {
             Vec::new()
         };
@@ -1545,7 +1560,9 @@ impl MapData {
         // The battleground picks which nodes are worth heading to for this role (as their banner
         // gameobjects); we resolve each banner's live map position here. upstream: the AB / AV arms of
         // `selectObjective`.
-        let nodes = if let MapKind::Battleground(bg) = &self.kind {
+        let nodes = if let MapKind::Battleground(bg) = &self.kind
+            && bg.shared.in_progress()
+        {
             bg.valid_nodes(my_team, defender)
         } else {
             Vec::new()
@@ -1568,6 +1585,9 @@ impl MapData {
         let MapKind::Battleground(bg) = &self.kind else {
             return None;
         };
+        if !bg.shared.in_progress() {
+            return None;
+        }
         let target = bg.wsg_flag_carrier_target(my_team, bot, supporter)?;
         self.map.get(target).map(|entity| {
             let pos = entity.position();

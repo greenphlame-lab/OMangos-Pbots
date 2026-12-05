@@ -430,6 +430,17 @@ impl ArathiBasin {
         if self.winner.is_some() {
             return Vec::new();
         }
+        // A node the clicker's own team is already assaulting or holding has nothing to take: the
+        // banner there belongs to their faction and only the other side can use it (a client never
+        // offers it). Without this a bot "capturing" its team's contested node restarted the
+        // 1-minute timer, so the node never fell. upstream: the banner gameobjects' faction gate in
+        // `GameObject::Use`, ahead of `BattleGroundAB::HandlePlayerClickedOnFlag`.
+        if matches!(
+            self.node(node).status,
+            NodeStatus::Contested(holder) | NodeStatus::Occupied(holder) if holder == team
+        ) {
+            return Vec::new();
+        }
         let mut events = Vec::new();
 
         match self.node(node).status {
@@ -667,6 +678,32 @@ mod tests {
             node: Node::Stables,
             status: NodeStatus::Contested(Team::Alliance),
         }));
+    }
+
+    #[test]
+    fn a_team_cannot_reassault_a_node_it_already_contests_or_holds() {
+        // Arrange: alliance claims the stables and 40 s of the minute run down.
+        let mut ab = ArathiBasin::new();
+        ab.click_banner(player(1), Team::Alliance, Node::Stables);
+        ab.update(40_000);
+
+        // Act: a second alliance player clicks the same banner.
+        let events = ab.click_banner(player(2), Team::Alliance, Node::Stables);
+
+        // Assert: nothing happens, and the original timer still captures 20 s later.
+        assert!(events.is_empty());
+        ab.update(20_000);
+        assert_eq!(
+            ab.node_status(Node::Stables),
+            NodeStatus::Occupied(Team::Alliance)
+        );
+
+        // Holding it, a click is a no-op too.
+        assert!(
+            ab.click_banner(player(3), Team::Alliance, Node::Stables)
+                .is_empty()
+        );
+        assert_eq!(ab.bases_occupied(Team::Alliance), 1);
     }
 
     #[test]

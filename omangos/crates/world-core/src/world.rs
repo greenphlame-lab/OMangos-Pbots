@@ -96635,6 +96635,14 @@ impl MapState {
             let (opcode, body) =
                 crate::session::init_world_states_packet(self.sim.map_id, zone, &states);
             self.send_raw(player_guid, opcode, body);
+            // The INIT replaces every world state the client holds, so a battleground's scoreboard
+            // (sent when the player was added, before their first zone update) goes out again
+            // behind it — otherwise Arathi Basin reads "0/0" with no node icons until each one
+            // changes. upstream: `SendInitWorldStates` → `BattleGround::FillInitialWorldStates`,
+            // which carries the scoreboard inside the INIT itself.
+            if let MapKind::Battleground(bg) = &self.sim.kind {
+                bg.send_scoreboard_to(self, player_guid);
+            }
         }
         // Outdoor-pvp zone transitions: apply/remove the controlling-team buff and send the
         // objective's world states. upstream: OutdoorPvPMgr::HandlePlayerEnter/LeaveZone.
