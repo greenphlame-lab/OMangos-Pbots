@@ -26204,6 +26204,21 @@ async fn run_map(
     // and LRU-evicts on its own; this sweep is the player-tracking half — it drops tiles that are
     // both idle and far from every logged-in human. Cheap (a `retain` over ≤ a hundred keys).
     let mut nav_sweep_interval = time::interval(Duration::from_secs(5));
+    // A late timer waits a full period from when it finally fires instead of bursting to catch up.
+    // `select!` picks at random among the ready branches and the command arm takes one command per
+    // pick, so when an overloaded map's bot tick and world tick overrun their periods, the default
+    // burst keeps every timer permanently ready and the commands get a sliver of the picks. Map 1
+    // ran like that for hours (bot tick p50 150 ms on a 200 ms period): its bus backed up to
+    // millions of commands, and a login's `Enter`, queued behind them all, never ran. With `Delay`
+    // a saturated map ticks a little less often, and the commands still drain between ticks.
+    for interval in [
+        &mut tick,
+        &mut bot_interval,
+        &mut move_interval,
+        &mut nav_sweep_interval,
+    ] {
+        interval.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
+    }
     // Always-on latency histograms for this map's two synchronous hot loops; owned here (single
     // owner, no shared state) and logged every 30 s. See `tick_metrics`.
     let mut tick_metrics =
@@ -30314,6 +30329,24 @@ impl MapState {
             y,
             z,
         )
+    }
+
+    /// The zone a character save records for someone standing at `position`: the zone of the
+    /// terrain under them, which is what the character screen shows under the name. The live
+    /// `position.zone` only follows the client's `CMSG_ZONEUPDATE`, and a teleport or a
+    /// server-side bot (which has no client) leaves it at 0, so saving that left characters with a
+    /// blank location at character select. `None` when the position is on another map or the
+    /// terrain names no area there; the caller then keeps the zone it has.
+    ///
+    /// upstream: classic/src/game/Entities/Player.cpp [`Player::SaveToDB`] (`GetZoneId()`, read
+    /// off the terrain at the position)
+    fn saved_zone_at(&mut self, position: &Position) -> Option<u32> {
+        if position.map != self.sim.map_id {
+            return None;
+        }
+        let area = self.area_at(position.x, position.y, position.z)?;
+        let zone = self.sim.dbc.area_zone(area);
+        (zone != 0).then_some(zone)
     }
 
     /// The liquid at `(x, y, z)`: the WMO volumes the nav tiles carry first, the flat `.map` liquid
@@ -76954,7 +76987,10 @@ impl MapState {
             self.send_raw(observer, opcode, dismounted.clone());
         }
         if let Some(Entity::Player(player)) = self.sim.map.get(player_guid) {
-            let snapshot = player.clone();
+            let mut snapshot = player.clone();
+            if let Some(zone) = self.saved_zone_at(&snapshot.position) {
+                snapshot.position.zone = zone;
+            }
             let pool = self.sim.pool.clone();
             crate::persist::submit(u64::from(player_guid.counter()), async move {
                 if let Err(err) = entities::save_position(&pool, &snapshot).await {
@@ -117926,7 +117962,10 @@ impl MapState {
             ))
         .then(|| self.character_stats(guid))
         .flatten();
-        let snapshot = player.clone();
+        let mut snapshot = player.clone();
+        if let Some(zone) = self.saved_zone_at(&snapshot.position) {
+            snapshot.position.zone = zone;
+        }
         let pool = self.sim.pool.clone();
         crate::persist::submit(u64::from(counter), async move {
             if let Some(stats) = stats
@@ -118218,6 +118257,9 @@ impl MapState {
                 entities::save_taxi_path(&self.sim.pool, guid.counter(), &player.taxi_path).await
             {
                 tracing::error!(?guid, ?err, "could not persist taxi path on leave");
+            }
+            if let Some(zone) = self.saved_zone_at(&player.position) {
+                player.position.zone = zone;
             }
             if let Err(err) = entities::save_position(&self.sim.pool, &player).await {
                 tracing::error!(?guid, ?err, "could not persist position on leave");
