@@ -1700,6 +1700,40 @@ impl MapData {
         }
         total
     }
+    pub(crate) fn bot_repair_bill(&self, guid: u64) -> u32 {
+        let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
+            return 0;
+        };
+        let mut total = 0u32;
+        for item in &player.items {
+            if item.max_durability == 0 || item.durability >= item.max_durability {
+                continue;
+            }
+            // What "Repair All" covers: the equipment, the bags and the backpack (built-in slots),
+            // then each equipped bag's contents. Not the bank. Same walk as `repair_items`.
+            let covered = (item.bag == BUILTIN_BAG && item.slot < crate::inventory::BACKPACK_END)
+                || (crate::inventory::FIRST_BAG_SLOT..=crate::inventory::LAST_BAG_SLOT)
+                    .contains(&item.bag);
+            if !covered {
+                continue;
+            }
+            let Some(info) = self.loot_state.store.item_info(item.entry) else {
+                continue;
+            };
+            // No reputation discount here: the bill is an upper bound, so a bot that clears it can
+            // always pay at whichever repairer it reaches.
+            if let Some(cost) = self.dbc.repair_cost(
+                item.max_durability - item.durability,
+                info.item_level,
+                item.item_class,
+                item.item_subclass,
+                info.quality,
+            ) {
+                total = total.saturating_add(cost);
+            }
+        }
+        total
+    }
     pub(crate) fn bot_sell_multiplier_read(&self, guid: u64) -> u32 {
         // The same stored value bot_sell_multiplier rolls; 100 (1.0x) until one exists. Remembered
         // until it expires (or re-checked a minute later when none is stored), so the item-usage

@@ -862,6 +862,8 @@ pub struct MockState {
     pub behind_target: bool,
     /// `bot_lowest_item_durability_pct` (default `None`: 100, the trait default — nothing worn).
     pub lowest_item_durability_pct: Option<u8>,
+    /// `bot_repair_bill` (default 0, the trait default — nothing to pay).
+    pub repair_bill: u32,
     /// `travel_route_exists` result for every map (default `true`, the trait default).
     pub travel_route_exists: bool,
     /// Active listings returned by `ah_house_listings` (filtered by `max_price`).
@@ -1039,6 +1041,7 @@ impl Default for MockState {
             crowd_controlled: HashSet::new(),
             behind_target: false,
             lowest_item_durability_pct: None,
+            repair_bill: 0,
             travel_route_exists: true,
             ah_house_listings: Vec::new(),
             auction_buy_result: true,
@@ -2444,6 +2447,9 @@ impl World for MockWorld {
     }
     fn bot_lowest_item_durability_pct(&self) -> u8 {
         self.0.lowest_item_durability_pct.unwrap_or(100)
+    }
+    fn bot_repair_bill(&self) -> u32 {
+        self.0.repair_bill
     }
     fn bot_bag_space_pct(&self) -> u8 {
         self.0.world_snap.bag_space_pct

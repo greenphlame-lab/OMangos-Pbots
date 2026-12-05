@@ -920,6 +920,35 @@ mod tests {
         );
     }
 
+    /// Chino (Dec 5): level 17, 19 copper, three pieces at 0 durability. Some money is not enough —
+    /// the repairer mends nothing it can't be paid for — so no repair trip until the bot can pay the
+    /// whole bill, and the broken-gear recovery keeps it earning instead.
+    #[test]
+    fn a_bot_that_cannot_pay_the_whole_bill_keeps_earning() {
+        use crate::bot::policy::{can_pay_repair_bill, can_repair};
+        let now = 10_000_000;
+        let mut bot = bot(17, Purpose::QuestHub, 0, now);
+        bot.interface.with_state(|s| {
+            s.lowest_item_durability_pct = Some(0);
+            s.money = 19;
+            s.repair_bill = 412;
+        });
+        assert!(!can_pay_repair_bill(&bot.interface));
+        assert!(!can_repair(&bot.interface, &bot.blackboard, now));
+        assert_eq!(
+            next_purpose(&bot, now),
+            Purpose::QuestHub,
+            "19 copper against a 4 silver bill: no trip"
+        );
+
+        bot.interface.with_state(|s| s.money = 412);
+        assert!(
+            can_repair(&bot.interface, &bot.blackboard, now),
+            "earned it"
+        );
+        assert_eq!(next_purpose(&bot, now), Purpose::Town);
+    }
+
     #[test]
     fn no_quest_spot_in_range_turns_questing_into_travel() {
         let now = 100_000;

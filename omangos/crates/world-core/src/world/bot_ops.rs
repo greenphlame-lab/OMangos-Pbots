@@ -2611,6 +2611,9 @@ impl crate::bot_host::MapAccess for MapState {
     fn bot_max_repair_cost(&self, guid: u64) -> u32 {
         self.sim.bot_max_repair_cost(guid)
     }
+    fn bot_repair_bill(&self, guid: u64) -> u32 {
+        self.sim.bot_repair_bill(guid)
+    }
 
     /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
     fn bot_sell_multiplier_read(&self, guid: u64) -> u32 {

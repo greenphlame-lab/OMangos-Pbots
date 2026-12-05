@@ -361,7 +361,7 @@ pub(crate) fn can_repair<W: World + ?Sized>(
 ) -> bool {
     use crate::engine::blackboard::Key;
     let money = world.bot_get_money();
-    if money == 0 {
+    if !can_pay_repair_bill(world) {
         return false;
     }
     // No repairer it can use in reach (the travel chooser's finding, `Key::ServiceFutileUntilMs`):
@@ -381,6 +381,18 @@ pub(crate) fn can_repair<W: World + ?Sized>(
                 .unwrap_or(0)
                 .saturating_add(REPAIR_VISIT_MONEY_GAIN);
     !cooling
+}
+
+/// Whether the bot's money covers what "Repair All" would cost it right now. Some copper is not
+/// enough: the repairer mends only what the bot can pay for item by item, so 19 copper against
+/// three broken pieces mends nothing, and every trip after the cooldown was another walk for nothing
+/// (Chino, Dec 5: level 17, 19 copper, belt, boots and gloves at 0, sent back to the repairer every
+/// half hour). Until it can pay, the bot keeps grinding, looting and selling, and with a piece at 0
+/// the broken-gear recovery points it at easier mobs (`tick::recovery_tick`). A host that can't
+/// price the bill (0) falls back to "has any money".
+pub(crate) fn can_pay_repair_bill<W: World + ?Sized>(world: &W) -> bool {
+    let money = world.bot_get_money();
+    money > 0 && money >= world.bot_repair_bill()
 }
 
 /// Whether `handle` was recently abandoned as a stalled/unreachable target and is still inside its

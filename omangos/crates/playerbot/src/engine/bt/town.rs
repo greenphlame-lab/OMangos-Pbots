@@ -106,8 +106,10 @@ pub(crate) fn tick_repair<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
     // A repairer within 60 yards is worth the walk. upstream: greenbots
     // `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonRepairNearby]` (the 60-yard search)
     // Nothing to pay with, nothing to walk over for. upstream: `[SilvermoonRepairNearby]`
-    // (`!bot->GetMoney()`)
-    if ctx.interface.bot_get_money() == 0 {
+    // (`!bot->GetMoney()`). Silvermoon goes further: a bot that can't pay the whole bill doesn't
+    // walk over either, or a broke bot with broken gear spends its last copper on nothing
+    // (`policy::can_pay_repair_bill`).
+    if !crate::bot::policy::can_pay_repair_bill(&*ctx.interface) {
         return BtResult::Failure;
     }
     let npcs = ctx.interface.get_nearby_npcs(60.0, NPC_FLAG_REPAIR);

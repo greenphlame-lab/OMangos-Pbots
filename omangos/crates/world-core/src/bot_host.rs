@@ -967,6 +967,11 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// `MaxGearRepairCostValue::Calculate`.
     fn bot_max_repair_cost(&self, guid: u64) -> u32;
 
+    /// What "Repair All" would cost the bot right now: the repair of every damaged item it covers
+    /// (equipment, bags, backpack and bag contents), before any reputation discount. 0 when nothing
+    /// is damaged.
+    fn bot_repair_bill(&self, guid: u64) -> u32;
+
     /// Whether casting craft spell `spell_id` would still raise the bot's skill (the recipe is below
     /// grey and the skill is not maxed). upstream: `ShouldCraftSpellValue::SpellGivesSkillUp`.
     fn bot_spell_gives_skill_up(&self, guid: u64, spell_id: u32) -> bool;
