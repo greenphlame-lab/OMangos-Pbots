@@ -79,6 +79,9 @@ services:
       WORLD_PLUGINS__DIR: /data/plugins
       # Silvermoon is a PvP realm (S, Dec 5): contested and enemy zones flag everyone.
       WORLD_SERVER__GAME_TYPE: "1"
+      # Server time is US Central (S, Dec 5). A POSIX rule, not "America/Chicago": the image is
+      # FROM scratch with no zoneinfo, and jiff parses a POSIX TZ string without one.
+      TZ: "CST6CDT,M3.2.0,M11.1.0"
       WORLD_PLAYERBOTS__ENABLED: "true"
       # bot ramp (S, Nov 30): fixed target for load testing - raise in steps (200, 400, 800)
       WORLD_PLAYERBOTS__RANDOM_BOTS__MIN_RANDOM_BOTS: "800"
