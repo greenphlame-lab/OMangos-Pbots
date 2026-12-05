@@ -12605,7 +12605,16 @@ async fn eating_buzzard_wings_from_the_bags_makes_the_eater_well_fed() {
                 );
             }
         })
-        .with_spells([food, well_fed]);
+        .with_spells([food.clone(), well_fed.clone()]);
+    // The live `spell_group` rows: Food (1) and Well Fed (3), both rule 1 (unique).
+    let unique = |id: u32| spells::SpellGroupData {
+        mask: 1_u64 << (id - 1),
+        rule: spells::SpellGroupRule::Unique,
+    };
+    fixture.map().sim.spell_store = std::sync::Arc::new(
+        spells::SpellStore::from_templates([food, well_fed])
+            .with_spell_groups([(FOOD, unique(1)), (WELL_FED, unique(3))]),
+    );
     let eater = mage(&mut fixture, &[]);
     let mut wings = stack(1, FOOD_ITEM, 23, 5);
     wings.spell_charges = -1;

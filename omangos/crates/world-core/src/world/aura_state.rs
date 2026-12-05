@@ -2659,6 +2659,27 @@ pub(crate) fn process_auras(world: &mut MapState, now: Instant) {
                     dest,
                     source,
                 );
+                // Diagnostic for a human player's periodic trigger (food → Well Fed): whether the
+                // triggered spell's aura is on its target after the cast.
+                if matches!(world.sim.map.get(holder), Some(Entity::Player(p)) if !p.is_bot) {
+                    let landed = world
+                        .sim
+                        .aura
+                        .book
+                        .of(trigger_target)
+                        .iter()
+                        .any(|aura| aura.spell == trigger);
+                    tracing::info!(
+                        target: "aura_trigger",
+                        ?holder,
+                        spell = spell_id,
+                        trigger,
+                        ?trigger_caster,
+                        ?trigger_target,
+                        landed,
+                        "periodic trigger cast"
+                    );
+                }
                 if let Some(previous) = previous_trigger {
                     world
                         .sim
