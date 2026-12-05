@@ -25,6 +25,7 @@
 //! (log bots in, they self-randomise via the in-map factory, re-roll/refresh/
 //! log out over time) runs fully without them. Wiring those sources is a G-tail.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Instant;
@@ -189,7 +190,15 @@ pub struct NativeRandomMgrWorld {
     db_delay_ms: AtomicU32,
     /// The AHbot's persistent market memory (history / price / category tables).
     ahbot_store: crate::ahbot_store::NativeAhbotStore,
+    /// The last [`owned_bot_guids`](RandomMgrWorld::owned_bot_guids) answer and when it was read.
+    /// A manager pass reads the roster once and then asks [`has_player_bot`] for each bot on it;
+    /// answering those from this snapshot keeps the pass from re-reading the whole roster (a world
+    /// round-trip plus a database query) once per bot.
+    owned_snapshot: parking_lot::Mutex<Option<(Instant, HashSet<u32>)>>,
 }
+
+/// How long an [`NativeRandomMgrWorld::owned_snapshot`] answers [`RandomMgrWorld::has_player_bot`].
+const OWNED_SNAPSHOT_TTL: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl NativeRandomMgrWorld {
     /// Build the manager world over the event store, the world registry handle, the DB pool, a
@@ -224,6 +233,7 @@ impl NativeRandomMgrWorld {
             tele_cache_built: AtomicBool::new(false),
             shutdown,
             db_delay_ms: AtomicU32::new(0),
+            owned_snapshot: parking_lot::Mutex::new(None),
         }
     }
 
@@ -554,6 +564,7 @@ impl RandomMgrWorld for NativeRandomMgrWorld {
         // its level and gear. upstream: `RandomPlayerbotMgr::IsRandomBot` (the random-account test).
         let online = crate::rt_bridge::block_anywhere(&self.rt, self.world.online_bot_guids());
         if online.is_empty() {
+            *self.owned_snapshot.lock() = Some((Instant::now(), HashSet::new()));
             return online;
         }
         let ids: Vec<i32> = online
@@ -571,7 +582,7 @@ impl RandomMgrWorld for NativeRandomMgrWorld {
                 .fetch_all(&self.pool)
                 .await
             });
-        match pooled {
+        let owned: Vec<u32> = match pooled {
             Ok(rows) => rows
                 .into_iter()
                 .filter_map(|guid| u32::try_from(guid).ok())
@@ -581,7 +592,9 @@ impl RandomMgrWorld for NativeRandomMgrWorld {
                 tracing::error!(?err, "reading which online bots are random bots");
                 Vec::new()
             }
-        }
+        };
+        *self.owned_snapshot.lock() = Some((Instant::now(), owned.iter().copied().collect()));
+        owned
     }
 
     fn bot_level(&self, guid: u32) -> Option<u32> {
@@ -662,6 +675,11 @@ impl RandomMgrWorld for NativeRandomMgrWorld {
     }
 
     fn has_player_bot(&self, guid: u32) -> bool {
+        if let Some((at, owned)) = self.owned_snapshot.lock().as_ref()
+            && at.elapsed() <= OWNED_SNAPSHOT_TTL
+        {
+            return owned.contains(&guid);
+        }
         self.owned_bot_guids().contains(&guid)
     }
 

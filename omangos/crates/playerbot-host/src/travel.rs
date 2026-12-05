@@ -249,6 +249,207 @@ pub struct TravelIndex {
     by_map: HashMap<u32, Vec<TravelEntry>>,
     /// Lowercased zone name → a ground position in that zone `(map, x, y, z)`.
     explore: HashMap<String, (u32, f32, f32, f32)>,
+    /// Per-map spatial grids over `by_map`, built on the first query (the entries never change
+    /// after the index is built).
+    grids: std::sync::OnceLock<HashMap<u32, MapGrid>>,
+}
+
+/// Edge (yards) of a [`MapGrid`] cell.
+const GRID_CELL: f32 = 256.0;
+
+/// Positions are clamped to this many yards from the origin before they are bucketed, so a stray
+/// coordinate cannot blow a grid up. Every continent lies inside ±17,067 yards. Clamping is
+/// 1-Lipschitz, so a distance measured between clamped points never exceeds the real one and the
+/// nearest-first search's lower bounds stay valid.
+const GRID_LIMIT: f32 = 20_480.0;
+
+/// The grid cell a position falls in (after [`GRID_LIMIT`] clamping).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a clamped coordinate over the cell edge is within ±80, far inside an i32"
+)]
+fn grid_cell(x: f32, y: f32) -> (i32, i32) {
+    let axis = |v: f32| (v.clamp(-GRID_LIMIT, GRID_LIMIT) / GRID_CELL).floor() as i32;
+    (axis(x), axis(y))
+}
+
+/// One cell of a [`MapGrid`]: the map's entries that fall in it (ascending list indices) and the
+/// union of their purposes, so a query skips a cell that holds nothing it asks for.
+#[derive(Debug, Default, Clone)]
+struct GridCell {
+    purposes: u32,
+    entries: Vec<u32>,
+}
+
+/// A uniform grid over one map's destinations. Queries used to scan all ~600,000 destinations
+/// (every map, for the cross-map fallback) for each pick; the grid lets them visit only the cells
+/// near the bot and only the cells holding the purposes asked for.
+#[derive(Debug, Default)]
+struct MapGrid {
+    /// Cell coordinates of the bottom-left cell.
+    min: (i32, i32),
+    /// Cell coordinates of the top-right cell.
+    max: (i32, i32),
+    /// Row-major cells, `(max.0 - min.0 + 1)` wide.
+    cells: Vec<GridCell>,
+}
+
+impl MapGrid {
+    fn build(entries: &[TravelEntry]) -> Self {
+        let mut min = (i32::MAX, i32::MAX);
+        let mut max = (i32::MIN, i32::MIN);
+        for entry in entries {
+            let (cx, cy) = grid_cell(entry.x, entry.y);
+            min = (min.0.min(cx), min.1.min(cy));
+            max = (max.0.max(cx), max.1.max(cy));
+        }
+        if entries.is_empty() {
+            return Self::default();
+        }
+        let width = usize::try_from(max.0 - min.0 + 1).unwrap_or(0);
+        let height = usize::try_from(max.1 - min.1 + 1).unwrap_or(0);
+        let mut grid = Self {
+            min,
+            max,
+            cells: vec![GridCell::default(); width * height],
+        };
+        for (index, entry) in entries.iter().enumerate() {
+            let (cx, cy) = grid_cell(entry.x, entry.y);
+            if let (Some(slot), Ok(index)) = (grid.slot(cx, cy), u32::try_from(index))
+                && let Some(cell) = grid.cells.get_mut(slot)
+            {
+                cell.purposes |= entry.purpose;
+                cell.entries.push(index);
+            }
+        }
+        grid
+    }
+
+    /// The `cells` slot of cell `(cx, cy)`, or `None` outside the grid.
+    fn slot(&self, cx: i32, cy: i32) -> Option<usize> {
+        if self.cells.is_empty()
+            || cx < self.min.0
+            || cx > self.max.0
+            || cy < self.min.1
+            || cy > self.max.1
+        {
+            return None;
+        }
+        let width = usize::try_from(self.max.0 - self.min.0 + 1).ok()?;
+        let col = usize::try_from(cx - self.min.0).ok()?;
+        let row = usize::try_from(cy - self.min.1).ok()?;
+        Some(row * width + col)
+    }
+
+    /// Calls `visit` with the list index of every entry in cell `(cx, cy)`, if the cell holds any
+    /// entry with a purpose in `purpose_flags`.
+    fn visit_cell(&self, cx: i32, cy: i32, purpose_flags: u32, visit: &mut impl FnMut(u32)) {
+        if let Some(cell) = self.slot(cx, cy).and_then(|slot| self.cells.get(slot))
+            && cell.purposes & purpose_flags != 0
+        {
+            for &index in &cell.entries {
+                visit(index);
+            }
+        }
+    }
+
+    /// Calls `visit` for every entry in the cells overlapping the square of half-side `range`
+    /// around `(x, y)` (a superset of the entries within `range`), skipping cells with none of
+    /// `purpose_flags`.
+    fn visit_square(
+        &self,
+        x: f32,
+        y: f32,
+        range: f32,
+        purpose_flags: u32,
+        mut visit: impl FnMut(u32),
+    ) {
+        if self.cells.is_empty() {
+            return;
+        }
+        let (lo_x, lo_y) = grid_cell(x - range, y - range);
+        let (hi_x, hi_y) = grid_cell(x + range, y + range);
+        for cy in lo_y.max(self.min.1)..=hi_y.min(self.max.1) {
+            for cx in lo_x.max(self.min.0)..=hi_x.min(self.max.0) {
+                self.visit_cell(cx, cy, purpose_flags, &mut visit);
+            }
+        }
+    }
+
+    /// Up to `count` entries `accept` takes, nearest `(x, y)` first, ties in list order: exactly
+    /// the head of "every accepted entry sorted by distance". Walks rings of cells outward from
+    /// the cell holding `(x, y)` and stops once no unvisited cell can hold anything nearer than
+    /// the `count`-th best so far.
+    fn nearest<'a>(
+        &self,
+        entries: &'a [TravelEntry],
+        x: f32,
+        y: f32,
+        count: usize,
+        purpose_flags: u32,
+        accept: &impl Fn(&TravelEntry) -> bool,
+    ) -> Vec<&'a TravelEntry> {
+        if self.cells.is_empty() || count == 0 {
+            return Vec::new();
+        }
+        let (ox, oy) = grid_cell(x, y);
+        let reach = [
+            ox - self.min.0,
+            self.max.0 - ox,
+            oy - self.min.1,
+            self.max.1 - oy,
+        ]
+        .into_iter()
+        .map(i32::abs)
+        .max()
+        .unwrap_or(0);
+        let by_distance = |a: &(f32, u32), b: &(f32, u32)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+        let mut found: Vec<(f32, u32)> = Vec::new();
+        let mut ring_entries: Vec<u32> = Vec::new();
+        for ring in 0..=reach {
+            if ring >= 2 && found.len() >= count {
+                // Ring `r` lies more than `(r - 1)` cells from the origin cell, so nothing left to
+                // visit can beat the `count`-th best once that gap is wider than it.
+                found.sort_by(by_distance);
+                found.truncate(count);
+                let gap = f32::from(u16::try_from(ring - 1).unwrap_or(u16::MAX)) * GRID_CELL;
+                if found
+                    .last()
+                    .is_some_and(|&(dist_sq, _)| gap * gap > dist_sq)
+                {
+                    break;
+                }
+            }
+            ring_entries.clear();
+            let mut gather = |index: u32| ring_entries.push(index);
+            if ring == 0 {
+                self.visit_cell(ox, oy, purpose_flags, &mut gather);
+            } else {
+                // The ring's top and bottom rows, then its side columns without their corners.
+                for cx in (ox - ring).max(self.min.0)..=(ox + ring).min(self.max.0) {
+                    self.visit_cell(cx, oy - ring, purpose_flags, &mut gather);
+                    self.visit_cell(cx, oy + ring, purpose_flags, &mut gather);
+                }
+                for cy in (oy - ring + 1).max(self.min.1)..=(oy + ring - 1).min(self.max.1) {
+                    self.visit_cell(ox - ring, cy, purpose_flags, &mut gather);
+                    self.visit_cell(ox + ring, cy, purpose_flags, &mut gather);
+                }
+            }
+            for &index in &ring_entries {
+                if let Some(entry) = usize::try_from(index).ok().and_then(|i| entries.get(i))
+                    && accept(entry)
+                {
+                    found.push(((entry.x - x).powi(2) + (entry.y - y).powi(2), index));
+                }
+            }
+        }
+        found.sort_by(by_distance);
+        found.truncate(count);
+        found
+            .into_iter()
+            .filter_map(|(_, index)| usize::try_from(index).ok().and_then(|i| entries.get(i)))
+            .collect()
+    }
 }
 
 impl TravelIndex {
@@ -263,9 +464,14 @@ impl TravelIndex {
     /// it prefers same-map and only reaches for a cross-map point when no same-map one works, then
     /// boards a boat/zeppelin via `CrossContinentTravel`). Mirrors `TravelMgr::GetDestinations`
     /// across the world.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the filter, the purpose flags it filters on, and the centre/range/limit of the search"
+    )]
     fn query(
         &self,
         accept: impl Fn(&TravelEntry) -> bool,
+        purpose_flags: u32,
         map: u32,
         cx: f32,
         cy: f32,
@@ -284,56 +490,62 @@ impl TravelIndex {
             z: entry.z,
             required_skill: entry.required_skill,
         };
+        let grids = self.grids();
 
-        // Same-map: within range, nearest first, capped at `max_results`.
+        // Same-map: within range, nearest first (ties in list order), capped at `max_results`.
         let max_sq = max_range * max_range;
-        let mut same: Vec<(f32, &TravelEntry)> = self
-            .by_map
-            .get(&map)
-            .into_iter()
-            .flatten()
-            .filter(|entry| accept(entry))
-            .filter_map(|entry| {
-                let dist_sq = (entry.x - cx).powi(2) + (entry.y - cy).powi(2);
-                (dist_sq <= max_sq).then_some((dist_sq, entry))
-            })
-            .collect();
-        same.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut same: Vec<(f32, u32, &TravelEntry)> = Vec::new();
+        if let (Some(entries), Some(grid)) = (self.by_map.get(&map), grids.get(&map)) {
+            grid.visit_square(cx, cy, max_range, purpose_flags, |index| {
+                if let Some(entry) = usize::try_from(index).ok().and_then(|i| entries.get(i)) {
+                    let dist_sq = (entry.x - cx).powi(2) + (entry.y - cy).powi(2);
+                    if dist_sq <= max_sq && accept(entry) {
+                        same.push((dist_sq, index, entry));
+                    }
+                }
+            });
+        }
+        same.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         same.truncate(max_results as usize);
         let mut out: Vec<BotTravelDest> = same
             .into_iter()
-            .map(|(_, entry)| to_dest(map, entry))
+            .map(|(_, _, entry)| to_dest(map, entry))
             .collect();
 
-        // Cross-map fallback: matching destinations on other maps. Ordered by (map, in-map distance)
-        // for determinism — cross-map distance is undefined, so this is just a stable "try first"
-        // order; `CrossContinentTravel` decides actual reachability.
-        let mut cross: Vec<(u32, f32, &TravelEntry)> = self
+        // Cross-map fallback: matching destinations on other maps, ordered by (map, in-map
+        // distance, list order) for determinism — cross-map distance is undefined, so this is just
+        // a stable "try first" order; `CrossContinentTravel` decides actual reachability.
+        let mut others: Vec<u32> = self
             .by_map
-            .iter()
-            .filter(|(other, _)| **other != map)
-            .flat_map(|(other, entries)| {
-                entries
-                    .iter()
-                    .filter(|entry| accept(entry))
-                    .map(move |entry| {
-                        let dist_sq = (entry.x - cx).powi(2) + (entry.y - cy).powi(2);
-                        (*other, dist_sq, entry)
-                    })
-            })
+            .keys()
+            .copied()
+            .filter(|other| *other != map)
             .collect();
-        cross.sort_by(|a, b| {
-            (a.0, a.1)
-                .partial_cmp(&(b.0, b.1))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        out.extend(
-            cross
-                .into_iter()
-                .take(CROSS_MAP_CAP)
-                .map(|(other, _, entry)| to_dest(other, entry)),
-        );
+        others.sort_unstable();
+        let mut cross = 0;
+        for other in others {
+            let want = CROSS_MAP_CAP - cross;
+            if want == 0 {
+                break;
+            }
+            let (Some(entries), Some(grid)) = (self.by_map.get(&other), grids.get(&other)) else {
+                continue;
+            };
+            let nearest = grid.nearest(entries, cx, cy, want, purpose_flags, &accept);
+            cross += nearest.len();
+            out.extend(nearest.into_iter().map(|entry| to_dest(other, entry)));
+        }
         out
+    }
+
+    /// The per-map grids, built on first use.
+    fn grids(&self) -> &HashMap<u32, MapGrid> {
+        self.grids.get_or_init(|| {
+            self.by_map
+                .iter()
+                .map(|(&map, entries)| (map, MapGrid::build(entries)))
+                .collect()
+        })
     }
 
     /// World-wide destinations matching any bit of `purpose_flags` (same-map nearest + cross-map
@@ -442,6 +654,7 @@ impl TravelIndex {
                 }
                 true
             },
+            purpose_flags,
             map,
             cx,
             cy,
@@ -488,6 +701,7 @@ impl TravelIndex {
                     && (entries.is_empty() || entries.contains(&entry.entry))
                     && (quest_id == 0 || entry.quest_id == quest_id)
             },
+            purpose_flags,
             map,
             cx,
             cy,
@@ -509,24 +723,25 @@ impl TravelIndex {
         team: u32,
     ) -> Vec<(f32, f32, f32)> {
         let max_sq = max_range * max_range;
-        let mut found: Vec<(f32, (f32, f32, f32))> = self
-            .by_map
-            .get(&map)
-            .into_iter()
-            .flatten()
-            .filter(|entry| entry.purpose & TOWN_ANCHOR_MASK != 0)
-            .filter(|entry| match team {
-                0 => !entry.hostile_alliance,
-                1 => !entry.hostile_horde,
-                _ => !entry.hostile_alliance && !entry.hostile_horde,
-            })
-            .filter_map(|entry| {
+        let mut found: Vec<(f32, u32, (f32, f32, f32))> = Vec::new();
+        if let (Some(entries), Some(grid)) = (self.by_map.get(&map), self.grids().get(&map)) {
+            grid.visit_square(cx, cy, max_range, TOWN_ANCHOR_MASK, |index| {
+                let Some(entry) = usize::try_from(index).ok().and_then(|i| entries.get(i)) else {
+                    return;
+                };
+                let friendly = match team {
+                    0 => !entry.hostile_alliance,
+                    1 => !entry.hostile_horde,
+                    _ => !entry.hostile_alliance && !entry.hostile_horde,
+                };
                 let dist_sq = (entry.x - cx).powi(2) + (entry.y - cy).powi(2);
-                (dist_sq <= max_sq).then_some((dist_sq, (entry.x, entry.y, entry.z)))
-            })
-            .collect();
-        found.sort_by(|a, b| a.0.total_cmp(&b.0));
-        found.into_iter().map(|(_, at)| at).collect()
+                if entry.purpose & TOWN_ANCHOR_MASK != 0 && friendly && dist_sq <= max_sq {
+                    found.push((dist_sq, index, (entry.x, entry.y, entry.z)));
+                }
+            });
+        }
+        found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        found.into_iter().map(|(_, _, at)| at).collect()
     }
 }
 
@@ -1150,7 +1365,11 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
             explore.insert(name.to_ascii_lowercase(), (map, x, y, z));
         }
     }
-    Ok(TravelIndex { by_map, explore })
+    Ok(TravelIndex {
+        by_map,
+        explore,
+        grids: std::sync::OnceLock::new(),
+    })
 }
 
 /// Tag every destination with whose land it is on, as `zone_team_at(map, x, y)` answers.
@@ -1561,6 +1780,7 @@ mod tests {
             ],
         );
         TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map,
             explore: HashMap::new(),
         }
@@ -1618,6 +1838,7 @@ mod tests {
             }
         });
         let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map,
             explore: HashMap::new(),
         };
@@ -1681,6 +1902,7 @@ mod tests {
             ],
         );
         let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map,
             explore: HashMap::new(),
         };
@@ -1756,6 +1978,7 @@ mod tests {
             ],
         );
         TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map,
             explore: HashMap::new(),
         }
@@ -1839,6 +2062,7 @@ mod tests {
             }],
         );
         TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map,
             explore: HashMap::new(),
         }
@@ -1874,6 +2098,7 @@ mod tests {
             }],
         );
         let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map,
             explore: HashMap::new(),
         };
@@ -1899,6 +2124,7 @@ mod tests {
         let mut explore: HashMap<String, (u32, f32, f32, f32)> = HashMap::new();
         explore.insert("westfall".to_string(), (0, 100.0, 200.0, 30.0));
         let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map: HashMap::new(),
             explore,
         };
@@ -1985,6 +2211,7 @@ mod tests {
         let mut entries = vec![objective(1000.0), objective(2000.0), mangy_wolf];
         mark_spot_danger(&mut entries);
         let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map: [(0, entries)].into_iter().collect(),
             explore: HashMap::new(),
         };
@@ -2149,6 +2376,7 @@ mod tests {
             ],
         );
         let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map,
             explore: HashMap::new(),
         };
@@ -2199,6 +2427,7 @@ mod tests {
             ],
         );
         let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map,
             explore: HashMap::new(),
         };
@@ -2237,6 +2466,7 @@ mod tests {
         let mut by_map = HashMap::new();
         by_map.insert(1, entries);
         let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
             by_map,
             explore: HashMap::new(),
         };
@@ -2254,5 +2484,139 @@ mod tests {
             vec![4696, 4697],
             "lv33 Horde bot is friendly to Ghost Walker Braves and keeps both spots"
         );
+    }
+
+    /// The old full-scan query: every entry `accept` takes, same map within range nearest first,
+    /// then the cross-map head ordered by (map, distance) — the reference the grid must match.
+    fn brute_force_query(
+        index: &TravelIndex,
+        accept: impl Fn(&TravelEntry) -> bool,
+        map: u32,
+        cx: f32,
+        cy: f32,
+        max_range: f32,
+        max_results: usize,
+    ) -> Vec<(u32, i32)> {
+        let max_sq = max_range * max_range;
+        let mut same: Vec<(f32, &TravelEntry)> = index
+            .by_map
+            .get(&map)
+            .into_iter()
+            .flatten()
+            .filter(|entry| accept(entry))
+            .filter_map(|entry| {
+                let dist_sq = (entry.x - cx).powi(2) + (entry.y - cy).powi(2);
+                (dist_sq <= max_sq).then_some((dist_sq, entry))
+            })
+            .collect();
+        same.sort_by(|a, b| a.0.total_cmp(&b.0));
+        same.truncate(max_results);
+        let mut cross: Vec<(u32, f32, &TravelEntry)> = index
+            .by_map
+            .iter()
+            .filter(|(other, _)| **other != map)
+            .flat_map(|(other, entries)| {
+                entries
+                    .iter()
+                    .filter(|entry| accept(entry))
+                    .map(move |entry| {
+                        let dist_sq = (entry.x - cx).powi(2) + (entry.y - cy).powi(2);
+                        (*other, dist_sq, entry)
+                    })
+            })
+            .collect();
+        cross.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        same.into_iter()
+            .map(|(_, entry)| (map, entry.entry))
+            .chain(
+                cross
+                    .into_iter()
+                    .take(16)
+                    .map(|(other, _, entry)| (other, entry.entry)),
+            )
+            .collect()
+    }
+
+    #[test]
+    fn the_grid_query_returns_exactly_what_a_full_scan_does() {
+        // Arrange: three maps of scattered destinations with mixed purposes, some sharing a spot
+        // (ties) and some far outside any continent (clamped cells).
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = move || {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            u32::try_from(seed >> 40).expect("24 bits fit a u32")
+        };
+        let coord = |raw: u32| f32::from(u16::try_from(raw % 40_000).expect("fits")) - 20_000.0;
+        let mut by_map: HashMap<u32, Vec<TravelEntry>> = HashMap::new();
+        let mut entry_id = 0;
+        for map in [0_u32, 1, 30] {
+            let entries = by_map.entry(map).or_default();
+            for i in 0..3_000 {
+                entry_id += 1;
+                let (x, y) = if i % 97 == 0 {
+                    (90_000.0, -75_000.0)
+                } else if i % 13 == 0 {
+                    (512.0, 512.0)
+                } else {
+                    (coord(next()), coord(next()))
+                };
+                entries.push(TravelEntry {
+                    purpose: 1 << (next() % 6),
+                    entry: entry_id,
+                    x,
+                    y,
+                    ..TravelEntry::default()
+                });
+            }
+        }
+        let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
+            by_map,
+            explore: HashMap::new(),
+        };
+
+        for case in 0..200_u32 {
+            let map = match case % 4 {
+                0 => 0,
+                1 => 1,
+                2 => 30,
+                _ => 7,
+            };
+            let (cx, cy) = if case % 17 == 0 {
+                (512.0, 512.0)
+            } else {
+                (coord(next()), coord(next()))
+            };
+            let max_range = match case % 5 {
+                0 => 50.0,
+                1 => 700.0,
+                2 => 3_000.0,
+                _ => 1.0e9,
+            };
+            let purpose_flags = (next() % 63) + 1;
+            let max_results = 1 + next() % 40;
+            // Act
+            let got: Vec<(u32, i32)> = index
+                .find_filtered(purpose_flags, &[], 0, map, cx, cy, max_range, max_results)
+                .into_iter()
+                .map(|dest| (dest.map_id, dest.entry))
+                .collect();
+            // Assert
+            let want = brute_force_query(
+                &index,
+                |entry| entry.purpose & purpose_flags != 0,
+                map,
+                cx,
+                cy,
+                max_range,
+                max_results as usize,
+            );
+            assert_eq!(
+                got, want,
+                "case {case}: map {map} at ({cx}, {cy}) range {max_range}"
+            );
+        }
     }
 }

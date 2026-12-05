@@ -2326,35 +2326,15 @@ impl MapData {
         if selected.is_empty() {
             return Vec::new();
         }
-        // One name/quality join for every selected entry.
-        let entries: Vec<i32> = selected
-            .iter()
-            .filter_map(|item| i32::try_from(item.entry).ok())
-            .collect();
-        let pool = self.pool.clone();
-        let info: std::collections::HashMap<u32, (String, u8)> = block_on_in_place(async {
-            sqlx::query_as::<_, (i32, String, i16)>(
-                "SELECT entry, name, quality FROM vanilla.item_template WHERE entry = ANY($1)",
-            )
-            .bind(&entries)
-            .fetch_all(&pool)
-            .await
-        })
-        .unwrap_or_else(|err| {
-            tracing::error!(?err, "loading bot item-list info");
-            Vec::new()
-        })
-        .into_iter()
-        .filter_map(|(entry, name, quality)| {
-            u32::try_from(entry)
-                .ok()
-                .map(|entry| (entry, (name, u8::try_from(quality).unwrap_or(0))))
-        })
-        .collect();
         selected
             .into_iter()
             .map(|item| {
-                let (name, quality) = info.get(&item.entry).cloned().unwrap_or_default();
+                // Name and quality come from the item-template cache the loot store holds: this
+                // runs several times per bag item in a bot's decide, and a database join per call
+                // was most of the bot tick's time.
+                let store = &self.loot_state.store;
+                let name = store.item_name(item.entry).unwrap_or_default().to_owned();
+                let quality = store.item_info(item.entry).map_or(0, |info| info.quality);
                 let soulbound = u8::from(
                     item.dyn_flags & ITEM_DYNFLAG_BINDED != 0
                         || item.bonding == 1
@@ -3009,20 +2989,35 @@ impl MapData {
             .collect()
     }
     pub(crate) fn bot_spell_name(&self, spell: u32) -> String {
+        // `spell_template` never changes while the server runs, so each name is read once and
+        // kept: the bot casting code asks for names on every cast decision.
+        static NAMES: std::sync::OnceLock<
+            parking_lot::RwLock<std::collections::HashMap<u32, String>>,
+        > = std::sync::OnceLock::new();
+        let names = NAMES.get_or_init(Default::default);
+        if let Some(name) = names.read().get(&spell) {
+            return name.clone();
+        }
         let pool = self.pool.clone();
-        block_on_in_place(async {
+        let read = block_on_in_place(async {
             sqlx::query_scalar::<_, String>(
                 "SELECT spellname FROM vanilla.spell_template WHERE id = $1",
             )
             .bind(i64::from(spell))
             .fetch_optional(&pool)
             .await
-        })
-        .unwrap_or_else(|err| {
-            tracing::error!(?err, spell, "loading bot spell name");
-            None
-        })
-        .unwrap_or_default()
+        });
+        match read {
+            Ok(name) => {
+                let name = name.unwrap_or_default();
+                names.write().insert(spell, name.clone());
+                name
+            }
+            Err(err) => {
+                tracing::error!(?err, spell, "loading bot spell name");
+                String::new()
+            }
+        }
     }
     pub(crate) fn bot_resolve_spell_by_name(&self, name: &str) -> u32 {
         let pool = self.pool.clone();
