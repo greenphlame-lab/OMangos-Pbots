@@ -25924,6 +25924,7 @@ async fn run_map(
             creature_immunity_set: HashMap::new(),
             quest_end_suppressed: false,
             grant_chat_suppressed: false,
+            grant_shown_to_group: false,
             cast: CastState::default(),
             creature_killers: HashMap::new(),
             creature_spell_hits: HashMap::new(),
@@ -29127,6 +29128,12 @@ pub struct MapData {
     /// line doubles. Single-threaded and synchronous, so a plain `bool` toggled around the grant
     /// suffices. upstream: `Player::RewardQuest`'s `SendNewItem(..., showInChat = false)`.
     grant_chat_suppressed: bool,
+    /// While set, an item grant's `SMSG_ITEM_PUSH_RESULT` also goes to the receiver's groupmates
+    /// on this map, whose clients print "<name> receives loot: [X]." Raised around a loot drop's
+    /// store (a corpse or chest pickup, a won roll, a master-loot give). Single-threaded and
+    /// synchronous like [`Self::grant_chat_suppressed`]. upstream: `Loot::SendItem` →
+    /// `Player::SendNewItem(.., broadcast = true)` → `Group::BroadcastPacket`.
+    grant_shown_to_group: bool,
     /// This map's in-flight cast state: timed + channeled casts, projectile landings, the
     /// re-entrancy guard, on-cast target list, ground-target dest, and per-cast script scratch.
     cast: CastState,
@@ -32186,6 +32193,12 @@ impl MapState {
         };
         creature.health = 0;
         self.sim.respawn.respawns.insert(guid, at);
+        // A spawn still waiting out its respawn loads with no body: its corpse decayed long ago.
+        // Without a decay deadline the corpse stayed lootless on the ground until the respawn,
+        // hours for a rare. The next decay sweep removes it the way a decayed corpse leaves.
+        // upstream: classic/src/game/Entities/Creature.cpp `Creature::LoadFromDB` (a future
+        // `m_respawnTime` sets `m_deathState = DEAD`, which no client is shown).
+        self.sim.corpse.decay.insert(guid, Instant::now());
     }
 
     /// The always-active gameobject templates ([`entities::load_active_gameobject_entries`]); an
@@ -37580,6 +37593,12 @@ impl MapState {
     /// `GeneratePathAvoidingHazards` + `MovePoint`.
     fn start_bot_move(&mut self, guid: ObjectGuid, dest: Vector3d, avoid: &[nav::AvoidZone]) {
         const ALREADY_AT_DEST_SQ: f32 = 0.25 * 0.25;
+        // A stunned (slept, charged) or rooted bot starts no leg: its brain keeps asking every tick,
+        // and the old leg went out regardless, so a slept bot walked on while its client showed the
+        // stun. upstream: `MovementAction::MoveTo` → `IsMovingAllowed` (`UNIT_STAT_CAN_NOT_MOVE`).
+        if self.movement_held(guid) {
+            return;
+        }
         // Dedup against an in-flight point leg toward ~the same REQUESTED destination — but only when
         // a point move is the active mode with a live (non-finalized) spline; a re-issue over a follow
         // must replace it (see the doc comment). The bot brain re-issues the same travel destination
@@ -51941,6 +51960,13 @@ impl MapState {
     /// confused / movement-disabled / combat-scripted chaser holds in place. Mirrors the early
     /// `HandleMovementFailure` return at the head of `ChaseMovementGenerator::Update`
     /// (`_hasUnitStateNotMove (NOT_MOVE | NO_COMBAT_MOVEMENT) || IsImmobilizedState`).
+    /// Whether `unit` is held in place by a stun (Sleep, Hammer of Justice, a charge stun) or a
+    /// root. upstream: `Unit::hasUnitState(UNIT_STAT_CAN_NOT_MOVE)` (`UNIT_STAT_ROOT |
+    /// UNIT_STAT_STUNNED`, the death state aside).
+    pub(crate) fn movement_held(&self, unit: ObjectGuid) -> bool {
+        self.sim.aura.book.has_kind(unit, auras::AURA_MOD_STUN) || self.is_movement_rooted(unit)
+    }
+
     fn chase_movement_suppressed(&self, unit: ObjectGuid) -> bool {
         self.sim.aura.crowd_controlled(unit)
             || self.is_movement_rooted(unit)
@@ -104808,8 +104834,31 @@ impl MapState {
             return Ok(());
         }
         let plan = self.store_new_item_plan(player_guid, entry, count, None, &[])?;
+        self.sim.grant_shown_to_group = true;
         self.apply_new_item_plan_with(player_guid, entry, &plan, Some(random_property), None);
+        self.sim.grant_shown_to_group = false;
         Ok(())
+    }
+
+    /// Sends a grant's `SMSG_ITEM_PUSH_RESULT` to its receiver and, for a loot drop
+    /// ([`Self::grant_shown_to_group`]), to every groupmate on this map. A member on another map
+    /// does not see the line: the map task reaches only the sessions it holds.
+    /// upstream: `Player::SendNewItem` (`if (broadcast && GetGroup()) GetGroup()->BroadcastPacket`).
+    pub(crate) fn send_item_push(
+        &self,
+        receiver: ObjectGuid,
+        (opcode, body): (wire::ServerOpcode, Vec<u8>),
+    ) {
+        if self.sim.grant_shown_to_group
+            && let Some(roster) = self.sim.group_rosters.get(&receiver)
+        {
+            for &member in roster {
+                if member != receiver {
+                    self.send_raw(member, opcode, body.clone());
+                }
+            }
+        }
+        self.send_raw(receiver, opcode, body);
     }
 
     /// The chat alert an item grant's `SMSG_ITEM_PUSH_RESULT` carries: silent while a quest turn-in's
@@ -105205,8 +105254,8 @@ impl MapState {
         let (opcode, body) = update::stack_count_update(item_guid, new_count);
         self.send_raw(player_guid, opcode, body);
         let alert = self.grant_alert();
-        let (opcode, body) = update::item_push(player_guid, bag, u32::MAX, entry, moved, alert);
-        self.send_raw(player_guid, opcode, body);
+        let push = update::item_push(player_guid, bag, u32::MAX, entry, moved, alert);
+        self.send_item_push(player_guid, push);
         let pool = self.sim.pool.clone();
         let persist_stack = async move {
             if let Err(err) =

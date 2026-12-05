@@ -7,9 +7,9 @@ Paladin PaladinRetribution d76d2da9c1798054
 Priest PriestDiscipline 8478cda22fcc1d39
 Priest PriestHoly 21359da9f960c569
 Priest PriestShadow f9f1682b504b2005
-Druid DruidBalance 44e4f840990a62e8
-Druid DruidFeral f3939f3b92b8c1d8
-Druid DruidRestoration 1c902c9303db214c
+Druid DruidBalance 592b9bc1fae13188
+Druid DruidFeral 1ef3cff21e4f80d8
+Druid DruidRestoration 21edf8a537ed7d8c
 Hunter HunterBeastMastery e9d7f492e816d248
 Hunter HunterMarksmanship c144bab76aae7f12
 Hunter HunterSurvival 23a27f049881412c

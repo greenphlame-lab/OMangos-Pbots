@@ -8,7 +8,7 @@ use crate::{
     bot::state::PlayerSpec,
     data::spells::vanilla::druid::{NATURE_SWIFTNESS, TIGERS_FURY},
     engine::{
-        aura_helpers::{MARK_OF_THE_WILD_RANKS, TIGERS_FURY_RANKS},
+        aura_helpers::{MARK_OF_THE_WILD_RANKS, THORNS_RANKS, TIGERS_FURY_RANKS},
         bt::Bt::{self, CastOnSelf, InCombat, StrategyEnabled},
         macro_fsm::ActiveFsm,
     },
@@ -19,10 +19,18 @@ use playerbot_world::{SpellId, World};
 // Mark of the Wild rank 7 (highest — C++ auto-downranks).
 const MARK_OF_THE_WILD: SpellId = SpellId(9885);
 
-const BUFFS: &[GroupBuff] = &[GroupBuff::on_party(
-    MARK_OF_THE_WILD,
-    MARK_OF_THE_WILD_RANKS,
-)];
+// Thorns rank 6 (highest — the bot casts the highest rank it has learned).
+const THORNS: SpellId = SpellId(9910);
+
+/// Mark of the Wild on the party, then Thorns on the tank, then Thorns on the druid itself.
+/// upstream: `DruidBuffStrategy::InitNonCombatTriggers` — `"thorns on party"`
+/// (`ThornsOnPartyTrigger : BuffOnTankTrigger`, `ACTION_NORMAL + 2`) and `"thorns"`
+/// (`ThornsTrigger : BuffTrigger`, `ACTION_NORMAL + 1`).
+const BUFFS: &[GroupBuff] = &[
+    GroupBuff::on_party(MARK_OF_THE_WILD, MARK_OF_THE_WILD_RANKS),
+    GroupBuff::on_tank(THORNS, THORNS_RANKS),
+    GroupBuff::on_self(THORNS, THORNS_RANKS),
+];
 
 /// `co +boost` burst subtree — druid offensive cooldowns.
 ///

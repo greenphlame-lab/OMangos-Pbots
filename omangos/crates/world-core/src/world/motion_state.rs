@@ -231,6 +231,20 @@ pub(crate) fn update_motion(world: &mut MapState, now: Instant, near_only: bool)
             }
             continue;
         }
+        // A stunned or rooted follower or point mover holds where it stands — a server-driven player
+        // (a bot) included, which the stun's forced root never reaches because it has no client to
+        // obey it. The follow re-launches and the point leg resumes once the hold lifts.
+        // upstream: `TargetedMovementGeneratorMedium::Update` (`UNIT_STAT_NOT_MOVE` → `StopMoving`)
+        // and `PointMovementGenerator::Update` (`UNIT_STAT_CAN_NOT_MOVE` → clear
+        // `UNIT_STAT_ROAMING_MOVE`, re-`Initialize` after).
+        if matches!(top, GeneratorKind::Follow | GeneratorKind::Point) && world.movement_held(guid)
+        {
+            world.sync_and_halt_mover(guid, now);
+            if let Some(mm) = world.sim.motion_state.masters.get_mut(&guid) {
+                mm.interrupt();
+            }
+            continue;
+        }
         // A chaser or follower casting a cast-time or channelled spell stops where it stands for the
         // cast and resumes once it ends. upstream: classic/src/game/MotionGenerators/
         // TargetedMovementGenerator.cpp `TargetedMovementGeneratorMedium::Update` (`if

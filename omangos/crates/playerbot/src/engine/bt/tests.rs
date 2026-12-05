@@ -4526,6 +4526,27 @@ fn accept_trade_request_ignores_item_trades() {
 }
 
 #[test]
+fn accept_trade_request_accepts_any_trade_from_the_bots_master() {
+    // The master hands the bot an item and asks for gold back: a stranger's trade like this is
+    // left alone, the master's is accepted.
+    let mut mock = BtTestWorld::new();
+    mock.pending_trade_offer = Some(playerbot_world::BotTradeOffer {
+        trader: 42,
+        trader_money: 0,
+        bot_money: 300,
+        has_items: true,
+    });
+    let mut owned = TestCtxOwned::new();
+    let mut ctx = ctx_with_iface(&mut owned, &mut mock);
+    ctx.master_guid = Some(42);
+    assert_eq!(Bt::AcceptTradeRequest.tick(&mut ctx), BtResult::Success);
+    assert_eq!(
+        mock.accept_trade_discount_log.borrow().as_slice(),
+        &[(42, 0)]
+    );
+}
+
+#[test]
 fn accept_trade_request_rejects_a_short_gold_offer() {
     // The player offers less gold than the bot put up (delta < 0) → not fair → no accept.
     let mut mock = BtTestWorld::new();

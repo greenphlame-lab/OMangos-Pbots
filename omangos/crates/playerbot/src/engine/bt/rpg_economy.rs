@@ -76,6 +76,17 @@ pub(crate) fn tick_accept_trade_request<W: World + 'static>(
     let Some(offer) = ctx.interface.bot_pending_trade_offer() else {
         return BtResult::Failure;
     };
+    // The bot's own master trades on trust: whatever the master put up or asked for, items
+    // included, the bot accepts once the master has. Only a surplus in the master's favour feeds
+    // the hire discount. upstream: `TradeStatusAction::CheckTrade` (`if (!sRandomPlayerbotMgr.
+    // IsRandomBot(bot) || ai->GetMaster() == trader) return true` ahead of any valuation).
+    if ctx.master_guid == Some(offer.trader) {
+        let surplus = (i64::from(offer.trader_money) - i64::from(offer.bot_money)).max(0);
+        let surplus = i32::try_from(surplus).unwrap_or(i32::MAX);
+        return ok(ctx
+            .interface
+            .bot_accept_trade_add_discount(offer.trader, surplus));
+    }
     if offer.has_items {
         return BtResult::Failure;
     }

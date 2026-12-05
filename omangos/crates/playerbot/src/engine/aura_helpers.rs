@@ -214,6 +214,16 @@ pub const FLAME_SHOCK_RANKS: &[SpellId] = &[
 // as "already present" and prevents infinite rebuffing.
 
 /// Mark of the Wild (Druid): ranks 1-7
+/// Thorns, ranks 1–6.
+pub const THORNS_RANKS: &[SpellId] = &[
+    SpellId(467),
+    SpellId(782),
+    SpellId(1075),
+    SpellId(8914),
+    SpellId(9756),
+    SpellId(9910),
+];
+
 pub const MARK_OF_THE_WILD_RANKS: &[SpellId] = &[
     SpellId(1126),
     SpellId(5232),

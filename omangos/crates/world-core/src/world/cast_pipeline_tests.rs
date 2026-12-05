@@ -12556,3 +12556,84 @@ async fn an_auto_repeat_shot_goes_off_at_once_or_not_at_all() {
         "`SpellStart` answered OK, so the slot stands"
     );
 }
+
+/// Eating Barbecued Buzzard Wing from the bags (5007, its live row): the eater sits, and the
+/// food's ten-second periodic trigger makes them Well Fed (19709) while they keep eating.
+/// upstream: classic/src/game/Spells/SpellAuras.cpp `Aura::TriggerSpell` (the food's
+/// `SPELL_AURA_PERIODIC_TRIGGER_SPELL` casting the Well Fed buff on its holder).
+#[tokio::test]
+async fn eating_buzzard_wings_from_the_bags_makes_the_eater_well_fed() {
+    const FOOD_ITEM: u32 = 4457;
+    const FOOD: u32 = 5007;
+    const WELL_FED: u32 = 19709;
+    const DURATION_27S: u32 = 205;
+    const DURATION_15M: u32 = 347;
+    let mut food = SpellTemplate::test_zeroed();
+    food.id = FOOD;
+    food.category = 11;
+    food.category_recovery_ms = 60_000;
+    food.attributes = 0x1800_0100;
+    food.attributes_ex2 = 0x8000_0000;
+    food.aura_interrupt_flags = 0x0004_0080;
+    food.duration_index = DURATION_27S;
+    food.effect = [6, 6, 0];
+    food.apply_aura = [84, 23, 0];
+    food.effect_trigger_spell = [0, WELL_FED, 0];
+    food.amplitude = [0, 10_000, 0];
+    food.implicit_target_a = [1, 1, 0];
+    let mut well_fed = SpellTemplate::test_zeroed();
+    well_fed.id = WELL_FED;
+    well_fed.attributes = 0x0800_0100;
+    well_fed.attributes_ex2 = 0x8000_0000;
+    well_fed.duration_index = DURATION_15M;
+    well_fed.effect = [6, 6, 0];
+    well_fed.apply_aura = [29, 29, 0];
+    well_fed.implicit_target_a = [1, 1, 0];
+    well_fed.base_points = [7, 7, 0];
+    well_fed.base_dice = [1, 1, 0];
+    well_fed.misc_value = [2, 4, 0];
+    let mut fixture = TestMap::new()
+        .with_dbc(|dbc| {
+            for (id, ms) in [(DURATION_27S, 27_000), (DURATION_15M, 900_000)] {
+                dbc.spell_durations.rows.push(
+                    wow_dbc::vanilla_tables::spell_duration::SpellDurationRow {
+                        id: wow_dbc::vanilla_tables::spell_duration::SpellDurationKey::new(id),
+                        duration: ms,
+                        duration_per_level: 0,
+                        max_duration: ms,
+                    },
+                );
+            }
+        })
+        .with_spells([food, well_fed]);
+    let eater = mage(&mut fixture, &[]);
+    let mut wings = stack(1, FOOD_ITEM, 23, 5);
+    wings.spell_charges = -1;
+    let wings_guid = wings.guid;
+    if let Some(Entity::Player(player)) = fixture.map().sim.map.get_mut(eater) {
+        player.items.push(wings);
+    }
+
+    assert!(begin_cast(
+        fixture.map(),
+        eater,
+        FOOD,
+        None,
+        Some(ItemCast {
+            item: wings_guid,
+            base_charges: -1,
+        }),
+        None,
+        None,
+    ));
+    let start = Instant::now();
+    for tick in 1..=24 {
+        aura_state::process_auras(fixture.map(), start + Duration::from_millis(500 * tick));
+    }
+
+    assert!(has_aura(&mut fixture, eater, FOOD), "still eating");
+    assert!(
+        has_aura(&mut fixture, eater, WELL_FED),
+        "well fed after ten seconds"
+    );
+}

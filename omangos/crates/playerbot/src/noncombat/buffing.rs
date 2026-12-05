@@ -62,6 +62,17 @@ impl GroupBuff {
         }
     }
 
+    /// A buff for the group's designated tank only. upstream: `BuffOnTankTrigger`.
+    #[must_use]
+    pub const fn on_tank(spell_id: SpellId, aura_ranks: &'static [SpellId]) -> Self {
+        Self {
+            spell_id,
+            aura_ranks,
+            target: BuffTarget::Tank,
+            mana_only: false,
+        }
+    }
+
     #[must_use]
     pub const fn on_party_aura(spell_id: SpellId, aura_ranks: &'static [SpellId]) -> Self {
         Self {

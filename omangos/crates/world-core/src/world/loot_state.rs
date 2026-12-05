@@ -2637,7 +2637,7 @@ pub(crate) fn finish_loot_store(
     // `Item::SendTimeUpdate`, ahead of `StoreNewItem`'s caller's `SendNewItem`.
     world.send_item_time_update(player_guid, item.guid, item.duration);
     let alert = world.grant_alert();
-    let (opcode, body) = update::item_push(
+    let push = update::item_push(
         player_guid,
         item.bag,
         u32::from(item.slot),
@@ -2645,7 +2645,7 @@ pub(crate) fn finish_loot_store(
         item.count,
         alert,
     );
-    world.send_raw(player_guid, opcode, body);
+    world.send_item_push(player_guid, push);
     // upstream Eluna: PLAYER_EVENT_ON_LOOT_ITEM — fires as the looted item lands in a bag.
     #[cfg(feature = "plugins")]
     world

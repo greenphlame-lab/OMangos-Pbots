@@ -634,6 +634,12 @@ impl MovementGenerator for PointGenerator {
             MotionAction::Done
         }
     }
+    /// A leg taken away (a stun, a root) runs again from where the unit stands once it can move.
+    /// upstream: `PointMovementGenerator::Interrupt` clears `UNIT_STAT_ROAMING_MOVE`, and `Update`
+    /// re-`Initialize`s the move when that state is clear.
+    fn interrupted(&mut self) {
+        self.launched = false;
+    }
 }
 
 /// An evading creature's run home: ONE routed leg to the reset point, at the creature's own run

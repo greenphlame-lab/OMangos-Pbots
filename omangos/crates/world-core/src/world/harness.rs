@@ -225,6 +225,7 @@ impl TestMap {
                 creature_immunity_set: HashMap::new(),
                 quest_end_suppressed: false,
                 grant_chat_suppressed: false,
+                grant_shown_to_group: false,
                 cast: CastState::default(),
                 creature_killers: HashMap::new(),
                 creature_spell_hits: HashMap::new(),
