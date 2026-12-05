@@ -3,7 +3,7 @@
 
 use playerbot_world::{BotPosition, MockEvent, MockUnit, MockWorld, UnitHandle};
 
-use super::{Bt, FLEE_GIVE_UP_MS, FLEE_RETRY_MS};
+use super::{Bt, DISENGAGE_GIVE_UP_MS, FLEE_GIVE_UP_MS, FLEE_RETRY_MS};
 use crate::bot::settings::{BotStateKind, KitContext, StrategyFlags};
 use crate::engine::bt_nodes::{BtNode, BtResult};
 use crate::engine::context::tests::TestCtxOwned;
@@ -133,6 +133,30 @@ fn a_bot_that_cannot_escape_stops_fleeing_and_fights_back() {
 
     owned.time_ms = 10_000 + FLEE_GIVE_UP_MS + FLEE_RETRY_MS;
     assert_eq!(Bt::ShouldFlee.tick(&mut owned.ctx()), BtResult::Success);
+}
+
+/// A wild solo bot running from three attackers (Silvermoon's disengage) keeps running until they
+/// can leash — not just the eight seconds an ordinary flight gets — and only then gives up.
+#[test]
+fn a_disengaging_bot_runs_long_enough_for_its_attackers_to_leash() {
+    const FOE_C: UnitHandle = 44;
+    let mut owned = outnumbered();
+    owned.attackers = vec![FOE_A, FOE_B, FOE_C];
+    owned.interface = MockWorld::builder()
+        .unit(FOE_A, mob(20))
+        .unit(FOE_B, mob(20))
+        .unit(FOE_C, mob(20))
+        .build();
+    owned.time_ms = 10_000;
+    assert_eq!(Bt::ShouldFlee.tick(&mut owned.ctx()), BtResult::Success);
+    owned.time_ms = 10_000 + FLEE_GIVE_UP_MS + 5_000;
+    assert_eq!(
+        Bt::ShouldFlee.tick(&mut owned.ctx()),
+        BtResult::Success,
+        "still running past the ordinary give-up"
+    );
+    owned.time_ms = 10_000 + DISENGAGE_GIVE_UP_MS;
+    assert_eq!(Bt::ShouldFlee.tick(&mut owned.ctx()), BtResult::Failure);
 }
 
 const MASTER: UnitHandle = 999;

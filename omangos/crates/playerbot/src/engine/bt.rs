@@ -42,7 +42,7 @@ mod cast;
 pub(crate) use cast::cast;
 mod guards;
 #[cfg(test)]
-pub(crate) use guards::{FLEE_GIVE_UP_MS, FLEE_RETRY_MS};
+pub(crate) use guards::{DISENGAGE_GIVE_UP_MS, FLEE_GIVE_UP_MS, FLEE_RETRY_MS};
 pub(crate) use guards::{HUMANOID_BOUNDING_RADIUS, RECOVERING_FRESH_MS, REFOLLOW_THRESHOLD};
 #[cfg(test)]
 use spells::SILENCING_SHOT;

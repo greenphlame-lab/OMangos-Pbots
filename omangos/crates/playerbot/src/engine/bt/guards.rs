@@ -28,6 +28,12 @@ pub(crate) const HUMANOID_BOUNDING_RADIUS: f32 = 0.389;
 /// How long a flight may go on with the bot still under attack before it is judged hopeless (the
 /// bot cannot outrun / shake its attackers) and abandoned. See [`Bt::ShouldFlee`].
 pub(crate) const FLEE_GIVE_UP_MS: u64 = 8_000;
+/// The give-up window of a wild solo bot's Silvermoon disengage or back-off: long enough for its
+/// attackers to leash. A creature chases for its pursuit window (`creature_template.pursuit`,
+/// 15 s by default) after the last hit it took, then evades once its victim is past the 30-yard
+/// leash radius; the 8-second window stopped every such run before that and stood the bot back up
+/// against all three (S's Chino, 2026-12-05: died fighting three mobs it had started to run from).
+pub(crate) const DISENGAGE_GIVE_UP_MS: u64 = 25_000;
 /// How long an abandoned flight stays abandoned: the bot fights back instead of turning to run
 /// again on the very next tick.
 pub(crate) const FLEE_RETRY_MS: u64 = 15_000;
@@ -132,15 +138,20 @@ pub(super) fn tick_should_flee<W: World + 'static>(ctx: &mut TickContext<'_, W>)
         }
         return BtResult::Failure;
     }
-    // EXIT: still being hit after `FLEE_GIVE_UP_MS` of running means the bot cannot escape — a
-    // caster that cannot outrun its pack, a bot cornered in a dead end. Fleeing on regardless just
-    // turns its back on the mobs until it dies; stop, fight back, and only consider running again
-    // after `FLEE_RETRY_MS`.
+    // EXIT: still being hit after `FLEE_GIVE_UP_MS` (a disengage: `DISENGAGE_GIVE_UP_MS`) of
+    // running means the bot cannot escape — a caster that cannot outrun its pack, a bot cornered
+    // in a dead end. Fleeing on regardless just turns its back on the mobs until it dies; stop,
+    // fight back, and only consider running again after `FLEE_RETRY_MS`.
     let since = ctx.blackboard.get_u64(Key::FleeSinceMs).unwrap_or_else(|| {
         ctx.blackboard.set(Key::FleeSinceMs, Value::U64(now));
         now
     });
-    if now.saturating_sub(since) >= FLEE_GIVE_UP_MS && !ctx.attackers.is_empty() {
+    let give_up_ms = if wild_back_off || disengage {
+        DISENGAGE_GIVE_UP_MS
+    } else {
+        FLEE_GIVE_UP_MS
+    };
+    if now.saturating_sub(since) >= give_up_ms && !ctx.attackers.is_empty() {
         ctx.blackboard.clear(Key::FleeSinceMs);
         ctx.blackboard
             .set(Key::FleeBlockedUntilMs, Value::U64(now + FLEE_RETRY_MS));
