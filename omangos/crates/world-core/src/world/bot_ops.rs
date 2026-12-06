@@ -533,6 +533,11 @@ impl crate::bot_host::MapAccess for MapState {
         self.sim.unit_zone_id(guid)
     }
 
+    /// Delegates to [`MapData`].
+    fn unit_area_level(&self, guid: u64) -> i32 {
+        self.sim.unit_area_level(guid)
+    }
+
     /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
     fn zone_and_area_names(&self, guid: u64) -> (String, String) {
         self.sim.zone_and_area_names(guid)

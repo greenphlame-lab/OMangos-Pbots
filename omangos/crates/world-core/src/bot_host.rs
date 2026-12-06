@@ -469,6 +469,9 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// The parent zone id under `guid` (the area resolved up to its zone; `0` if unknown).
     fn unit_zone_id(&self, guid: u64) -> u32;
 
+    /// The `AreaTable` level of the area under `guid`, else of its zone; `0` if neither has one.
+    fn unit_area_level(&self, guid: u64) -> i32;
+
     /// The `AreaTable` name under `guid`, lowercased; empty if unknown.
     fn area_name_lower(&self, guid: u64) -> String;
 

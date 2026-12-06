@@ -864,6 +864,8 @@ pub struct MockState {
     pub behind_target: bool,
     /// `bot_lowest_item_durability_pct` (default `None`: 100, the trait default — nothing worn).
     pub lowest_item_durability_pct: Option<u8>,
+    /// `bot_area_level` (default 0: the area has no level).
+    pub area_level: i32,
     /// `bot_repair_bill` (default 0, the trait default — nothing to pay).
     pub repair_bill: u32,
     /// `bot_cheapest_repair` (default 0, the trait default).
@@ -1045,6 +1047,7 @@ impl Default for MockState {
             crowd_controlled: HashSet::new(),
             behind_target: false,
             lowest_item_durability_pct: None,
+            area_level: 0,
             repair_bill: 0,
             cheapest_repair: 0,
             travel_route_exists: true,
@@ -2425,6 +2428,9 @@ impl World for MockWorld {
     }
     fn bot_area_id(&self) -> u32 {
         self.0.world_snap.area_id
+    }
+    fn bot_area_level(&self) -> i32 {
+        self.0.area_level
     }
     fn bot_server_time_ms(&self) -> u64 {
         self.0.world_snap.server_time_ms

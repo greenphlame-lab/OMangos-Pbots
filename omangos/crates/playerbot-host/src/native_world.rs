@@ -692,6 +692,10 @@ impl World for NativeWorld {
         self.access().unit_area_id(self.bot)
     }
 
+    fn bot_area_level(&self) -> i32 {
+        self.access().unit_area_level(self.bot)
+    }
+
     fn bot_server_time_ms(&self) -> u64 {
         self.access().now_ms()
     }

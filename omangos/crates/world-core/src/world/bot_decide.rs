@@ -841,6 +841,9 @@ impl MapAccess for DecideAccess<'_> {
     fn unit_zone_id(&self, guid: u64) -> u32 {
         self.md.unit_zone_id(guid)
     }
+    fn unit_area_level(&self, guid: u64) -> i32 {
+        self.md.unit_area_level(guid)
+    }
     fn zone_and_area_names(&self, guid: u64) -> (String, String) {
         self.md.zone_and_area_names(guid)
     }

@@ -1107,6 +1107,17 @@ impl MapData {
     pub(crate) fn unit_zone_id(&self, guid: u64) -> u32 {
         self.dbc.area_zone(self.unit_area_id(guid))
     }
+    /// The `AreaTable` level of the area `guid` stands in, else of its zone; `0` when neither has
+    /// one. upstream: greenbots `SilvermoonMgr.cpp` (`entry->area_level` of the area, then the zone).
+    pub(crate) fn unit_area_level(&self, guid: u64) -> i32 {
+        let area = self.unit_area_id(guid);
+        [area, self.dbc.area_zone(area)]
+            .into_iter()
+            .filter(|&id| id != 0)
+            .filter_map(|id| self.dbc.area_explore_info(id).map(|(_, level)| level))
+            .find(|&level| level > 0)
+            .unwrap_or(0)
+    }
     /// `guid`'s zone and area names as the client shows them; empty when unknown.
     pub(crate) fn zone_and_area_names(&self, guid: u64) -> (String, String) {
         let name = |id: u32| self.dbc.area_name(id).unwrap_or_default().to_owned();

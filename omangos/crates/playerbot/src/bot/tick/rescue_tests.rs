@@ -1,6 +1,6 @@
 //! The death-loop rescue (`death_loop_rescue`).
 
-use super::death_loop_rescue;
+use super::{death_loop_rescue, too_high_rescue};
 use crate::bot::state::{BotState, BotTrees, PlayerClass, PlayerSpec};
 use crate::engine::bt::Bt;
 use playerbot_world::{BotRole, BotTravelDest, MockEvent, MockUnit, MockWorld, MockWorldBuilder};
@@ -187,5 +187,40 @@ fn death_loop_rescue_prefers_far_zone_over_nearby_spot() {
         teleports(&bot),
         vec![(2_200.0, 0.0)],
         "must prefer >= 1,500 yd zone shift over a 700 yd spot in the same zone"
+    );
+}
+
+/// A random bot standing (or lying dead) in an area more than four levels above it is revived if
+/// need be and moved to an easier area; one in an area it can handle, or a bot that is not a random
+/// bot, is left where it is. upstream: greenbots `SilvermoonMgr.cpp` ("far too dangerous").
+#[test]
+fn a_bot_in_an_area_far_above_it_is_moved() {
+    let mut fits = bot(20);
+    fits.interface.with_state(|s| {
+        s.is_random_bot = true;
+        s.area_level = 24;
+    });
+    too_high_rescue(&mut fits);
+    assert!(teleports(&fits).is_empty(), "four levels up is fine");
+
+    let mut own = bot(20);
+    own.interface.with_state(|s| s.area_level = 30);
+    too_high_rescue(&mut own);
+    assert!(teleports(&own).is_empty(), "not a random bot");
+
+    let mut dead = bot(20);
+    dead.interface.with_state(|s| {
+        s.is_random_bot = true;
+        s.area_level = 30;
+        s.world_snap.self_.is_alive = false;
+    });
+    too_high_rescue(&mut dead);
+    assert_eq!(teleports(&dead), vec![(2_000.0, 0.0)]);
+    assert!(dead.interface.events().contains(&MockEvent::ResurrectFull));
+    too_high_rescue(&mut dead);
+    assert_eq!(
+        teleports(&dead).len(),
+        1,
+        "looked at once every three minutes"
     );
 }

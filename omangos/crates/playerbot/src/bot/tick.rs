@@ -1863,6 +1863,71 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
     }
 }
 
+/// How often (ms) the "area far too high" rescue looks. upstream: `silvermoon_too_high`, 3 minutes.
+const TOO_HIGH_CHECK_MS: u64 = 3 * 60 * 1_000;
+/// An area this many levels or more above the bot is far too dangerous for it. upstream:
+/// `player->GetLevel() + 4 < areaLevel`.
+const TOO_HIGH_LEVELS: i32 = 4;
+
+/// Silvermoon's reverse of the outlevelled-zone move: a free random bot (alive or dead) standing in
+/// an area more than four levels above it — wandered in, or followed a quest too far — dies over and
+/// over, so every three minutes it is looked at and, if so, revived if need be and moved to the
+/// death-loop rescue's easier area. Not for a bot with a human master, in a group (upstream leaves
+/// a bot alone when a groupmate is strong enough for the area; grouped bots are left alone here),
+/// on a taxi, in a battleground or an instance.
+/// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` ("is in area %u (level %d), far too
+/// dangerous, moving it": `ResurrectPlayer`, `SilvermoonHubTeleport` or `RandomTeleportForLevel`)
+fn too_high_rescue<W: World + 'static>(bot: &mut BotState<W>) {
+    use crate::engine::blackboard::{Key, Value};
+    let now = bot.server_time_ms;
+    if bot
+        .blackboard
+        .get_u64(Key::TooHighCheckMs)
+        .is_some_and(|at| now.saturating_sub(at) < TOO_HIGH_CHECK_MS)
+    {
+        return;
+    }
+    bot.blackboard.set(Key::TooHighCheckMs, Value::U64(now));
+    if !bot.interface.factory_is_random_bot()
+        || bot.interface.self_is_owned_character()
+        || bot.interface.factory_has_real_player_master()
+        || bot.group_size() > 1
+        || bot.self_on_taxi()
+        || bot.interface.is_in_battleground()
+        || !bot.interface.bot_is_overworld()
+    {
+        return;
+    }
+    let (level, area_level) = (i32::from(bot.self_level()), bot.interface.bot_area_level());
+    if area_level <= 0 || level + TOO_HIGH_LEVELS >= area_level {
+        return;
+    }
+    let Some(dest) = rescue_dest(bot) else {
+        return;
+    };
+    let alive = bot.self_is_alive();
+    tracing::info!(
+        bot = bot.interface.factory_bot_guid_low(),
+        level,
+        area_level,
+        alive,
+        to_x = dest.x,
+        to_y = dest.y,
+        "silvermoon recovery: area far too dangerous, moving the bot"
+    );
+    if !alive {
+        bot.interface.bot_resurrect_full();
+        bot.blackboard.clear(Key::DeathTimestampMs);
+    }
+    if bot
+        .interface
+        .teleport_to(dest.map_id, dest.x, dest.y, dest.z, 0.0)
+    {
+        crate::travel::planner::clear_travel_dest(&mut bot.blackboard);
+        bot.travel_target.clear();
+    }
+}
+
 /// Where a death-loop rescue lands. A bot with a pressing town need goes to the nearest NPC who
 /// serves it (failing gear it can pay to mend: a repairer; full bags: a vendor): put in an easier area instead, it walked straight back to the town by
 /// the mobs that killed it to mend its gear (Brohvynlu, rescued three times in seven minutes to
@@ -1960,6 +2025,7 @@ fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
         bot.blackboard.clear(Key::StruggleHearthTryMs);
     }
     death_loop_rescue(bot);
+    too_high_rescue(bot);
     let broke_broken_gear = bot.interface.bot_lowest_item_durability_pct() == 0
         && !crate::bot::policy::can_repair(&bot.interface, &bot.blackboard, now);
     // Silvermoon: the moment a bot goes broke with broken gear, it marks where that happened, so

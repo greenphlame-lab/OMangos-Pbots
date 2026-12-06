@@ -205,6 +205,11 @@ pub trait World: Send {
     fn bot_instance_id(&self) -> u32;
     fn bot_zone_id(&self) -> u32;
     fn bot_area_id(&self) -> u32;
+    /// The `AreaTable` level of the area the bot stands in, else of its zone; `0` if neither has
+    /// one.
+    fn bot_area_level(&self) -> i32 {
+        0
+    }
     /// Server clock for this tick, milliseconds.
     fn bot_server_time_ms(&self) -> u64;
     fn bot_is_leader(&self) -> bool;
