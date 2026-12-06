@@ -3240,6 +3240,11 @@ impl crate::bot_host::MapAccess for MapState {
     }
 
     /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
+    fn bot_collectables_near(&self, guid: u64, range: f32) -> Vec<(u64, u32, String, f32)> {
+        self.sim.bot_collectables_near(guid, range)
+    }
+
+    /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
     fn bot_active_escort_npc(&self, guid: u64) -> u64 {
         self.sim.bot_active_escort_npc(guid)
     }

@@ -383,6 +383,9 @@ Sel
     OutOfFreeMoveRange
     Custom(BehaviorLeaf { label: "not_meeting_at_a_stone", display_text: None, .. })
     Follow
+  Seq
+    StrategyEnabled(StrategyFlags(0, 2097152))
+    Custom(BehaviorLeaf { label: "FetchObject", display_text: None, .. })
   Consumables
   Seq
     Not

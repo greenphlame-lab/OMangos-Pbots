@@ -1298,6 +1298,13 @@ pub trait World: Send {
         Vec::new()
     }
 
+    /// The lootable objects within `range` the bot could open now (spawned chests, herb nodes and
+    /// veins whose lock it can work), nearest first, as `(handle, entry, name, distance)`.
+    /// upstream: `SurveyAction`'s scan kept to `LootObject::IsLootPossible`.
+    fn bot_collectables_near(&self, _range: f32) -> Vec<(u64, u32, String, f32)> {
+        Vec::new()
+    }
+
     /// Find the best food or drink in the bot's bags for its level.
     /// `category`: 11 = food (HP regen), 59 = drink (mana regen).
     /// Returns `ItemId(0)` if nothing suitable found.

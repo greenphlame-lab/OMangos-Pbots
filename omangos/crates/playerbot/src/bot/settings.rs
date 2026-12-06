@@ -319,6 +319,9 @@ impl StrategyFlags {
     /// any creature on the bot's `avoid creature` list that comes within 8 yards. Consumer: the
     /// `avoid_specific_creatures` behaviour.
     pub const AVOID_SPECIFIC_CREATURES: Self = Self::bit2(23);
+    /// `PlayerBots` fetch (`"fetch"`) — walk to the object a `get <link>` named, loot it and come
+    /// back. Turned on by `get`, off again when the fetch ends. Consumer: the `fetch` behaviour.
+    pub const FETCH: Self = Self::bit2(21);
 
     /// Mutually-exclusive targeting flags. Bare `co <mode>` clears these
     /// before inserting the new one, preserving all other Combat slot flags.
@@ -568,6 +571,7 @@ impl StrategyFlags {
         (Self::FERAL, "feral"),
         (Self::SAY, "say"),
         (Self::AVOID_SPECIFIC_CREATURES, "avoid specific creatures"),
+        (Self::FETCH, "fetch"),
     ];
 
     /// Look up a flag by the name the addon sends. Multi-word names are
@@ -1077,6 +1081,17 @@ pub struct ResistOrder {
     pub restore: crate::bot::class_prefs::ClassPrefs,
 }
 
+/// A `get <object>` order: the object to loot, its name for the replies, who asked (the bot comes
+/// back to them), and when it started (it gives up after a while). upstream: the `fetch target`,
+/// `fetch requester` and `fetch start time` values of `GetObjectAction` / `FetchObjectAction`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchOrder {
+    pub object: u64,
+    pub name: String,
+    pub requester: UnitHandle,
+    pub started_ms: u64,
+}
+
 /// A named combat order. upstream: `CombatOrderTargetValue` (`"assist:<name>"` /
 /// `"protect:<name>"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1132,6 +1147,8 @@ pub struct BotSettings {
     /// `resist <school>` — the standing resistance order, if any. upstream: the `resist order` and
     /// `resist order strategies` values.
     pub resist: Option<ResistOrder>,
+    /// `get <object>` — the object being fetched, if any. upstream: the `fetch target` value.
+    pub fetch: Option<FetchOrder>,
     pub spell_blacklist: HashSet<SpellId>,
     pub max_combat_range: f32,
     pub flee_hp_pct: f32,
@@ -1378,6 +1395,7 @@ impl Default for BotSettings {
             combat_order: None,
             avoid_creatures: Vec::new(),
             resist: None,
+            fetch: None,
             spell_blacklist: HashSet::new(),
             max_combat_range: 40.0,
             flee_hp_pct: 0.0,

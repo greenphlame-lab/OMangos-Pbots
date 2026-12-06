@@ -605,6 +605,19 @@ const COMMANDS: &[CommandSpec] = &[
         names: &["resist"],
         parse: |_, a| Some(BotCommand::Resist(a.join(" "))),
     },
+    // upstream: `SurveyAction`, `FindObjectAction`, `GetObjectAction`.
+    CommandSpec {
+        names: &["survey"],
+        parse: |_, _| Some(BotCommand::Survey),
+    },
+    CommandSpec {
+        names: &["find"],
+        parse: |_, a| (!a.is_empty()).then(|| BotCommand::FindObject(a.join(" "))),
+    },
+    CommandSpec {
+        names: &["get"],
+        parse: |_, a| (!a.is_empty()).then(|| BotCommand::GetObject(a.join(" "))),
+    },
     // upstream: `BuffAction`.
     CommandSpec {
         names: &["buff"],

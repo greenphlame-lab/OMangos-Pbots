@@ -9,6 +9,7 @@ pub mod preprocess;
 pub mod protocol;
 mod resist;
 pub mod security;
+mod survey;
 
 use crate::bot::class_prefs::{
     HunterAspect, HunterSting, HunterTrap, PaladinAura, PaladinBlessing, PoisonKind, ShamanImbue,
@@ -475,6 +476,13 @@ pub enum BotCommand {
     /// `resist <fire|frost|nature|shadow|none|?>` — a standing resistance order (class resistance
     /// spell + resist outfit). upstream: `ResistAction`.
     Resist(String),
+    /// `survey` — list the nearest lootable object of each kind in sight as `found` links.
+    /// upstream: `SurveyAction`.
+    Survey,
+    /// `find <object>` — go beside a lootable object and wait there. upstream: `FindObjectAction`.
+    FindObject(String),
+    /// `get <object>` — loot a lootable object and come back. upstream: `GetObjectAction`.
+    GetObject(String),
     /// `pull capability` / `pull readiness` — whether the bot can pull at all, or pull the
     /// speaker's target now. upstream: `PullCheckAction`.
     PullCheck {
@@ -655,34 +663,35 @@ impl BotCommand {
             BankDepositItem, BankWithdrawItem, Batch, BgFree, BlacklistSpell, BoostTarget,
             BuffTarget, Buy, Buyback, CastByName, CastOne, CcQuery, CcRti, CheckLos, Collect,
             CombatOrder, ComeToMe, Craft, CustomStrategy, Debug, DebugBt, DebugClaims, DebugCoord,
-            DebugFsm, DestroyItem, DoQuest, Emote, EquipItemByName, Flag, Flee, Focus, FocusHeal,
-            FollowTarget, Free, GiveLeader, GoTo, Guard, GuildCommand, GuildLeave, Help,
-            InvitePlayer, Join, Jump, KeepItem, Lead, LeaveGroup, Lfg, ListBankItems,
-            ListBuffItems, ListEquipment, ListInventory, ListMailItems, ListQuests, ListReputation,
-            ListSettings, ListSkills, ListSpells, ListTalents, LogLevel, Loot, LootRoll,
-            MailSummary, MailTakeAll, MailTakeIndex, MarkTarget, MaxDps, Mount, MoveStyle,
-            NeedRole, Outfit, Pet, PossibleAttackTargets, Preset, Pull, PullBack, PullCheck,
-            PullRti, QueryAllStrategies, QueryCcRti, QueryFormation, QueryLootPolicy, QueryRange,
-            QueryReactivity, QueryRti, QuerySaveMana, QueryStance, QueryStrategies, QuestAccept,
-            QuestDrop, QuestReward, Ready, ReleaseSpirit, Repair, Reset, ResetAi, ResetBehaviour,
-            ResetStrategies, Resist, Resurrect, ReviveTarget, RtscCancel, RtscFileLoad,
-            RtscFileSave, RtscGo, RtscJump, RtscJumpReset, RtscLast, RtscMove, RtscMoveExact,
-            RtscReset, RtscSave, RtscSaveHere, RtscSelect, RtscShow, RtscSpellPosition, RtscToggle,
-            RtscUnsave, SellItemByName, SendMail, SetChatChannel, SetCheatFlags,
-            SetCombatStrategies, SetDouseDuty, SetFormation, SetHealThreshold, SetHunterAspect,
-            SetHunterSting, SetHunterTrap, SetMainAssist, SetMainAssistByName, SetMainTank,
-            SetMode, SetNarrationVerbosity, SetOffTank, SetPaladinAura, SetPaladinBlessing,
-            SetPaladinGreaterBlessing, SetPersonality, SetPoison, SetPositionStance,
-            SetPreferredCcRti, SetPreferredRti, SetRange, SetRangeQualified, SetReactivity,
-            SetSaveMana, SetShamanImbue, SetSpec, SetStance, SetSuppressionDuty, SetTotem,
-            SetValue, SetWaitForAttack, SetWarlockCurse, SetWarlockPet, SetWarriorForcedStance,
-            ShareQuest, ShowAttackers, ShowEncounterPrefs, ShowFaction, ShowHunterPrefs,
-            ShowPaladinPrefs, ShowPersonality, ShowPoisons, ShowShamanImbues, ShowTotems,
-            ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak, Status, Stop, Subscribe, Summon,
-            Talk, TankAttack, TankQuery, Taxi, Teleport, TellSpell, ToggleSaveMana, ToggleSelfRes,
-            ToggleStrategies, Trade, TradeAddItem, Trainer, TravelTo, UnassignCc,
-            UnassignTankTarget, UnblacklistSpell, UnequipItemByName, UnkeepItem, Unknown,
-            UnsetTank, Unsubscribe, UseHearth, UseItemByName, Vendor, WhatToSell, Where, Why,
+            DebugFsm, DestroyItem, DoQuest, Emote, EquipItemByName, FindObject, Flag, Flee, Focus,
+            FocusHeal, FollowTarget, Free, GetObject, GiveLeader, GoTo, Guard, GuildCommand,
+            GuildLeave, Help, InvitePlayer, Join, Jump, KeepItem, Lead, LeaveGroup, Lfg,
+            ListBankItems, ListBuffItems, ListEquipment, ListInventory, ListMailItems, ListQuests,
+            ListReputation, ListSettings, ListSkills, ListSpells, ListTalents, LogLevel, Loot,
+            LootRoll, MailSummary, MailTakeAll, MailTakeIndex, MarkTarget, MaxDps, Mount,
+            MoveStyle, NeedRole, Outfit, Pet, PossibleAttackTargets, Preset, Pull, PullBack,
+            PullCheck, PullRti, QueryAllStrategies, QueryCcRti, QueryFormation, QueryLootPolicy,
+            QueryRange, QueryReactivity, QueryRti, QuerySaveMana, QueryStance, QueryStrategies,
+            QuestAccept, QuestDrop, QuestReward, Ready, ReleaseSpirit, Repair, Reset, ResetAi,
+            ResetBehaviour, ResetStrategies, Resist, Resurrect, ReviveTarget, RtscCancel,
+            RtscFileLoad, RtscFileSave, RtscGo, RtscJump, RtscJumpReset, RtscLast, RtscMove,
+            RtscMoveExact, RtscReset, RtscSave, RtscSaveHere, RtscSelect, RtscShow,
+            RtscSpellPosition, RtscToggle, RtscUnsave, SellItemByName, SendMail, SetChatChannel,
+            SetCheatFlags, SetCombatStrategies, SetDouseDuty, SetFormation, SetHealThreshold,
+            SetHunterAspect, SetHunterSting, SetHunterTrap, SetMainAssist, SetMainAssistByName,
+            SetMainTank, SetMode, SetNarrationVerbosity, SetOffTank, SetPaladinAura,
+            SetPaladinBlessing, SetPaladinGreaterBlessing, SetPersonality, SetPoison,
+            SetPositionStance, SetPreferredCcRti, SetPreferredRti, SetRange, SetRangeQualified,
+            SetReactivity, SetSaveMana, SetShamanImbue, SetSpec, SetStance, SetSuppressionDuty,
+            SetTotem, SetValue, SetWaitForAttack, SetWarlockCurse, SetWarlockPet,
+            SetWarriorForcedStance, ShareQuest, ShowAttackers, ShowEncounterPrefs, ShowFaction,
+            ShowHunterPrefs, ShowPaladinPrefs, ShowPersonality, ShowPoisons, ShowShamanImbues,
+            ShowTotems, ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak, Status, Stop,
+            Subscribe, Summon, Survey, Talk, TankAttack, TankQuery, Taxi, Teleport, TellSpell,
+            ToggleSaveMana, ToggleSelfRes, ToggleStrategies, Trade, TradeAddItem, Trainer,
+            TravelTo, UnassignCc, UnassignTankTarget, UnblacklistSpell, UnequipItemByName,
+            UnkeepItem, Unknown, UnsetTank, Unsubscribe, UseHearth, UseItemByName, Vendor,
+            WhatToSell, Where, Why,
         };
         match self {
             // The unsecured verbs: each action weighs the speaker itself. upstream:
@@ -877,6 +886,9 @@ impl BotCommand {
             | AvoidCreature(_)
             | ListBuffItems
             | Resist(_)
+            | Survey
+            | FindObject(_)
+            | GetObject(_)
             | CombatOrder(_)
             | Batch(_) => SecurityLevel::AllowAll,
         }
@@ -3098,6 +3110,9 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
             reply(bot, pc, &msg);
         }
         BotCommand::Resist(text) => resist::apply(bot, pc, text),
+        BotCommand::Survey => survey::survey(bot, pc),
+        BotCommand::FindObject(text) => survey::find(bot, pc, text),
+        BotCommand::GetObject(text) => survey::get(bot, pc, text),
         BotCommand::ListBuffItems => {
             let buffs = bot.interface.bot_buff_items();
             let bags = bot.interface.bot_get_inventory();

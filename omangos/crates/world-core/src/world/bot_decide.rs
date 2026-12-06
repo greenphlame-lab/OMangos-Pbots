@@ -1126,6 +1126,9 @@ impl MapAccess for DecideAccess<'_> {
     fn bot_buff_items(&self, guid: u64) -> Vec<(u8, u32)> {
         self.md.bot_buff_items(guid)
     }
+    fn bot_collectables_near(&self, guid: u64, range: f32) -> Vec<(u64, u32, String, f32)> {
+        self.md.bot_collectables_near(guid, range)
+    }
     fn bot_pending_roll_count(&self, guid: u64) -> u32 {
         self.md.bot_pending_roll_count(guid)
     }

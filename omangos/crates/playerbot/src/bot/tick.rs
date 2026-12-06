@@ -555,6 +555,7 @@ pub fn tick<W: World + 'static>(bot: &mut BotState<W>, elapsed_ms: u32, minimal:
     // moves. Player commands / RTSC (a live `forced_intention`) stay authoritative — the policy does
     // not override them.
     retire_ended_pull_order(bot);
+    retire_ended_fetch(bot);
     crate::bot::policy::apply(bot);
 
     // Drop a focus whose target is no longer attackable (dead / evading / crowd-controlled).
@@ -2464,6 +2465,46 @@ fn retire_ended_pull_order<W: World + 'static>(bot: &mut BotState<W>) {
     {
         bot.bdi.forced_intention = None;
         bot.bdi.intention_changed = true;
+    }
+}
+
+/// How long a `get` may take before the bot gives up. upstream: `FetchObjectAction`'s 90-second
+/// `fetch start time` check.
+const FETCH_TIMEOUT_MS: u64 = 90_000;
+
+/// End a `get` fetch whose outcome the `fetch` behaviour left on the blackboard, that ran out of
+/// time, or whose strategy was turned off: clear the order, turn the strategy off, and tell the
+/// requester when the object could not be had. The bot's mode was never changed, so it goes back to
+/// what it was doing (a following bot comes back). upstream:
+/// classic/src/modules/PlayerBots/playerbot/strategy/actions/LootAction.cpp
+/// `FetchObjectAction::Execute` ("I could not get …, coming back.").
+fn retire_ended_fetch<W: World + 'static>(bot: &mut BotState<W>) {
+    use crate::bot::settings::{BotStateKind, StrategyFlags};
+    use crate::engine::blackboard::{FETCH_FAILED, Key};
+    let Some(order) = bot.settings.fetch.as_ref() else {
+        return;
+    };
+    let outcome = bot.blackboard.get_u32(Key::FetchOutcome);
+    let timed_out = bot.server_time_ms.saturating_sub(order.started_ms) > FETCH_TIMEOUT_MS;
+    let switched_off = !bot
+        .settings
+        .strategies
+        .get(BotStateKind::NonCombat)
+        .contains(StrategyFlags::FETCH);
+    if outcome.is_none() && !timed_out && !switched_off {
+        return;
+    }
+    let (requester, name) = (order.requester, order.name.clone());
+    bot.settings.fetch = None;
+    bot.settings
+        .strategies
+        .get_mut(BotStateKind::NonCombat)
+        .remove(StrategyFlags::FETCH);
+    bot.blackboard.clear(Key::FetchOutcome);
+    bot.blackboard.clear(Key::FetchTries);
+    if !switched_off && requester != 0 && (timed_out || outcome == Some(FETCH_FAILED)) {
+        bot.interface
+            .whisper(requester, &format!("I could not get {name}, coming back."));
     }
 }
 

@@ -2653,6 +2653,93 @@ impl MapData {
         found.sort_by(|a, b| a.1.total_cmp(&b.1));
         found.into_iter().map(|(guid, _)| guid).collect()
     }
+    /// The lootable objects within `range` of the bot that it could open right now, nearest first,
+    /// as `(guid, entry, name, distance)`: spawned chests (herb nodes and mining veins are chests)
+    /// that are not standing emptied waiting to restock, whose lock is absent or one the bot can
+    /// open — a key it carries, or a skill it has at the lock's level. Names come from
+    /// `gameobject_template`.
+    ///
+    /// upstream: classic/src/modules/PlayerBots/playerbot/strategy/actions/LootStrategyAction.cpp
+    /// `SurveyAction::Execute` (the "nearest game objects" scan kept to
+    /// `LootObject::IsLootPossible`).
+    pub(crate) fn bot_collectables_near(
+        &self,
+        guid: u64,
+        range: f32,
+    ) -> Vec<(u64, u32, String, f32)> {
+        let Some(origin) = self
+            .map
+            .get(ObjectGuid::from_raw(guid))
+            .map(Entity::position)
+        else {
+            return Vec::new();
+        };
+        let can_open = |way: &dbc::LockWay| match way {
+            dbc::LockWay::Key(item) => self.bot_item_count_in_bags(guid, *item) > 0,
+            dbc::LockWay::Skill { lock_type, value } => dbc::skill_for_lock_type(*lock_type)
+                .is_some_and(|skill| {
+                    let have = self.bot_get_skill_value(guid, u32::from(skill));
+                    have > 0 && have >= *value
+                }),
+        };
+        let mut found: Vec<(u64, u32, f32)> = self
+            .map
+            .entities_near(&origin)
+            .into_iter()
+            .filter_map(|entity| {
+                let Entity::GameObject(go) = entity else {
+                    return None;
+                };
+                if go.go_type != entities::go_type::CHEST
+                    || go.hidden
+                    || self.respawn.chest_restocks.contains_key(&go.guid)
+                {
+                    return None;
+                }
+                let lock_id = go_use_state::go_lock_id(go.go_type, &go.data);
+                if lock_id != 0 && !self.dbc.lock_ways(lock_id).iter().any(&can_open) {
+                    return None;
+                }
+                let distance = horizontal_distance(&go.position, &origin);
+                (distance <= range).then_some((go.guid.raw(), go.entry, distance))
+            })
+            .collect();
+        if found.is_empty() {
+            return Vec::new();
+        }
+        found.sort_by(|a, b| a.2.total_cmp(&b.2));
+        let mut entries: Vec<i32> = found
+            .iter()
+            .filter_map(|&(_, entry, _)| i32::try_from(entry).ok())
+            .collect();
+        entries.sort_unstable();
+        entries.dedup();
+        let names: std::collections::HashMap<u32, String> = block_on_in_place(async {
+            sqlx::query_as::<_, (i32, String)>(
+                "SELECT entry, name FROM vanilla.gameobject_template WHERE entry = ANY($1)",
+            )
+            .bind(&entries)
+            .fetch_all(&self.pool)
+            .await
+        })
+        .unwrap_or_else(|err| {
+            tracing::error!(?err, "loading gameobject names for a bot survey");
+            Vec::new()
+        })
+        .into_iter()
+        .filter_map(|(entry, name)| u32::try_from(entry).ok().map(|entry| (entry, name)))
+        .collect();
+        found
+            .into_iter()
+            .map(|(go, entry, distance)| {
+                let name = names
+                    .get(&entry)
+                    .cloned()
+                    .unwrap_or_else(|| format!("object {entry}"));
+                (go, entry, name, distance)
+            })
+            .collect()
+    }
     pub(crate) fn bot_lootable_corpses_near(&self, guid: u64, range: f32) -> Vec<u64> {
         let Some(origin) = self
             .map

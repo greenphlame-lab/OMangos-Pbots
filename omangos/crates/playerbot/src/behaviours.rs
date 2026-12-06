@@ -39,6 +39,7 @@ pub(crate) mod common {
 
 /// The World tree (the World FSM's root): out-of-combat priorities above the mode dispatch.
 pub(crate) mod world {
+    pub(crate) mod fetch;
     pub(crate) mod follow_out_of_free_move_range;
     pub(crate) mod heal_party_out_of_combat;
     pub(crate) mod hold_behind_tank;
@@ -241,6 +242,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         world::world_buffs::behaviour(),
         world::heal_party_out_of_combat::behaviour(),
         world::follow_out_of_free_move_range::behaviour(),
+        world::fetch::behaviour(),
         world::rest::behaviour(),
         world::wild_rest::behaviour(),
         world::hold_behind_tank::behaviour(),

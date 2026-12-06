@@ -1494,6 +1494,10 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// `0` elixir, `1` flask, `2` scroll, `3` food, `4` weapon enchant. upstream: `BuffAction`.
     fn bot_buff_items(&self, guid: u64) -> Vec<(u8, u32)>;
 
+    /// The lootable objects within `range` the bot could open now, nearest first, as `(guid,
+    /// entry, name, distance)`. upstream: `SurveyAction`.
+    fn bot_collectables_near(&self, guid: u64, range: f32) -> Vec<(u64, u32, String, f32)>;
+
     /// How many group loot rolls are awaiting the bot's vote. upstream: `Group::CountRollVote`.
     fn bot_pending_roll_count(&self, guid: u64) -> u32;
 

@@ -331,12 +331,22 @@ pub enum Key {
     RepairVisitMs,
     /// u32: the money (copper) the bot was left with after that repair (0: a short repair spends it all).
     RepairVisitMoney,
+    /// u32: how the `get` fetch under way ended — [`FETCH_GOT_IT`] or [`FETCH_FAILED`]. Set by the
+    /// `fetch` behaviour, consumed (and the order retired) by the tick.
+    FetchOutcome,
+    /// u32: how many times the fetch has used its object without a loot window opening.
+    FetchTries,
 
     // Add new keys above this line. Keep count accurate.
     _Count,
 }
 
 const BOARD_SIZE: usize = Key::_Count as usize;
+
+/// `Key::FetchOutcome`: the fetched object was looted.
+pub const FETCH_GOT_IT: u32 = 1;
+/// `Key::FetchOutcome`: the object could not be reached, opened or looted.
+pub const FETCH_FAILED: u32 = 2;
 
 /// `Key::QuestHubSpotRole`: working a quest objective (kill/use/loot).
 pub const QUEST_SPOT_ROLE_OBJECTIVE: u32 = 0;
@@ -497,6 +507,8 @@ impl Key {
         Key::AhStacks,
         Key::RepairVisitMs,
         Key::RepairVisitMoney,
+        Key::FetchOutcome,
+        Key::FetchTries,
     ];
 }
 

@@ -1279,6 +1279,10 @@ impl World for NativeWorld {
         self.access().bot_buff_items(self.bot)
     }
 
+    fn bot_collectables_near(&self, range: f32) -> Vec<(u64, u32, String, f32)> {
+        self.access().bot_collectables_near(self.bot, range)
+    }
+
     fn get_nearby_lootable(&self, range: f32) -> UnitList {
         self.access()
             .bot_lootable_corpses_near(self.bot, range)
