@@ -51,6 +51,9 @@ pub(crate) fn tick_smart_destroy<W: World + 'static>(ctx: &mut TickContext<'_, W
     /// `ITEM_QUALITY_POOR` (grey).
     const QUALITY_POOR: u8 = 0;
 
+    if discard_surplus_thrown(ctx) {
+        return BtResult::Success;
+    }
     if ctx.interface.bot_bag_space_pct() < FULL_PCT {
         return BtResult::Failure;
     }
@@ -100,6 +103,61 @@ pub(crate) fn tick_smart_destroy<W: World + 'static>(ctx: &mut TickContext<'_, W
     } else {
         BtResult::Failure
     }
+}
+
+/// `ITEM_CLASS_WEAPON` / `ITEM_SUBCLASS_WEAPON_THROWN`.
+const ITEM_CLASS_WEAPON: u32 = 2;
+const WEAPON_THROWN: u32 = 16;
+
+/// Whether `item_id` is a thrown weapon (throwing knives, daggers and axes).
+fn is_thrown_weapon(item_id: u32) -> bool {
+    crate::itempool::host::prototype(item_id).is_some_and(|proto| {
+        proto.class_id == ITEM_CLASS_WEAPON && proto.sub_class == WEAPON_THROWN
+    })
+}
+
+/// How many thrown weapons of any kind the bot carries in its bags.
+fn thrown_in_bags<W: World + 'static>(ctx: &TickContext<'_, W>) -> u32 {
+    ctx.interface
+        .bot_get_inventory()
+        .iter()
+        .filter(|item| is_thrown_weapon(item.item_id))
+        .map(|item| item.count.max(1))
+        .sum()
+}
+
+/// Silvermoon: once its bags fill past the town-trip mark (80%), a bot carrying thrown weapons of
+/// more than one kind throws away one stack of a kind it holds least of. Ammo restock bought a new
+/// kind each time the level's pick changed and counted only that kind, and vendors pay nothing for
+/// them, so they piled up until the bags were full and the bot shuttled to an Ironforge vendor for
+/// good with nothing to sell (Khurruth, level 23: 30 stacks of five kinds, Dec 6).
+fn discard_surplus_thrown<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> bool {
+    /// The bag fill at which a bot heads to town to empty them (`has_pressing_town_need`).
+    const TOWN_TRIP_PCT: u8 = 80;
+    if ctx.interface.bot_bag_space_pct() <= TOWN_TRIP_PCT
+        || ctx.interface.factory_has_real_player_master()
+        || ctx.interface.self_is_owned_character()
+    {
+        return false;
+    }
+    let mut kinds: Vec<(u32, u32)> = Vec::new();
+    let inventory = ctx.interface.bot_get_inventory();
+    for item in &inventory {
+        if !is_thrown_weapon(item.item_id) {
+            continue;
+        }
+        match kinds.iter_mut().find(|(id, _)| *id == item.item_id) {
+            Some((_, count)) => *count = count.saturating_add(item.count.max(1)),
+            None => kinds.push((item.item_id, item.count.max(1))),
+        }
+    }
+    if kinds.len() < 2 {
+        return false;
+    }
+    let Some(&(least, _)) = kinds.iter().min_by_key(|(_, count)| *count) else {
+        return false;
+    };
+    ctx.interface.destroy_item(ItemId(least))
 }
 
 pub(crate) fn tick_repair<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
@@ -153,7 +211,15 @@ pub(crate) fn ammo_restock_plan<W: World + 'static>(
         ctx.interface.bot_equipped_ranged_subclass(),
         ctx.interface.bot_current_ammo_id(),
         |lvl, sub| ctx.interface.factory_pick_ammo_for_level(lvl, sub),
-        |entry| ctx.interface.item_count_in_bags(ItemId(entry)),
+        // Thrown weapons count all kinds together: counting only the level's current pick bought
+        // a fresh 1,000 of each new kind (`discard_surplus_thrown`).
+        |entry| {
+            if is_thrown_weapon(entry) {
+                thrown_in_bags(ctx)
+            } else {
+                ctx.interface.item_count_in_bags(ItemId(entry))
+            }
+        },
     )
 }
 
