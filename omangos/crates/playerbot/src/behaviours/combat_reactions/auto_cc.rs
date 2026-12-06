@@ -99,17 +99,28 @@ mod tests {
     /// `CREATURE_TYPE_HUMANOID`.
     const HUMANOID: u8 = 7;
 
+    /// The mock world's own bot.
+    const SELF: u64 = 1;
+
+    /// A humanoid fighting the bot.
     fn humanoid() -> MockUnit {
         MockUnit {
             is_alive: true,
             health: 100,
             max_health: 100,
             creature_type: HUMANOID,
+            in_combat: true,
+            current_target: SELF,
             ..MockUnit::default()
         }
     }
 
     fn mage(world: MockWorldBuilder, moon: bool) -> TestCtxOwned {
+        mage_with_add(world, moon, humanoid())
+    }
+
+    /// [`mage`] with the extra add given.
+    fn mage_with_add(world: MockWorldBuilder, moon: bool, add: MockUnit) -> TestCtxOwned {
         let mut owned = TestCtxOwned::new();
         owned.snap.self_.is_alive = true;
         owned.snap.self_.in_combat = true;
@@ -123,7 +134,7 @@ mod tests {
         owned.nearby = vec![KILL, ADD, MOON];
         owned.interface = world
             .unit(KILL, humanoid())
-            .unit(ADD, humanoid())
+            .unit(ADD, add)
             .unit(MOON, humanoid())
             .attackable(KILL)
             .attackable(ADD)
@@ -162,6 +173,20 @@ mod tests {
     fn without_a_mark_the_nearest_extra_add_is_sheeped_never_the_kill_target() {
         let mut owned = mage(MockWorld::builder(), false);
         assert_eq!(sheeped(&mut owned), vec![ADD]);
+    }
+
+    /// A mob that is not fighting the party is no add: it is left alone, not crowd-controlled into
+    /// the fight (S, 2026-12-06). upstream: `CcTargetValue` walks `"attackers"` only.
+    #[test]
+    fn a_mob_not_fighting_the_party_is_never_crowd_controlled() {
+        let idle = MockUnit {
+            in_combat: false,
+            current_target: 0,
+            ..humanoid()
+        };
+        let mut owned = mage_with_add(MockWorld::builder(), false, idle);
+        // The unmarked moon mob is still fighting the bot, so it is the add that gets held.
+        assert_eq!(sheeped(&mut owned), vec![MOON]);
     }
 
     /// upstream `CastCrowdControlSpellAction` is a debuff: a marked mob already sheeped is not

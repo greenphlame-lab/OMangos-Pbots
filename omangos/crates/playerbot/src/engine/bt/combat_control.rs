@@ -179,10 +179,21 @@ pub(crate) fn tick_snare_fleeing_target<W: World + 'static>(
     };
     // A rooted/stunned unit can't flee or chase, so the movement test already excludes it — no
     // explicit root/stun aura check is needed (upstream guards those, but they imply !moving).
+    // Only a unit already fighting the party (S, 2026-12-06: a druid in S's party rooted mobs that
+    // were never going to aggro). A runner counts when it is the bot's own kill target; a chaser
+    // when its victim is the party, and not the tank holding it on purpose.
+    // upstream: `SnareTargetValue` walks `"attackers"` (units in combat with the group) and skips a
+    // chaser whose victim is a tank.
+    let current = ctx.current_target().unwrap_or(0);
+    let focus = ctx.settings.focus_target.unwrap_or(0);
+    let tank = ctx.group_tank().unwrap_or(0);
     let target = ctx.attackers.iter().copied().find(|&unit| {
-        let fleeing = ctx.interface.unit_is_fleeing(unit);
-        let chasing =
-            ctx.interface.unit_is_moving(unit) && ctx.interface.unit_current_target(unit) != 0;
+        let fleeing = ctx.interface.unit_is_fleeing(unit)
+            && ctx.interface.unit_in_combat(unit)
+            && (unit == current || unit == focus || ctx.engaged_with_party(unit));
+        let chasing = ctx.interface.unit_is_moving(unit)
+            && ctx.engaged_with_party(unit)
+            && ctx.interface.unit_current_target(unit) != tank;
         (fleeing || chasing)
             && !ranks.iter().any(|&r| ctx.interface.has_aura(unit, r))
             && ctx.interface.can_cast(cast, unit)

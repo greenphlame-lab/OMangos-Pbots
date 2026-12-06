@@ -4114,6 +4114,11 @@ fn cc_cast_on_nearest_picks_non_current_target() {
     let mut owned = TestCtxOwned::new();
     owned.snap.self_.current_target = 1;
     owned.nearby = vec![1, 2, 3]; // skip 1 (current), pick 2.
+    // The add is fighting the party: it is in combat and on a group member.
+    owned.snap.group_members[0] = 0x999;
+    owned.snap.group_size = 1;
+    mock.protect_unit.in_combat = true;
+    mock.protect_unit.current_target = 0x999;
     let mut ctx = ctx_with_iface(&mut owned, &mut mock);
     assert_eq!(
         Bt::CcCastOnNearest(SpellId(118)).tick(&mut ctx),
@@ -5648,18 +5653,50 @@ fn snare_fleeing_target_catches_a_chasing_attacker() {
         MockUnit {
             is_alive: true,
             is_moving: true,
+            in_combat: true,
             current_target: 0x999,
             ..Default::default()
         },
     );
 
     let mut owned = TestCtxOwned::new();
+    // It is chasing a group member, so it is fighting the party.
+    owned.snap.group_members[0] = 0x999;
+    owned.snap.group_size = 1;
     owned.attackers.push(runner);
     let mut ctx = ctx_with_iface(&mut owned, &mut mock);
     ctx.class = PlayerClass::Hunter;
 
     // Act / Assert: the snare fires.
     assert_eq!(Bt::SnareFleeingTarget.tick(&mut ctx), BtResult::Success);
+}
+
+#[test]
+fn snare_fleeing_target_leaves_a_mob_fighting_a_stranger_alone() {
+    // Arrange: a druid near a mob that is chasing someone outside the party (S, 2026-12-06: a
+    // druid in S's party rooted mobs that were never going to aggro on them).
+    let mut mock = BtTestWorld::new();
+    let runner: UnitHandle = 0x700;
+    mock.group_snapshots.insert(
+        runner,
+        MockUnit {
+            is_alive: true,
+            is_moving: true,
+            in_combat: true,
+            current_target: 0x888,
+            ..Default::default()
+        },
+    );
+
+    let mut owned = TestCtxOwned::new();
+    owned.snap.group_members[0] = 0x999;
+    owned.snap.group_size = 1;
+    owned.attackers.push(runner);
+    let mut ctx = ctx_with_iface(&mut owned, &mut mock);
+    ctx.class = PlayerClass::Druid;
+
+    // Act / Assert: no root.
+    assert_eq!(Bt::SnareFleeingTarget.tick(&mut ctx), BtResult::Failure);
 }
 
 #[test]
@@ -5695,12 +5732,16 @@ fn snare_fleeing_target_has_a_warrior_hamstring_a_runner() {
         MockUnit {
             is_alive: true,
             is_moving: true,
+            in_combat: true,
             current_target: 0x999,
             ..Default::default()
         },
     );
 
     let mut owned = TestCtxOwned::new();
+    // It is chasing a group member, so it is fighting the party.
+    owned.snap.group_members[0] = 0x999;
+    owned.snap.group_size = 1;
     owned.attackers.push(runner);
     let mut ctx = ctx_with_iface(&mut owned, &mut mock);
     ctx.class = PlayerClass::Warrior;

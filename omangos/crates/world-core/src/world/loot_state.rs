@@ -4507,6 +4507,107 @@ mod corpse_loot_tests {
         assert_eq!(loot_responses(&mut map, looter).len(), 1);
     }
 
+    /// The live report (S, 2026-12-06): right-clicking a released enemy's body in a battleground made
+    /// the client cast "Remove Insignia" (22027) with `TARGET_FLAG_CORPSE_ENEMY` and the corpse's
+    /// guid, and nothing happened. The map never saw the corpse — only the unit and gameobject
+    /// guids reached it — so the effect ran against the caster and found no body to strip. The
+    /// client cast must reach the corpse's owner, leave lootable bones, and refuse a body out of
+    /// the spell's reach.
+    ///
+    /// upstream: classic/src/game/Spells/SpellHandler.cpp `HandleCastSpellOpcode` →
+    /// `Spell::EffectSkinPlayerCorpse` (`corpseTarget->GetOwnerGuid()`) → `Player::RemovedInsignia`
+    #[tokio::test]
+    async fn a_client_remove_insignia_cast_on_a_released_body_strips_it() {
+        const REMOVE_INSIGNIA: u32 = 22027;
+        const RANGE_10: u32 = 7;
+        let mut spell = crate::spells::SpellTemplate::test_zeroed();
+        spell.id = REMOVE_INSIGNIA;
+        spell.effect = [116, 0, 0];
+        spell.targets = 0x0200;
+        spell.range_index = RANGE_10;
+        let fixture = |looter_yards: f32| {
+            let mut map = TestMap::new()
+                .with_map_id(WSG_MAP, 1)
+                .with_dbc(|dbc| {
+                    dbc.push_map(WSG_MAP, 3, true);
+                    dbc.push_spell_range(RANGE_10, 0.0, 10.0);
+                })
+                .with_spells([spell.clone()]);
+            // The victim has released: a ghost far off at the graveyard, the body left here.
+            let victim = map.spawn_player(|player: &mut Player| {
+                player.position = Position {
+                    x: 300.0,
+                    ..CORPSE_AT
+                };
+                player.level = 60;
+            });
+            let corpse_guid =
+                ObjectGuid::from_high_counter(shared::HighGuid::Corpse, victim.counter());
+            map.map().sim.corpse.corpses.insert(
+                victim,
+                PlayerCorpse {
+                    guid: corpse_guid,
+                    owner: victim,
+                    position: CORPSE_AT,
+                    display_id: 0,
+                    race: 1,
+                    gender: 0,
+                    appearance: Appearance {
+                        skin: 0,
+                        face: 0,
+                        hair_style: 0,
+                        hair_color: 0,
+                        facial_hair: 0,
+                    },
+                    equipment: Vec::new(),
+                    guild_id: 0,
+                    flags: corpse_flag::UNK2 | corpse_flag::LOOTABLE,
+                    dynamic_flags: 0,
+                    rank_snapshot: 0,
+                },
+            );
+            let looter = looter_at(&mut map, looter_yards);
+            if let Some(Entity::Player(player)) = map.map().sim.map.get_mut(looter) {
+                player.spells.push(REMOVE_INSIGNIA);
+            }
+            (map, looter, corpse_guid)
+        };
+        let cast = |map: &mut TestMap, looter: ObjectGuid, corpse: ObjectGuid| {
+            crate::world::cast_state::client_cast(
+                map.map(),
+                looter,
+                REMOVE_INSIGNIA,
+                &crate::world::ClientCastTargets {
+                    corpse: Some(corpse),
+                    mask: 0x0200,
+                    ..crate::world::ClientCastTargets::default()
+                },
+            );
+        };
+
+        // Act: the right-click from beside the body.
+        let (mut map, looter, corpse) = fixture(2.0);
+        cast(&mut map, looter, corpse);
+
+        // Assert: the body became lootable bones.
+        let bones = map.map().sim.corpse.bones.keys().next().copied();
+        assert!(bones.is_some(), "the strip reached the corpse's owner");
+        assert_eq!(
+            bones_dynamic_flags(&mut map, bones.unwrap_or(corpse)),
+            Some(corpse_dynflag::LOOTABLE)
+        );
+
+        // Act: the same right-click from 40 yards away.
+        let (mut far, looter, corpse) = fixture(40.0);
+        cast(&mut far, looter, corpse);
+
+        // Assert: out of reach, the body is left alone.
+        assert!(
+            far.map().sim.corpse.bones.is_empty(),
+            "a body out of the spell's range is not stripped"
+        );
+    }
+
     /// The strip itself attributes the bones' loot to the player who did it, so the credential the
     /// window is gated on is real and not something only a test fixture ever sets.
     ///

@@ -12646,3 +12646,79 @@ async fn eating_buzzard_wings_from_the_bags_makes_the_eater_well_fed() {
         "well fed after ten seconds"
     );
 }
+
+/// A bot stands still for its cast-time spell (S, 2026-12-06: "some caster bots move while
+/// casting"). A bot has no client to cancel the cast when it moves, so the server has to hold it:
+/// a point leg its brain asks for mid-cast is not launched, a leg already in flight when the cast
+/// begins is stopped where the bot stands, and both go out once the cast is over.
+///
+/// upstream: classic/src/modules/PlayerBots/playerbot/PlayerbotAI.cpp `PlayerbotAI::CastSpell`
+/// (the bot stops for a cast-time spell)
+#[tokio::test]
+async fn a_casting_bot_takes_no_point_leg_until_the_cast_ends() {
+    const BOLT: u32 = 900_181;
+    let mut bolt = nuke(BOLT);
+    bolt.interrupt_flags = spells::SPELL_INTERRUPT_FLAG_MOVEMENT;
+    let mut fixture = dbc_rows(TestMap::new().with_spells([bolt]));
+    let caster = mage(&mut fixture, &[BOLT]);
+    if let Some(Entity::Player(player)) = fixture.map().sim.map.get_mut(caster) {
+        player.is_bot = true;
+    }
+    // No navmesh here: the bot walks the straight line.
+    fixture.map().sim.ignore_mmap.insert(caster);
+    let foe = fixture.spawn_creature(|creature| {
+        creature.faction = 21;
+        creature.level = 60;
+        creature.max_health = 50_000;
+        creature.health = 50_000;
+        creature.position.x = 5.0;
+    });
+    let has_leg = |fixture: &mut TestMap| {
+        fixture
+            .map()
+            .sim
+            .motion_state
+            .masters
+            .get(&caster)
+            .is_some_and(crate::motion::motion_master::MotionMaster::has_spline)
+    };
+    let away = |fixture: &mut TestMap| {
+        let at = fixture
+            .map()
+            .sim
+            .map
+            .get(caster)
+            .map(Entity::position)
+            .expect("the bot is on the map");
+        wire::Vector3d {
+            x: at.x - 20.0,
+            y: at.y,
+            z: at.z,
+        }
+    };
+    let start = Instant::now();
+    assert!(cast(&mut fixture, caster, BOLT, Some(foe)));
+
+    // Act: the brain asks for a move mid-cast.
+    let dest = away(&mut fixture);
+    fixture.map().start_bot_move(caster, dest, &[]);
+
+    // Assert: no leg while the bar runs.
+    assert!(!has_leg(&mut fixture), "a casting bot starts no leg");
+
+    // Act: the cast ends, and the brain asks again.
+    complete(&mut fixture, start + Duration::from_secs(4));
+    assert!(!fixture.map().sim.cast.pending.contains_key(&caster));
+    fixture.map().start_bot_move(caster, dest, &[]);
+
+    // Assert: now it walks.
+    assert!(has_leg(&mut fixture), "the move goes out once the cast is over");
+
+    // Act: a fresh cast begins while that leg is in flight, and the movers tick.
+    assert!(cast(&mut fixture, caster, BOLT, Some(foe)));
+    let now = Instant::now();
+    super::motion_state::update_motion(fixture.map(), now, false);
+
+    // Assert: the leg is stopped for the cast.
+    assert!(!has_leg(&mut fixture), "a leg in flight stops when the cast begins");
+}

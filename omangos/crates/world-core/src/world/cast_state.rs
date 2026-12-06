@@ -501,6 +501,13 @@ pub(crate) struct CastState {
     /// (:753), assigned per effect in `Spell::HandleEffects` (Spell.cpp:4589) immediately before
     /// `OnEffectExecute(i)` (:4610)
     pub(crate) gameobject_target: Option<ObjectGuid>,
+    /// The corpse a player's client cast named (`TARGET_FLAG_CORPSE_ENEMY` /
+    /// `TARGET_FLAG_CORPSE_ALLY`), keyed by caster and held until that caster's next client cast.
+    /// The only 1.12 spell that names one is the battleground "Remove Insignia" (22027), which the
+    /// client casts on a released enemy's body: its `SPELL_EFFECT_SKIN_PLAYER_CORPSE` reads the
+    /// stripped player off the corpse's owner here. upstream: `SpellCastTargets::m_CorpseTargetGUID`,
+    /// read by `Spell::EffectSkinPlayerCorpse` through `corpseTarget->GetOwnerGuid()`.
+    pub(crate) corpse_targets: HashMap<ObjectGuid, ObjectGuid>,
 }
 
 /// One cast's spellmod charge ledger.
@@ -2009,6 +2016,21 @@ pub(crate) fn client_cast(
 ) {
     let target = targets.target;
     let item_target = targets.item_target;
+    // A cast aimed at a corpse (the battleground insignia strip) remembers the body for its effect,
+    // and is held to the spell's range from it here — the cast itself has no unit to measure to.
+    // upstream: `SpellCastTargets::read`'s corpse guid; `Spell::CheckRange` against the corpse.
+    match targets.corpse {
+        Some(corpse) if target.is_none() => {
+            if let Some(reason) = corpse_target_refusal(world, caster, spell, corpse) {
+                send_cast_failure(world, caster, spell, reason, 0);
+                return;
+            }
+            world.sim.cast.corpse_targets.insert(caster, corpse);
+        }
+        _ => {
+            world.sim.cast.corpse_targets.remove(&caster);
+        }
+    }
     let points = CastPoints {
         source: targets.source,
         dest: targets.destination,
@@ -2063,6 +2085,34 @@ pub(crate) fn client_cast(
             None,
         );
     }
+}
+
+/// Whether a client cast aimed at `corpse` must be refused before it starts: the body must still
+/// lie on this map (`SPELL_FAILED_BAD_TARGETS`) and within the spell's range of the caster, with
+/// the usual 10% (at most three yards) of slack (`SPELL_FAILED_OUT_OF_RANGE`).
+///
+/// upstream: classic/src/game/Spells/Spell.cpp `Spell::CheckRange` — the corpse arm, measured to
+/// the body rather than to its owner, who is a ghost back at the graveyard by then.
+fn corpse_target_refusal(
+    world: &MapState,
+    caster: ObjectGuid,
+    spell_id: u32,
+    corpse: ObjectGuid,
+) -> Option<crate::spells::CastFailure> {
+    use crate::spells::CastFailure as Reason;
+    /// "no more than `MAX_SPELL_RANGE_TOLERANCE`". upstream: the `std::min(3.f, …)` literal.
+    const MAX_SPELL_RANGE_TOLERANCE: f32 = 3.0;
+    let Some(body) = world.sim.corpse.corpse_or_bones(corpse) else {
+        return Some(Reason::BAD_TARGETS);
+    };
+    let spell = world.sim.spell_store.get(spell_id)?;
+    let from = world.sim.map.get(caster).map(Entity::position)?;
+    let (_, max_range) = world.spell_min_max_range(caster, spell, None);
+    let max_range = max_range + MAX_SPELL_RANGE_TOLERANCE.min(max_range * 0.1);
+    if super::distance_3d(&from, &body.position) > max_range {
+        return Some(Reason::OUT_OF_RANGE);
+    }
+    None
 }
 
 /// `Spell::CheckItems`' consumable arm: a spell cast from an `ITEM_CLASS_CONSUMABLE` item is

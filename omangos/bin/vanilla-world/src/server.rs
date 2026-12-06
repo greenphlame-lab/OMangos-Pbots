@@ -2669,6 +2669,7 @@ async fn run_in_world(
                                 source: targets.source.map(point),
                                 destination: targets.destination.map(point),
                                 mask: targets.mask,
+                                corpse: targets.corpse.map(shared::ObjectGuid::from_raw),
                             },
                         );
                         continue;
@@ -2700,6 +2701,7 @@ async fn run_in_world(
                                 source: targets.source.map(point),
                                 destination: targets.destination.map(point),
                                 mask: targets.mask,
+                                corpse: targets.corpse.map(shared::ObjectGuid::from_raw),
                             },
                         );
                         continue;

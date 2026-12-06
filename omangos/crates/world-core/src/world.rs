@@ -10846,6 +10846,9 @@ pub struct ClientCastTargets {
     pub destination: Option<(f32, f32, f32)>,
     /// `m_targetMask`, the raw mask the client sent.
     pub mask: u16,
+    /// The corpse a `TARGET_FLAG_CORPSE_*` cast names: the released enemy's body a battleground
+    /// "Remove Insignia" is right-clicked on. upstream: `SpellCastTargets::m_CorpseTargetGUID`.
+    pub corpse: Option<ObjectGuid>,
 }
 
 /// A command sent to a map's task.
@@ -37641,6 +37644,13 @@ impl MapState {
         if self.movement_held(guid) {
             return;
         }
+        // Nor does a bot in the middle of a cast-time or channelled spell: the brain re-asks every
+        // tick, and a leg launched now would carry it across the ground with the cast bar running.
+        // The move goes out on the first tick after the cast ends.
+        // upstream: `PlayerbotAI::CastSpell` stops the bot for the cast.
+        if self.casting_holds_movement(guid) {
+            return;
+        }
         // Dedup against an in-flight point leg toward ~the same REQUESTED destination — but only when
         // a point move is the active mode with a live (non-finalized) spline; a re-issue over a follow
         // must replace it (see the doc comment). The bot brain re-issues the same travel destination
@@ -42153,7 +42163,24 @@ impl MapState {
                     _ => self.open_lock(caster, target, misc),
                 },
                 SKINNING => self.skin_creature(caster, target),
-                SKIN_PLAYER_CORPSE => self.removed_insignia(caster, target),
+                // The stripped player is the unit target, or else the owner of the corpse the
+                // client named (the usual case: the enemy has already released). upstream:
+                // `Spell::EffectSkinPlayerCorpse` — `unitTarget`, else `corpseTarget`'s owner.
+                SKIN_PLAYER_CORPSE => {
+                    let victim = if target.is_player() && target != caster {
+                        Some(target)
+                    } else {
+                        self.sim
+                            .cast
+                            .corpse_targets
+                            .get(&caster)
+                            .and_then(|&corpse| self.sim.corpse.corpse_or_bones(corpse))
+                            .map(|body| body.owner)
+                    };
+                    if let Some(victim) = victim {
+                        self.removed_insignia(caster, victim);
+                    }
+                }
                 DISENCHANT => self.disenchant_item(caster, spell.id, item_target),
                 SEND_EVENT => {
                     // upstream: Spell::EffectSendEvent → StartEvents — the native scripted_event_id

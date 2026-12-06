@@ -1031,6 +1031,9 @@ pub(crate) fn tick_cc_cast_on_nearest<W: World + 'static>(
         u != current
             && u != focus
             && ctx.interface.is_attackable(u)
+            // An add is a mob already fighting the party — never one that would have left the
+            // party alone. upstream: `CcTargetValue` walks `"attackers"` only.
+            && ctx.engaged_with_party(u)
             && cc_spell_targets_type(spell, ctx.interface.unit_creature_type(u))
             && !ctx.interface.has_aura(u, spell)
             && !ctx.is_cc_claimed_by_other(u)
