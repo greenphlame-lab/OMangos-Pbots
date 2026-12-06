@@ -6,7 +6,7 @@
 //! 2. **Run back and reclaim the corpse** — upstream's preference, since reclaiming costs no
 //!    Resurrection Sickness — when the corpse lies out of every human's sight (a ghost is invisible
 //!    to the living; only the revive itself is seen) and the spirit healer is not the better call
-//!    ([`should_spirit_healer`]: dying in a loop, no corpse, a corpse too far off,
+//!    ([`healer_forced`]: dying in a loop, no corpse, a corpse too far off,
 //!    a run gone on too long, mobs camping the body).
 //!    A run that is over without reaching the body (stuck, gone on too long, the body too far) and
 //!    whose body is not camped ends in a **revive where the ghost stands**, out of sight: no
@@ -35,7 +35,7 @@
 
 use crate::engine::behaviour::{Behaviour, Node, Tree};
 use crate::engine::blackboard::{Key, Value};
-use crate::engine::bt::{BehaviorLeaf, Bt, corpse_run_give_up, should_spirit_healer};
+use crate::engine::bt::{BehaviorLeaf, Bt, corpse_run_give_up, healer_forced};
 use crate::engine::bt_nodes::BtResult;
 use crate::engine::context::TickContext;
 use crate::login::population::HUMAN_RENDER_KEEPOUT;
@@ -53,6 +53,10 @@ const WALKED_TOO_LONG_MS: u64 = 8 * 60 * 1_000;
 const HEALER_REACH: f32 = 10.0;
 /// Least gap (ms) between two spirit-healer attempts.
 const HEALER_RETRY_MS: u64 = 5_000;
+/// How far (yards) from a camped body a ghost looks for a spot out of every mob's reach to wait at.
+const CAMP_WAIT_RADIUS: f32 = 80.0;
+/// How long a ghost waits out of reach for the mobs to leave its body before it revives there.
+const CAMP_WAIT_MS: u64 = 60_000;
 
 /// The `quiet_recovery` behaviour.
 pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
@@ -121,6 +125,7 @@ pub(crate) fn tick_quiet_recovery<W: World + 'static>(ctx: &mut TickContext<'_, 
     // revive where the ghost stands, out of sight, instead of at the spirit healer.
     if corpse.is_some()
         && ctx.blackboard.get_bool(Key::CorpseCamped) != Some(true)
+        && ctx.blackboard.get_u64(Key::CorpseCampSinceMs).is_none()
         && !seen(ctx, me)
     {
         let (dead_too_long, stuck, too_far) = corpse_run_give_up(ctx);
@@ -132,8 +137,12 @@ pub(crate) fn tick_quiet_recovery<W: World + 'static>(ctx: &mut TickContext<'_, 
             return BtResult::Success;
         }
     }
-    let spirit =
-        should_spirit_healer(ctx) || ctx.blackboard.get_bool(Key::CorpseCamped) == Some(true);
+    // Only the hard reasons send a wild bot to the healer (`healer_forced`); mobs round the body are
+    // `run_to_corpse`'s call, made from the body's own surroundings. The old "any mob within 100
+    // yards of a ghost within 100 yards of its body" rule sent nearly every run in a mob-filled
+    // zone to the healer with the body in plain reach (S, Dec 6: "bots still taking too frequent
+    // res sick when body is accessible").
+    let spirit = healer_forced(ctx) || ctx.blackboard.get_bool(Key::CorpseCamped) == Some(true);
 
     // 2. The corpse lies out of sight and the healer is not the better call: run back, reclaim it.
     if !spirit
@@ -232,13 +241,16 @@ fn run_to_corpse<W: World + 'static>(
         ctx.why("at its corpse, waiting to reclaim it");
         return Some(BtResult::Running);
     }
+    let camp_waiting = ctx.blackboard.get_u64(Key::CorpseCampSinceMs).is_some();
     let goal = match spot {
-        Some(spot) => spot,
-        // Every spot round the body is in some mob's reach. Close enough to see that, hand the
-        // call to the spirit healer; further off, keep coming — the mobs may move on.
-        None if near && dist < RECLAIM_DIST && !walked_too_long => {
-            ctx.blackboard.set(Key::CorpseCamped, Value::Bool(true));
-            return None;
+        Some(spot) => {
+            ctx.blackboard.clear(Key::CorpseCampSinceMs);
+            spot
+        }
+        // Every spot round the body is in some mob's reach. Close enough to see that, wait for
+        // the mobs to move on — out of their reach — and revive there if they do not.
+        None if near && (dist < RECLAIM_DIST || camp_waiting) && !walked_too_long => {
+            return wait_out_the_camp(ctx, guid, me, corpse);
         }
         None => corpse,
     };
@@ -256,10 +268,56 @@ fn run_to_corpse<W: World + 'static>(
     Some(BtResult::Running)
 }
 
+/// A ghost whose body every mob round it covers: step out of their reach (within
+/// [`CAMP_WAIT_RADIUS`] of the body) and wait there; still camped after [`CAMP_WAIT_MS`], revive
+/// where it waits, out of sight — Silvermoon's ghost rescue, the way a body it cannot reach is
+/// handled — not at the spirit healer, whose Resurrection Sickness and quarter off every item
+/// kept broke bots dying. With no clear spot that near, `None`: the caller tries the spirit healer
+/// (`CorpseCamped`).
+fn wait_out_the_camp<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    guid: u32,
+    me: BotPosition,
+    corpse: BotPosition,
+) -> Option<BtResult> {
+    use crate::world::wild::AGGRO_MARGIN;
+    let now = ctx.server_time_ms;
+    let Some(wait) =
+        ctx.interface
+            .safe_spot_near(corpse.x, corpse.y, corpse.z, CAMP_WAIT_RADIUS, AGGRO_MARGIN)
+    else {
+        ctx.blackboard.clear(Key::CorpseCampSinceMs);
+        ctx.blackboard.set(Key::CorpseCamped, Value::Bool(true));
+        return None;
+    };
+    let since = if let Some(since) = ctx.blackboard.get_u64(Key::CorpseCampSinceMs) {
+        since
+    } else {
+        ctx.blackboard.set(Key::CorpseCampSinceMs, Value::U64(now));
+        now
+    };
+    if (wait.x - me.x).hypot(wait.y - me.y) > 1.5 {
+        let _ = ctx.interface.move_to(wait.x, wait.y, wait.z);
+        ctx.why("its corpse is camped: stepping out of the mobs' reach to wait");
+        return Some(BtResult::Running);
+    }
+    if now.saturating_sub(since) >= CAMP_WAIT_MS {
+        ctx.interface.bot_resurrect_full();
+        revived(ctx, guid);
+        crate::travel::planner::clear_travel_dest(ctx.blackboard);
+        ctx.why("its corpse stayed camped: revived out of the mobs' reach");
+        return Some(BtResult::Success);
+    }
+    ctx.interface.stop_moving();
+    ctx.why("waiting out of reach for the mobs to leave its corpse");
+    Some(BtResult::Running)
+}
+
 /// The bot is alive again: settle the death bookkeeping and withdraw any logout request.
 fn revived<W: World + 'static>(ctx: &mut TickContext<'_, W>, guid: u32) {
     ctx.blackboard.clear(Key::QuietDeathSinceMs);
     ctx.blackboard.clear(Key::CorpseCamped);
+    ctx.blackboard.clear(Key::CorpseCampSinceMs);
     ctx.blackboard.clear(Key::DeathTimestampMs);
     crate::login::retire::withdraw(guid);
 }
@@ -617,11 +675,54 @@ mod tests {
         assert!(happened(&owned, &MockEvent::ReclaimCorpse));
     }
 
-    /// Every spot inside the reclaim radius is in the camper's reach: the unwatched spirit healer it
-    /// is. upstream: `ShouldSpiritHealerValue` ("Enemies near corpse so try grave first").
+    /// Every spot inside the reclaim radius is in the camper's reach: the ghost steps out of the
+    /// mob's reach and waits; still camped a minute on, it revives there — not at the spirit
+    /// healer (S, Dec 6: "too frequent res sick when body is accessible").
+    #[test]
+    fn a_camped_corpse_is_waited_out_then_revived_out_of_reach() {
+        let mut owned = camped(40.0, GUID + 22);
+        let _ = tick(&mut owned); // release
+        arrive_at_corpse(&mut owned);
+        assert_eq!(tick(&mut owned), BtResult::Running);
+        let spot = owned
+            .interface
+            .events()
+            .iter()
+            .find_map(|e| match e {
+                MockEvent::MoveTo { x, y, .. } => Some((*x, *y)),
+                _ => None,
+            })
+            .expect("it steps out of reach");
+        assert!(
+            (spot.0 - 3.0).hypot(spot.1) > 40.0 + crate::world::wild::AGGRO_MARGIN,
+            "out of the camper's reach: {spot:?}"
+        );
+        assert!(
+            (spot.0 - 300.0).abs() > 1.0,
+            "not back to the graveyard: {spot:?}"
+        );
+        owned.interface.with_state(|s| {
+            s.world_snap.self_.pos = pos(spot.0, spot.1);
+        });
+        owned.snap.self_.pos = pos(spot.0, spot.1);
+        owned.interface.clear_events();
+        assert_eq!(
+            tick(&mut owned),
+            BtResult::Running,
+            "waits for the mob to move on"
+        );
+        assert!(!happened(&owned, &MockEvent::ResurrectFull));
+        owned.time_ms += CAMP_WAIT_MS + 1_000;
+        assert_eq!(tick(&mut owned), BtResult::Success);
+        assert!(happened(&owned, &MockEvent::ResurrectFull));
+        assert!(!happened(&owned, &MockEvent::UseSpiritHealer));
+    }
+
+    /// Every spot even well round the body is in the camper's reach: the unwatched spirit healer
+    /// it is. upstream: `ShouldSpiritHealerValue` ("Enemies near corpse so try grave first").
     #[test]
     fn a_camped_corpse_sends_the_ghost_to_the_healer() {
-        let mut owned = camped(60.0, GUID + 21);
+        let mut owned = camped(200.0, GUID + 21);
         let _ = tick(&mut owned); // release
         arrive_at_corpse(&mut owned);
         let _ = tick(&mut owned);

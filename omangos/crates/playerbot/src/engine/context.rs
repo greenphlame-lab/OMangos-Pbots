@@ -161,6 +161,9 @@ impl<W: World + 'static> TickContext<'_, W> {
         if self.coordinator_holds(target) {
             return self.hold_on(target);
         }
+        if self.start_shot_pull(target) {
+            return true;
+        }
         let melee =
             !self.is_ranged_or_healer() || self.interface.unit_distance(target) < RANGED_MELEE_GAP;
         let engaged = if melee {
@@ -183,6 +186,48 @@ impl<W: World + 'static> TickContext<'_, W> {
             }
         }
         engaged
+    }
+
+    /// A wild solo melee bot opening a fight of its own on a mob out of reach: shoot or throw at it
+    /// and let it come (the `Bt::Pull` record, the same pull a `pull` order makes), instead of
+    /// running in. Once a mob: the next engage on it, or one whose shot never landed, is a plain
+    /// melee swing. Returns whether the pull was set up (the mob is selected, `pending_target` and
+    /// the own-target key set as for any engage).
+    ///
+    /// S (Dec 6): "bots should prioritize ranged pulls using ammo" — a warrior or rogue that ran in
+    /// on a mob met its neighbours on the way, and fought three at once.
+    fn start_shot_pull(&mut self, target: UnitHandle) -> bool {
+        use crate::engine::blackboard::{Key, Value};
+        /// Inside this the mob is as good as in melee (and inside a gun's minimum range).
+        const SHOT_PULL_MIN_YARDS: f32 = 12.0;
+        if self.active_fsm == ActiveFsm::Combat
+            || self.blackboard.pull.is_some()
+            || !self.attackers.is_empty()
+            || self.blackboard.get_u64(Key::SelfPullTarget) == Some(target)
+            || self.interface.unit_in_combat(target)
+            || self.interface.unit_distance(target) <= SHOT_PULL_MIN_YARDS
+            || !crate::world::wild::is_wild_solo(
+                &*self.interface,
+                self.master_guid,
+                self.bot_handle,
+            )
+            || !self.can_shoot_pull()
+        {
+            return false;
+        }
+        let here = self.interface.unit_position(self.bot_handle);
+        self.blackboard.pull = Some(crate::combat::pull::PullState::new(
+            target,
+            false,
+            (here.x, here.y, here.z),
+            self.server_time_ms,
+        ));
+        self.blackboard.set(Key::SelfPullTarget, Value::U64(target));
+        self.blackboard
+            .set(Key::EngageTargetHandle, Value::U64(target));
+        self.interface.select_target(target);
+        self.pending_target.set(Some(target));
+        true
     }
 
     /// Whether the dungeon coordinator's orders keep this bot off `target` right now (the threat
@@ -511,9 +556,47 @@ impl<W: World + 'static> TickContext<'_, W> {
             return false;
         }
         match self.class {
-            PlayerClass::Hunter => !self.hunter_out_of_ammo(),
+            // A hunter with nothing to shoot — no ammo, or a broken bow or gun (S's Nongu, Dec 6:
+            // every shot "not castable" in Scarlet Monastery with the Explosive Shotgun at 0) —
+            // fights in melee rather than standing at range doing nothing.
+            PlayerClass::Hunter => {
+                !self.hunter_out_of_ammo() && !self.interface.bot_ranged_weapon_broken()
+            }
             PlayerClass::Mage | PlayerClass::Warlock | PlayerClass::Priest => true,
             _ => false,
+        }
+    }
+
+    /// Whether this melee bot (a warrior or a rogue, say) can open a fight from range with its ranged
+    /// weapon: its class pull action is a shot or a throw, it can make it, and a bow, gun or crossbow
+    /// has ammo to fire (a thrown weapon is its own ammo). A hunter or a caster already fights from
+    /// range ([`Self::is_ranged_or_healer`]) and is not asked.
+    ///
+    /// S (Dec 6): "bots should prioritize ranged pulls using ammo" instead of running into a pack.
+    pub fn can_shoot_pull(&self) -> bool {
+        use crate::combat::pull::{can_do_pull_action, pull_action};
+        if self.is_ranged_or_healer() {
+            return false;
+        }
+        let action = pull_action(&*self.interface, self.class, &self.settings.strategies);
+        action.needs_ranged_weapon
+            && can_do_pull_action(&*self.interface, &action)
+            && self.ranged_ammo_ready()
+    }
+
+    /// Whether the bot's ranged weapon has something to fire: no ammo needed (a hunter's thrown
+    /// weapon, a wand), a thrown weapon (spent from its own stack), or loaded arrows / bullets that
+    /// are still in the bags.
+    pub fn ranged_ammo_ready(&self) -> bool {
+        let ranged = self.interface.bot_equipped_ranged_subclass();
+        if ranged == u32::MAX || self.interface.bot_ranged_weapon_broken() {
+            return false;
+        }
+        match crate::factory::ammo::ammo_for_weapon(ranged, self.self_class_id()) {
+            Some(ammo) if crate::factory::ammo::loads_into_ammo_slot(ammo) => {
+                !self.hunter_out_of_ammo()
+            }
+            _ => true,
         }
     }
 

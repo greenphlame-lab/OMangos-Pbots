@@ -4348,6 +4348,11 @@ impl crate::bot_host::MapAccess for MapState {
     }
 
     /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
+    fn bot_ranged_weapon_broken(&self, guid: u64) -> bool {
+        self.sim.bot_ranged_weapon_broken(guid)
+    }
+
+    /// Delegates to [`MapData`] — the pure-sim read logic lives on the sim state.
     fn bot_equipped_bag_item_ids(&self, guid: u64) -> Vec<u32> {
         self.sim.bot_equipped_bag_item_ids(guid)
     }

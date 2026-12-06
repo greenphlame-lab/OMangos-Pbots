@@ -1011,7 +1011,7 @@ Sel
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T98
+    Throttle(5000ms) T98
       RestockAmmo
   Seq
     Not

@@ -679,11 +679,19 @@ const RANGED_PULL_RANGE: f32 = 28.0;
 /// The live deaths it ends: a priest and a warlock picked a mob at a camp's edge, walked their
 /// combat chase 25 yards into the camp to get it in range, and met its Murloc Streamrunners — or a
 /// Defias Rogue Wizard — three at a time.
-fn fights_in_the_clear<W: World + 'static>(ctx: &TickContext<'_, W>, mob: UnitHandle) -> bool {
+///
+/// A melee bot that opens with a shot or a throw ([`TickContext::can_shoot_pull`]) fights from
+/// where it fires, as a ranged one does. Every wild grind pick asks this too
+/// (`engine::bt::grind_pick_ok`): grinding ran a bot into a pack as surely as questing did (S,
+/// Dec 6: "rushing headfirst into 3 mob packs alone").
+pub(crate) fn fights_in_the_clear<W: World + 'static>(
+    ctx: &TickContext<'_, W>,
+    mob: UnitHandle,
+) -> bool {
     let me = ctx.self_pos();
     let at = ctx.interface.unit_position(mob);
     let dist = (at.x - me.x).hypot(at.y - me.y);
-    let reach = if ctx.is_ranged_or_healer() {
+    let reach = if ctx.is_ranged_or_healer() || ctx.can_shoot_pull() {
         RANGED_PULL_RANGE
     } else {
         0.0
@@ -729,7 +737,6 @@ fn pick_target<W: World + 'static>(
             let p = ctx.interface.unit_position(u);
             (p.x - center.0).powi(2) + (p.y - center.1).powi(2) <= r_sq
                 && crate::engine::bt::grind_pick_ok(ctx, u, level, take_elites, wild)
-                && (!wild || fights_in_the_clear(ctx, u))
         })
         .map(|u| {
             let mut score = ctx.interface.unit_distance(u);

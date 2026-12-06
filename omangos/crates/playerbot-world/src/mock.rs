@@ -444,6 +444,11 @@ pub enum MockEvent {
     /// also stores the new balance in `money` so follow-up `bot_get_money`
     /// queries observe it.
     SetMoney(u32),
+    /// `buy_from_vendor` — the bot bought `qty` lots of `item`.
+    BuyFromVendor {
+        item: u32,
+        qty: u32,
+    },
     /// A `factory_init_all_gems()` call — the atomic TBC/WotLK gem fan-out
     /// delegated to C++. No-op on Classic bridges.
     InitAllGems,
@@ -614,6 +619,8 @@ pub struct MockState {
     /// Per-spell `spell_max_range`; a spell not listed is unbounded (the trait default).
     pub spell_max_range: HashMap<u32, f32>,
     pub equipped_ranged_subclass: u32,
+    /// `bot_ranged_weapon_broken`.
+    pub ranged_weapon_broken: bool,
     pub current_ammo_id: u32,
     pub empty_bag_slots: u32,
     pub inventory_items: Vec<BotInventoryItem>,
@@ -868,6 +875,8 @@ pub struct MockState {
     pub area_level: i32,
     /// `bot_repair_bill` (default 0, the trait default — nothing to pay).
     pub repair_bill: u32,
+    /// `vendor_item_price`: what every vendor charges for a lot of the item.
+    pub vendor_prices: HashMap<u32, u32>,
     /// `bot_cheapest_repair` (default 0, the trait default).
     pub cheapest_repair: u32,
     /// `travel_route_exists` result for every map (default `true`, the trait default).
@@ -953,6 +962,7 @@ impl Default for MockState {
             equipped_weapon_subclass: HashMap::new(),
             spell_max_range: HashMap::new(),
             equipped_ranged_subclass: u32::MAX,
+            ranged_weapon_broken: false,
             current_ammo_id: 0,
             empty_bag_slots: 0,
             inventory_items: Vec::new(),
@@ -1049,6 +1059,7 @@ impl Default for MockState {
             lowest_item_durability_pct: None,
             area_level: 0,
             repair_bill: 0,
+            vendor_prices: HashMap::new(),
             cheapest_repair: 0,
             travel_route_exists: true,
             ah_house_listings: Vec::new(),
@@ -1976,6 +1987,18 @@ impl MockWorldBuilder {
     #[must_use]
     pub fn money(mut self, amount: u32) -> Self {
         self.state.money = amount;
+        self
+    }
+    /// Every vendor sells a lot of `item` for `price` copper (`vendor_item_price`).
+    #[must_use]
+    pub fn vendor_price(mut self, item: u32, price: u32) -> Self {
+        self.state.vendor_prices.insert(item, price);
+        self
+    }
+    /// The bot's ranged weapon is broken (`bot_ranged_weapon_broken`).
+    #[must_use]
+    pub fn ranged_weapon_broken(mut self, broken: bool) -> Self {
+        self.state.ranged_weapon_broken = broken;
         self
     }
 
@@ -3750,6 +3773,9 @@ impl World for MockWorld {
     fn bot_equipped_ranged_subclass(&self) -> u32 {
         self.0.equipped_ranged_subclass
     }
+    fn bot_ranged_weapon_broken(&self) -> bool {
+        self.0.ranged_weapon_broken
+    }
 
     fn bot_current_ammo_id(&self) -> u32 {
         self.0.current_ammo_id
@@ -3898,6 +3924,15 @@ impl World for MockWorld {
 
     fn bot_get_money(&self) -> u32 {
         self.0.money
+    }
+
+    fn vendor_item_price(&self, _vendor: UnitHandle, item_id: u32) -> Option<u32> {
+        self.0.vendor_prices.get(&item_id).copied()
+    }
+
+    fn buy_from_vendor(&mut self, item_id: u32, qty: u32) -> bool {
+        record(&mut self.0, MockEvent::BuyFromVendor { item: item_id, qty });
+        true
     }
 
     fn bot_set_money(&mut self, amount: u32) {

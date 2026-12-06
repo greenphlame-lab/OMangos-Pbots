@@ -4023,31 +4023,30 @@ impl MapData {
             .map_or(1, |info| info.stack_size.max(1))
     }
     pub(crate) fn bot_equipped_ranged_subclass(&self, guid: u64) -> u32 {
+        // The item subclass loads with the item: an in-memory read, like
+        // `bot_equipped_weapon_subclass`. It used to ask the database on every call, and the
+        // combat role test (`is_ranged_or_healer`, a hunter's ammo check) asks it every tick.
         let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
             return u32::MAX;
         };
-        let Some(entry) = player
+        player
             .items
             .iter()
             .find(|item| item.bag == inventory::BUILTIN_BAG && item.slot == inventory::SLOT_RANGED)
-            .map(|item| item.entry)
-        else {
-            return u32::MAX;
+            .map_or(u32::MAX, |item| u32::from(item.item_subclass))
+    }
+    /// Whether the bot's equipped ranged weapon is broken (durability 0 of a non-zero maximum): it
+    /// cannot fire. `false` with nothing in the ranged slot. upstream: `Item::IsBroken`, which
+    /// `Player::GetWeaponForAttack` / `Spell::CheckItems` refuse a broken weapon by.
+    pub(crate) fn bot_ranged_weapon_broken(&self, guid: u64) -> bool {
+        let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
+            return false;
         };
-        let pool = self.pool.clone();
-        let subclass: Option<i16> = block_on_in_place(async {
-            sqlx::query_scalar::<_, i16>(
-                "SELECT subclass FROM vanilla.item_template WHERE entry = $1",
-            )
-            .bind(i32::try_from(entry).unwrap_or(0))
-            .fetch_optional(&pool)
-            .await
-        })
-        .unwrap_or_else(|err| {
-            tracing::error!(?err, entry, "loading ranged weapon subclass");
-            None
-        });
-        subclass.map_or(u32::MAX, |s| u32::try_from(s).unwrap_or(u32::MAX))
+        player
+            .items
+            .iter()
+            .find(|item| item.bag == inventory::BUILTIN_BAG && item.slot == inventory::SLOT_RANGED)
+            .is_some_and(|item| item.max_durability > 0 && item.durability == 0)
     }
     pub(crate) fn bot_equipped_bag_item_ids(&self, guid: u64) -> Vec<u32> {
         // The four equipable bag slots after the equipment slots; empty slots are skipped.

@@ -251,14 +251,17 @@ impl StepReason {
 }
 
 /// Whether a wild solo bot should run from a fight it cannot win: three or more living attackers,
-/// two while under 35% health, or one four or more levels above it while under half health.
+/// two while under half health, or one four or more levels above it while under half health.
+///
+/// The two-attacker line was 35%: by then the run started too late to outlast the chase (S, Dec 6:
+/// "if they do [rush into a pack], higher prio to disengage").
 /// `top_level_over` is how many levels the highest attacker stands above the bot.
 ///
 /// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonDisengage]`
 #[must_use]
 pub fn disengage_due(attackers: usize, top_level_over: i16, my_hp_pct: f32) -> bool {
     attackers >= 3
-        || (attackers >= 2 && my_hp_pct < 0.35)
+        || (attackers >= 2 && my_hp_pct < 0.5)
         || (attackers >= 1 && top_level_over >= 4 && my_hp_pct < 0.5)
 }
 
@@ -268,8 +271,8 @@ mod tests {
     fn a_bot_disengages_from_fights_it_cannot_win() {
         use super::disengage_due;
         assert!(disengage_due(3, 0, 1.0), "three attackers at full health");
-        assert!(!disengage_due(2, 0, 0.5), "two attackers, still healthy");
-        assert!(disengage_due(2, 0, 0.3), "two attackers under 35%");
+        assert!(!disengage_due(2, 0, 0.6), "two attackers, still healthy");
+        assert!(disengage_due(2, 0, 0.45), "two attackers under half health");
         assert!(!disengage_due(1, 3, 0.2), "one orange mob three levels up");
         assert!(disengage_due(1, 4, 0.45), "one red mob under half health");
         assert!(!disengage_due(1, 4, 0.6), "one red mob, still above half");
@@ -591,7 +594,7 @@ mod tests {
         }
 
         /// Silvermoon's disengage: three attackers send a wild solo bot running even at full health
-        /// and without the flee strategy; two only once it is under 35%.
+        /// and without the flee strategy; two only once it is under half health.
         #[test]
         fn a_wild_bot_disengages_from_three_attackers() {
             const THIRD: UnitHandle = 302;

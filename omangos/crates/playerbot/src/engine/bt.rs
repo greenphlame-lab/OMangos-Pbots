@@ -113,6 +113,7 @@ pub(crate) use quest::{tick_abandon_grey_quests, tick_accept_quests, tick_attack
 mod town;
 #[cfg(test)]
 pub(crate) use town::ammo_restock_plan;
+pub(crate) use town::{ammo_plan_for, ammo_trip_due};
 pub(crate) use town::{
     tick_check_mail, tick_repair, tick_restock_ammo, tick_smart_destroy, tick_turn_in_quest,
     tick_vendor, turn_in_on_cooldown,
@@ -177,7 +178,7 @@ pub(crate) use coordination::{
 };
 
 mod death;
-pub(crate) use death::{corpse_run_give_up, should_spirit_healer};
+pub(crate) use death::{corpse_run_give_up, healer_forced};
 
 pub(crate) mod self_sustain;
 pub(crate) use self_sustain::{

@@ -16,7 +16,10 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
             Node::new(Bt::RestockAmmo)
                 .when(Bt::InCombat.not())
                 .when(Bt::SettingEnabled(Setting::AutoVendor))
-                .every(60_000)
+                // Every five seconds, not every minute: a bot on an ammo trip walked into town
+                // for it (`engine::bt::ammo_trip_due`), and the leaf is a bag count when nothing
+                // is low.
+                .every(5_000)
         },
     }
 }

@@ -344,6 +344,15 @@ pub enum Key {
     TooHighCheckMs,
     /// u64: when the outlevelled-area move last looked (`bot::tick`).
     OutlevelledCheckMs,
+    /// u64: the mob a melee bot last opened on with a shot or a throw of its own
+    /// (`TickContext::engage`): one ranged pull a mob, then it is fought in melee.
+    SelfPullTarget,
+    /// u64: while > now, no ammo trip: the bot stood in town and no vendor in reach sold its ammo
+    /// for what it could spend (`engine::bt::town::tick_restock_ammo`).
+    AmmoFutileUntilMs,
+    /// u64: when a ghost found every spot round its body in some mob's reach and began waiting
+    /// out of reach for them to leave (`quiet_recovery`).
+    CorpseCampSinceMs,
 
     // Add new keys above this line. Keep count accurate.
     _Count,
@@ -521,6 +530,9 @@ impl Key {
         Key::SellOrderDoneMs,
         Key::TooHighCheckMs,
         Key::OutlevelledCheckMs,
+        Key::SelfPullTarget,
+        Key::AmmoFutileUntilMs,
+        Key::CorpseCampSinceMs,
     ];
 }
 

@@ -1008,17 +1008,7 @@ fn synthesize_self_state_events<W: World + 'static>(bot: &mut BotState<W>) {
 fn ammo_restock_plan<W: World + 'static>(
     bot: &BotState<W>,
 ) -> Option<crate::factory::ammo::RestockPlan> {
-    crate::factory::ammo::restock_plan(
-        bot.self_class_id(),
-        u32::from(bot.self_level()),
-        bot.interface.bot_equipped_ranged_subclass(),
-        bot.interface.bot_current_ammo_id(),
-        |lvl, sub| bot.interface.factory_pick_ammo_for_level(lvl, sub),
-        |entry| {
-            bot.interface
-                .item_count_in_bags(playerbot_world::ItemId(entry))
-        },
-    )
+    crate::engine::bt::ammo_plan_for(&bot.interface, bot.self_class_id(), bot.self_level())
 }
 
 fn process_events<W: World + 'static>(bot: &mut BotState<W>, _now_ms: u64) {

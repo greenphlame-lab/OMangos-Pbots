@@ -492,6 +492,19 @@ pub(crate) fn has_pressing_town_need<W: World + 'static>(bot: &BotState<W>) -> b
     bot.interface.bot_bag_space_pct() > 80
         || (gear_failing(&bot.interface)
             && can_repair(&bot.interface, &bot.blackboard, bot.server_time_ms))
+        || ammo_trip_due(bot)
+}
+
+/// [`crate::engine::bt::ammo_trip_due`] for the bot: out of ammo, with the money for it once the
+/// repair is paid.
+pub(crate) fn ammo_trip_due<W: World + 'static>(bot: &BotState<W>) -> bool {
+    crate::engine::bt::ammo_trip_due(
+        &bot.interface,
+        &bot.blackboard,
+        bot.self_class_id(),
+        bot.self_level(),
+        bot.server_time_ms,
+    )
 }
 
 /// Whether the bot's gear is failing: broadly worn (under 25%) or one item nearly broken (under

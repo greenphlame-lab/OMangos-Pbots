@@ -12,11 +12,52 @@ use playerbot_world::World;
 /// upstream: classic/src/modules/PlayerBots/playerbot/strategy/values/DeadValues.cpp
 /// `ShouldSpiritHealerValue::Calculate`
 pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> bool {
+    /// `sPlayerbotAIConfig.sightDistance` — the enemies-near / in-sight radius.
+    const SIGHT: f32 = 100.0;
+    if healer_forced(ctx) {
+        return true;
+    }
+    // A real player's own character, and a bot waiting for its real-player master: no further
+    // reason sends them to the healer (see `healer_forced`).
+    if super::is_self_bot(ctx)
+        || ctx.interface.self_is_owned_character()
+        || ctx.interface.factory_has_real_player_master()
+    {
+        return false;
+    }
+    // Enemies near corpse vs. graveyard. upstream: with hostiles around, avoid the spot
+    // the bot is closest to — if the grave is in sight (enemies are there) corpse-run; if
+    // the corpse is in sight (enemies camp it) take the graveyard res instead.
+    //
+    // A wild solo bot does not ask this (`quiet_recovery` asks [`healer_forced`] and tests the
+    // body's own surroundings): any mob within 100 yards of a ghost that had come within 100 yards
+    // of its body sent it to the healer, so nearly every run in a mob-filled zone ended in
+    // Resurrection Sickness with the body in plain reach (S, Dec 6).
+    if !ctx.interface.get_nearby_units(SIGHT, true).is_empty() {
+        let me = ctx.self_pos();
+        let in_sight = |pos: playerbot_world::BotPosition| {
+            let (dx, dy) = (me.x - pos.x, me.y - pos.y);
+            dx * dx + dy * dy < SIGHT * SIGHT
+        };
+        if ctx.interface.bot_graveyard_position().is_some_and(in_sight) {
+            return false; // enemies near the grave → run for the corpse
+        }
+        if ctx.interface.get_corpse_position().is_some_and(in_sight) {
+            return true; // enemies camp the corpse → revive at the grave
+        }
+    }
+    // Stick to the corpse run.
+    false
+}
+
+/// The reasons a bot takes the spirit healer whatever lies round its body: dead or running too
+/// long, a corpse run that is stuck, dying in a loop, no corpse, or a corpse too far to run to —
+/// never for a real player's own character, and a bot under a real player otherwise waits for
+/// its master. [`should_spirit_healer`] adds the "enemies near the corpse" call on top.
+pub(crate) fn healer_forced<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> bool {
     use crate::engine::blackboard::Key;
     /// upstream: `DEATH_COUNT_BEFORE_REVIVING_AT_SPIRIT_HEALER`.
     const MAX_DEATHS: u32 = 8;
-    /// `sPlayerbotAIConfig.sightDistance` — the enemies-near / in-sight radius.
-    const SIGHT: f32 = 100.0;
     // Silvermoon: a real player's own character — `.bot self`, or one of their characters the
     // bot AI plays for them — must never be silently teleported to a graveyard and given Spirit
     // Healer Resurrection Sickness and durability loss without the player choosing it themselves.
@@ -32,7 +73,10 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     // 30s "wait for the master" window in the death subtree (step 2) is the courtesy; past
     // these give-up thresholds the bot stops waiting.
     let (dead_too_long, corpse_run_stuck, too_far) = corpse_run_give_up(ctx);
-    if dead_too_long || corpse_run_stuck {
+    // A ghost waiting out a camped body stands still by design: its wait is not a stalled run
+    // (the wait ends in a revive on the spot after a minute, `quiet_recovery`).
+    let waiting_out_a_camp = ctx.blackboard.get_u64(Key::CorpseCampSinceMs).is_some();
+    if dead_too_long || (corpse_run_stuck && !waiting_out_a_camp) {
         return true;
     }
     // A bot under a real player's command otherwise waits for its master to rez it, not the
@@ -51,28 +95,7 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     // dead subtree releases (creating the corpse) before this evaluates, so this is the
     // abnormal-case safety net, not the common path.
     let corpse = ctx.interface.get_corpse_position();
-    if dying_in_a_loop || corpse.is_none() || too_far {
-        return true;
-    }
-
-    // Enemies near corpse vs. graveyard. upstream: with hostiles around, avoid the spot
-    // the bot is closest to — if the grave is in sight (enemies are there) corpse-run; if
-    // the corpse is in sight (enemies camp it) take the graveyard res instead.
-    if !ctx.interface.get_nearby_units(SIGHT, true).is_empty() {
-        let me = ctx.self_pos();
-        let in_sight = |pos: playerbot_world::BotPosition| {
-            let (dx, dy) = (me.x - pos.x, me.y - pos.y);
-            dx * dx + dy * dy < SIGHT * SIGHT
-        };
-        if ctx.interface.bot_graveyard_position().is_some_and(in_sight) {
-            return false; // enemies near the grave → run for the corpse
-        }
-        if ctx.interface.get_corpse_position().is_some_and(in_sight) {
-            return true; // enemies camp the corpse → revive at the grave
-        }
-    }
-    // Stick to the corpse run.
-    false
+    dying_in_a_loop || corpse.is_none() || too_far
 }
 
 /// Why a ghost's run back to its body is over: `(dead too long, run stuck, body too far)`.

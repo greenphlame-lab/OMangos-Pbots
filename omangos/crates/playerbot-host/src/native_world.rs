@@ -2660,6 +2660,10 @@ impl World for NativeWorld {
         self.access().bot_equipped_ranged_subclass(self.bot)
     }
 
+    fn bot_ranged_weapon_broken(&self) -> bool {
+        self.access().bot_ranged_weapon_broken(self.bot)
+    }
+
     fn bot_equipped_bag_item_ids(&self) -> OwnedList<u32> {
         self.access().bot_equipped_bag_item_ids(self.bot).into()
     }

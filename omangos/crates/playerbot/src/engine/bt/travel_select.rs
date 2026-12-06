@@ -554,6 +554,21 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
     );
 
     add_ah_need(&mut needs, ah_range);
+    // Out of ammo with the money for it after the repair: a vendor trip, ranked just under a
+    // failing-gear repair and full bags (S, Dec 6: ammo "after they can afford repair").
+    if super::ammo_trip_due(
+        &*ctx.interface,
+        ctx.blackboard,
+        ctx.self_class_id(),
+        level,
+        ctx.server_time_ms,
+    ) && !needs
+        .iter()
+        .any(|(p, _)| *p == crate::travel::destination::TravelPurpose::VENDOR)
+    {
+        needs.push((crate::travel::destination::TravelPurpose::VENDOR, 6.93));
+        needs.sort_by(|a, b| b.1.total_cmp(&a.1));
+    }
 
     // Try each need in priority order — query FFI for destinations.
     if is_self_bot(ctx) {

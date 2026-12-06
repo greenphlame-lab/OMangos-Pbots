@@ -63,7 +63,7 @@ pub(super) fn tick_should_flee<W: World + 'static>(ctx: &mut TickContext<'_, W>)
             )
         });
     // Silvermoon's disengage: a wild solo bot out in the open world runs from three attackers, from
-    // two once under 35% health, and from a mob four or more levels up once under half health — a
+    // two once under half health, and from a mob four or more levels up once under half health — a
     // fight it cannot win, whatever its strategies say. upstream: greenbots
     // `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonDisengage]`
     let disengage = wild && !ctx.in_instance() && {

@@ -373,6 +373,147 @@ fn a_hunter_out_of_ammo_fights_in_melee() {
     }
 }
 
+/// S's Nongu, Dec 6: a hunter whose gun is broken cannot shoot (every shot "not castable"), so it
+/// fights in melee like one out of ammo instead of standing at range doing nothing.
+#[test]
+fn a_hunter_with_a_broken_gun_fights_in_melee() {
+    for (broken, ranged) in [(false, true), (true, false)] {
+        let mut iface = MockWorld::builder()
+            .equipped_ranged_subclass(3) // gun
+            .current_ammo_id(3033)
+            .item_in_bags(3033, 600)
+            .ranged_weapon_broken(broken)
+            .build();
+        let enc = MockEncounter { active: true };
+        let mut owned = TestCtxOwned::new();
+        owned.snap.self_.class_id = 3; // hunter
+        owned.snap.self_.level = 44;
+        let ctx = make_encounter_ctx(
+            &mut owned,
+            &mut iface,
+            &enc,
+            PlayerClass::Hunter,
+            BotRole::DPS,
+        );
+        assert_eq!(ctx.is_ranged_or_healer(), ranged, "broken gun: {broken}");
+    }
+}
+
+/// A warrior with a bow and arrows opening a fight of its own on a mob out of reach shoots it and
+/// lets it come (a pull record), once: the next engage on the same mob is a melee swing. A mob in
+/// reach, or a warrior with no arrows, is a plain melee engage.
+#[test]
+fn a_wild_warrior_with_a_bow_opens_with_a_shot() {
+    const MOB: UnitHandle = 0x500;
+    let world = |arrows: u32, distance: f32| {
+        let mut builder = MockWorld::builder()
+            .equipped_weapon_subclass(2, 2) // ranged slot: a bow
+            .equipped_ranged_subclass(2)
+            .current_ammo_id(2512)
+            .knows_spell(crate::data::spells::vanilla::ranged::SHOOT_BOW.0)
+            .unit(
+                MOB,
+                MockUnit {
+                    is_alive: true,
+                    level: 10,
+                    ..MockUnit::default()
+                },
+            )
+            .unit_distance(MOB, distance);
+        if arrows > 0 {
+            builder = builder.item_in_bags(2512, arrows);
+        }
+        builder.build()
+    };
+    let mut owned = TestCtxOwned::new();
+    owned.snap.self_.class_id = 1; // warrior
+    owned.interface = world(400, 25.0);
+    let mut ctx = owned.ctx();
+    assert!(ctx.can_shoot_pull());
+    assert!(ctx.engage(MOB));
+    assert_eq!(
+        ctx.blackboard.pull.map(|p| p.target),
+        Some(MOB),
+        "shoots first"
+    );
+    assert!(
+        !ctx.interface
+            .events()
+            .iter()
+            .any(|e| matches!(e, MockEvent::Attack(_))),
+        "no melee swing on a shot pull"
+    );
+
+    // The same mob again (the shot never landed): melee.
+    ctx.blackboard.pull = None;
+    assert!(ctx.engage(MOB));
+    assert!(ctx.blackboard.pull.is_none(), "one shot pull a mob");
+
+    for (arrows, distance) in [(0, 25.0), (400, 6.0)] {
+        let mut owned = TestCtxOwned::new();
+        owned.snap.self_.class_id = 1;
+        owned.interface = world(arrows, distance);
+        let mut ctx = owned.ctx();
+        assert!(ctx.engage(MOB));
+        assert!(
+            ctx.blackboard.pull.is_none(),
+            "{arrows} arrows at {distance} yards: a melee engage"
+        );
+    }
+}
+
+/// S, Dec 6: ammo "should be in their prio to get if they dont have it ... after they can afford
+/// repair". An out-of-ammo hunter makes the trip only with money left over the repair bill; with
+/// a stack still in the bags, or after a visit found no vendor selling it, it does not.
+#[test]
+fn an_ammo_trip_waits_for_the_repair_money() {
+    let world = |arrows: u32, money: u32, bill: u32| {
+        let mut builder = MockWorld::builder()
+            .equipped_ranged_subclass(2)
+            .current_ammo_id(2512)
+            .money(money);
+        if arrows > 0 {
+            builder = builder.item_in_bags(2512, arrows);
+        }
+        let mut world = builder.build();
+        world.with_state(|s| s.repair_bill = bill);
+        world
+    };
+    let board = crate::engine::blackboard::Blackboard::default();
+    let due = |w: &MockWorld, b: &crate::engine::blackboard::Blackboard| {
+        super::ammo_trip_due(w, b, 3, 30, 1_000)
+    };
+    assert!(
+        due(&world(0, 5_000, 1_000), &board),
+        "out, and money past the bill"
+    );
+    assert!(
+        !due(&world(0, 900, 1_000), &board),
+        "the repair comes first"
+    );
+    assert!(!due(&world(250, 5_000, 0), &board), "a stack left");
+    let mut futile = crate::engine::blackboard::Blackboard::default();
+    futile.set(Key::AmmoFutileUntilMs, Value::U64(5_000));
+    assert!(
+        !due(&world(0, 5_000, 0), &futile),
+        "no vendor sold it last visit"
+    );
+}
+
+/// The ammo buy asks for lots (200 rounds each), as many as the money past the repair pays for:
+/// asking for the rounds asked for up to 255 lots, which the server refused for want of money.
+#[test]
+fn ammo_is_bought_by_the_lot() {
+    use super::town::ammo_lots;
+    assert_eq!(
+        ammo_lots(1_600, 200, 50, 10),
+        5,
+        "eight wanted, five paid for"
+    );
+    assert_eq!(ammo_lots(1_600, 200, 5_000, 10), 8, "all eight");
+    assert_eq!(ammo_lots(150, 200, 5_000, 10), 1, "part of a lot is a lot");
+}
+
 #[test]
 fn ammo_restock_plan_skips_when_stocked() {
     let mut iface = MockWorld::builder()

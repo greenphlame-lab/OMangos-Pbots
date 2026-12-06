@@ -117,8 +117,8 @@ fn is_thrown_weapon(item_id: u32) -> bool {
 }
 
 /// How many thrown weapons of any kind the bot carries in its bags.
-fn thrown_in_bags<W: World + 'static>(ctx: &TickContext<'_, W>) -> u32 {
-    ctx.interface
+fn thrown_carried<W: World + ?Sized>(world: &W) -> u32 {
+    world
         .bot_get_inventory()
         .iter()
         .filter(|item| is_thrown_weapon(item.item_id))
@@ -204,68 +204,167 @@ fn note_repair_visit<W: World + 'static>(ctx: &mut TickContext<'_, W>) {
 pub(crate) fn ammo_restock_plan<W: World + 'static>(
     ctx: &TickContext<'_, W>,
 ) -> Option<crate::factory::ammo::RestockPlan> {
-    let level = u32::from(ctx.self_level());
+    ammo_plan_for(&*ctx.interface, ctx.self_class_id(), ctx.self_level())
+}
+
+/// [`ammo_restock_plan`] for any view of the bot (the tick's `BotState` too).
+pub(crate) fn ammo_plan_for<W: World + ?Sized>(
+    world: &W,
+    class_id: u8,
+    level: u8,
+) -> Option<crate::factory::ammo::RestockPlan> {
     crate::factory::ammo::restock_plan(
-        ctx.self_class_id(),
-        level,
-        ctx.interface.bot_equipped_ranged_subclass(),
-        ctx.interface.bot_current_ammo_id(),
-        |lvl, sub| ctx.interface.factory_pick_ammo_for_level(lvl, sub),
+        class_id,
+        u32::from(level),
+        world.bot_equipped_ranged_subclass(),
+        world.bot_current_ammo_id(),
+        |lvl, sub| world.factory_pick_ammo_for_level(lvl, sub),
         // Thrown weapons count all kinds together: counting only the level's current pick bought
         // a fresh 1,000 of each new kind (`discard_surplus_thrown`).
         |entry| {
             if is_thrown_weapon(entry) {
-                thrown_in_bags(ctx)
+                thrown_carried(world)
             } else {
-                ctx.interface.item_count_in_bags(ItemId(entry))
+                world.item_count_in_bags(ItemId(entry))
             }
         },
     )
 }
 
+/// How many lots of `lot` rounds to buy toward `rounds` at `price` a lot with `spendable` copper:
+/// as many as are wanted and paid for, never none (the vendor was picked as one the bot can pay).
+pub(crate) fn ammo_lots(rounds: u32, lot: u32, spendable: u32, price: u32) -> u32 {
+    rounds
+        .div_ceil(lot.max(1))
+        .min(spendable / price.max(1))
+        .max(1)
+}
+
+/// How long an ammo trip stays off once no vendor in town sold the bot its ammo.
+const AMMO_FUTILE_MS: u64 = 30 * 60 * 1_000;
+
+/// Whether the bot is out of ammo for its bow, gun, crossbow or thrown weapon (less than one stack
+/// of 200 left) and has the money for a stack of it once its repair bill is paid: a town trip for
+/// ammo, ranked with the repair and the full bags. Not while an earlier visit found no vendor
+/// selling it ([`crate::engine::blackboard::Key::AmmoFutileUntilMs`]).
+///
+/// S (Dec 6): ammo "should be in their prio to get if they dont have it (on a class that can)
+/// after they can afford repair".
+pub(crate) fn ammo_trip_due<W: World + ?Sized>(
+    world: &W,
+    board: &crate::engine::blackboard::Blackboard,
+    class_id: u8,
+    level: u8,
+    now_ms: u64,
+) -> bool {
+    use crate::factory::ammo::AMMO_STACK;
+    // No ammo vendor in reach last time, or no in-town service the travel chooser could use
+    // (`Key::ServiceFutileUntilMs`): no trip for now, or the bot would hold the town visit open for
+    // an errand it cannot run.
+    let futile = |key| board.get_u64(key).is_some_and(|until| now_ms < until);
+    if futile(crate::engine::blackboard::Key::AmmoFutileUntilMs)
+        || futile(crate::engine::blackboard::Key::ServiceFutileUntilMs)
+    {
+        return false;
+    }
+    let Some(plan) = ammo_plan_for(world, class_id, level) else {
+        return false;
+    };
+    let full = (5 + u32::from(level) / 10) * AMMO_STACK;
+    if plan.quantity < full {
+        return false; // at least one stack left
+    }
+    let lot_price = crate::itempool::host::prototype(plan.entry)
+        .and_then(|proto| u32::try_from(proto.buy_price).ok())
+        .unwrap_or(0);
+    let money = world.bot_get_money();
+    money > world.bot_repair_bill() && money - world.bot_repair_bill() >= lot_price
+}
+
+/// Buy ammo at a vendor in reach when it runs low.
+///
+/// Ammo comes after the repair: only money beyond the current repair bill buys it (S, Dec 6:
+/// "after they can afford repair"), as many 200-round lots as that pays for, up to the restock.
+/// A vendor sells ammo by the lot (`buy_count`, 200), and the buy takes lots: asking for the
+/// restock's rounds asked for up to 255 lots, which no bot under 25 silver could pay, so the buy was
+/// refused and the quiver stayed empty (Dec 6: 96 of 130 random-bot hunters carried none).
+///
+/// While an ammo trip is due ([`ammo_trip_due`]) the bot looks for an ammo vendor across the town
+/// ([`ERRAND_RANGE`]), not only beside it; a bot standing in town that finds none it can pay stops
+/// asking for the trip for [`AMMO_FUTILE_MS`].
 pub(crate) fn tick_restock_ammo<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    use crate::engine::blackboard::{Key, Value};
+    /// How far a bot looks for an ammo vendor when it is not on an ammo trip.
+    const NEARBY_VENDOR_RANGE: f32 = 30.0;
     let Some(plan) = ammo_restock_plan(ctx) else {
         return BtResult::Failure;
     };
-    let (ammo_id, qty, load_as_ammo) = (plan.entry, plan.quantity, plan.load_as_ammo);
-    // Ammo comes out of the repair fund when the quiver is empty: a hunter with no ammo deals
-    // almost no damage, so it can never earn the repair the fund is kept for (Dec 6: 96 of 130
-    // random-bot hunters carried none). upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp`
-    // (the weapon-first repair: what lets the bot fight comes before the rest).
+    let (ammo_id, rounds, load_as_ammo) = (plan.entry, plan.quantity, plan.load_as_ammo);
+    let now = ctx.server_time_ms;
+    let trip = ammo_trip_due(
+        &*ctx.interface,
+        ctx.blackboard,
+        ctx.self_class_id(),
+        ctx.self_level(),
+        now,
+    );
     let money = ctx.interface.bot_get_money();
-    let spendable = if ctx.interface.item_count_in_bags(ItemId(ammo_id)) == 0 {
-        money
+    let spendable = money.saturating_sub(ctx.interface.bot_repair_bill());
+    let lot = crate::itempool::host::prototype(ammo_id)
+        .map_or(crate::factory::ammo::AMMO_STACK, |proto| {
+            proto.buy_count.max(1)
+        });
+    let range = if trip {
+        ERRAND_RANGE
     } else {
-        money.saturating_sub(ctx.interface.bot_max_repair_cost())
+        NEARBY_VENDOR_RANGE
     };
     let vendors: Vec<u64> = ctx
         .interface
-        .get_nearby_npcs(30.0, NPC_FLAG_VENDOR)
+        .get_nearby_npcs(range, NPC_FLAG_VENDOR)
         .iter()
         .copied()
         .collect();
     // Only approach a vendor that actually stocks this ammo (and that the bot can afford), so a
     // bot never walks up to a bread/armor vendor and triggers "The item was not found.".
-    let stocking_vendor = vendors.into_iter().find(|&vendor| {
+    let stocking_vendor = vendors.into_iter().find_map(|vendor| {
         ctx.interface
             .vendor_item_price(vendor, ammo_id)
-            .is_some_and(|price| spendable >= price)
+            .filter(|&price| spendable >= price)
+            .map(|price| (vendor, price))
     });
-    if let Some(vendor) = stocking_vendor {
-        return approach_and_interact(ctx, vendor, move |ctx| {
-            if ctx.interface.buy_from_vendor(ammo_id, qty) {
-                // A thrown weapon is carried, not loaded: `Player::CanUseAmmo` refuses anything
-                // that is not `INVTYPE_AMMO`. See `factory::ammo::loads_into_ammo_slot`.
-                if load_as_ammo {
-                    ctx.interface.bot_set_ammo(ammo_id);
-                }
-                BtResult::Success
-            } else {
-                BtResult::Failure
+    let Some((vendor, price)) = stocking_vendor else {
+        if trip
+            && crate::behaviours::free_time::rpg_town::in_town(ctx)
+            && ctx.blackboard.get_vec3(Key::TravelDest).is_none()
+        {
+            ctx.blackboard.set(
+                Key::AmmoFutileUntilMs,
+                Value::U64(now.saturating_add(AMMO_FUTILE_MS)),
+            );
+            ctx.monitor(format_args!(
+                "AMMO: no vendor in town sells {ammo_id} for {spendable} copper — no ammo trip for now"
+            ));
+        }
+        return BtResult::Failure;
+    };
+    let lots = ammo_lots(rounds, lot, spendable, price);
+    approach_and_interact(ctx, vendor, move |ctx| {
+        if ctx.interface.buy_from_vendor(ammo_id, lots) {
+            // A thrown weapon is carried, not loaded: `Player::CanUseAmmo` refuses anything
+            // that is not `INVTYPE_AMMO`. See `factory::ammo::loads_into_ammo_slot`.
+            if load_as_ammo {
+                ctx.interface.bot_set_ammo(ammo_id);
             }
-        });
-    }
-    BtResult::Failure
+            ctx.monitor(format_args!(
+                "AMMO: bought {lots} lot(s) of {ammo_id} for {} copper",
+                price.saturating_mul(lots)
+            ));
+            BtResult::Success
+        } else {
+            BtResult::Failure
+        }
+    })
 }
 
 /// Park a quest whose turn-in the NPC keeps rejecting, so the bot stops looping.

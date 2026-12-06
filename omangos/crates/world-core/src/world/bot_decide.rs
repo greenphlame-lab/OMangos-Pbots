@@ -1171,6 +1171,9 @@ impl MapAccess for DecideAccess<'_> {
     fn bot_equipped_ranged_subclass(&self, guid: u64) -> u32 {
         self.md.bot_equipped_ranged_subclass(guid)
     }
+    fn bot_ranged_weapon_broken(&self, guid: u64) -> bool {
+        self.md.bot_ranged_weapon_broken(guid)
+    }
     fn bot_equipped_bag_item_ids(&self, guid: u64) -> Vec<u32> {
         self.md.bot_equipped_bag_item_ids(guid)
     }

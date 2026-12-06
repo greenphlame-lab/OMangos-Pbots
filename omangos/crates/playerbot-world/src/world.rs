@@ -1815,6 +1815,10 @@ pub trait World: Send {
     fn bot_equipped_ranged_subclass(&self) -> u32 {
         u32::MAX
     }
+    /// Whether the item in the ranged slot is broken (durability 0): it cannot fire.
+    fn bot_ranged_weapon_broken(&self) -> bool {
+        false
+    }
 
     /// Item ids in the bot's four equipped bag slots (empty slots skipped). The item brain filters
     /// these to quivers/ammo pouches for the hunter-quiver upgrade check. upstream:

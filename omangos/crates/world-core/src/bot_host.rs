@@ -1635,6 +1635,10 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// equipped. upstream: the `INVTYPE_RANGED` slot item's `ItemPrototype::SubClass`.
     fn bot_equipped_ranged_subclass(&self, guid: u64) -> u32;
 
+    /// Whether the bot's equipped ranged weapon is broken (durability 0): it cannot fire.
+    /// upstream: `Item::IsBroken`.
+    fn bot_ranged_weapon_broken(&self, guid: u64) -> bool;
+
     /// The item ids in the bot's four equipped bag slots (empty slots skipped). The item brain
     /// filters these to quivers/ammo pouches for the hunter-quiver upgrade check. upstream:
     /// `Player::GetItemByPos(INVENTORY_SLOT_BAG_0, bag)` over the bag slots / `GetEquippedQuivers`.

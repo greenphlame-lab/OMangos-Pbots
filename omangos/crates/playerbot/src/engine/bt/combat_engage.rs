@@ -67,21 +67,20 @@ pub(crate) fn tick_grind<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> Bt
     {
         return ctx.fail_why("resting before the next pull");
     }
-    let mut best: Option<UnitHandle> = None;
-    let mut best_dist = f32::MAX;
-    for &unit in ctx.nearby {
-        // Same grind predicate the belief/travel layers use, so "there is local grind work" agrees
-        // everywhere: attackable, level-appropriate, elites only if fit to fight them — and, for a
-        // wild solo bot, only a safe pull (`world::wild`).
-        if !grind_pick_ok(ctx, unit, my_level, take_elites, wild) {
-            continue;
-        }
-        let d = ctx.interface.unit_distance(unit);
-        if d < best_dist {
-            best_dist = d;
-            best = Some(unit);
-        }
-    }
+    // Same grind predicate the belief/travel layers use, so "there is local grind work" agrees
+    // everywhere: attackable, level-appropriate, elites only if fit to fight them — and, for a wild
+    // solo bot, only a safe pull fought in the clear (`world::wild`). Nearest first, so the map
+    // queries of the clear-ground test stop at the first mob that passes.
+    let mut by_distance: Vec<(UnitHandle, f32)> = ctx
+        .nearby
+        .iter()
+        .map(|&unit| (unit, ctx.interface.unit_distance(unit)))
+        .collect();
+    by_distance.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let best = by_distance
+        .into_iter()
+        .map(|(unit, _)| unit)
+        .find(|&unit| grind_pick_ok(ctx, unit, my_level, take_elites, wild));
     if let Some(t) = best {
         GRIND_HAD_TARGET.fetch_add(1, Ordering::Relaxed);
         // A freshly-picked target may be well across the zone ("anywhere in sight"). With the
@@ -130,7 +129,8 @@ pub(crate) fn effective_combat_level<W: World + 'static>(ctx: &TickContext<'_, W
 
 /// The one grind pick filter every grind site shares: the ordinary grind predicate, and for a wild
 /// solo bot also a safe pull — a green/yellow con at or below its level, a normal mob, not fighting
-/// someone else, and alone (design D23).
+/// someone else, and alone (design D23) — and fought clear of every other mob's aggro reach
+/// (`quest_hub::fights_in_the_clear`, asked last: it is the one map query).
 pub(crate) fn grind_pick_ok<W: World + 'static>(
     ctx: &TickContext<'_, W>,
     unit: UnitHandle,
@@ -140,13 +140,13 @@ pub(crate) fn grind_pick_ok<W: World + 'static>(
 ) -> bool {
     crate::world::grind::is_grindable_mob(&*ctx.interface, unit, my_level, take_elites)
         && (!wild
-            || crate::world::wild::is_safe_pull(
+            || (crate::world::wild::is_safe_pull(
                 &*ctx.interface,
                 ctx.bot_handle,
                 unit,
                 my_level,
                 ctx.nearby,
-            ))
+            ) && crate::behaviours::free_time::quest_hub::fights_in_the_clear(ctx, unit)))
 }
 
 /// `Bt::GrindMobUnderfoot` — condition: is a grindable mob within [`GRIND_UNDERFOOT_RANGE`]?
@@ -169,8 +169,8 @@ pub(crate) fn grind_mob_underfoot<W: World + 'static>(ctx: &mut TickContext<'_, 
     let take_elites = can_fight_elite(ctx);
     let wild = wild_solo(ctx);
     let found = ctx.nearby.iter().copied().any(|unit| {
-        grind_pick_ok(ctx, unit, my_level, take_elites, wild)
-            && ctx.interface.unit_distance(unit) <= GRIND_UNDERFOOT_RANGE
+        ctx.interface.unit_distance(unit) <= GRIND_UNDERFOOT_RANGE
+            && grind_pick_ok(ctx, unit, my_level, take_elites, wild)
     });
     if found {
         BtResult::Success
