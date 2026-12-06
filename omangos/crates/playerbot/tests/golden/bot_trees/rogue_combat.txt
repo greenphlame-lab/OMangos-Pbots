@@ -35,6 +35,11 @@ Sel
       Seq
         ShouldFlee
         FleeFromCombat
+      Seq
+        StrategyEnabled(StrategyFlags(0, 8388608))
+        Seq
+          Custom(BehaviorLeaf { label: "SpecificCreatureTooClose", display_text: None, .. })
+          MoveAwayFromHazard
       UseEmergencyPotion
       Seq
         IsCasting
@@ -326,6 +331,11 @@ Sel
   Seq
     OnTaxi
     Noop
+  Seq
+    StrategyEnabled(StrategyFlags(0, 8388608))
+    Seq
+      Custom(BehaviorLeaf { label: "SpecificCreatureTooClose", display_text: None, .. })
+      MoveAwayFromHazard
   Custom(BehaviorLeaf { label: "leave_orphaned_instance", display_text: Some("leaving the dungeon: nobody to run it with"), .. })
   CoordinatorCc
   Seq

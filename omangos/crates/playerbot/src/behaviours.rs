@@ -91,6 +91,7 @@ pub(crate) mod combat {
 /// The fight's reactions (`Tree::CombatReactions`): any one short-circuits the rest.
 pub(crate) mod combat_reactions {
     pub(crate) mod auto_cc;
+    pub(crate) mod avoid_specific_creatures;
     pub(crate) mod combat_leash;
     pub(crate) mod combat_pipeline;
     pub(crate) mod dispel;
@@ -270,6 +271,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         combat_reactions::emergency_potion::behaviour(),
         combat_reactions::finish_cast::behaviour(),
         combat_reactions::pull::behaviour(),
+        combat_reactions::avoid_specific_creatures::behaviour(),
         combat_reactions::combat_leash::behaviour(),
         combat_reactions::interrupt::behaviour(),
         combat_reactions::interrupt_heal::behaviour(),

@@ -465,6 +465,9 @@ pub enum BotCommand {
     CombatOrder(String),
     /// `spell <name>` — link the named spell back. upstream: `TellSpellAction`.
     TellSpell(String),
+    /// `avoid creature [?|reset|<id|name|-id>,…]` — show, clear or edit the creatures the
+    /// `avoid specific creatures` strategy steps away from. upstream: `AvoidCreatureListAction`.
+    AvoidCreature(String),
     /// `pull capability` / `pull readiness` — whether the bot can pull at all, or pull the
     /// speaker's target now. upstream: `PullCheckAction`.
     PullCheck {
@@ -641,38 +644,38 @@ impl BotCommand {
     pub fn required_security(&self) -> SecurityLevel {
         use BotCommand::{
             AcceptRevive, AiProfile, ApplyLootPolicy, ApplyStrategies, ApplyStrategiesAll,
-            AssignCc, AssignTankTarget, Attack, AttackRti, AuctionHouse, Bank, BankDepositItem,
-            BankWithdrawItem, Batch, BgFree, BlacklistSpell, BoostTarget, BuffTarget, Buy, Buyback,
-            CastByName, CastOne, CcQuery, CcRti, CheckLos, Collect, CombatOrder, ComeToMe, Craft,
-            CustomStrategy, Debug, DebugBt, DebugClaims, DebugCoord, DebugFsm, DestroyItem,
-            DoQuest, Emote, EquipItemByName, Flag, Flee, Focus, FocusHeal, FollowTarget, Free,
-            GiveLeader, GoTo, Guard, GuildCommand, GuildLeave, Help, InvitePlayer, Join, Jump,
-            KeepItem, Lead, LeaveGroup, Lfg, ListBankItems, ListEquipment, ListInventory,
-            ListMailItems, ListQuests, ListReputation, ListSettings, ListSkills, ListSpells,
-            ListTalents, LogLevel, Loot, LootRoll, MailSummary, MailTakeAll, MailTakeIndex,
-            MarkTarget, MaxDps, Mount, MoveStyle, NeedRole, Outfit, Pet, PossibleAttackTargets,
-            Preset, Pull, PullBack, PullCheck, PullRti, QueryAllStrategies, QueryCcRti,
-            QueryFormation, QueryLootPolicy, QueryRange, QueryReactivity, QueryRti, QuerySaveMana,
-            QueryStance, QueryStrategies, QuestAccept, QuestDrop, QuestReward, Ready,
-            ReleaseSpirit, Repair, Reset, ResetAi, ResetBehaviour, ResetStrategies, Resurrect,
-            ReviveTarget, RtscCancel, RtscFileLoad, RtscFileSave, RtscGo, RtscJump, RtscJumpReset,
-            RtscLast, RtscMove, RtscMoveExact, RtscReset, RtscSave, RtscSaveHere, RtscSelect,
-            RtscShow, RtscSpellPosition, RtscToggle, RtscUnsave, SellItemByName, SendMail,
-            SetChatChannel, SetCheatFlags, SetCombatStrategies, SetDouseDuty, SetFormation,
-            SetHealThreshold, SetHunterAspect, SetHunterSting, SetHunterTrap, SetMainAssist,
-            SetMainAssistByName, SetMainTank, SetMode, SetNarrationVerbosity, SetOffTank,
-            SetPaladinAura, SetPaladinBlessing, SetPaladinGreaterBlessing, SetPersonality,
-            SetPoison, SetPositionStance, SetPreferredCcRti, SetPreferredRti, SetRange,
-            SetRangeQualified, SetReactivity, SetSaveMana, SetShamanImbue, SetSpec, SetStance,
-            SetSuppressionDuty, SetTotem, SetValue, SetWaitForAttack, SetWarlockCurse,
-            SetWarlockPet, SetWarriorForcedStance, ShareQuest, ShowAttackers, ShowEncounterPrefs,
-            ShowFaction, ShowHunterPrefs, ShowPaladinPrefs, ShowPersonality, ShowPoisons,
-            ShowShamanImbues, ShowTotems, ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak,
-            Status, Stop, Subscribe, Summon, Talk, TankAttack, TankQuery, Taxi, Teleport,
-            TellSpell, ToggleSaveMana, ToggleSelfRes, ToggleStrategies, Trade, TradeAddItem,
-            Trainer, TravelTo, UnassignCc, UnassignTankTarget, UnblacklistSpell, UnequipItemByName,
-            UnkeepItem, Unknown, UnsetTank, Unsubscribe, UseHearth, UseItemByName, Vendor,
-            WhatToSell, Where, Why,
+            AssignCc, AssignTankTarget, Attack, AttackRti, AuctionHouse, AvoidCreature, Bank,
+            BankDepositItem, BankWithdrawItem, Batch, BgFree, BlacklistSpell, BoostTarget,
+            BuffTarget, Buy, Buyback, CastByName, CastOne, CcQuery, CcRti, CheckLos, Collect,
+            CombatOrder, ComeToMe, Craft, CustomStrategy, Debug, DebugBt, DebugClaims, DebugCoord,
+            DebugFsm, DestroyItem, DoQuest, Emote, EquipItemByName, Flag, Flee, Focus, FocusHeal,
+            FollowTarget, Free, GiveLeader, GoTo, Guard, GuildCommand, GuildLeave, Help,
+            InvitePlayer, Join, Jump, KeepItem, Lead, LeaveGroup, Lfg, ListBankItems,
+            ListEquipment, ListInventory, ListMailItems, ListQuests, ListReputation, ListSettings,
+            ListSkills, ListSpells, ListTalents, LogLevel, Loot, LootRoll, MailSummary,
+            MailTakeAll, MailTakeIndex, MarkTarget, MaxDps, Mount, MoveStyle, NeedRole, Outfit,
+            Pet, PossibleAttackTargets, Preset, Pull, PullBack, PullCheck, PullRti,
+            QueryAllStrategies, QueryCcRti, QueryFormation, QueryLootPolicy, QueryRange,
+            QueryReactivity, QueryRti, QuerySaveMana, QueryStance, QueryStrategies, QuestAccept,
+            QuestDrop, QuestReward, Ready, ReleaseSpirit, Repair, Reset, ResetAi, ResetBehaviour,
+            ResetStrategies, Resurrect, ReviveTarget, RtscCancel, RtscFileLoad, RtscFileSave,
+            RtscGo, RtscJump, RtscJumpReset, RtscLast, RtscMove, RtscMoveExact, RtscReset,
+            RtscSave, RtscSaveHere, RtscSelect, RtscShow, RtscSpellPosition, RtscToggle,
+            RtscUnsave, SellItemByName, SendMail, SetChatChannel, SetCheatFlags,
+            SetCombatStrategies, SetDouseDuty, SetFormation, SetHealThreshold, SetHunterAspect,
+            SetHunterSting, SetHunterTrap, SetMainAssist, SetMainAssistByName, SetMainTank,
+            SetMode, SetNarrationVerbosity, SetOffTank, SetPaladinAura, SetPaladinBlessing,
+            SetPaladinGreaterBlessing, SetPersonality, SetPoison, SetPositionStance,
+            SetPreferredCcRti, SetPreferredRti, SetRange, SetRangeQualified, SetReactivity,
+            SetSaveMana, SetShamanImbue, SetSpec, SetStance, SetSuppressionDuty, SetTotem,
+            SetValue, SetWaitForAttack, SetWarlockCurse, SetWarlockPet, SetWarriorForcedStance,
+            ShareQuest, ShowAttackers, ShowEncounterPrefs, ShowFaction, ShowHunterPrefs,
+            ShowPaladinPrefs, ShowPersonality, ShowPoisons, ShowShamanImbues, ShowTotems,
+            ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak, Status, Stop, Subscribe, Summon,
+            Talk, TankAttack, TankQuery, Taxi, Teleport, TellSpell, ToggleSaveMana, ToggleSelfRes,
+            ToggleStrategies, Trade, TradeAddItem, Trainer, TravelTo, UnassignCc,
+            UnassignTankTarget, UnblacklistSpell, UnequipItemByName, UnkeepItem, Unknown,
+            UnsetTank, Unsubscribe, UseHearth, UseItemByName, Vendor, WhatToSell, Where, Why,
         };
         match self {
             // The unsecured verbs: each action weighs the speaker itself. upstream:
@@ -864,6 +867,7 @@ impl BotCommand {
             | UnassignTankTarget(_)
             | Preset(_)
             | Collect { .. }
+            | AvoidCreature(_)
             | CombatOrder(_)
             | Batch(_) => SecurityLevel::AllowAll,
         }
@@ -1128,6 +1132,74 @@ pub(crate) fn body_pull<W: World + 'static>(bot: &mut BotState<W>, unit: UnitHan
 }
 
 /// `order …`. upstream: `CombatOrderTargetAction::Execute`.
+/// `avoid creature …`: the reply lines for showing, clearing or editing the avoid list. A creature
+/// is named by its entry id, a `|Hcreature:` link, or the name of one the bot can see; `-` in front
+/// removes it. upstream: `AvoidCreatureListAction::Execute` (comma-separated, `ParseCreatures`).
+fn avoid_creature<W: World + 'static>(bot: &mut BotState<W>, text: &str) -> Vec<String> {
+    let text = text.trim();
+    if text == "reset" {
+        bot.settings.avoid_creatures.clear();
+        return vec!["The avoid creature list has been cleared".to_owned()];
+    }
+    if text.is_empty() || text == "?" {
+        if bot.settings.avoid_creatures.is_empty() {
+            return vec!["Avoid creature list is empty".to_owned()];
+        }
+        let ids: Vec<String> = bot
+            .settings
+            .avoid_creatures
+            .iter()
+            .map(u32::to_string)
+            .collect();
+        return vec![format!("Avoid creature list: {}", ids.join(", "))];
+    }
+    let mut out = Vec::new();
+    for token in text.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+        let (remove, name) = token
+            .strip_prefix('-')
+            .map_or((false, token), |rest| (true, rest.trim()));
+        let id = creature_id_of(bot, name);
+        if id == 0 {
+            out.push(format!("Unknown creature {name}"));
+            continue;
+        }
+        let list = &mut bot.settings.avoid_creatures;
+        if remove {
+            if let Some(at) = list.iter().position(|&entry| entry == id) {
+                list.remove(at);
+                out.push(format!("{id} removed from avoid creature list"));
+            }
+        } else if !list.contains(&id) {
+            list.push(id);
+            out.push(format!("{id} added to avoid creature list"));
+        }
+    }
+    if out.is_empty() && text.split(',').all(|t| t.trim().is_empty()) {
+        out.push("Please specify one or more creatures to avoid".to_owned());
+    }
+    out
+}
+
+/// A creature entry from chat: a bare id, a `|Hcreature:<entry>` link, or the name of a creature the
+/// bot can see. `0` when none resolves. upstream: `ChatHandler::extractCreatureId`, then the
+/// `creature id` value (a nearby creature by name).
+fn creature_id_of<W: World + 'static>(bot: &BotState<W>, text: &str) -> u32 {
+    if let Ok(id) = text.parse::<u32>() {
+        return id;
+    }
+    if let Some(rest) = text.split("|Hcreature:").nth(1) {
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if let Ok(id) = digits.parse::<u32>() {
+            return id;
+        }
+    }
+    bot.nearby_units
+        .iter()
+        .copied()
+        .find(|&u| bot.interface.unit_name(u).eq_ignore_ascii_case(text))
+        .map_or(0, |u| bot.interface.unit_npc_entry(u))
+}
+
 fn combat_order<W: World + 'static>(bot: &mut BotState<W>, text: &str) -> String {
     use crate::bot::settings::CombatOrder;
     let text = text.trim();
@@ -3015,6 +3087,11 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
         BotCommand::CombatOrder(text) => {
             let msg = combat_order(bot, text);
             reply(bot, pc, &msg);
+        }
+        BotCommand::AvoidCreature(text) => {
+            for msg in avoid_creature(bot, text) {
+                reply(bot, pc, &msg);
+            }
         }
         BotCommand::TellSpell(name) => {
             let id = bot.interface.resolve_spell_by_name(name);

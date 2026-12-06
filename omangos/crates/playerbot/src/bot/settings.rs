@@ -315,6 +315,10 @@ impl StrategyFlags {
     /// `PlayerBots` `SayStrategy` (`"say"`) — combat barks on health/mana/aoe triggers. Off by default
     /// (random bots seed `+custom::say`, not `+say`). Consumer: the `say_bark` behaviour (`behaviours/combat_reactions/say_bark.rs`).
     pub const SAY: Self = Self::bit2(22);
+    /// `PlayerBots` `AvoidSpecificCreaturesStrategy` (`"avoid specific creatures"`) — step away from
+    /// any creature on the bot's `avoid creature` list that comes within 8 yards. Consumer: the
+    /// `avoid_specific_creatures` behaviour.
+    pub const AVOID_SPECIFIC_CREATURES: Self = Self::bit2(23);
 
     /// Mutually-exclusive targeting flags. Bare `co <mode>` clears these
     /// before inserting the new one, preserving all other Combat slot flags.
@@ -563,6 +567,7 @@ impl StrategyFlags {
         (Self::PROTECT, "protect"),
         (Self::FERAL, "feral"),
         (Self::SAY, "say"),
+        (Self::AVOID_SPECIFIC_CREATURES, "avoid specific creatures"),
     ];
 
     /// Look up a flag by the name the addon sends. Multi-word names are
@@ -1111,6 +1116,9 @@ pub struct BotSettings {
     /// `order assist|protect <name>` — the groupmate whose fight this bot joins (assist: their
     /// target; protect: whatever is hitting them). upstream: the `combat order target` value.
     pub combat_order: Option<CombatOrder>,
+    /// `avoid creature <id|name>,…` — the creature entries the `avoid specific creatures` strategy
+    /// keeps the bot away from. upstream: the `avoid creature list` value.
+    pub avoid_creatures: Vec<u32>,
     pub spell_blacklist: HashSet<SpellId>,
     pub max_combat_range: f32,
     pub flee_hp_pct: f32,
@@ -1355,6 +1363,7 @@ impl Default for BotSettings {
             coordinator: crate::bot::coordination::CoordinatorOrders::default(),
             protect_target: None,
             combat_order: None,
+            avoid_creatures: Vec::new(),
             spell_blacklist: HashSet::new(),
             max_combat_range: 40.0,
             flee_hp_pct: 0.0,
