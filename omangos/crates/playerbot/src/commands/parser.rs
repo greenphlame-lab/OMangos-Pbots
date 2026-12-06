@@ -42,7 +42,33 @@ const COMMANDS: &[CommandSpec] = &[
     // -- Reactivity --
     CommandSpec {
         names: &["react"],
-        parse: |_, a| Some(parse_reactivity(a)),
+        parse: |_, a| {
+            // `react +flee,?` edits the Reaction slot; `react passive` sets the reactivity level.
+            if a.iter().any(|t| t.starts_with(['+', '-', '~'])) {
+                parse_slot_strat(Some(BotStateKind::Reaction), a)
+            } else {
+                Some(parse_reactivity(a))
+            }
+        },
+    },
+    // -- Per-state strategy edits. upstream: `ChangeCombatStrategyAction` (`co`),
+    // `ChangeNonCombatStrategyAction` (`nc`), `ChangeDeadStrategyAction` (`de`),
+    // `ChangeAllStrategyAction` (`all`).
+    CommandSpec {
+        names: &["co"],
+        parse: |_, a| parse_slot_strat(Some(BotStateKind::Combat), a),
+    },
+    CommandSpec {
+        names: &["nc"],
+        parse: |_, a| parse_slot_strat(Some(BotStateKind::NonCombat), a),
+    },
+    CommandSpec {
+        names: &["de"],
+        parse: |_, a| parse_slot_strat(Some(BotStateKind::Dead), a),
+    },
+    CommandSpec {
+        names: &["all"],
+        parse: |_, a| parse_slot_strat(None, a),
     },
     // -- Narration verbosity (role/slot self-announce chattiness) --
     CommandSpec {
@@ -533,9 +559,55 @@ const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         names: &["wait for attack"],
         parse: |_, a| {
-            let secs = a.first().and_then(|s| s.parse::<u32>().ok()).unwrap_or(3);
-            Some(BotCommand::SetWaitForAttack(secs))
+            // upstream: `SetWaitForAttackTimeAction` (`wait for attack time <0-99>`).
+            let a = match a.split_first() {
+                Some((&"time", rest)) => rest,
+                _ => a,
+            };
+            match a.first().map(|s| s.parse::<u32>()) {
+                None => Some(BotCommand::SetWaitForAttack(3)),
+                Some(Ok(secs)) if secs <= 99 => Some(BotCommand::SetWaitForAttack(secs)),
+                Some(_) => Some(BotCommand::Unknown(
+                    "Please provide valid time to set (in seconds) between 1 and 99".into(),
+                )),
+            }
         },
+    },
+    // upstream: the `items` trigger runs the `c` (item count) action — a bag listing.
+    CommandSpec {
+        names: &["items"],
+        parse: |_, _| Some(BotCommand::ListInventory),
+    },
+    // upstream: `TellSpellAction` — link the named spell back.
+    CommandSpec {
+        names: &["spell"],
+        parse: |_, a| {
+            if a.is_empty() {
+                None
+            } else {
+                Some(BotCommand::TellSpell(a.join(" ")))
+            }
+        },
+    },
+    // upstream: `PullCheckAction` ("pull capability" / "pull readiness"). Matched before `pull`,
+    // which would otherwise read the word as its argument and start a pull.
+    CommandSpec {
+        names: &["pull capability"],
+        parse: |_, _| Some(BotCommand::PullCheck { readiness: false }),
+    },
+    CommandSpec {
+        names: &["pull readiness"],
+        parse: |_, _| Some(BotCommand::PullCheck { readiness: true }),
+    },
+    // upstream: `CombatOrderTargetAction` (`order assist|protect <name>`, `order clear`, `order ?`).
+    CommandSpec {
+        names: &["order"],
+        parse: |_, a| Some(BotCommand::CombatOrder(a.join(" "))),
+    },
+    // upstream: `CollectAction`.
+    CommandSpec {
+        names: &["collect"],
+        parse: |_, a| Some(parse_collect(a)),
     },
     CommandSpec {
         names: &["tank attack"],
@@ -987,15 +1059,6 @@ fn parse_need_role(args: &[&str]) -> Option<BotCommand> {
     Some(BotCommand::NeedRole { role, dungeon })
 }
 
-/// Parse `co` arguments — routes through the Combat strategy slot.
-///
-/// Bare form (no sign): `co tank` → full replace with that flag.
-/// Signed form: `co +tank -fury`, `co +tank assist,+dps assist` → additive/subtractive edit.
-/// Query form: `co ?` → report current combat strategies.
-///
-/// This is the unified path: `co` now reads/writes the same `StrategyFlags`
-/// bitfield that the BT's `StrategyEnabled` checks use, eliminating the old
-/// `CombatOrder` ↔ `StrategyFlags` split.
 /// `react passive|defensive|aggressive` — set bot reactivity level.
 fn parse_reactivity(args: &[&str]) -> BotCommand {
     match args.first().copied() {
@@ -1026,6 +1089,147 @@ fn parse_spec_cmd(args: &[&str]) -> BotCommand {
 /// `strat [+/-/~]flag,flag,...[,?]` — unified strategy toggle.
 /// Applies to all state slots (combat, noncombat, reaction, dead).
 /// Examples: `strat ~aoe,?`, `strat +cc`, `strat -stealth,+close`
+/// `co` / `nc` / `de` / `react` (signed) / `all` — edit one state's strategy slot (`state: None` =
+/// every slot). `co +tank,-aoe`, `nc ~rpg`, `de ?`; a bare name (`co offdps`) adds it, and a bare
+/// targeting name in combat (`co tank`) swaps the exclusive targeting strategy.
+///
+/// upstream: `ChangeCombatStrategyAction` / `ChangeNonCombatStrategyAction` /
+/// `ChangeDeadStrategyAction` / `ChangeReactionStrategyAction` / `ChangeAllStrategyAction`
+/// (`playerbot/strategy/actions/ChangeStrategyAction.cpp`). Upstream's unsigned list replaces the
+/// whole slot; here it adds, because the slot also carries the class/spec loadout the bot is built
+/// from, which a bare `co offdps` must not strip.
+///
+/// `None` when nothing in the text names a strategy — `all good` stays chat.
+fn parse_slot_strat(state: Option<BotStateKind>, args: &[&str]) -> Option<BotCommand> {
+    if args.is_empty() || args == ["?"] {
+        return Some(state.map_or(BotCommand::QueryAllStrategies, BotCommand::QueryStrategies));
+    }
+    // Each comma-separated entry without a sign is an add.
+    let joined = args.join(" ");
+    let mut bare = false;
+    let mut signed = false;
+    let mut entries = Vec::new();
+    for entry in joined
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+    {
+        for (i, word) in entry.split_whitespace().enumerate() {
+            if word == "?" || word.starts_with(['+', '-', '~']) {
+                signed |= word != "?";
+                entries.push(word.to_string());
+            } else if i == 0 {
+                bare = true;
+                entries.push(format!("+{word}"));
+            } else {
+                entries.push(word.to_string());
+            }
+        }
+    }
+    let refs: Vec<&str> = entries.iter().map(String::as_str).collect();
+    let BotCommand::ToggleStrategies {
+        add,
+        remove,
+        toggle,
+        query,
+    } = parse_strat_cmd(&refs)
+    else {
+        return None;
+    };
+    let none = StrategyFlags::NONE;
+    if add == none && remove == none && toggle == none && !query {
+        return state.map(|_| BotCommand::Unknown(format!("unknown strategy: {joined}")));
+    }
+    let Some(state) = state else {
+        let mut cmds: Vec<BotCommand> = [
+            BotStateKind::Combat,
+            BotStateKind::NonCombat,
+            BotStateKind::Reaction,
+            BotStateKind::Dead,
+        ]
+        .into_iter()
+        .map(|state| BotCommand::ApplyStrategies {
+            state,
+            add,
+            remove,
+            toggle,
+            query: false,
+        })
+        .collect();
+        if query {
+            cmds.push(BotCommand::QueryAllStrategies);
+        }
+        return Some(BotCommand::Batch(cmds));
+    };
+    let targeting = StrategyFlags::TARGETING_EXCLUSIVE;
+    let swaps_targeting = add.0 & targeting.0 != 0 || add.1 & targeting.1 != 0;
+    if state == BotStateKind::Combat && bare && !signed && swaps_targeting && !query {
+        return Some(BotCommand::SetCombatStrategies(add));
+    }
+    Some(BotCommand::ApplyStrategies {
+        state,
+        add,
+        remove,
+        toggle,
+        query,
+    })
+}
+
+/// `collect <what>` — `none`, `all`, `combat`, `loot`, `quest`, `profession`, `objects`, `skin`,
+/// `distance:<n>`; bare `collect` reports. upstream: `CollectAction::Execute`.
+fn parse_collect(args: &[&str]) -> BotCommand {
+    let mut loot = LootPolicy::NONE;
+    let mut flags = StrategyFlags::NONE;
+    let mut skin = false;
+    let mut distance = None;
+    let joined = args.join(" ").replace(',', " ");
+    for token in joined.split_whitespace() {
+        match token {
+            "none" | "nothing" => {
+                return BotCommand::Collect {
+                    clear: true,
+                    loot: LootPolicy::NONE,
+                    flags: StrategyFlags::NONE,
+                    skin: false,
+                    distance: None,
+                };
+            }
+            "all" => {
+                loot.insert(LootPolicy::all_categories());
+                flags.insert(StrategyFlags::LOOT);
+                flags.insert(StrategyFlags::GATHER);
+                skin = true;
+            }
+            "combat" => flags.insert(StrategyFlags::LOOT),
+            "loot" => loot.insert(LootPolicy::all_categories()),
+            "quest" => loot.insert(LootPolicy::QUEST),
+            "profession" | "skill" => loot.insert(LootPolicy::SKILL),
+            "objects" | "nearby" => flags.insert(StrategyFlags::GATHER),
+            "skin" => skin = true,
+            _ => match token
+                .strip_prefix("distance:")
+                .and_then(|d| d.parse::<f32>().ok())
+            {
+                Some(d) if d >= 1.0 => distance = Some(d),
+                _ => {
+                    return BotCommand::Unknown(
+                        "Collect <collectable(s)>: none, all, combat, loot, quest, profession, \
+                         objects, distance:<yards>"
+                            .into(),
+                    );
+                }
+            },
+        }
+    }
+    BotCommand::Collect {
+        clear: false,
+        loot,
+        flags,
+        skin,
+        distance,
+    }
+}
+
 fn parse_strat_cmd(args: &[&str]) -> BotCommand {
     if args.is_empty() || args == ["?"] {
         return BotCommand::QueryAllStrategies;
@@ -2620,5 +2824,113 @@ mod tests {
             parse("assist playerone"),
             Some(BotCommand::SetMainAssistByName("playerone".to_string()))
         );
+    }
+
+    #[test]
+    fn per_state_strategy_commands_edit_their_slot() {
+        let none = StrategyFlags::NONE;
+        assert_eq!(
+            parse("co -offdps"),
+            Some(BotCommand::ApplyStrategies {
+                state: BotStateKind::Combat,
+                add: none,
+                remove: StrategyFlags::OFFDPS,
+                toggle: none,
+                query: false,
+            })
+        );
+        assert_eq!(
+            parse("nc +gather,?"),
+            Some(BotCommand::ApplyStrategies {
+                state: BotStateKind::NonCombat,
+                add: StrategyFlags::GATHER,
+                remove: none,
+                toggle: none,
+                query: true,
+            })
+        );
+        // A bare name adds; a bare targeting name swaps the combat targeting strategy.
+        assert!(matches!(
+            parse("co offdps"),
+            Some(BotCommand::ApplyStrategies { add, .. }) if add == StrategyFlags::OFFDPS
+        ));
+        assert_eq!(
+            parse("co tank"),
+            Some(BotCommand::SetCombatStrategies(StrategyFlags::TANK))
+        );
+        assert_eq!(
+            parse("de ?"),
+            Some(BotCommand::QueryStrategies(BotStateKind::Dead))
+        );
+        assert!(matches!(
+            parse("react +flee"),
+            Some(BotCommand::ApplyStrategies {
+                state: BotStateKind::Reaction,
+                ..
+            })
+        ));
+        assert_eq!(
+            parse("react passive"),
+            Some(BotCommand::SetReactivity(Reactivity::Passive))
+        );
+        assert!(matches!(parse("all -offdps"), Some(BotCommand::Batch(cmds)) if cmds.len() == 4));
+        // Chat that only starts with the word stays chat.
+        assert_eq!(parse("all good"), None);
+        assert!(matches!(parse("co bogus"), Some(BotCommand::Unknown(_))));
+    }
+
+    #[test]
+    fn wait_for_attack_time_reads_the_seconds_after_time() {
+        assert_eq!(
+            parse("wait for attack time 7"),
+            Some(BotCommand::SetWaitForAttack(7))
+        );
+        assert_eq!(
+            parse("wait for attack 5"),
+            Some(BotCommand::SetWaitForAttack(5))
+        );
+        assert!(matches!(
+            parse("wait for attack time 200"),
+            Some(BotCommand::Unknown(_))
+        ));
+    }
+
+    #[test]
+    fn pull_checks_do_not_start_a_pull() {
+        assert_eq!(
+            parse("pull capability"),
+            Some(BotCommand::PullCheck { readiness: false })
+        );
+        assert_eq!(
+            parse("pull readiness"),
+            Some(BotCommand::PullCheck { readiness: true })
+        );
+    }
+
+    #[test]
+    fn collect_items_and_spell_parse() {
+        assert_eq!(parse("items"), Some(BotCommand::ListInventory));
+        assert_eq!(
+            parse("spell frostbolt"),
+            Some(BotCommand::TellSpell("frostbolt".into()))
+        );
+        assert_eq!(
+            parse("collect quest, objects distance:30"),
+            Some(BotCommand::Collect {
+                clear: false,
+                loot: LootPolicy::QUEST,
+                flags: StrategyFlags::GATHER,
+                skin: false,
+                distance: Some(30.0),
+            })
+        );
+        assert!(matches!(
+            parse("collect none"),
+            Some(BotCommand::Collect { clear: true, .. })
+        ));
+        assert!(matches!(
+            parse("collect bananas"),
+            Some(BotCommand::Unknown(_))
+        ));
     }
 }

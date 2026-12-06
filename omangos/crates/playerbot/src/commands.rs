@@ -460,6 +460,25 @@ pub enum BotCommand {
 
     // -- PlayerBots parity commands --
     SetWaitForAttack(u32),
+    /// `order assist <name>` / `order protect <name>` / `order clear` / `order ?` — the raw
+    /// arguments. upstream: `CombatOrderTargetAction`.
+    CombatOrder(String),
+    /// `spell <name>` — link the named spell back. upstream: `TellSpellAction`.
+    TellSpell(String),
+    /// `pull capability` / `pull readiness` — whether the bot can pull at all, or pull the
+    /// speaker's target now. upstream: `PullCheckAction`.
+    PullCheck {
+        readiness: bool,
+    },
+    /// `collect …` — what the bot loots and gathers. `clear` turns it all off; otherwise the loot
+    /// categories and strategies are added. upstream: `CollectAction`.
+    Collect {
+        clear: bool,
+        loot: crate::bot::settings::LootPolicy,
+        flags: StrategyFlags,
+        skin: bool,
+        distance: Option<f32>,
+    },
     TankAttack,
     Loot,
     DestroyItem(String),
@@ -624,35 +643,36 @@ impl BotCommand {
             AcceptRevive, AiProfile, ApplyLootPolicy, ApplyStrategies, ApplyStrategiesAll,
             AssignCc, AssignTankTarget, Attack, AttackRti, AuctionHouse, Bank, BankDepositItem,
             BankWithdrawItem, Batch, BgFree, BlacklistSpell, BoostTarget, BuffTarget, Buy, Buyback,
-            CastByName, CastOne, CcQuery, CcRti, CheckLos, ComeToMe, Craft, CustomStrategy, Debug,
-            DebugBt, DebugClaims, DebugCoord, DebugFsm, DestroyItem, DoQuest, Emote,
-            EquipItemByName, Flag, Flee, Focus, FocusHeal, FollowTarget, Free, GiveLeader, GoTo,
-            Guard, GuildCommand, GuildLeave, Help, InvitePlayer, Join, Jump, KeepItem, Lead,
-            LeaveGroup, Lfg, ListBankItems, ListEquipment, ListInventory, ListMailItems,
-            ListQuests, ListReputation, ListSettings, ListSkills, ListSpells, ListTalents,
-            LogLevel, Loot, LootRoll, MailSummary, MailTakeAll, MailTakeIndex, MarkTarget, MaxDps,
-            Mount, MoveStyle, NeedRole, Outfit, Pet, PossibleAttackTargets, Preset, Pull, PullBack,
-            PullRti, QueryAllStrategies, QueryCcRti, QueryFormation, QueryLootPolicy, QueryRange,
-            QueryReactivity, QueryRti, QuerySaveMana, QueryStance, QueryStrategies, QuestAccept,
-            QuestDrop, QuestReward, Ready, ReleaseSpirit, Repair, Reset, ResetAi, ResetBehaviour,
-            ResetStrategies, Resurrect, ReviveTarget, RtscCancel, RtscFileLoad, RtscFileSave,
-            RtscGo, RtscJump, RtscJumpReset, RtscLast, RtscMove, RtscMoveExact, RtscReset,
-            RtscSave, RtscSaveHere, RtscSelect, RtscShow, RtscSpellPosition, RtscToggle,
-            RtscUnsave, SellItemByName, SendMail, SetChatChannel, SetCheatFlags,
-            SetCombatStrategies, SetDouseDuty, SetFormation, SetHealThreshold, SetHunterAspect,
-            SetHunterSting, SetHunterTrap, SetMainAssist, SetMainAssistByName, SetMainTank,
-            SetMode, SetNarrationVerbosity, SetOffTank, SetPaladinAura, SetPaladinBlessing,
-            SetPaladinGreaterBlessing, SetPersonality, SetPoison, SetPositionStance,
-            SetPreferredCcRti, SetPreferredRti, SetRange, SetRangeQualified, SetReactivity,
-            SetSaveMana, SetShamanImbue, SetSpec, SetStance, SetSuppressionDuty, SetTotem,
-            SetValue, SetWaitForAttack, SetWarlockCurse, SetWarlockPet, SetWarriorForcedStance,
-            ShareQuest, ShowAttackers, ShowEncounterPrefs, ShowFaction, ShowHunterPrefs,
-            ShowPaladinPrefs, ShowPersonality, ShowPoisons, ShowShamanImbues, ShowTotems,
-            ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak, Status, Stop, Subscribe, Summon,
-            Talk, TankAttack, TankQuery, Taxi, Teleport, ToggleSaveMana, ToggleSelfRes,
-            ToggleStrategies, Trade, TradeAddItem, Trainer, TravelTo, UnassignCc,
-            UnassignTankTarget, UnblacklistSpell, UnequipItemByName, UnkeepItem, Unknown,
-            UnsetTank, Unsubscribe, UseHearth, UseItemByName, Vendor, WhatToSell, Where, Why,
+            CastByName, CastOne, CcQuery, CcRti, CheckLos, Collect, CombatOrder, ComeToMe, Craft,
+            CustomStrategy, Debug, DebugBt, DebugClaims, DebugCoord, DebugFsm, DestroyItem,
+            DoQuest, Emote, EquipItemByName, Flag, Flee, Focus, FocusHeal, FollowTarget, Free,
+            GiveLeader, GoTo, Guard, GuildCommand, GuildLeave, Help, InvitePlayer, Join, Jump,
+            KeepItem, Lead, LeaveGroup, Lfg, ListBankItems, ListEquipment, ListInventory,
+            ListMailItems, ListQuests, ListReputation, ListSettings, ListSkills, ListSpells,
+            ListTalents, LogLevel, Loot, LootRoll, MailSummary, MailTakeAll, MailTakeIndex,
+            MarkTarget, MaxDps, Mount, MoveStyle, NeedRole, Outfit, Pet, PossibleAttackTargets,
+            Preset, Pull, PullBack, PullCheck, PullRti, QueryAllStrategies, QueryCcRti,
+            QueryFormation, QueryLootPolicy, QueryRange, QueryReactivity, QueryRti, QuerySaveMana,
+            QueryStance, QueryStrategies, QuestAccept, QuestDrop, QuestReward, Ready,
+            ReleaseSpirit, Repair, Reset, ResetAi, ResetBehaviour, ResetStrategies, Resurrect,
+            ReviveTarget, RtscCancel, RtscFileLoad, RtscFileSave, RtscGo, RtscJump, RtscJumpReset,
+            RtscLast, RtscMove, RtscMoveExact, RtscReset, RtscSave, RtscSaveHere, RtscSelect,
+            RtscShow, RtscSpellPosition, RtscToggle, RtscUnsave, SellItemByName, SendMail,
+            SetChatChannel, SetCheatFlags, SetCombatStrategies, SetDouseDuty, SetFormation,
+            SetHealThreshold, SetHunterAspect, SetHunterSting, SetHunterTrap, SetMainAssist,
+            SetMainAssistByName, SetMainTank, SetMode, SetNarrationVerbosity, SetOffTank,
+            SetPaladinAura, SetPaladinBlessing, SetPaladinGreaterBlessing, SetPersonality,
+            SetPoison, SetPositionStance, SetPreferredCcRti, SetPreferredRti, SetRange,
+            SetRangeQualified, SetReactivity, SetSaveMana, SetShamanImbue, SetSpec, SetStance,
+            SetSuppressionDuty, SetTotem, SetValue, SetWaitForAttack, SetWarlockCurse,
+            SetWarlockPet, SetWarriorForcedStance, ShareQuest, ShowAttackers, ShowEncounterPrefs,
+            ShowFaction, ShowHunterPrefs, ShowPaladinPrefs, ShowPersonality, ShowPoisons,
+            ShowShamanImbues, ShowTotems, ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak,
+            Status, Stop, Subscribe, Summon, Talk, TankAttack, TankQuery, Taxi, Teleport,
+            TellSpell, ToggleSaveMana, ToggleSelfRes, ToggleStrategies, Trade, TradeAddItem,
+            Trainer, TravelTo, UnassignCc, UnassignTankTarget, UnblacklistSpell, UnequipItemByName,
+            UnkeepItem, Unknown, UnsetTank, Unsubscribe, UseHearth, UseItemByName, Vendor,
+            WhatToSell, Where, Why,
         };
         match self {
             // The unsecured verbs: each action weighs the speaker itself. upstream:
@@ -672,6 +692,7 @@ impl BotCommand {
             | QueryReactivity | QueryRti | QueryCcRti | QuerySaveMana | QueryLootPolicy
             | DebugFsm | DebugClaims | DebugCoord | DebugBt
             | TankQuery | CcQuery
+            | TellSpell(_) | PullCheck { .. }
             | Subscribe(_) | Unsubscribe(_) => SecurityLevel::Talk,
 
             // Everything else — a GM, the bot's account or a groupmate (destructive / account-level
@@ -842,6 +863,8 @@ impl BotCommand {
             | AssignTankTarget(_)
             | UnassignTankTarget(_)
             | Preset(_)
+            | Collect { .. }
+            | CombatOrder(_)
             | Batch(_) => SecurityLevel::AllowAll,
         }
     }
@@ -898,6 +921,9 @@ pub struct ChatOrigin {
 /// arrives with `lang == 0xFFFFFFFF` on the wire, and [`ChatOrigin::is_addon`]
 /// compares against this constant to route replies back on the addon channel.
 pub const LANG_ADDON: u32 = 0xFFFF_FFFF;
+
+/// The farthest a bot may be told to loot. upstream: `AiPlayerbot.LootDistanceMax` (default 50).
+pub const MAX_LOOT_RANGE: f32 = 50.0;
 
 impl ChatOrigin {
     #[must_use]
@@ -1099,6 +1125,170 @@ pub(crate) fn body_pull<W: World + 'static>(bot: &mut BotState<W>, unit: UnitHan
         target: Some(unit),
     });
     bot.bdi.intention_changed = true;
+}
+
+/// `order …`. upstream: `CombatOrderTargetAction::Execute`.
+fn combat_order<W: World + 'static>(bot: &mut BotState<W>, text: &str) -> String {
+    use crate::bot::settings::CombatOrder;
+    let text = text.trim();
+    if text.is_empty() || text == "?" {
+        return bot.settings.combat_order.map_or_else(
+            || "No named combat order.".to_owned(),
+            |order| {
+                let mode = if order.protect { "protect" } else { "assist" };
+                format!(
+                    "Combat order: {mode}:{}",
+                    bot.interface.unit_name(order.member)
+                )
+            },
+        );
+    }
+    if matches!(text, "clear" | "none" | "reset") {
+        bot.settings.combat_order = None;
+        return "Named combat order cleared.".to_owned();
+    }
+    let (mode, name) = text.split_once(' ').unwrap_or((text, ""));
+    let protect = match mode {
+        "assist" => false,
+        "protect" => true,
+        _ => return "Usage: order assist <name>, order protect <name>, order clear".to_owned(),
+    };
+    let name = name.trim();
+    if name.is_empty() {
+        return "Usage: order assist <name>, order protect <name>, order clear".to_owned();
+    }
+    let member = bot.interface.resolve_player_by_name(name);
+    if member == 0 || !bot.interface.bot_group_members().contains(&member) {
+        return format!("{name} is not in my group.");
+    }
+    if member == bot.handle {
+        return format!("I cannot {mode} myself.");
+    }
+    bot.settings.combat_order = Some(CombatOrder { protect, member });
+    // upstream: a bot with no assist strategy takes `dps assist` — unless it is a healer told to
+    // protect, which heals rather than fights.
+    let combat = bot.settings.strategies.get_mut(BotStateKind::Combat);
+    if !combat.contains(StrategyFlags::TANK_ASSIST)
+        && !combat.contains(StrategyFlags::DPS_ASSIST)
+        && (!protect || !combat.contains(StrategyFlags::HEAL))
+    {
+        combat.insert(StrategyFlags::DPS_ASSIST);
+    }
+    let member_name = bot.interface.unit_name(member);
+    if protect {
+        format!("I will protect {member_name}.")
+    } else {
+        format!("I will assist {member_name}.")
+    }
+}
+
+/// `pull capability` / `pull readiness`. upstream: `PullCheckAction::Execute`.
+fn pull_check<W: World + 'static>(
+    bot: &BotState<W>,
+    pc: &PendingCommand,
+    readiness: bool,
+) -> String {
+    use crate::combat::pull::{MAX_PULL_REACT_DISTANCES, can_do_pull_action, pull_action};
+    let action = pull_action(&bot.interface, bot.class, &bot.settings.strategies);
+    let pulls = bot
+        .settings
+        .strategies
+        .get(BotStateKind::Combat)
+        .contains(StrategyFlags::PULL);
+    if !readiness {
+        return if can_do_pull_action(&bot.interface, &action) {
+            if pulls {
+                format!("I am capable of pulling with {}.", action.name)
+            } else {
+                format!("I can pull with {}.", action.name)
+            }
+        } else if action.needs_ranged_weapon
+            && bot.interface.bot_equipped_weapon_subclass(2) == u32::MAX
+        {
+            "I can't pull: I have no ranged weapon equipped.".to_owned()
+        } else {
+            format!("I can't pull: I don't know {}.", action.name)
+        };
+    }
+    let target = pc
+        .sender
+        .map(|sender| bot.interface.unit_current_target(sender))
+        .filter(|&t| t != 0);
+    let Some(target) = target else {
+        return "Select a target to check pull readiness.".to_owned();
+    };
+    let max_distance = crate::config::get().react_distance * MAX_PULL_REACT_DISTANCES;
+    if bot.interface.unit_distance(target) > max_distance {
+        return "The target is too far away.".to_owned();
+    }
+    if !bot.interface.unit_is_alive(target) || !bot.interface.can_attack(target) {
+        return "That target can't be pulled.".to_owned();
+    }
+    if !bot.interface.has_los(target) {
+        return "I can't see that target.".to_owned();
+    }
+    let spell = bot.interface.highest_known_rank(action.spell);
+    if can_do_pull_action(&bot.interface, &action) && bot.interface.can_cast(spell, target) {
+        "I am ready to pull that target.".to_owned()
+    } else {
+        "I can't pull that target right now.".to_owned()
+    }
+}
+
+/// The `collect` report. upstream: `CollectAction::TellCollectState`.
+fn collect_state(s: &BotSettings) -> String {
+    use crate::bot::settings::LootPolicy;
+    let policy = s.loot_policy;
+    let mut items = Vec::new();
+    if policy.contains(LootPolicy::TRASH) {
+        items.push("all loot");
+    } else {
+        let useful = [
+            LootPolicy::EQUIP,
+            LootPolicy::USE,
+            LootPolicy::VENDOR,
+            LootPolicy::DISENCHANT,
+        ];
+        if useful.iter().any(|&c| policy.contains(c)) {
+            items.push("useful");
+        }
+        if policy.contains(LootPolicy::QUEST) {
+            items.push("quest");
+        }
+        if policy.contains(LootPolicy::SKILL) {
+            items.push("profession");
+        }
+    }
+    let nc = s.strategies.get(BotStateKind::NonCombat);
+    let combat = nc.contains(StrategyFlags::LOOT);
+    let objects = nc.contains(StrategyFlags::GATHER);
+    let mut out = if items.is_empty() && !objects {
+        "I'm collecting nothing".to_owned()
+    } else {
+        let mut out = format!("I'm collecting {}", items.join(", "));
+        if !items.is_empty() {
+            out.push_str(if combat {
+                " items after combat"
+            } else {
+                " items"
+            });
+        }
+        if objects {
+            out.push_str(if items.is_empty() {
+                "nearby objects"
+            } else {
+                " and nearby objects"
+            });
+        }
+        out
+    };
+    let range = if s.loot_range >= 0.1 {
+        s.loot_range
+    } else {
+        crate::config::get().loot_distance
+    };
+    let _ = write!(out, ". Loot distance: {range:.0}");
+    out
 }
 
 /// Process all pending commands on a bot, mutating its settings.
@@ -2221,6 +2411,7 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
                 "heal" => s.heal_range = *value,
                 "shoot" => s.shoot_range = *value,
                 "flee" => s.flee_range = *value,
+                "loot" => s.loot_range = value.clamp(0.0, MAX_LOOT_RANGE),
                 _ => {
                     // PlayerBots silently ignores unknown range qualifiers.
                 }
@@ -2820,6 +3011,60 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
             if s.verbose {
                 reply(bot, pc, &format!("Wait for attack set to {secs}s"));
             }
+        }
+        BotCommand::CombatOrder(text) => {
+            let msg = combat_order(bot, text);
+            reply(bot, pc, &msg);
+        }
+        BotCommand::TellSpell(name) => {
+            let id = bot.interface.resolve_spell_by_name(name);
+            let msg = if id == 0 {
+                format!("I don't know the spell '{name}'")
+            } else {
+                let spell_name = bot.interface.get_spell_name(SpellId(id));
+                format!("|cffffffff|Hspell:{id}|h[{spell_name}]|h|r")
+            };
+            reply(bot, pc, &msg);
+        }
+        BotCommand::PullCheck { readiness } => {
+            let msg = pull_check(bot, pc, *readiness);
+            reply(bot, pc, &msg);
+        }
+        BotCommand::Collect {
+            clear,
+            loot,
+            flags,
+            skin,
+            distance,
+        } => {
+            let nc = BotStateKind::NonCombat;
+            if *clear {
+                s.loot_policy = crate::bot::settings::LootPolicy::NONE;
+                s.strategies.get_mut(nc).remove(StrategyFlags(
+                    StrategyFlags::LOOT.0 | StrategyFlags::GATHER.0,
+                    StrategyFlags::LOOT.1 | StrategyFlags::GATHER.1,
+                ));
+            } else {
+                s.loot_policy.insert(*loot);
+                s.strategies.get_mut(nc).insert(*flags);
+            }
+            let mut capped = false;
+            if let Some(d) = distance {
+                capped = *d > MAX_LOOT_RANGE;
+                s.loot_range = d.min(MAX_LOOT_RANGE);
+            }
+            if capped {
+                reply(
+                    bot,
+                    pc,
+                    &format!("Loot distance is capped at {MAX_LOOT_RANGE:.0}"),
+                );
+            }
+            if *skin {
+                reply(bot, pc, "I skin corpses whenever I have the skill.");
+            }
+            let msg = collect_state(&bot.settings);
+            reply(bot, pc, &msg);
         }
         BotCommand::TankAttack => {
             // PlayerBots: attack current target as tank. Set combat order to tank+attack.

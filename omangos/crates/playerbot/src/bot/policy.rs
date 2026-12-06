@@ -83,6 +83,8 @@ pub enum EngageWhy {
     MasterTargetUnattackable,
     /// Its own pull: the mob it picked to fight while questing or grinding.
     OwnPull,
+    /// An `order assist|protect <name>`: that groupmate's fight.
+    CombatOrder,
 }
 
 impl EngageWhy {
@@ -100,6 +102,7 @@ impl EngageWhy {
             Self::AssistMaster => "assisting the master's target",
             Self::MasterTargetUnattackable => "master's target not attackable",
             Self::OwnPull => "its own pull",
+            Self::CombatOrder => "following its combat order",
         }
     }
 }
@@ -171,6 +174,13 @@ pub fn decide_engage_target<W: World + 'static>(
         let pick = nearest(bot, attackers.iter().copied(), false, true)
             .or_else(|| nearest(bot, attackers.iter().copied(), false, false));
         return (pick, EngageWhy::DefendSelf);
+    }
+
+    // 1b. A named combat order (`order assist|protect <name>`) picks the fight before the general
+    //     group defence and the master assist. upstream: `CombatOrderTargetValue::FindTarget`,
+    //     consulted first by the target values.
+    if let Some(order) = combat_order_target(bot) {
+        return (Some(order), EngageWhy::CombatOrder);
     }
 
     // 2. Defend the group (BOTH modes): a mob attacking any groupmate — not just the bot itself,
@@ -254,6 +264,47 @@ fn own_attack_target<W: World + 'static>(bot: &BotState<W>) -> Option<UnitHandle
 /// live groupmate), for grouped-mode group defence. Prefers the `current` focus when it still
 /// qualifies (don't switch mid-peel), else the nearest qualifying mob. `None` when no groupmate is
 /// under attack by anything the bot can reach — the caller then falls back to master-assist.
+/// The target a named combat order names, if it names one now. `assist`: the member's target while
+/// the member is in combat; `protect`: the lowest-health live mob attacking the member. upstream:
+/// `CombatOrderTargetValue::FindTarget` (its non-lowest-threat form; crowd-controlled mobs skipped).
+fn combat_order_target<W: World + 'static>(bot: &BotState<W>) -> Option<UnitHandle> {
+    let order = bot.settings.combat_order?;
+    let member = order.member;
+    if member == bot.handle
+        || !bot.interface.unit_is_alive(member)
+        || !bot.interface.bot_group_members().contains(&member)
+    {
+        return None;
+    }
+    let sight = crate::config::get().sight_distance;
+    let usable = |mob: UnitHandle| {
+        mob != 0
+            && bot.interface.unit_is_alive(mob)
+            && bot.interface.can_attack(mob)
+            && bot.interface.unit_distance(mob) <= sight
+    };
+    if !order.protect {
+        if !bot.interface.unit_in_combat(member) {
+            return None;
+        }
+        return Some(bot.interface.unit_current_target(member)).filter(|&t| usable(t));
+    }
+    let is_cc_target = |mob: UnitHandle| {
+        bot.group_state.as_ref().is_some_and(|gh| {
+            gh.state()
+                .try_read()
+                .is_some_and(|gs| gs.coordination.is_cc_target(mob))
+        })
+    };
+    bot.nearby_units
+        .iter()
+        .copied()
+        .filter(|&mob| {
+            usable(mob) && bot.interface.unit_current_target(mob) == member && !is_cc_target(mob)
+        })
+        .min_by_key(|&mob| bot.interface.unit_health(mob))
+}
+
 fn group_defense_target<W: World + 'static>(
     bot: &BotState<W>,
     current: Option<UnitHandle>,
@@ -842,6 +893,74 @@ mod tests {
         // outside a coordinated dungeon group).
         bot.settings.coordinator.hold_pulls = false;
         assert_eq!(acquire_engage_target(&bot), Some(10));
+    }
+
+    #[test]
+    fn a_combat_order_picks_the_named_groupmates_fight() {
+        use crate::bot::settings::CombatOrder;
+        let alive = MockUnit {
+            is_alive: true,
+            ..MockUnit::default()
+        };
+        let fighting = MockUnit {
+            is_alive: true,
+            in_combat: true,
+            current_target: 12,
+            ..MockUnit::default()
+        };
+        // Mobs 10 and 11 beat on groupmate 2 (11 is the weaker); mob 12 is groupmate 3's fight.
+        let on_two = |health| MockUnit {
+            is_alive: true,
+            in_combat: true,
+            current_target: 2,
+            health,
+            max_health: 1000,
+            ..MockUnit::default()
+        };
+        let on_three = MockUnit {
+            is_alive: true,
+            in_combat: true,
+            current_target: 3,
+            health: 50,
+            max_health: 1000,
+            ..MockUnit::default()
+        };
+        let mut world = MockWorld::builder()
+            .self_snap(alive)
+            .unit(2, alive)
+            .unit(3, fighting)
+            .unit(10, on_two(500))
+            .unit(11, on_two(100))
+            .unit(12, on_three)
+            .nearby_hostile(vec![10, 11, 12])
+            .build();
+        world.set_group(&[2, 3]);
+        let mut bot = BotState::new(
+            1,
+            world,
+            PlayerClass::Warrior,
+            PlayerSpec::WarriorArms,
+            BotRole::DPS,
+            trees(),
+        );
+        bot.nearby_units = vec![10, 11, 12];
+        bot.refresh_group_membership();
+        bot.settings.combat_order = Some(CombatOrder {
+            protect: true,
+            member: 2,
+        });
+        assert_eq!(
+            decide_engage_target(&bot),
+            (Some(11), EngageWhy::CombatOrder)
+        );
+        bot.settings.combat_order = Some(CombatOrder {
+            protect: false,
+            member: 3,
+        });
+        assert_eq!(
+            decide_engage_target(&bot),
+            (Some(12), EngageWhy::CombatOrder)
+        );
     }
 
     #[test]

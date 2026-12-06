@@ -1062,6 +1062,16 @@ pub enum KitContext {
     HumanGroup,
 }
 
+/// A named combat order. upstream: `CombatOrderTargetValue` (`"assist:<name>"` /
+/// `"protect:<name>"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatOrder {
+    /// `protect` (fight what attacks `member`) rather than `assist` (fight `member`'s target).
+    pub protect: bool,
+    /// The groupmate.
+    pub member: UnitHandle,
+}
+
 /// Per-bot runtime settings. Modified by chat commands.
 // Settings record: the toggles are independent named knobs read by-name and
 // interleaved with ranges/enums/handles, not a homogeneous flag set.
@@ -1098,6 +1108,9 @@ pub struct BotSettings {
     /// each `OrdersAssigned` event. Empty outside a coordinated dungeon. design: D1 / D5.
     pub coordinator: crate::bot::coordination::CoordinatorOrders,
     pub protect_target: Option<UnitHandle>,
+    /// `order assist|protect <name>` — the groupmate whose fight this bot joins (assist: their
+    /// target; protect: whatever is hitting them). upstream: the `combat order target` value.
+    pub combat_order: Option<CombatOrder>,
     pub spell_blacklist: HashSet<SpellId>,
     pub max_combat_range: f32,
     pub flee_hp_pct: f32,
@@ -1114,6 +1127,10 @@ pub struct BotSettings {
     pub heal_range: f32,
     pub shoot_range: f32,
     pub flee_range: f32,
+    /// `range loot <yards>` / `collect distance:<yards>` — the bot's own loot range, overriding
+    /// the configured one; `0` = unset. upstream: the `range`/`loot` value read by
+    /// `AddAllLootAction::AddLoot` (`customLootDistance`).
+    pub loot_range: f32,
     pub follow_formation: FollowFormation,
     pub guard_position: Option<(f32, f32, f32)>,
     /// Set when a `flee` / `runaway` / `panic` command arrives. Cleared
@@ -1337,6 +1354,7 @@ impl Default for BotSettings {
             focus_commanded: false,
             coordinator: crate::bot::coordination::CoordinatorOrders::default(),
             protect_target: None,
+            combat_order: None,
             spell_blacklist: HashSet::new(),
             max_combat_range: 40.0,
             flee_hp_pct: 0.0,
@@ -1349,6 +1367,7 @@ impl Default for BotSettings {
             heal_range: 25.0,
             shoot_range: 26.0,
             flee_range: 20.0,
+            loot_range: 0.0,
             follow_formation: FollowFormation::Near,
             guard_position: None,
             flee_override_until_ms: 0,

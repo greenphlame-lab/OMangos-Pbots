@@ -99,6 +99,13 @@ pub(crate) fn tick_loot<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtR
 /// check a no-op (`docs/porting/UPSTREAM_BUGS.md`, "A masterless bot's loot range is never
 /// checked"); here such a bot measures from itself.
 pub(crate) fn loot_range<W: World + 'static>(ctx: &TickContext<'_, W>) -> (u64, f32) {
+    let (anchor, range) = default_loot_range(ctx);
+    // upstream: `customLootDistance` (`range loot`) replaces whichever distance applied.
+    let custom = ctx.settings.loot_range;
+    (anchor, if custom >= 0.1 { custom } else { range })
+}
+
+fn default_loot_range<W: World + 'static>(ctx: &TickContext<'_, W>) -> (u64, f32) {
     let cfg = crate::config::get();
     // In a bot-led run (D27) the leader is the master: a follower loots what lies near the leader,
     // and the leader loots as a group leader does — not around the human, who trails the group
