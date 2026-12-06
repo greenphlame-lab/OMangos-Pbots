@@ -1649,9 +1649,10 @@ fn parse_money(text: &str) -> u32 {
     copper
 }
 
-/// `maintenance`: repair every item and fill the ammo back to its full count, free and on the spot
-/// — the player's own call (S, Dec 6: "command i can do \"maintenance\" where bot forcibly repairs
-/// and replenishes ammo for free"). Not upstream's; the bots' own upkeep still pays its way.
+/// `maintenance`: repair every item, fill the ammo back to its full count and top the food (and
+/// water, for a mana user) up to what the bot carries, free and on the spot — the player's own call
+/// (S, Dec 6: "command i can do \"maintenance\" where bot forcibly repairs and replenishes ammo for
+/// free", with food and water). Not upstream's; the bots' own upkeep still pays its way.
 fn maintenance<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand) {
     let mended = bot.interface.factory_repair_all_free();
     let refill =
@@ -1665,6 +1666,7 @@ fn maintenance<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand) {
             bot.interface.bot_set_ammo(plan.entry);
         }
     }
+    let supplies = refill_supplies(bot);
     let repaired = if mended == 0 {
         "Nothing to repair".to_owned()
     } else {
@@ -1675,7 +1677,43 @@ fn maintenance<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand) {
         Some(_) if added == 0 => "; no room in my bags for ammo".to_owned(),
         Some(_) => format!("; added {added} ammo"),
     };
-    reply(bot, pc, &format!("{repaired}{ammo}."));
+    let supplies = if supplies == 0 {
+        String::new()
+    } else {
+        format!("; added {supplies} food and water")
+    };
+    reply(bot, pc, &format!("{repaired}{ammo}{supplies}."));
+}
+
+/// Top the bot's food (and water, for a mana user) up to what it wants to carry
+/// ([`crate::behaviours::maintenance::restock_supplies::SupplyNeed`]) with the level's pick, free.
+/// Returns how many were added.
+fn refill_supplies<W: World + 'static>(bot: &mut BotState<W>) -> u32 {
+    use crate::behaviours::maintenance::restock_supplies::{
+        CATEGORY_DRINK, CATEGORY_FOOD, SupplyNeed,
+    };
+    let uses_mana = bot.self_power_type() == 0;
+    let level = u32::from(bot.self_level());
+    let need = SupplyNeed::new(
+        bot.interface.food_drink_count(CATEGORY_FOOD),
+        bot.interface.food_drink_count(CATEGORY_DRINK),
+        uses_mana,
+    );
+    let mut added = 0;
+    for (category, have, wanted) in [
+        (CATEGORY_FOOD, need.food, need.food_wanted),
+        (CATEGORY_DRINK, need.water, need.water_wanted),
+    ] {
+        let short = wanted.saturating_sub(have);
+        if short == 0 {
+            continue;
+        }
+        let item = bot.interface.factory_pick_food_for_level(level, category);
+        if item != playerbot_world::ItemId::NONE {
+            added += bot.interface.inventory_add_item(item, short);
+        }
+    }
+    added
 }
 
 /// Queue a vendor pass for the requester: the `sell_command` behaviour walks to the nearest vendor,
@@ -4909,10 +4947,11 @@ mod tests {
         )
     }
 
-    /// `maintenance` fills the quiver back to the full count, free, whatever is left in it.
+    /// `maintenance` fills the quiver back to the full count and the food bag, free, whatever is left.
     #[test]
-    fn maintenance_fills_the_ammo_for_free() {
+    fn maintenance_fills_the_ammo_and_food_for_free() {
         const BULLETS: u32 = 2519;
+        const FOOD: u32 = 4541;
         let mut bot = test_bot_with(
             playerbot_world::MockWorld::builder()
                 .equipped_ranged_subclass(3)
@@ -4923,6 +4962,7 @@ mod tests {
         bot.interface.with_state(|s| {
             s.world_snap.self_.class_id = 1;
             s.world_snap.self_.level = 20;
+            s.food_picks.insert((20, 11), playerbot_world::ItemId(FOOD));
         });
         bot.pending_commands
             .lock()
@@ -4937,6 +4977,14 @@ mod tests {
             "five stacks held, seven is full at level 20: {events:?}"
         );
         assert!(events.contains(&playerbot_world::MockEvent::SetAmmo(BULLETS)));
+        assert!(
+            events.iter().any(|e| matches!(
+                e,
+                playerbot_world::MockEvent::InventoryAddItem { item, count }
+                    if item.0 == FOOD && *count > 0
+            )),
+            "and its food: {events:?}"
+        );
     }
 
     /// `travel <place>` on the bot's map is a commanded walk, so a following bot goes too: the travel

@@ -19,9 +19,9 @@ use crate::engine::context::TickContext;
 use playerbot_world::World;
 
 /// Spell category of food. upstream: `IsFood` (`Spells[0].SpellCategory == 11`).
-const CATEGORY_FOOD: u32 = 11;
+pub(crate) const CATEGORY_FOOD: u32 = 11;
 /// Spell category of drink. upstream: `IsWater` (`Spells[0].SpellCategory == 59`).
-const CATEGORY_DRINK: u32 = 59;
+pub(crate) const CATEGORY_DRINK: u32 = 59;
 /// One stack, the unit of what a bot wants to carry. upstream: `STACK`.
 const STACK: u32 = 20;
 /// How far the bot looks for a vendor. upstream: the 30-yard unit search.
