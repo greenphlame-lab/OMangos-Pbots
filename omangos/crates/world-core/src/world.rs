@@ -38213,6 +38213,16 @@ impl MapState {
         } else {
             rng.random_range(0.6_f32..=1.2) * (MAX_QUIET_DISTANCE - MIN_QUIET_DISTANCE)
         };
+        // Prefer a walkable on-mesh point around the flee anchor (or the mover's live spot if the
+        // anchor is off-mesh) so dungeon mobs flee along corridors/rooms instead of picking blind
+        // coordinates inside solid walls.
+        if let Some(nav) = self.nav.as_mut()
+            && let Some((x, y, z)) = nav
+                .random_point_around((anchor.x, anchor.y, anchor.z), radius)
+                .or_else(|| nav.random_point_around((from.x, from.y, from.z), radius))
+        {
+            return MotionVec3::new(x, y, z);
+        }
         let angle = rng.random_range(0.0..std::f32::consts::TAU);
         let range = rng.random_range(0.0_f32..=1.0) * radius;
         MotionVec3::new(

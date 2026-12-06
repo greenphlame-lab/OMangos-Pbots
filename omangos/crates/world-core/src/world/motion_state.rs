@@ -636,7 +636,12 @@ pub(crate) fn update_motion(world: &mut MapState, now: Instant, near_only: bool)
                                     GeneratorKind::Waypoint
                                     | GeneratorKind::Home
                                     | GeneratorKind::Stay => super::NoRouteLeg::Shortcut,
-                                    GeneratorKind::Chase => super::NoRouteLeg::Fail,
+                                    // Never fall back to a straight-line shortcut through solid
+                                    // dungeon walls when a chase, flee, or random/confused leg has
+                                    // no navmesh route over resident tiles.
+                                    GeneratorKind::Chase
+                                    | GeneratorKind::Fleeing
+                                    | GeneratorKind::Random => super::NoRouteLeg::Fail,
                                     _ => super::NoRouteLeg::ShortStraight,
                                 },
                                 shortcut_speed: (top == GeneratorKind::Home)
