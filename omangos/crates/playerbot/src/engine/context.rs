@@ -272,7 +272,7 @@ impl<W: World + 'static> TickContext<'_, W> {
 
     /// Whether `unit` is fighting this bot's party: it is in combat and its victim is the bot, a
     /// group member, or one of their pets. A mob that is only walking by, or that is fighting a
-    /// stranger, is not — the party leaves it alone. upstream: PlayerBots' `"attackers"` value
+    /// stranger, is not — the party leaves it alone. upstream: the `PlayerBots` `"attackers"` value
     /// (`AttackersValue`), which lists only units in combat with the bot's group.
     pub fn engaged_with_party(&self, unit: UnitHandle) -> bool {
         if !self.interface.unit_in_combat(unit) {
