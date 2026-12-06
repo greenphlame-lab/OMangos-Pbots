@@ -6595,6 +6595,7 @@ fn execute_cast_inner(
                 reflectors: &reflectors,
             },
         );
+        train_combat_skills(world, caster, spell, &[], &missed);
         world.sim.cast.magnet_struck = previous_magnet;
         // The cast itself went off — `FillTargetMap` produced a list and every unit in it avoided
         // the spell. The reference marks the spellmod scope successful the moment the target map is
@@ -6999,27 +7000,7 @@ fn execute_cast_inner(
     // upstream: classic/src/game/Spells/UnitAuraProcHandler.cpp `Unit::ProcSkillsAndReactives` —
     // the `MELEE_BASED_TRIGGER_MASK` arm's `PROC_EX_NORMAL_HIT | PROC_EX_CRITICAL_HIT |
     // PROC_EX_MISS | PROC_EX_DODGE | PROC_EX_PARRY | PROC_EX_BLOCK` gate.
-    if matches!(
-        spell.dmg_class,
-        spells::DAMAGE_CLASS_MELEE | spells::DAMAGE_CLASS_RANGED
-    ) {
-        let slot = super::weapon_attack_type(spell);
-        let trained = hit
-            .iter()
-            .map(|&(guid, ..)| guid)
-            .chain(missed.iter().filter_map(|&(guid, miss)| {
-                matches!(
-                    miss,
-                    SpellMiss::MISS | SpellMiss::DODGE | SpellMiss::PARRY | SpellMiss::BLOCK
-                )
-                .then_some(guid)
-            }))
-            .collect::<Vec<_>>();
-        for victim in trained {
-            world.try_skill_up(caster, victim, false, slot);
-            world.try_skill_up(victim, caster, true, slot);
-        }
-    }
+    train_combat_skills(world, caster, spell, &hit, &missed);
 
     // EffectTeleportUnits: hearthstone/home bind, DB-table teleports, and explicit
     // caster-dest teleports. Resolved here (after the cast confirmation) so a far teleport
@@ -8023,6 +8004,49 @@ fn finish_all_missed_cast(
     };
     if let Some(finish) = hold_channel_finish(world, caster, spell.id, opens_channel, finish) {
         run_finish(world, caster, spell, finish);
+    }
+}
+
+/// Trains the caster's weapon skill and each victim's Defense for a melee- or ranged-attack cast.
+///
+/// Runs after the effects and hit rolls so the skill-up RNG never perturbs per-target hit rolls,
+/// and covers both the normal path and the all-missed early return (a single-target missed,
+/// dodged, parried, or blocked melee/ranged cast still trains weapon skill and Defense). Also
+/// includes `SPELL_ATTR_EX3_NORMAL_RANGED_ATTACK` so wand `Shoot` (5019, `DAMAGE_CLASS_MAGIC`)
+/// trains Wands.
+///
+/// upstream: classic/src/game/Spells/UnitAuraProcHandler.cpp `Unit::ProcSkillsAndReactives` —
+/// the `MELEE_BASED_TRIGGER_MASK` arm's `PROC_EX_NORMAL_HIT | PROC_EX_CRITICAL_HIT |
+/// PROC_EX_MISS | PROC_EX_DODGE | PROC_EX_PARRY | PROC_EX_BLOCK` gate.
+fn train_combat_skills(
+    world: &mut MapState,
+    caster: ObjectGuid,
+    spell: &spells::SpellTemplate,
+    hit: &[(ObjectGuid, u8, u8)],
+    missed: &[(ObjectGuid, SpellMiss)],
+) {
+    if !matches!(
+        spell.dmg_class,
+        spells::DAMAGE_CLASS_MELEE | spells::DAMAGE_CLASS_RANGED
+    ) && spell.attributes_ex3 & spells::SPELL_ATTR_EX3_NORMAL_RANGED_ATTACK == 0
+    {
+        return;
+    }
+    let slot = super::weapon_attack_type(spell);
+    let trained = hit
+        .iter()
+        .map(|&(guid, ..)| guid)
+        .chain(missed.iter().filter_map(|&(guid, miss)| {
+            matches!(
+                miss,
+                SpellMiss::MISS | SpellMiss::DODGE | SpellMiss::PARRY | SpellMiss::BLOCK
+            )
+            .then_some(guid)
+        }))
+        .collect::<Vec<_>>();
+    for victim in trained {
+        world.try_skill_up(caster, victim, false, slot);
+        world.try_skill_up(victim, caster, true, slot);
     }
 }
 
@@ -12979,6 +13003,124 @@ mod cast_result_tests {
         assert_eq!(
             body,
             vec![0x65, 0x08, 0x00, 0x00, 0x02, 0x17, 0x0E, 0x09, 0x00, 0x00]
+        );
+    }
+
+    /// A single-target melee/ranged cast that misses takes the `finish_all_missed_cast` early
+    /// return — it must still train the caster's weapon skill on `MISS`/`DODGE`/`PARRY`/`BLOCK`,
+    /// otherwise a warrior/hunter with low bow skill missing most shots can never skill up.
+    #[tokio::test]
+    async fn missed_single_target_ranged_shot_still_trains_bow_skill() {
+        const SHOOT_BOW: u32 = 2480;
+        const SKILL_BOWS: u16 = 45;
+        const WEAPON_BOW: u8 = 2;
+
+        let mut spell = SpellTemplate::test_zeroed();
+        spell.id = SHOOT_BOW;
+        spell.dmg_class = crate::spells::DAMAGE_CLASS_RANGED;
+        spell.attributes = crate::spells::SPELL_ATTR_USES_RANGED_SLOT;
+        spell.attributes_ex3 = crate::spells::SPELL_ATTR_EX3_NORMAL_RANGED_ATTACK;
+        spell.effect[0] = 58; // SPELL_EFFECT_WEAPON_DAMAGE
+        spell.implicit_target_a[0] = 6; // TARGET_UNIT_ENEMY
+
+        let mut fixture = TestMap::new().with_spells([spell.clone()]);
+        let warrior = fixture.spawn_player(|player| {
+            player.level = 38;
+            player.class = 1;
+            player.skills.push(crate::entities::SkillRank {
+                skill: SKILL_BOWS,
+                value: 1,
+                max: 190,
+                perm_bonus: 0,
+                temp_bonus: 0,
+            });
+            let mut bow = crate::entities::OwnedItem::test_dummy(1);
+            bow.bag = 255;
+            bow.slot = 17;
+            bow.item_class = 2;
+            bow.item_subclass = WEAPON_BOW;
+            player.items.push(bow);
+        });
+        let mob = fixture.spawn_creature(|creature| {
+            creature.level = 60;
+        });
+
+        for _ in 0..40 {
+            super::train_combat_skills(
+                fixture.map(),
+                warrior,
+                &spell,
+                &[],
+                &[(mob, crate::world::SpellMiss::MISS)],
+            );
+        }
+
+        let bows = match fixture.map().sim.map.get(warrior) {
+            Some(crate::Entity::Player(player)) => player
+                .skills
+                .iter()
+                .find(|rank| rank.skill == SKILL_BOWS)
+                .map_or(0, |rank| rank.value),
+            _ => 0,
+        };
+        assert!(
+            bows > 1,
+            "missed single-target Shoot Bow must still train Bows: stayed at {bows}"
+        );
+    }
+
+    /// Wand `Shoot` (5019) has `dmg_class = MAGIC` and `SPELL_ATTR_EX3_NORMAL_RANGED_ATTACK`:
+    /// it must train Wands (skill 228) on hit and miss alike.
+    #[tokio::test]
+    async fn wand_shoot_trains_wand_skill() {
+        const WAND_SHOOT: u32 = 5019;
+        const SKILL_WANDS: u16 = 228;
+        const WEAPON_WAND: u8 = 19;
+
+        let mut spell = SpellTemplate::test_zeroed();
+        spell.id = WAND_SHOOT;
+        spell.dmg_class = 1; // SPELL_DAMAGE_CLASS_MAGIC
+        spell.attributes = crate::spells::SPELL_ATTR_USES_RANGED_SLOT;
+        spell.attributes_ex2 = crate::spells::SPELL_ATTR_EX2_AUTO_REPEAT;
+        spell.attributes_ex3 = crate::spells::SPELL_ATTR_EX3_NORMAL_RANGED_ATTACK;
+
+        let mut fixture = TestMap::new().with_spells([spell.clone()]);
+        let mage = fixture.spawn_player(|player| {
+            player.level = 38;
+            player.class = 8;
+            player.skills.push(crate::entities::SkillRank {
+                skill: SKILL_WANDS,
+                value: 1,
+                max: 190,
+                perm_bonus: 0,
+                temp_bonus: 0,
+            });
+            let mut wand = crate::entities::OwnedItem::test_dummy(2);
+            wand.bag = 255;
+            wand.slot = 17;
+            wand.item_class = 2;
+            wand.item_subclass = WEAPON_WAND;
+            player.items.push(wand);
+        });
+        let mob = fixture.spawn_creature(|creature| {
+            creature.level = 38;
+        });
+
+        for _ in 0..40 {
+            super::train_combat_skills(fixture.map(), mage, &spell, &[(mob, 0, 1)], &[]);
+        }
+
+        let wands = match fixture.map().sim.map.get(mage) {
+            Some(crate::Entity::Player(player)) => player
+                .skills
+                .iter()
+                .find(|rank| rank.skill == SKILL_WANDS)
+                .map_or(0, |rank| rank.value),
+            _ => 0,
+        };
+        assert!(
+            wands > 1,
+            "wand Shoot (NORMAL_RANGED_ATTACK) must train Wands: stayed at {wands}"
         );
     }
 }
