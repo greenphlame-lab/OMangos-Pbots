@@ -7,6 +7,7 @@ pub mod outfit;
 pub mod parser;
 pub mod preprocess;
 pub mod protocol;
+mod resist;
 pub mod security;
 
 use crate::bot::class_prefs::{
@@ -471,6 +472,9 @@ pub enum BotCommand {
     /// `buff` — list the buff consumables the bot carries and is not wearing yet, by kind.
     /// upstream: `BuffAction`.
     ListBuffItems,
+    /// `resist <fire|frost|nature|shadow|none|?>` — a standing resistance order (class resistance
+    /// spell + resist outfit). upstream: `ResistAction`.
+    Resist(String),
     /// `pull capability` / `pull readiness` — whether the bot can pull at all, or pull the
     /// speaker's target now. upstream: `PullCheckAction`.
     PullCheck {
@@ -661,9 +665,9 @@ impl BotCommand {
             PullRti, QueryAllStrategies, QueryCcRti, QueryFormation, QueryLootPolicy, QueryRange,
             QueryReactivity, QueryRti, QuerySaveMana, QueryStance, QueryStrategies, QuestAccept,
             QuestDrop, QuestReward, Ready, ReleaseSpirit, Repair, Reset, ResetAi, ResetBehaviour,
-            ResetStrategies, Resurrect, ReviveTarget, RtscCancel, RtscFileLoad, RtscFileSave,
-            RtscGo, RtscJump, RtscJumpReset, RtscLast, RtscMove, RtscMoveExact, RtscReset,
-            RtscSave, RtscSaveHere, RtscSelect, RtscShow, RtscSpellPosition, RtscToggle,
+            ResetStrategies, Resist, Resurrect, ReviveTarget, RtscCancel, RtscFileLoad,
+            RtscFileSave, RtscGo, RtscJump, RtscJumpReset, RtscLast, RtscMove, RtscMoveExact,
+            RtscReset, RtscSave, RtscSaveHere, RtscSelect, RtscShow, RtscSpellPosition, RtscToggle,
             RtscUnsave, SellItemByName, SendMail, SetChatChannel, SetCheatFlags,
             SetCombatStrategies, SetDouseDuty, SetFormation, SetHealThreshold, SetHunterAspect,
             SetHunterSting, SetHunterTrap, SetMainAssist, SetMainAssistByName, SetMainTank,
@@ -872,6 +876,7 @@ impl BotCommand {
             | Collect { .. }
             | AvoidCreature(_)
             | ListBuffItems
+            | Resist(_)
             | CombatOrder(_)
             | Batch(_) => SecurityLevel::AllowAll,
         }
@@ -3092,6 +3097,7 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
             let msg = combat_order(bot, text);
             reply(bot, pc, &msg);
         }
+        BotCommand::Resist(text) => resist::apply(bot, pc, text),
         BotCommand::ListBuffItems => {
             let buffs = bot.interface.bot_buff_items();
             let bags = bot.interface.bot_get_inventory();

@@ -1067,6 +1067,16 @@ pub enum KitContext {
     HumanGroup,
 }
 
+/// A standing `resist <school>` order: the school, the resist outfit put on for it (if any), and the
+/// class preferences it replaced, restored when the order is cleared or changed. upstream: the
+/// `resist order` (`school[:outfit]`) and `resist order strategies` values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResistOrder {
+    pub school: &'static str,
+    pub outfit: Option<String>,
+    pub restore: crate::bot::class_prefs::ClassPrefs,
+}
+
 /// A named combat order. upstream: `CombatOrderTargetValue` (`"assist:<name>"` /
 /// `"protect:<name>"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1119,6 +1129,9 @@ pub struct BotSettings {
     /// `avoid creature <id|name>,…` — the creature entries the `avoid specific creatures` strategy
     /// keeps the bot away from. upstream: the `avoid creature list` value.
     pub avoid_creatures: Vec<u32>,
+    /// `resist <school>` — the standing resistance order, if any. upstream: the `resist order` and
+    /// `resist order strategies` values.
+    pub resist: Option<ResistOrder>,
     pub spell_blacklist: HashSet<SpellId>,
     pub max_combat_range: f32,
     pub flee_hp_pct: f32,
@@ -1364,6 +1377,7 @@ impl Default for BotSettings {
             protect_target: None,
             combat_order: None,
             avoid_creatures: Vec::new(),
+            resist: None,
             spell_blacklist: HashSet::new(),
             max_combat_range: 40.0,
             flee_hp_pct: 0.0,
