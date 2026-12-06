@@ -680,7 +680,7 @@ respawn_aggro_delay = 5000
 leash_radius = 30.0
 
 # Radius in which family members answer an assistance call (`CreatureFamilyAssistanceRadius`).
-family_assistance_radius = 5.0
+family_assistance_radius = 10.0
 
 # Radius in which a creature checks for help (`CreatureCheckForHelpRadius`).
 check_for_help_radius = 5.0

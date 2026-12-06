@@ -695,7 +695,7 @@ Sel
   Seq
     Not
       InCombat
-    Throttle(5000ms) T51
+    Throttle(2000ms) T51
       Buff([])
   Throttle(2000ms) T52
     MaintainPaladinAura

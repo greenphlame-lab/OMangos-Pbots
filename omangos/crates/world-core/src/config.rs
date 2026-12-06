@@ -1237,7 +1237,7 @@ impl Default for Creature {
         Self {
             respawn_aggro_delay: 5000,
             leash_radius: 30.0,
-            family_assistance_radius: 5.0,
+            family_assistance_radius: 10.0,
             check_for_help_radius: 5.0,
             check_for_help_aggro_delay: 2000,
             family_flee_delay: 10_000,

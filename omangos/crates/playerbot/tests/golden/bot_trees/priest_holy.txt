@@ -687,7 +687,7 @@ Sel
   Seq
     Not
       InCombat
-    Throttle(5000ms) T51
+    Throttle(2000ms) T51
       Buff([GroupBuff { spell_id: SpellId(10938), aura_ranks: [SpellId(1243), SpellId(1244), SpellId(1245), SpellId(2791), SpellId(10937), SpellId(10938), SpellId(21562), SpellId(21564)], target: AnyMember, mana_only: false }, GroupBuff { spell_id: SpellId(10952), aura_ranks: [SpellId(588), SpellId(7128), SpellId(602), SpellId(1006), SpellId(10951), SpellId(10952)], target: Me, mana_only: false }])
   Throttle(2000ms) T52
     MaintainPaladinAura

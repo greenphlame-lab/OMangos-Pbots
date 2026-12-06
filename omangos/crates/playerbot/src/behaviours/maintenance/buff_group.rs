@@ -12,7 +12,7 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
         build: |kit| {
             Node::new(Bt::Buff(kit.buffs()))
                 .when(Bt::InCombat.not())
-                .every(5_000)
+                .every(2_000)
         },
     }
 }

@@ -273,23 +273,33 @@ pub(crate) fn update_motion(world: &mut MapState, now: Instant, near_only: bool)
         // upstream: classic/src/modules/PlayerBots/playerbot/PlayerbotAI.cpp
         // `PlayerbotAI::CastSpell` (`bot->StopMoving()` before a cast-time spell) and
         // `MovementAction::MoveTo`, which a casting bot never reaches.
-        if top == GeneratorKind::Point && guid.is_player() && world.casting_holds_movement(guid) {
+        if top == GeneratorKind::Point && world.casting_holds_movement(guid) {
             world.sync_and_halt_mover(guid, now);
             if let Some(mm) = world.sim.motion_state.masters.get_mut(&guid) {
                 mm.interrupt();
             }
             continue;
         }
-        // A fleeing unit that is stunned or rooted holds where it stands; the flee resumes as soon
-        // as it can move again. upstream: `AbstractRandomMovementGenerator::Update` (`if
-        // (owner.hasUnitState(UNIT_STAT_NO_FREE_MOVE & ~i_stateActive)) { ...; return true; }`).
+        // A fleeing unit that is stunned, rooted or casting holds where it stands; the flee
+        // resumes as soon as it can move again. upstream: `AbstractRandomMovementGenerator::Update`
+        // (`if (owner.hasUnitState(UNIT_STAT_NO_FREE_MOVE & ~i_stateActive)) { ...; return true; }`).
         if top == GeneratorKind::Fleeing
             && (world.sim.aura.book.has_kind(guid, auras::AURA_MOD_STUN)
-                || world.is_movement_rooted(guid))
+                || world.is_movement_rooted(guid)
+                || world.casting_holds_movement(guid))
         {
             world.sync_and_halt_mover(guid, now);
             if let Some(mm) = world.sim.motion_state.masters.get_mut(&guid) {
                 mm.clear_spline();
+            }
+            continue;
+        }
+        // A random-wandering creature casting a cast-time or channelled spell (e.g. Scarlet Evoker
+        // casting Fire Shield III OOC) stops its in-flight walk for the cast.
+        if top == GeneratorKind::Random && world.casting_holds_movement(guid) {
+            world.sync_and_halt_mover(guid, now);
+            if let Some(mm) = world.sim.motion_state.masters.get_mut(&guid) {
+                mm.interrupt();
             }
             continue;
         }
@@ -311,7 +321,8 @@ pub(crate) fn update_motion(world: &mut MapState, now: Instant, near_only: bool)
         if top == GeneratorKind::Waypoint
             && (world.sim.melee.state.contains_key(&guid)
                 || world.sim.escort.paused.contains(&guid)
-                || gossip_paused)
+                || gossip_paused
+                || world.casting_holds_movement(guid))
         {
             // Snap the server position to the live spline cursor and broadcast a stop THERE
             // before dropping the leg — otherwise the client keeps interpolating the last

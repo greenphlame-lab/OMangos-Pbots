@@ -1043,12 +1043,12 @@ mod tests {
     #[tokio::test]
     async fn a_recruited_creature_answers_with_its_latch_already_armed() {
         // Arrange: a chain — the camper shouts to its neighbour, whose own radius reaches a third
-        // mob the camper's does not (6 yards out from the camper, 4 from the neighbour).
+        // mob the camper's does not (12 yards out from the camper, 6 from the neighbour).
         let mut fixture = camp_map();
         let attacker = foe(&mut fixture, 20.0);
         let camper = camp_mob(&mut fixture, 0.0);
-        let neighbour = camp_mob(&mut fixture, 2.0);
-        let _outer = camp_mob(&mut fixture, 6.0);
+        let neighbour = camp_mob(&mut fixture, 6.0);
+        let _outer = camp_mob(&mut fixture, 12.0);
         let now = Instant::now();
         fixture.map().begin_attack(camper, attacker, now);
 
@@ -1204,7 +1204,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_neighbour_beyond_the_assistance_radius_is_never_snapshotted() {
-        // Arrange: the neighbour sits 6 yards out, past the 5 yd `CreatureFamilyAssistanceRadius`.
+        // Arrange: the neighbour sits 11 yards out, past the 10 yd `CreatureFamilyAssistanceRadius`.
         let mut fixture = camp_map();
         let attacker = fixture.spawn_creature(|creature| {
             creature.faction = FOE;
@@ -1212,7 +1212,7 @@ mod tests {
             creature.position.x = 20.0;
         });
         let camper = camp_mob(&mut fixture, 0.0);
-        let distant = camp_mob(&mut fixture, 6.0);
+        let distant = camp_mob(&mut fixture, 11.0);
         let now = Instant::now();
 
         // Act
@@ -1222,7 +1222,7 @@ mod tests {
         // Assert
         assert!(
             !fixture.map().sim.melee.state.contains_key(&distant),
-            "6 yards is outside the 5 yd assistance radius"
+            "11 yards is outside the 10 yd assistance radius"
         );
     }
 

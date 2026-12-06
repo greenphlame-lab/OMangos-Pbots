@@ -36821,7 +36821,14 @@ impl MapState {
     /// in a group costs only a cheap cache write. upstream: the `GROUP_UPDATE_FLAG` dirty-vitals
     /// push (`Group::UpdatePlayerOutOfRange`), coarsened to a poll.
     fn push_party_stats(&mut self) {
-        let players: Vec<ObjectGuid> = self.sim.sessions.keys().copied().collect();
+        // Include both human sessions and grouped clientless bots so bot buffs (e.g. Power Word:
+        // Fortitude) and vitals sync to party UI frames via `SMSG_PARTY_MEMBER_STATS`.
+        let mut players: Vec<ObjectGuid> = self.sim.sessions.keys().copied().collect();
+        for &guid in self.sim.group_rosters.keys() {
+            if !self.sim.sessions.contains_key(&guid) {
+                players.push(guid);
+            }
+        }
         for guid in players {
             let Some(Entity::Player(player)) = self.sim.map.get(guid) else {
                 self.sim.last_party_stats.remove(&guid);
