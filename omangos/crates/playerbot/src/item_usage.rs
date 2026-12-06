@@ -62,6 +62,10 @@ pub enum ItemUsage {
     ForceNeed = 14,
     /// A player/master force-flagged this item as "greed" on rolls. upstream: `ITEM_USAGE_FORCE_GREED`.
     ForceGreed = 15,
+    /// Not useful yet but soon: gear a few levels off, or a material for a profession the bot has
+    /// that it can't use for anything now. Banked, not sold, by a free bot with the `rpg bank`
+    /// strategy. upstream: `ITEM_USAGE_BANK`.
+    Bank = 16,
 }
 
 /// A master-supplied override of an item's normal usage, set via chat (`force item usage`). upstream:
@@ -925,6 +929,47 @@ const CRAFT_SKILLS: [u32; 12] = [
     skill::HERBALISM,
 ];
 
+/// Whether an item is for the bot's near future, to keep in the bank: gear of an uncommon or
+/// better quality, not bind-on-pickup, that the bot can't use yet but will within 10 levels; or a
+/// material one of its professions consumes that it has no use for right now. upstream:
+/// `ItemUsageValue::IsItemUsefulForFutureEquip` / `IsItemUsefulForFutureCraft`.
+pub(crate) fn is_for_the_bank(
+    proto: &BotItemPrototype,
+    class_id: u8,
+    race_id: u8,
+    level: u8,
+    can_use_now: bool,
+    needed_for_craft: bool,
+    has_skill: impl Fn(u32) -> bool,
+) -> bool {
+    use crate::itempool::equip_filter::item_class;
+    use crate::itempool::rarity::quality;
+    /// `BIND_WHEN_PICKED_UP`.
+    const BIND_ON_PICKUP: u32 = 1;
+    let level = u32::from(level);
+    let class_bit = 1_i32 << (i32::from(class_id).max(1) - 1);
+    let race_bit = 1_i32 << (i32::from(race_id).max(1) - 1);
+    let future_equip = proto.inventory_type != 0
+        && proto.quality >= quality::UNCOMMON
+        && proto.bonding != BIND_ON_PICKUP
+        && proto.required_level > level
+        && proto.required_level <= level + 10
+        && !can_use_now
+        && proto.allowable_class & class_bit != 0
+        && proto.allowable_race & race_bit != 0;
+    if future_equip {
+        return true;
+    }
+    matches!(
+        proto.class_id,
+        item_class::TRADE_GOODS | item_class::MISC | item_class::REAGENT
+    ) && proto.quality >= quality::NORMAL
+        && !needed_for_craft
+        && CRAFT_SKILLS
+            .iter()
+            .any(|&skill| has_skill(skill) && itempool::is_item_used_by_skill(proto.item_id, skill))
+}
+
 /// Resolve the spell a recipe item teaches (the crafted recipe). Recipes commonly store the taught
 /// spell directly in proto spell slot 2; otherwise the first slot whose spell is a `LEARN_SPELL`
 /// wrapper supplies it through its trigger spell. `spell` resolves a proto spell id to its entry
@@ -1196,9 +1241,11 @@ pub fn should_craft_spell(
             | ItemUsage::BrokenAh
             | ItemUsage::Vendor
             | ItemUsage::ForceGreed => !cheat_item,
-            ItemUsage::None | ItemUsage::Keep | ItemUsage::BrokenEquip | ItemUsage::GuildTask => {
-                false
-            }
+            ItemUsage::None
+            | ItemUsage::Keep
+            | ItemUsage::Bank
+            | ItemUsage::BrokenEquip
+            | ItemUsage::GuildTask => false,
         };
         if need {
             return true;
@@ -2542,6 +2589,29 @@ fn query_item_usage_inner<W: World + 'static>(ctx: &TickContext<'_, W>, item_id:
         return usage;
     }
 
+    // 11b. BANK — a free bot keeps items for its near future in the bank (only with `rpg bank`,
+    //      the strategy that takes them there).
+    let banks = ctx
+        .settings
+        .strategies
+        .get(crate::bot::settings::BotStateKind::NonCombat)
+        .contains(crate::bot::settings::StrategyFlags::RPG_BANK);
+    if banks
+        && !has_master
+        && is_random_bot
+        && is_for_the_bank(
+            &proto,
+            class,
+            ctx.self_race_id(),
+            level,
+            can_use,
+            needed_for_craft,
+            |skill| ctx.interface.bot_has_skill(skill),
+        )
+    {
+        return ItemUsage::Bank;
+    }
+
     // 12. VENDOR / AH.
     let rarity = itempool::item_rarity(item_id);
     let sold_by_vendor = itempool::is_item_sold_by_any_vendor(item_id);
@@ -2607,6 +2677,7 @@ pub fn calculate_roll_vote(
         | ItemUsage::BrokenAh
         | ItemUsage::Vendor
         | ItemUsage::ForceGreed
+        | ItemUsage::Bank
         | ItemUsage::Disenchant => roll_vote::GREED,
         ItemUsage::BadEquip => {
             if roll_bad_items_with_player || !has_real_player_master {
@@ -2710,9 +2781,12 @@ pub fn can_loot(usage: ItemUsage, strategy: LootStrategy) -> bool {
         ItemUsage::Skill => strategy.skill,
         ItemUsage::Disenchant => strategy.disenchant,
         ItemUsage::Use => strategy.use_items,
-        ItemUsage::BadEquip | ItemUsage::Vendor | ItemUsage::Ah | ItemUsage::BrokenAh => {
-            strategy.vendor
-        }
+        // An item for the bank would otherwise be sold, so it is looted as one.
+        ItemUsage::BadEquip
+        | ItemUsage::Vendor
+        | ItemUsage::Ah
+        | ItemUsage::BrokenAh
+        | ItemUsage::Bank => strategy.vendor,
         ItemUsage::None => strategy.trash,
         ItemUsage::Keep | ItemUsage::BrokenEquip => false,
     }
@@ -3757,6 +3831,29 @@ mod tests {
             false,
             |_| true,
         ));
+    }
+
+    #[test]
+    fn gear_a_few_levels_off_is_for_the_bank() {
+        let gear = BotItemPrototype {
+            item_id: 1,
+            quality: 2,
+            inventory_type: 5,
+            required_level: 15,
+            allowable_class: -1,
+            allowable_race: -1,
+            ..Default::default()
+        };
+        let no_skill = |_| false;
+        assert!(is_for_the_bank(&gear, 1, 1, 10, false, false, no_skill));
+        // Usable now, or more than 10 levels off, or bind-on-pickup: not for the bank.
+        assert!(!is_for_the_bank(&gear, 1, 1, 10, true, false, no_skill));
+        assert!(!is_for_the_bank(&gear, 1, 1, 4, false, false, no_skill));
+        let bop = BotItemPrototype {
+            bonding: 1,
+            ..gear.clone()
+        };
+        assert!(!is_for_the_bank(&bop, 1, 1, 10, false, false, no_skill));
     }
 
     #[test]

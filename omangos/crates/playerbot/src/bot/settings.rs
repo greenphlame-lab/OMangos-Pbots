@@ -325,6 +325,10 @@ impl StrategyFlags {
     /// `PlayerBots` `RpgJumpStrategy` (`"rpg jump"`) — a moving bot hops now and then while a real
     /// player is near. Consumer: the `rpg_jump` behaviour.
     pub const RPG_JUMP: Self = Self::bit2(24);
+    /// `PlayerBots` `RpgBankStrategy` (`"rpg bank"`) — a free bot keeps items for its near future in
+    /// the bank (item usage `Bank`) and moves them in and out at a banker. Consumer: the `rpg_bank`
+    /// behaviour and the BANK arm of item usage.
+    pub const RPG_BANK: Self = Self::bit2(25);
 
     /// Mutually-exclusive targeting flags. Bare `co <mode>` clears these
     /// before inserting the new one, preserving all other Combat slot flags.
@@ -576,6 +580,7 @@ impl StrategyFlags {
         (Self::AVOID_SPECIFIC_CREATURES, "avoid specific creatures"),
         (Self::FETCH, "fetch"),
         (Self::RPG_JUMP, "rpg jump"),
+        (Self::RPG_BANK, "rpg bank"),
     ];
 
     /// Look up a flag by the name the addon sends. Multi-word names are
