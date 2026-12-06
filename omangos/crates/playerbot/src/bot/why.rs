@@ -377,6 +377,7 @@ pub fn render_full(
                 | EngageWhy::DefendGroup
                 | EngageWhy::AssistMaster
                 | EngageWhy::OwnPull
+                | EngageWhy::EnemyPlayer
         ) {
             details.push(engage.phrase().to_string());
         }

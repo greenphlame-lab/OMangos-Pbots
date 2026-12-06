@@ -85,6 +85,8 @@ pub enum EngageWhy {
     OwnPull,
     /// An `order assist|protect <name>`: that groupmate's fight.
     CombatOrder,
+    /// An enemy player: one coming at the bot, or any in reach inside a battleground.
+    EnemyPlayer,
 }
 
 impl EngageWhy {
@@ -103,6 +105,7 @@ impl EngageWhy {
             Self::MasterTargetUnattackable => "master's target not attackable",
             Self::OwnPull => "its own pull",
             Self::CombatOrder => "following its combat order",
+            Self::EnemyPlayer => "fighting an enemy player",
         }
     }
 }
@@ -183,6 +186,20 @@ pub fn decide_engage_target<W: World + 'static>(
         return (Some(order), EngageWhy::CombatOrder);
     }
 
+    // 1c. PvP (the default-on `pvp` strategy): an enemy player. A player's spell hit puts nothing on
+    //     the bot's attacker list (only swings and creature threat do), so a caster nuking the bot
+    //     left it with nothing to engage: the Combat FSM never opened and the battleground tree, gated
+    //     out of combat, stood it still while it died. upstream: `AttackEnemyPlayersStrategy` →
+    //     `EnemyPlayerValue`, fired at emergency priority.
+    if bot
+        .settings
+        .strategies
+        .has_any(crate::bot::settings::StrategyFlags::PVP)
+        && let Some(enemy) = enemy_player_target(bot, current)
+    {
+        return (Some(enemy), EngageWhy::EnemyPlayer);
+    }
+
     // 2. Defend the group (BOTH modes): a mob attacking any groupmate — not just the bot itself,
     //    handled above — is engaged before the bot pursues its own grind/quest or the master's target,
     //    so a party bot peels for its healer/casters. This must run for autonomous bot-only parties
@@ -227,6 +244,14 @@ pub fn decide_engage_target<W: World + 'static>(
     // looking at this". A deliberate pull is still one word away: `attack` / `pull` set a
     // `forced_intention`, which is authoritative and never reaches this path.
     if !bot.interface.unit_in_combat(master) {
+        return (None, EngageWhy::MasterNotFighting);
+    }
+    // In a battleground the master's fight is only this bot's while the master is in sight: a bot
+    // holding the far node must not drop it to run across the map to whatever the master hits
+    // (every follower doing so piled the whole team on one spot). Its own objective tree moves it.
+    if bot.interface.is_in_battleground()
+        && bot.interface.unit_distance(master) > crate::config::get().sight_distance
+    {
         return (None, EngageWhy::MasterNotFighting);
     }
     let mt = bot.interface.unit_current_target(master);
@@ -373,6 +398,66 @@ fn group_defense_target<W: World + 'static>(
 /// Whether the coordinator holds this bot off `mob` because nobody in the group is fighting it
 /// yet (design D14) — such a mob is no threat to defend against, and taking it as the engage
 /// target only parks the bot in front of it.
+/// The enemy player the bot should fight, if any: inside a battleground every live enemy player
+/// within reach counts (it is a war zone: upstream's `EnemyPlayerValue` picks among them all);
+/// elsewhere only one that has the bot selected and is in combat (coming at the bot). Sticky on the
+/// player already engaged; else an enemy flag carrier, then the nearest. upstream:
+/// `EnemyPlayerValue::Calculate`.
+fn enemy_player_target<W: World + 'static>(
+    bot: &BotState<W>,
+    current: Option<UnitHandle>,
+) -> Option<UnitHandle> {
+    /// How close an enemy player must be. upstream: `sPlayerbotAIConfig.sightDistance` for the
+    /// enemy-player scan, kept to the 40 yards the BT's PvP leaf uses.
+    const PVP_RANGE: f32 = 40.0;
+    /// WSG flag auras an enemy carrier holds (Horde bots hunt 23333, Alliance bots 23335).
+    const FLAG_HELD_BY_ALLIANCE: u32 = 23333;
+    const FLAG_HELD_BY_HORDE: u32 = 23335;
+    let in_bg = bot.interface.is_in_battleground();
+    let enemies: Vec<UnitHandle> = bot
+        .nearby_units
+        .iter()
+        .copied()
+        .filter(|&u| {
+            u != 0
+                && u != bot.handle
+                && bot.interface.unit_kind(u) == 1
+                && bot.interface.unit_is_alive(u)
+                && bot.interface.can_attack(u)
+                && bot.interface.unit_distance(u) <= PVP_RANGE
+                && (in_bg
+                    || (bot.interface.unit_current_target(u) == bot.handle
+                        && bot.interface.unit_in_combat(u)))
+        })
+        .collect();
+    if enemies.is_empty() {
+        return None;
+    }
+    if let Some(c) = current.filter(|c| enemies.contains(c)) {
+        return Some(c);
+    }
+    // One already on the bot comes first: fight back before picking a fight elsewhere.
+    let on_me = enemies
+        .iter()
+        .copied()
+        .filter(|&u| bot.interface.unit_current_target(u) == bot.handle);
+    if let Some(back) = nearest(bot, on_me, false, false) {
+        return Some(back);
+    }
+    let flag = if bot.interface.unit_team(bot.handle) == 1 {
+        FLAG_HELD_BY_ALLIANCE
+    } else {
+        FLAG_HELD_BY_HORDE
+    };
+    if let Some(&carrier) = enemies
+        .iter()
+        .find(|&&u| bot.interface.has_aura(u, playerbot_world::SpellId(flag)))
+    {
+        return Some(carrier);
+    }
+    nearest(bot, enemies.into_iter(), false, false)
+}
+
 fn held_unpulled<W: World + 'static>(bot: &BotState<W>, mob: UnitHandle) -> bool {
     crate::bot::coordination::attack_block(&bot.settings, bot.handle, &bot.interface, mob)
         == Some(crate::bot::coordination::AttackBlock::Unpulled)
@@ -960,6 +1045,72 @@ mod tests {
         assert_eq!(
             decide_engage_target(&bot),
             (Some(12), EngageWhy::CombatOrder)
+        );
+    }
+
+    #[test]
+    fn an_enemy_player_nuking_the_bot_is_fought_back_and_any_is_fought_in_a_battleground() {
+        use crate::bot::settings::StrategyFlags;
+        let alive = MockUnit {
+            is_alive: true,
+            ..MockUnit::default()
+        };
+        // Player 20 casts at the bot from range: no swing, so it is no "attacker". Player 21 is
+        // merely near, busy with someone else.
+        let nuker = MockUnit {
+            is_alive: true,
+            in_combat: true,
+            current_target: 1,
+            ..MockUnit::default()
+        };
+        let bystander = MockUnit {
+            is_alive: true,
+            current_target: 0,
+            ..MockUnit::default()
+        };
+        let build = |with_nuker: bool| {
+            let mut builder = MockWorld::builder().self_snap(alive).unit(21, bystander);
+            if with_nuker {
+                builder = builder.unit(20, nuker);
+            }
+            let world = builder
+                .nearby_hostile(vec![20, 21])
+                .build()
+                .with_unit_kind(20, 1)
+                .with_unit_kind(21, 1);
+            let mut bot = BotState::new(
+                1,
+                world,
+                PlayerClass::Warrior,
+                PlayerSpec::WarriorArms,
+                BotRole::DPS,
+                trees(),
+            );
+            bot.nearby_units = if with_nuker { vec![20, 21] } else { vec![21] };
+            let kind = crate::bot::settings::BotStateKind::Combat;
+            let flags = bot.settings.strategies.get(kind) | StrategyFlags::PVP;
+            bot.settings.strategies.set(kind, flags);
+            bot
+        };
+
+        let bot = build(true);
+        assert_eq!(
+            decide_engage_target(&bot),
+            (Some(20), EngageWhy::EnemyPlayer),
+            "the nuker is fought back though it never swung"
+        );
+
+        let mut bot = build(false);
+        assert_ne!(
+            decide_engage_target(&bot).1,
+            EngageWhy::EnemyPlayer,
+            "outside a battleground a passing enemy player is left alone"
+        );
+        bot.interface.with_state(|s| s.in_battleground = true);
+        assert_eq!(
+            decide_engage_target(&bot),
+            (Some(21), EngageWhy::EnemyPlayer),
+            "inside a battleground every enemy player in reach is a fight"
         );
     }
 

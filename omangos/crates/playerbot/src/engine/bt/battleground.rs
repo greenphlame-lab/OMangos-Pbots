@@ -157,13 +157,21 @@ pub(crate) fn tick_bg_move_to_node<W: World + 'static>(ctx: &mut TickContext<'_,
     let (_index, node) = if let Some(kept) = kept {
         kept
     } else {
-        // Commit to a fresh valid node, chosen at random (spreads bots across the objectives).
+        // Commit to a fresh valid node, chosen at random (spreads bots across the objectives). A bot
+        // that just gave up on its node picks a DIFFERENT one when there is any other, so a re-roll
+        // actually moves it on. upstream: `uniqueObjectives.erase(lastObj)` before the re-pick.
+        let fresh: Vec<(u32, playerbot_world::BotPosition)> = valid
+            .iter()
+            .copied()
+            .filter(|(index, _)| index + 1 != committed)
+            .collect();
+        let pool = if fresh.is_empty() { &valid } else { &fresh };
         let pick = usize::try_from(
             ctx.interface
-                .random_u32(0, u32::try_from(valid.len().saturating_sub(1)).unwrap_or(0)),
+                .random_u32(0, u32::try_from(pool.len().saturating_sub(1)).unwrap_or(0)),
         )
         .unwrap_or(0);
-        let Some(&chosen) = valid.get(pick) else {
+        let Some(&chosen) = pool.get(pick) else {
             return BtResult::Failure;
         };
         ctx.blackboard

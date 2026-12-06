@@ -560,6 +560,7 @@ Sel
           InBattleground
           Sel
             CarryFlagToBase
+            IsCasting
             Throttle(1000ms) T34
               BgAttackEnemy
             Throttle(1000ms) T35

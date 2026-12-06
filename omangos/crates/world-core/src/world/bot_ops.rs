@@ -2585,6 +2585,24 @@ impl crate::bot_host::MapAccess for MapState {
         if !matches!(self.sim.map.get(go), Some(Entity::GameObject(_))) {
             return false;
         }
+        // A battleground objective behind a lock (an Arathi Basin banner) is taken the way the
+        // client takes it: by CASTING the opening spell at it, so the cast bar runs and damage or
+        // movement can break it. Opening the lock directly would hand the bot an instant capture.
+        // While that cast (or any other) is still running, report it as in progress rather than
+        // starting over. upstream: the client sends CMSG_CAST_SPELL for a locked object, and
+        // `Spell::EffectOpenLock` does the use on completion.
+        if matches!(self.sim.kind, MapKind::Battleground(_))
+            && let Some(spell) = self.bot_opening_spell(bot, go)
+        {
+            if self.sim.cast.pending.contains_key(&bot) || self.sim.cast.channels.contains_key(&bot)
+            {
+                return true;
+            }
+            if !self.within_interaction_distance(bot, go) {
+                return false;
+            }
+            return self.bot_cast_spell(guid, spell, go.raw());
+        }
         self.client_use_gameobject(bot, go);
         true
     }
@@ -5563,6 +5581,31 @@ impl crate::bot_host::MapAccess for MapState {
 }
 
 impl MapState {
+    /// The spell the bot would cast to open `object`'s lock: one it knows whose
+    /// `SPELL_EFFECT_OPEN_LOCK` names the lock type [`Self::spell_for_lock`] settled on (that call
+    /// already applied the skill/level requirement). `None` for a lockless object or one the bot
+    /// cannot open. upstream: the client picks this spell for a locked object; the server's
+    /// `Spell::EffectOpenLock` matches it by `EffectMiscValue`.
+    fn bot_opening_spell(&self, bot: ObjectGuid, object: ObjectGuid) -> Option<u32> {
+        /// upstream: classic/src/game/Spells/SpellDefines.h `SPELL_EFFECT_OPEN_LOCK`.
+        const SPELL_EFFECT_OPEN_LOCK: i32 = 33;
+        let lock_type = self.spell_for_lock(bot, object)?;
+        let Some(Entity::Player(player)) = self.sim.map.get(bot) else {
+            return None;
+        };
+        player.spells.iter().copied().find(|&known| {
+            self.sim.spell_store.get(known).is_some_and(|spell| {
+                spell
+                    .effect
+                    .iter()
+                    .zip(&spell.misc_value)
+                    .any(|(&effect, &misc)| {
+                        effect == SPELL_EFFECT_OPEN_LOCK && misc.cast_unsigned() == lock_type
+                    })
+            })
+        })
+    }
+
     /// The meeting stone within the bot's interaction reach, with its `(minLevel, maxLevel)` band
     /// (`data0` / `data1`). The reach is the very predicate `meetingstone_join` and the use opcode
     /// apply, so a stone found here is one they accept. upstream: `GetGameObjectIfCanInteractWith`.

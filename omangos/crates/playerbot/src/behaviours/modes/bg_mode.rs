@@ -34,6 +34,9 @@ fn bg_subtree<W: World + 'static>() -> Bt<W> {
             // caps. (When attacked the combat FSM still takes over, since this whole subtree is gated
             // on `InCombat.not()`.) Self-fails when not carrying.
             Bt::CarryFlagToBase,
+            // Mid-cast (an Arathi Basin banner assault is a cast at the banner): hold still so no
+            // move below breaks it.
+            Bt::IsCasting,
             // Fight nearby enemy players.
             Bt::throttle(1_000, Bt::BgAttackEnemy),
             // Warsong Gulch: escort our flag carrier or hunt the enemy carrier (per role) — the heart
