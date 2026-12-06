@@ -4623,7 +4623,20 @@ pub(super) fn start_timed_cast(
     if beside {
         world.sim.cast.beside_casts.push((caster, cast));
     } else {
+        let holds_move = world.sim.spell_store.get(cast.spell).is_some_and(|spell| {
+            spell.interrupt_flags & spells::SPELL_INTERRUPT_FLAG_MOVEMENT != 0
+        });
         world.sim.cast.pending.insert(caster, cast);
+        // Immediately snap & halt any server-driven spline (creatures and clientless bots) the
+        // moment a cast-time spell starts, instead of waiting for the next motion tick — keeps the
+        // client's visual position locked to the server's position so melee players don't see
+        // "Target too far away" on caster mobs.
+        if holds_move && (!caster.is_player() || !world.sim.sessions.contains_key(&caster)) {
+            world.sync_and_halt_mover(caster, Instant::now());
+            if let Some(mm) = world.sim.motion_state.masters.get_mut(&caster) {
+                mm.interrupt();
+            }
+        }
     }
 }
 
