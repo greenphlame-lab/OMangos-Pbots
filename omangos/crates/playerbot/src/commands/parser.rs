@@ -202,7 +202,7 @@ const COMMANDS: &[CommandSpec] = &[
         parse: |_, _| Some(BotCommand::Repair),
     },
     CommandSpec {
-        names: &["vendor", "sell"],
+        names: &["vendor"],
         parse: |_, _| Some(BotCommand::Vendor),
     },
     // -- Healing --
@@ -506,14 +506,8 @@ const COMMANDS: &[CommandSpec] = &[
     // -- PlayerBots parity: remaining commands --
     // Single-letter shortcuts from PlayerBots
     CommandSpec {
-        names: &["s"],
-        parse: |_, a| {
-            if a.is_empty() {
-                Some(BotCommand::Vendor)
-            } else {
-                Some(BotCommand::SellItemByName(a.join(" ")))
-            }
-        },
+        names: &["s", "sell"],
+        parse: |_, a| Some(parse_sell(a)),
     }, // sell
     CommandSpec {
         names: &["b"],
@@ -1071,6 +1065,18 @@ pub fn parse(text: &str) -> Option<BotCommand> {
         }
     }
     Some(BotCommand::Unknown(text.to_string()))
+}
+
+/// `s` / `sell` and what follows: nothing, `*`, `all`, `junk`, `vendor` or `legacy all` sells
+/// everything the bot can spare; `gray` / `grey` sells the greys; anything else names one item (a
+/// link or a name). upstream: `SellAction::Execute` and `ChatFilter.cpp` (`sell all` →
+/// `s legacy all`). Upstream reads a bare `*` as `gray`; on Silvermoon it means everything.
+fn parse_sell(args: &[&str]) -> BotCommand {
+    match args.join(" ").as_str() {
+        "" | "*" | "all" | "junk" | "vendor" | "legacy all" => BotCommand::SellAll,
+        "gray" | "grey" => BotCommand::Vendor,
+        item => BotCommand::SellItemByName(item.to_owned()),
+    }
 }
 
 /// `need <role> [for <dungeon>]` → [`BotCommand::NeedRole`], or `None` when the word after `need`
@@ -2713,6 +2719,15 @@ mod tests {
         assert_eq!(parse("attack"), Some(BotCommand::Attack(None)));
         assert_eq!(parse("repair"), Some(BotCommand::Repair));
         assert_eq!(parse("vendor"), Some(BotCommand::Vendor));
+        assert_eq!(parse("s *"), Some(BotCommand::SellAll));
+        assert_eq!(parse("sell *"), Some(BotCommand::SellAll));
+        assert_eq!(parse("sell all"), Some(BotCommand::SellAll));
+        assert_eq!(parse("s"), Some(BotCommand::SellAll));
+        assert_eq!(parse("s gray"), Some(BotCommand::Vendor));
+        assert_eq!(
+            parse("s Linen Cloth"),
+            Some(BotCommand::SellItemByName("linen cloth".to_owned()))
+        );
         assert_eq!(parse("status"), Some(BotCommand::Status));
         assert_eq!(parse("reset"), Some(BotCommand::ResetBehaviour));
         assert_eq!(parse("mount"), Some(BotCommand::Mount));

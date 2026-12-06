@@ -212,6 +212,7 @@ pub(crate) mod maintenance {
     pub(crate) mod rogue_poisons;
     pub(crate) mod rogue_unstealth;
     pub(crate) mod rpg_bank;
+    pub(crate) mod sell_command;
     pub(crate) mod sell_in_passing;
     pub(crate) mod sell_to_vendor;
     pub(crate) mod shaman_imbues;
@@ -369,6 +370,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::buy_bag::behaviour(),
         maintenance::weapon_upgrade::behaviour(),
         maintenance::ah_command::behaviour(),
+        maintenance::sell_command::behaviour(),
         maintenance::buy_auctions::behaviour(),
         maintenance::post_auctions::behaviour(),
         maintenance::rpg_bank::behaviour(),

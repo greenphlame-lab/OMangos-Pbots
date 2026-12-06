@@ -419,6 +419,10 @@ Sel
     Follow
   Custom(BehaviorLeaf { label: "AhCommand", display_text: None, .. })
   Seq
+    Not
+      InCombat
+    Custom(BehaviorLeaf { label: "SellCommand", display_text: None, .. })
+  Seq
     StrategyEnabled(StrategyFlags(0, 2097152))
     Custom(BehaviorLeaf { label: "FetchObject", display_text: None, .. })
   Consumables

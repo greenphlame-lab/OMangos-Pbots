@@ -18,7 +18,7 @@ use crate::bot::class_prefs::{
 };
 use crate::bot::settings::{
     BehaviorMode, BotSettings, BotStateKind, ChatChannel, PositionStance, Reactivity, RtscAction,
-    StrategyFlags,
+    SellScope, StrategyFlags,
 };
 use core::fmt::Write as _;
 
@@ -181,7 +181,10 @@ pub enum BotCommand {
 
     // -- Economy --
     Repair,
+    /// `vendor` / `s gray` — sell the grey items in the bags at the nearest vendor.
     Vendor,
+    /// `s` / `s *` / `sell *` / `sell all` — sell everything the bot can spare at the nearest vendor.
+    SellAll,
     /// `s <itemlink>` — sell a specific item by name/link.
     SellItemByName(String),
     /// `bank <itemlink>` — deposit item to bank.
@@ -681,20 +684,20 @@ impl BotCommand {
             ResetBehaviour, ResetStrategies, Resist, Resurrect, ReviveTarget, RtscCancel,
             RtscFileLoad, RtscFileSave, RtscGo, RtscJump, RtscJumpReset, RtscLast, RtscMove,
             RtscMoveExact, RtscReset, RtscSave, RtscSaveHere, RtscSelect, RtscShow,
-            RtscSpellPosition, RtscToggle, RtscUnsave, SellItemByName, SendMail, SetChatChannel,
-            SetCheatFlags, SetCombatStrategies, SetDouseDuty, SetFormation, SetHealThreshold,
-            SetHunterAspect, SetHunterSting, SetHunterTrap, SetMainAssist, SetMainAssistByName,
-            SetMainTank, SetMode, SetNarrationVerbosity, SetOffTank, SetPaladinAura,
-            SetPaladinBlessing, SetPaladinGreaterBlessing, SetPersonality, SetPoison,
-            SetPositionStance, SetPreferredCcRti, SetPreferredRti, SetRange, SetRangeQualified,
-            SetReactivity, SetSaveMana, SetShamanImbue, SetSpec, SetStance, SetSuppressionDuty,
-            SetTotem, SetValue, SetWaitForAttack, SetWarlockCurse, SetWarlockPet,
-            SetWarriorForcedStance, ShareQuest, ShowAttackers, ShowEncounterPrefs, ShowFaction,
-            ShowHunterPrefs, ShowPaladinPrefs, ShowPersonality, ShowPoisons, ShowShamanImbues,
-            ShowTotems, ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak, Status, Stop,
-            Subscribe, Summon, Survey, Talk, TankAttack, TankQuery, Taxi, Teleport, TellSpell,
-            ToggleSaveMana, ToggleSelfRes, ToggleStrategies, Trade, TradeAddItem, Trainer,
-            TravelTo, UnassignCc, UnassignTankTarget, UnblacklistSpell, UnequipItemByName,
+            RtscSpellPosition, RtscToggle, RtscUnsave, SellAll, SellItemByName, SendMail,
+            SetChatChannel, SetCheatFlags, SetCombatStrategies, SetDouseDuty, SetFormation,
+            SetHealThreshold, SetHunterAspect, SetHunterSting, SetHunterTrap, SetMainAssist,
+            SetMainAssistByName, SetMainTank, SetMode, SetNarrationVerbosity, SetOffTank,
+            SetPaladinAura, SetPaladinBlessing, SetPaladinGreaterBlessing, SetPersonality,
+            SetPoison, SetPositionStance, SetPreferredCcRti, SetPreferredRti, SetRange,
+            SetRangeQualified, SetReactivity, SetSaveMana, SetShamanImbue, SetSpec, SetStance,
+            SetSuppressionDuty, SetTotem, SetValue, SetWaitForAttack, SetWarlockCurse,
+            SetWarlockPet, SetWarriorForcedStance, ShareQuest, ShowAttackers, ShowEncounterPrefs,
+            ShowFaction, ShowHunterPrefs, ShowPaladinPrefs, ShowPersonality, ShowPoisons,
+            ShowShamanImbues, ShowTotems, ShowWarlockPrefs, ShowWarriorPrefs, SkipSpell, Speak,
+            Status, Stop, Subscribe, Summon, Survey, Talk, TankAttack, TankQuery, Taxi, Teleport,
+            TellSpell, ToggleSaveMana, ToggleSelfRes, ToggleStrategies, Trade, TradeAddItem,
+            Trainer, TravelTo, UnassignCc, UnassignTankTarget, UnblacklistSpell, UnequipItemByName,
             UnkeepItem, Unknown, UnsetTank, Unsubscribe, UseHearth, UseItemByName, Vendor,
             WhatToSell, Where, Why,
         };
@@ -856,6 +859,7 @@ impl BotCommand {
             | Bank
             | BankDepositItem(_)
             | BankWithdrawItem(_)
+            | SellAll
             | SellItemByName(_)
             | AuctionHouse(_)
             | AhBid(_)
@@ -1642,6 +1646,17 @@ fn parse_money(text: &str) -> u32 {
     copper
 }
 
+/// Queue a vendor pass for the requester: the `sell_command` behaviour walks to the nearest vendor,
+/// sells what `scope` covers and reports back. upstream: `SellAction::Execute`.
+fn order_sell<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand, scope: SellScope) {
+    bot.settings.sell_order = Some(crate::bot::settings::SellOrder {
+        scope,
+        requester: pc.sender.unwrap_or(0),
+        addon: pc.origin.is_addon(),
+        issued_ms: bot.server_time_ms,
+    });
+}
+
 fn reply<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand, msg: &str) {
     match pc.sender {
         Some(guid) => {
@@ -2272,9 +2287,8 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
         BotCommand::Repair => {
             bot.interface.repair_all();
         }
-        BotCommand::Vendor => {
-            bot.interface.sell_grey_items();
-        }
+        BotCommand::Vendor => order_sell(bot, pc, SellScope::Grey),
+        BotCommand::SellAll => order_sell(bot, pc, SellScope::Junk),
         BotCommand::SetHealThreshold(pct) => {
             s.heal_party_threshold = *pct;
         }
@@ -3487,9 +3501,14 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
             }
         }
         BotCommand::SellItemByName(name) => {
-            let item_id = bot.interface.resolve_item_by_name(name);
-            if item_id != 0 {
-                bot.interface.sell_item(ItemId(item_id));
+            let item_id = outfit::parse_item_ids(name)
+                .first()
+                .copied()
+                .unwrap_or_else(|| bot.interface.resolve_item_by_name(name));
+            if item_id == 0 {
+                reply(bot, pc, "I don't know that item.");
+            } else {
+                order_sell(bot, pc, SellScope::Item(item_id));
             }
         }
         BotCommand::AuctionHouse(text) => auction::post(bot, pc, text),

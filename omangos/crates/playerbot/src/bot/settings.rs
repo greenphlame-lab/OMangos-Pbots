@@ -1110,6 +1110,28 @@ pub struct AhOrder {
     pub issued_ms: u64,
 }
 
+/// What a commanded vendor pass sells. upstream: `SellAction::Execute`'s item text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SellScope {
+    /// Everything the bot can spare (`s *`, `sell all`). upstream: `SellAllLegacy`.
+    Junk,
+    /// Grey items only (`vendor`, `s gray`). upstream: the `"gray"` item text.
+    Grey,
+    /// Every stack of one item (`s <item>`). upstream: an item link or name.
+    Item(u32),
+}
+
+/// A commanded vendor pass (`s …` / `sell …` / `vendor`): what to sell, for whom, on which channel
+/// to answer, and when it was ordered (the pass runs once per order). upstream: `SellAction`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SellOrder {
+    pub scope: SellScope,
+    pub requester: UnitHandle,
+    /// Answer on the addon channel rather than by whisper.
+    pub addon: bool,
+    pub issued_ms: u64,
+}
+
 /// A named combat order. upstream: `CombatOrderTargetValue` (`"assist:<name>"` /
 /// `"protect:<name>"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1169,6 +1191,8 @@ pub struct BotSettings {
     pub fetch: Option<FetchOrder>,
     /// `ah vendor` / `ah bid vendor` — the last commanded auction-house pass.
     pub ah_order: Option<AhOrder>,
+    /// `s …` / `sell …` / `vendor` — the last commanded vendor pass.
+    pub sell_order: Option<SellOrder>,
     pub spell_blacklist: HashSet<SpellId>,
     pub max_combat_range: f32,
     pub flee_hp_pct: f32,
@@ -1417,6 +1441,7 @@ impl Default for BotSettings {
             resist: None,
             fetch: None,
             ah_order: None,
+            sell_order: None,
             spell_blacklist: HashSet::new(),
             max_combat_range: 40.0,
             flee_hp_pct: 0.0,

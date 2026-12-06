@@ -338,6 +338,8 @@ pub enum Key {
     FetchTries,
     /// u64: the issue time of the last `ah vendor` / `ah bid vendor` order whose pass has run.
     AhOrderDoneMs,
+    /// u64: the issue time of the last `s …` / `sell …` / `vendor` order whose pass has run.
+    SellOrderDoneMs,
     /// u64: when the "area far too high for me" rescue last looked (`bot::tick`).
     TooHighCheckMs,
 
@@ -514,6 +516,7 @@ impl Key {
         Key::FetchOutcome,
         Key::FetchTries,
         Key::AhOrderDoneMs,
+        Key::SellOrderDoneMs,
         Key::TooHighCheckMs,
     ];
 }
