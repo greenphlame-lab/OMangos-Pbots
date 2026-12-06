@@ -401,6 +401,8 @@ pub enum MockEvent {
     },
     /// `World::start_ready_check`.
     StartReadyCheck,
+    /// `World::auto_shoot` on the unit — the bot carries a ranged weapon.
+    AutoShoot(UnitHandle),
     /// `World::stop_auto_shoot`.
     StopAutoShoot,
     /// A `factory_create_hunter_pet(entry)` call — InitPet picking a
@@ -3183,6 +3185,14 @@ impl World for MockWorld {
 
     fn auto_attack(&mut self, enable: bool) -> bool {
         record(&mut self.0, MockEvent::AutoAttack(enable));
+        true
+    }
+    fn auto_shoot(&mut self, target: UnitHandle) -> bool {
+        // Ranged slot 2 holds the bow / gun / wand; an empty slot has no ranged attack.
+        if self.bot_equipped_weapon_subclass(2) == u32::MAX {
+            return false;
+        }
+        record(&mut self.0, MockEvent::AutoShoot(target));
         true
     }
     fn stop_auto_shoot(&mut self) {

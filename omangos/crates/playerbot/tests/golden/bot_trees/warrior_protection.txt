@@ -559,6 +559,18 @@ Seq
   RecordDeathTime
   Sel
     AcceptResurrect
+    Seq
+      InBattleground
+      Sel
+        Seq
+          Not
+            IsGhost
+          ReleaseSpirit
+        Throttle(5000ms) T39
+          UseSpiritHealer
+        Throttle(2000ms) T40
+          MoveToGraveyard
+        Noop
     RunBackToCorpse
     DungeonDeathOrder
     Seq
@@ -575,7 +587,7 @@ Seq
       Sel
         Seq
           ShouldSpiritHealer
-          Throttle(5000ms) T39
+          Throttle(5000ms) T41
             UseSpiritHealer
         Noop
     Seq
@@ -587,32 +599,36 @@ Seq
     Seq
       ShouldSpiritHealer
       Sel
-        Throttle(5000ms) T40
+        Throttle(5000ms) T42
           UseSpiritHealer
-        Throttle(3000ms) T41
+        Throttle(3000ms) T43
           MoveToGraveyard
-    Throttle(3000ms) T42
+    Throttle(3000ms) T44
       CorpseRun
     Sel
-      Throttle(30000ms) T43
+      Throttle(30000ms) T45
         UseSpiritHealer
-      Throttle(3000ms) T44
+      Throttle(3000ms) T46
         MoveToGraveyard
     Noop
 == maintenance ==
 Sel
   Seq
+    InBattleground
+    Throttle(2000ms) T47
+      Custom(BehaviorLeaf { label: "ShedResSicknessInBg", display_text: None, .. })
+  Seq
     Not
       InCombat
     Custom(BehaviorLeaf { label: "struggle_hearth", display_text: None, .. })
-  Throttle(1000ms) T45
+  Throttle(1000ms) T48
     Seq
       Custom(BehaviorLeaf { label: "summoned_by_master_leader_or_gm", display_text: None, .. })
       AcceptSummon
   Seq
     Not
       InCombat
-    Throttle(1000ms) T46
+    Throttle(1000ms) T49
       Custom(BehaviorLeaf { label: "click_a_groupmates_summoning_portal", display_text: None, .. })
   Seq
     Custom(BehaviorLeaf { label: "take_ready_check", display_text: None, .. })
@@ -621,27 +637,27 @@ Sel
   Seq
     Not
       InCombat
-    Throttle(5000ms) T47
+    Throttle(5000ms) T50
       Buff([GroupBuff { spell_id: SpellId(25289), aura_ranks: [SpellId(6673), SpellId(5242), SpellId(6192), SpellId(11549), SpellId(11550), SpellId(11551), SpellId(25289)], target: AnyMember, mana_only: false }])
-  Throttle(2000ms) T48
+  Throttle(2000ms) T51
     MaintainPaladinAura
-  Throttle(2000ms) T49
+  Throttle(2000ms) T52
     MaintainHunterAspect
   Seq
     StrategyEnabled(StrategyFlags(9671406556917033397649408, 0))
     Not
       InCombat
-    Throttle(5000ms) T50
+    Throttle(5000ms) T53
       Seq
         Custom(BehaviorLeaf { label: "consumable_useful", display_text: None, .. })
         HasBuffPotionAvailable
         UseBuffPotion
-  Throttle(1000ms) T51
+  Throttle(1000ms) T54
     EnforceWarriorStance
   Seq
     Not
       InCombat
-    Throttle(5000ms) T52
+    Throttle(5000ms) T55
       ApplyConfiguredBlessings
   Seq
     IsClass(Rogue)
@@ -672,121 +688,121 @@ Sel
       InCombat
     Not
       IsMoving
-    Throttle(5000ms) T53
+    Throttle(5000ms) T56
       ApplyPoisons
   Seq
     Not
       InCombat
-    Throttle(30000ms) T54
+    Throttle(30000ms) T57
       ApplyShamanImbues
   Seq
     IsClass(Mage)
     Not
       InCombat
     Sel
-      Throttle(30000ms) T55
+      Throttle(30000ms) T58
         ConjureManaGem
-      Throttle(15000ms) T56
-        ConjureForParty(true)
-      Throttle(15000ms) T57
-        ConjureForParty(false)
-      Throttle(15000ms) T58
-        GiveConjured(true)
       Throttle(15000ms) T59
+        ConjureForParty(true)
+      Throttle(15000ms) T60
+        ConjureForParty(false)
+      Throttle(15000ms) T61
+        GiveConjured(true)
+      Throttle(15000ms) T62
         GiveConjured(false)
   Seq
     IsClass(Warlock)
     Not
       InCombat
     Sel
-      Throttle(30000ms) T60
+      Throttle(30000ms) T63
         CreateSoulstone
-      Throttle(10000ms) T61
+      Throttle(10000ms) T64
         SoulstoneAlly
   Seq
     IsClass(Priest)
-    Throttle(10000ms) T62
+    Throttle(10000ms) T65
       FearWardParty
   Seq
     IsClass(Priest)
-    Throttle(2000ms) T63
+    Throttle(2000ms) T66
       FearWardIncoming
   Seq
     Not
       InCombat
-    Throttle(5000ms) T64
+    Throttle(5000ms) T67
       Cannibalize
   Seq
     Not
       InCombat
-    Throttle(60000ms) T65
+    Throttle(60000ms) T68
       RebindHomeAtInn
-  Throttle(2000ms) T66
+  Throttle(2000ms) T69
     ActivateAreaTrigger
-  Throttle(2000ms) T67
+  Throttle(2000ms) T70
     AcceptBgInvite
   Seq
     Not
       InCombat
-    Throttle(10000ms) T68
+    Throttle(10000ms) T71
       UseMeetingStone
   Seq
     Not
       InCombat
-    Throttle(5000ms) T69
+    Throttle(5000ms) T72
       Custom(BehaviorLeaf { label: "join_lfg_for_a_human", display_text: None, .. })
   Seq
     Not
       InCombat
-    Throttle(60000ms) T70
+    Throttle(60000ms) T73
       Custom(BehaviorLeaf { label: "leave_a_stale_lfg_queue", display_text: None, .. })
   Seq
     Not
       InCombat
-    Throttle(2000ms) T71
+    Throttle(2000ms) T74
       AcceptTradeRequest
   Seq
     Not
       InCombat
-    Throttle(30000ms) T72
+    Throttle(30000ms) T75
       RevealGatheringNode
   Seq
     Not
       InCombat
     StrategyEnabled(StrategyFlags(5192296858534827628530496329220096, 0))
-    Throttle(60000ms) T73
+    Throttle(60000ms) T76
       ClearNeedlessWar
   Custom(BehaviorLeaf { label: "StandUpAfterLoiter", display_text: None, .. })
   Seq
     Not
       InCombat
-    Throttle(2000ms) T74
+    Throttle(2000ms) T77
       MoveOutOfCollision
   Seq
     Not
       InCombat
     StrategyEnabled(StrategyFlags(4096, 0))
-    Throttle(8000ms) T75
+    Throttle(8000ms) T78
       RandomChance(20)
     MountAnim
   Seq
     Not
       InCombat
-    Throttle(10000ms) T76
+    Throttle(10000ms) T79
       LeaveFarAwayAfk
   Seq
     Not
       InCombat
-    Throttle(1500000ms) T77
+    Throttle(1500000ms) T80
       LeaveFarAwaySeldom
-  Throttle(2000ms) T78
+  Throttle(2000ms) T81
     AutoLootRoll
   Seq
     Not
       HasMaster
     Not
       InBattleground
-    Throttle(10000ms) T79
+    Throttle(10000ms) T82
       CheckMail
   Seq
     IsPetClass
@@ -802,7 +818,7 @@ Sel
         HasPet
         PetAlive
         PetHealthBelow(40)
-        Throttle(10000ms) T80
+        Throttle(10000ms) T83
           MendPet
       Seq
         Not
@@ -817,18 +833,18 @@ Sel
         PetUnhappy
         Not
           InCombat
-        Throttle(30000ms) T81
+        Throttle(30000ms) T84
           FeedPet
   Seq
     Not
       InCombat
-    Throttle(15000ms) T82
+    Throttle(15000ms) T85
       EquipBetterBags
   Seq
     Not
       InCombatFsm
     SettingEnabled(AutoLoot)
-    Throttle(2000ms) T83
+    Throttle(2000ms) T86
       LootNearest
   Seq
     Not
@@ -868,6 +884,8 @@ Sel
         IsIndoor
       MasterIsMounted
       SettingEnabled(AutoMount)
+      Not
+        Custom(BehaviorLeaf { label: "Eating", display_text: None, .. })
       MountUp
     Seq
       Not
@@ -881,19 +899,21 @@ Sel
       SettingEnabled(AutoMount)
       Not
         Custom(BehaviorLeaf { label: "TownDwelling", display_text: None, .. })
+      Not
+        Custom(BehaviorLeaf { label: "Eating", display_text: None, .. })
       MountUp
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(120000ms) T84
+    Throttle(120000ms) T87
       Custom(BehaviorLeaf { label: "sell_in_passing", display_text: None, .. })
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
     HasSellableItems
-    Throttle(60000ms) T85
+    Throttle(60000ms) T88
       VendorSellGrey
   Seq
     Not
@@ -904,7 +924,7 @@ Sel
       InInstance
     Not
       InBattleground
-    Throttle(60000ms) T86
+    Throttle(60000ms) T89
       Custom(BehaviorLeaf { label: "mail_in_passing", display_text: None, .. })
   Seq
     Not
@@ -912,13 +932,13 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(120000ms) T87
+    Throttle(120000ms) T90
       Custom(BehaviorLeaf { label: "buy_auctions", display_text: None, .. })
   Seq
     StrategyEnabled(StrategyFlags(81129638414606681695789005144064, 0))
     Not
       InCombat
-    Throttle(10000ms) T88
+    Throttle(10000ms) T91
       SmartDestroyJunk
   Seq
     Not
@@ -926,7 +946,7 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T89
+    Throttle(60000ms) T92
       Custom(BehaviorLeaf { label: "post_auctions", display_text: None, .. })
   Seq
     Not
@@ -934,7 +954,7 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(300000ms) T90
+    Throttle(300000ms) T93
       Custom(BehaviorLeaf { label: "weapon_upgrade", display_text: None, .. })
   Seq
     Not
@@ -942,25 +962,25 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(300000ms) T91
+    Throttle(300000ms) T94
       Custom(BehaviorLeaf { label: "buy_bag", display_text: None, .. })
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T92
+    Throttle(60000ms) T95
       Custom(BehaviorLeaf { label: "restock_supplies", display_text: None, .. })
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T93
+    Throttle(60000ms) T96
       RestockAmmo
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(10000ms) T94
+    Throttle(10000ms) T97
       Custom(BehaviorLeaf { label: "cash_out", display_text: None, .. })
   Seq
     Not
@@ -970,32 +990,32 @@ Sel
       DurabilityBelow(0.3)
       LowestItemDurabilityBelow(0.1)
       LowestItemDurabilityBelow(1.0)
-    Throttle(60000ms) T95
+    Throttle(60000ms) T98
       RepairEquipment
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T96
+    Throttle(60000ms) T99
       Custom(BehaviorLeaf { label: "train_class", display_text: None, .. })
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(5000ms) T97
+    Throttle(5000ms) T100
       BroadcastChatter
   Seq
     Not
       InCombat
-    Throttle(30000ms) T98
+    Throttle(30000ms) T101
       RandomEmote
   Seq
     Not
       InCombat
     Not
       ServesHumanGroup
-    Throttle(20000ms) T99
+    Throttle(20000ms) T102
       GreetNearbyPlayer
   Seq
     Not
@@ -1005,5 +1025,5 @@ Sel
     Not
       Recovering
     Custom(BehaviorLeaf { label: "not_meeting_at_a_stone", display_text: None, .. })
-    Throttle(2000ms) T100
+    Throttle(2000ms) T103
       Follow

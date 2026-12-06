@@ -46,6 +46,17 @@ fn mana_target<W: World + 'static>(ctx: &TickContext<'_, W>) -> f32 {
     }
 }
 
+/// Whether the bot sits at a meal it is still holding: it sat down to eat or drink and the eat/drink
+/// leaf kept it within the last 3 s.
+pub(crate) fn mid_meal<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
+    use crate::engine::blackboard::Key;
+    ctx.blackboard.get_bool(Key::MealSeated) == Some(true)
+        && ctx
+            .blackboard
+            .get_u64(Key::RecoverActiveMs)
+            .is_some_and(|at| ctx.server_time_ms.saturating_sub(at) < 3_000)
+}
+
 /// Whether the bot held its meal within the last 2 s (`RecoverActiveMs`, refreshed each tick).
 fn mid_recovery<W: World + 'static>(ctx: &TickContext<'_, W>, now: u64) -> bool {
     ctx.blackboard

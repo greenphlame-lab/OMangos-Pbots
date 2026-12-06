@@ -5,8 +5,8 @@
 //! only ever running.
 
 use crate::engine::behaviour::{Behaviour, Node, Tree};
-use crate::engine::bt::Bt;
 use crate::engine::bt::Setting;
+use crate::engine::bt::{BehaviorLeaf, Bt};
 use crate::{Sel, Seq};
 use playerbot_world::World;
 
@@ -38,6 +38,7 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
                     Bt::IsIndoor.not(),
                     Bt::MasterIsMounted,
                     Bt::SettingEnabled(Setting::AutoMount),
+                    eating().not(),
                     Bt::MountUp,
                 ),
                 // Masterless (or `.bot self` Auto) bot: mount up to get around, like a real player.
@@ -52,9 +53,27 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
                     Bt::IsIndoor.not(),
                     Bt::SettingEnabled(Setting::AutoMount),
                     crate::behaviours::free_time::rpg_town::dwelling().not(),
+                    eating().not(),
                     Bt::MountUp,
                 ),
             ))
         },
     }
+}
+
+/// Whether the bot sits mid-meal. Mounting stands it up and ends the food/drink aura, so the item
+/// is wasted — the live report: "bot drinks water for mana and sits immediately up, breaking drink
+/// status and wasting water". upstream: the drink's wait holds the AI until the drink is over.
+fn eating<W: World + 'static>() -> Bt<W> {
+    Bt::Custom(BehaviorLeaf {
+        label: "Eating",
+        handler: |ctx| {
+            if crate::engine::bt::self_sustain::mid_meal(ctx) {
+                crate::engine::bt_nodes::BtResult::Success
+            } else {
+                crate::engine::bt_nodes::BtResult::Failure
+            }
+        },
+        display_text: None,
+    })
 }

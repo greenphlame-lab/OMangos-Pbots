@@ -547,19 +547,21 @@ pub(crate) fn tick_engage_target<W: World + 'static>(ctx: &mut TickContext<'_, W
         // every cast-time spell (the "mage runs in and melees, cast cancels"
         // loop). Stop any lingering melee swing so the bot holds at range.
         //
-        // EXCEPTION — out of mana mid-fight: a drained caster has nothing to
-        // cast, so it melees (wand or fists) to keep contributing instead of
-        // standing idle. There's no cast to cancel when OOM, so the melee
-        // chase is harmless here.
+        // Out of mana mid-fight: a drained caster has nothing to cast, so it
+        // wands — and only a caster with no wand melees with its fists. The
+        // OOM arm used to melee first, which held a wand-carrying caster at
+        // its casting range swinging at nothing: "caster bots never wand when
+        // OOM, they just stand there". There's no cast to cancel when OOM, so
+        // the melee chase is harmless here.
         let max_mana = ctx.self_max_mana();
         let oom = ctx.in_combat()
             && max_mana > 0
             && u64::from(ctx.self_mana()) * 100 < u64::from(max_mana) * OOM_MELEE_PCT;
-        if oom {
+        if ctx.interface.auto_shoot(target) {
+            ctx.monitor(format_args!("ENGAGE: auto_shoot on 0x{target:X}"));
+        } else if oom {
             ctx.interface.attack(target);
             ctx.monitor(format_args!("ENGAGE: OOM melee on 0x{target:X}"));
-        } else if ctx.interface.auto_shoot(target) {
-            ctx.monitor(format_args!("ENGAGE: auto_shoot on 0x{target:X}"));
         } else {
             ctx.interface.auto_attack(false);
         }

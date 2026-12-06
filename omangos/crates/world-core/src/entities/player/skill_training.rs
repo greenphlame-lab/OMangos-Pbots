@@ -240,6 +240,7 @@ pub fn train_spells_by_loaded_skills(
             }
         }
     }
+    book.backfill_lower_ranks();
     book.changes
 }
 
@@ -392,6 +393,45 @@ impl LoadingBook<'_> {
         // loop — `addSpell(spellLearn.spell, spellLearn.active, true, true, false)` at loading.
         for dependent in self.spell_store.learned_spells(spell).to_vec() {
             self.add(dependent.spell, dependent.active);
+        }
+    }
+
+    /// Back-fills every stored ranked spell's missing lower ranks, inactive under the rank above.
+    /// Upstream's `_LoadSpells` runs each stored row through `addSpell`, whose non-talent arm
+    /// learns the previous rank first ("at spells loading, no output, but allow save"), so a
+    /// character never holds Heroic Strike 4 without ranks 1-3. Silvermoon books had lost those
+    /// lower rows, and every trainer then offered rank 1 of the character's abilities as new
+    /// ("all my spells, even ones I already have, are available at the trainer").
+    ///
+    /// upstream: classic/src/game/Entities/Player.cpp `Player::_LoadSpells` → `Player::addSpell`
+    /// (the `GetPrevSpellInChain` back-fill)
+    fn backfill_lower_ranks(&mut self) {
+        let stored: Vec<u32> = self.spells.clone();
+        for spell in stored {
+            // A talent rank unlearns its lower ranks rather than back-filling them.
+            if self.dbc.talent_rank_position(spell).is_some() {
+                continue;
+            }
+            let Some(prev) = self
+                .spell_store
+                .chain_node(spell)
+                .map(|node| node.prev)
+                .filter(|&prev| prev != 0)
+            else {
+                continue;
+            };
+            if self.spells.contains(&prev)
+                || prev_rank_owned_by_an_unknown_talent(
+                    self.dbc,
+                    self.spell_store,
+                    self.class,
+                    self.spells,
+                    prev,
+                )
+            {
+                continue;
+            }
+            self.add(prev, true);
         }
     }
 
@@ -661,6 +701,38 @@ mod tests {
     /// upstream: classic/src/game/Entities/Player.cpp `Player::UpdateSkillTrainedSpells` (the
     /// `!pAbility->learnOnGetSkill` → `GetSpellLearnSkill` → `training->step < step` repair) +
     /// `Player::addSpell`'s spellbook-successor bookkeeping
+    /// A book holding a high rank of a trainer ability without its lower ranks gets them back,
+    /// saved and inactive under the rank above — so a trainer no longer offers rank 1 as new.
+    /// upstream: `Player::_LoadSpells` → `Player::addSpell`'s previous-rank back-fill.
+    #[test]
+    fn a_rank_saved_without_its_lower_ranks_gets_them_back_inactive() {
+        // Heroic Strike ranks 1-4.
+        const RANKS: [u32; 4] = [78, 284, 285, 1608];
+        let mut dbc = Dbc::empty();
+        let links = || RANKS.iter().copied().zip(RANKS.iter().copied().skip(1));
+        for (lower, higher) in links() {
+            dbc.insert_spellbook_successor(lower, higher);
+        }
+        let mut store = SpellStore::from_templates(RANKS.map(spell));
+        store.augment_ability_chains(links());
+        let mut player = undead_rogue(Vec::new(), vec![78, 1608]);
+        player.disabled_spells = vec![78];
+
+        let trained = train_spells_by_loaded_skills(&dbc, &store, &mut player, &[]);
+
+        for rank in [78, 284, 285, 1608] {
+            assert!(player.spells.contains(&rank), "rank {rank} known");
+        }
+        assert_eq!(trained.learned, vec![284, 285]);
+        assert!(trained.deactivated.contains(&284) && trained.deactivated.contains(&285));
+        assert!(
+            !player.disabled_spells.contains(&1608),
+            "the top rank stays active"
+        );
+        let sent = initial_spells(&player, &dbc);
+        assert!(sent.contains(&1608) && !sent.contains(&285) && !sent.contains(&284));
+    }
+
     #[test]
     fn a_lost_original_profession_spell_is_repaired_below_the_held_rank() {
         // Arrange — Tailoring at Journeyman (step 2, cap 150), knowing Journeyman but not

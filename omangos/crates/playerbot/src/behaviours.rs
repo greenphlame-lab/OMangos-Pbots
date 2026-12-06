@@ -146,6 +146,7 @@ pub(crate) mod dead {
 /// The ways back from death (`Tree::DeathRecovery`).
 pub(crate) mod death_recovery {
     pub(crate) mod accept_resurrect;
+    pub(crate) mod battleground_death;
     pub(crate) mod corpse_run;
     pub(crate) mod dungeon_death_order;
     pub(crate) mod quiet_recovery;
@@ -209,6 +210,7 @@ pub(crate) mod maintenance {
     pub(crate) mod sell_in_passing;
     pub(crate) mod sell_to_vendor;
     pub(crate) mod shaman_imbues;
+    pub(crate) mod shed_res_sickness_in_bg;
     pub(crate) mod skin_corpses;
     pub(crate) mod stand_up_after_loiter;
     pub(crate) mod step_out_of_collision;
@@ -307,6 +309,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         death_recovery::dungeon_death_order::behaviour(),
         death_recovery::wait_for_master_rez::behaviour(),
         death_recovery::wait_for_group_rez::behaviour(),
+        death_recovery::battleground_death::behaviour(),
         death_recovery::release_spirit::behaviour(),
         death_recovery::reclaim_corpse::behaviour(),
         death_recovery::spirit_heal_when_worthwhile::behaviour(),
@@ -340,6 +343,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::reveal_gathering_node::behaviour(),
         maintenance::clear_needless_war::behaviour(),
         maintenance::step_out_of_collision::behaviour(),
+        maintenance::shed_res_sickness_in_bg::behaviour(),
         maintenance::stand_up_after_loiter::behaviour(),
         maintenance::mount_flourish::behaviour(),
         maintenance::leave_afk_leader_group::behaviour(),

@@ -3253,6 +3253,14 @@ impl crate::bot_host::MapAccess for MapState {
         {
             return true;
         }
+        // A battleground has no Spirit Healer and no instant revive: a ghost not yet beside its
+        // side's guide walks on to it and waits for the wave. The fallbacks below revived it where it
+        // stood — at once, with Resurrection Sickness, beside whatever guide was nearest, the
+        // enemy's included (live, Arathi Basin: "ressing instantly rather than waiting for the 30s
+        // res", "ressing at a graveyard they don't own").
+        if matches!(self.sim.kind, MapKind::Battleground(_)) {
+            return false;
+        }
         // The death subtree only routes here once it has decided the bot should spirit-heal, and the
         // wait-for-master courtesy now lives entirely in the BT: `ShouldSpiritHealer` keeps a mastered
         // bot waiting UNTIL a hard give-up (stuck/long-dead) trips, and the death subtree's 30s

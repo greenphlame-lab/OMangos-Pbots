@@ -179,7 +179,7 @@ pub(crate) use coordination::{
 mod death;
 pub(crate) use death::should_spirit_healer;
 
-mod self_sustain;
+pub(crate) mod self_sustain;
 pub(crate) use self_sustain::{
     tick_cannibalize, tick_conjure_mana_gem, tick_consumables, tick_create_soulstone,
     tick_soulstone_ally, tick_use_mana_gem,

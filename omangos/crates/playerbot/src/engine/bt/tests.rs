@@ -818,6 +818,72 @@ fn a_casters_engage_selects_its_focus() {
     );
 }
 
+/// A caster out of mana wands rather than standing at range swinging at nothing (Silvermoon:
+/// "caster bots never wand when OOM, they just stand there"); only a wandless one melees.
+#[test]
+fn an_out_of_mana_caster_wands_and_only_a_wandless_one_melees() {
+    const MOB: playerbot_world::UnitHandle = 77;
+    let run = |wand: bool| {
+        let mut owned = TestCtxOwned::new();
+        let mut builder = MockWorld::builder()
+            .self_snap(MockUnit {
+                is_alive: true,
+                in_combat: true,
+                mana: 20,
+                max_mana: 1000,
+                ..Default::default()
+            })
+            .unit(
+                MOB,
+                MockUnit {
+                    is_alive: true,
+                    in_combat: true,
+                    level: 10,
+                    health: 100,
+                    max_health: 100,
+                    ..Default::default()
+                },
+            )
+            .unit_distance(MOB, 25.0);
+        if wand {
+            builder = builder.equipped_weapon_subclass(2, 19);
+        }
+        owned.interface = builder.build();
+        owned.interface.with_state(|s| {
+            s.nearby_hostile = vec![MOB];
+        });
+        owned.snap.self_.in_combat = true;
+        owned.snap.self_.mana = 20;
+        owned.snap.self_.max_mana = 1000;
+        owned.settings.focus_target = Some(MOB);
+        {
+            let mut ctx = owned.ctx();
+            ctx.class = crate::bot::state::PlayerClass::Mage;
+            let engage = Bt::<MockWorld>::Seq(vec![Bt::FocusAttack, Bt::EngageTarget]);
+            assert_eq!(engage.tick(&mut ctx), BtResult::Success);
+        }
+        owned.interface.events()
+    };
+    let events = run(true);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, MockEvent::AutoShoot(t) if *t == MOB)),
+        "an OOM caster with a wand shoots it: {events:?}"
+    );
+    assert!(
+        !events.iter().any(|e| matches!(e, MockEvent::Attack(_))),
+        "it does not melee: {events:?}"
+    );
+    let events = run(false);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, MockEvent::Attack(t) if *t == MOB)),
+        "a wandless OOM caster melees: {events:?}"
+    );
+}
+
 #[test]
 fn should_spirit_healer_when_gear_is_broken() {
     // Default fixture: durability 0% (< 10) and no real-player master → the dead bot should
