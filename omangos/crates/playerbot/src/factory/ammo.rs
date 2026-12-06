@@ -117,6 +117,36 @@ pub(crate) fn restock_plan(
     if stacks > LOW_STACKS {
         return None; // still well-stocked
     }
+    fill(entry, level, stacks, ammo_sub)
+}
+
+/// The top-up that fills the bot's ammo back to `5 + level/10` stacks whatever it holds now — the
+/// `maintenance` command's free refill, which does not wait for the stock to run low.
+pub(crate) fn fill_plan(
+    class_id: u8,
+    level: u32,
+    weapon_subclass: u32,
+    current_ammo_id: u32,
+    pick_for_level: impl FnOnce(u32, u32) -> u32,
+    count_in_bags: impl Fn(u32) -> u32,
+) -> Option<RestockPlan> {
+    if !is_ammo_class(class_id) || weapon_subclass == u32::MAX {
+        return None;
+    }
+    let ammo_sub = ammo_for_weapon(weapon_subclass, class_id)?;
+    let entry = if current_ammo_id == 0 {
+        pick_for_level(level, ammo_sub)
+    } else {
+        current_ammo_id
+    };
+    if entry == 0 {
+        return None;
+    }
+    fill(entry, level, count_in_bags(entry) / AMMO_STACK, ammo_sub)
+}
+
+/// Fill `entry` from `stacks` held to `5 + level/10` stacks (factory `InitAmmo`'s count).
+fn fill(entry: u32, level: u32, stacks: u32, ammo_sub: u32) -> Option<RestockPlan> {
     let max_stacks = 5 + level / 10;
     let quantity = max_stacks.saturating_sub(stacks) * AMMO_STACK;
     (quantity > 0).then_some(RestockPlan {

@@ -202,6 +202,10 @@ const COMMANDS: &[CommandSpec] = &[
         parse: |_, _| Some(BotCommand::Repair),
     },
     CommandSpec {
+        names: &["maintenance", "maint"],
+        parse: |_, _| Some(BotCommand::Maintenance),
+    },
+    CommandSpec {
         names: &["vendor"],
         parse: |_, _| Some(BotCommand::Vendor),
     },
@@ -2719,6 +2723,8 @@ mod tests {
         assert_eq!(parse("attack"), Some(BotCommand::Attack(None)));
         assert_eq!(parse("repair"), Some(BotCommand::Repair));
         assert_eq!(parse("vendor"), Some(BotCommand::Vendor));
+        assert_eq!(parse("maintenance"), Some(BotCommand::Maintenance));
+        assert_eq!(parse("maint"), Some(BotCommand::Maintenance));
         assert_eq!(parse("s *"), Some(BotCommand::SellAll));
         assert_eq!(parse("sell *"), Some(BotCommand::SellAll));
         assert_eq!(parse("sell all"), Some(BotCommand::SellAll));

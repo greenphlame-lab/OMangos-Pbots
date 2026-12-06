@@ -231,6 +231,28 @@ pub(crate) fn ammo_plan_for<W: World + ?Sized>(
     )
 }
 
+/// [`ammo_plan_for`] filled to the full count whatever the bot holds: the `maintenance` command.
+pub(crate) fn ammo_fill_for<W: World + ?Sized>(
+    world: &W,
+    class_id: u8,
+    level: u8,
+) -> Option<crate::factory::ammo::RestockPlan> {
+    crate::factory::ammo::fill_plan(
+        class_id,
+        u32::from(level),
+        world.bot_equipped_ranged_subclass(),
+        world.bot_current_ammo_id(),
+        |lvl, sub| world.factory_pick_ammo_for_level(lvl, sub),
+        |entry| {
+            if is_thrown_weapon(entry) {
+                thrown_carried(world)
+            } else {
+                world.item_count_in_bags(ItemId(entry))
+            }
+        },
+    )
+}
+
 /// How many lots of `lot` rounds to buy toward `rounds` at `price` a lot with `spendable` copper:
 /// as many as are wanted and paid for, never none (the vendor was picked as one the bot can pay).
 pub(crate) fn ammo_lots(rounds: u32, lot: u32, spendable: u32, price: u32) -> u32 {

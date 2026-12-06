@@ -181,6 +181,8 @@ pub enum BotCommand {
 
     // -- Economy --
     Repair,
+    /// `maintenance` — Silvermoon: repair everything and fill the ammo back up, free, on the spot.
+    Maintenance,
     /// `vendor` / `s gray` — sell the grey items in the bags at the nearest vendor.
     Vendor,
     /// `s` / `s *` / `sell *` / `sell all` — sell everything the bot can spare at the nearest vendor.
@@ -676,8 +678,8 @@ impl BotCommand {
             GuildLeave, Help, InvitePlayer, Join, Jump, KeepItem, Lead, LeaveGroup, Lfg,
             ListBankItems, ListBuffItems, ListEquipment, ListInventory, ListMailItems, ListQuests,
             ListReputation, ListSettings, ListSkills, ListSpells, ListTalents, LogLevel, Loot,
-            LootRoll, MailSummary, MailTakeAll, MailTakeIndex, MarkTarget, MaxDps, Mount,
-            MoveStyle, NeedRole, Outfit, Pet, PossibleAttackTargets, Preset, Pull, PullBack,
+            LootRoll, MailSummary, MailTakeAll, MailTakeIndex, Maintenance, MarkTarget, MaxDps,
+            Mount, MoveStyle, NeedRole, Outfit, Pet, PossibleAttackTargets, Preset, Pull, PullBack,
             PullCheck, PullRti, QueryAllStrategies, QueryCcRti, QueryFormation, QueryLootPolicy,
             QueryRange, QueryReactivity, QueryRti, QuerySaveMana, QueryStance, QueryStrategies,
             QuestAccept, QuestDrop, QuestReward, Ready, ReleaseSpirit, Repair, Reset, ResetAi,
@@ -769,6 +771,7 @@ impl BotCommand {
             | RtscFileSave { .. }
             | RtscFileLoad { .. }
             | Repair
+            | Maintenance
             | Vendor
             | SetHealThreshold(_)
             | Mount
@@ -1646,6 +1649,35 @@ fn parse_money(text: &str) -> u32 {
     copper
 }
 
+/// `maintenance`: repair every item and fill the ammo back to its full count, free and on the spot
+/// — the player's own call (S, Dec 6: "command i can do \"maintenance\" where bot forcibly repairs
+/// and replenishes ammo for free"). Not upstream's; the bots' own upkeep still pays its way.
+fn maintenance<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand) {
+    let mended = bot.interface.factory_repair_all_free();
+    let refill =
+        crate::engine::bt::ammo_fill_for(&bot.interface, bot.self_class_id(), bot.self_level());
+    let mut added = 0;
+    if let Some(plan) = refill {
+        added = bot
+            .interface
+            .inventory_add_item(playerbot_world::ItemId(plan.entry), plan.quantity);
+        if added > 0 && plan.load_as_ammo {
+            bot.interface.bot_set_ammo(plan.entry);
+        }
+    }
+    let repaired = if mended == 0 {
+        "Nothing to repair".to_owned()
+    } else {
+        format!("Repaired {mended} items")
+    };
+    let ammo = match refill {
+        None => String::new(),
+        Some(_) if added == 0 => "; no room in my bags for ammo".to_owned(),
+        Some(_) => format!("; added {added} ammo"),
+    };
+    reply(bot, pc, &format!("{repaired}{ammo}."));
+}
+
 /// Queue a vendor pass for the requester: the `sell_command` behaviour walks to the nearest vendor,
 /// sells what `scope` covers and reports back. upstream: `SellAction::Execute`.
 fn order_sell<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand, scope: SellScope) {
@@ -2287,6 +2319,7 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
         BotCommand::Repair => {
             bot.interface.repair_all();
         }
+        BotCommand::Maintenance => maintenance(bot, pc),
         BotCommand::Vendor => order_sell(bot, pc, SellScope::Grey),
         BotCommand::SellAll => order_sell(bot, pc, SellScope::Junk),
         BotCommand::SetHealThreshold(pct) => {
@@ -4874,6 +4907,36 @@ mod tests {
             BotRole::DPS,
             dummy_trees(),
         )
+    }
+
+    /// `maintenance` fills the quiver back to the full count, free, whatever is left in it.
+    #[test]
+    fn maintenance_fills_the_ammo_for_free() {
+        const BULLETS: u32 = 2519;
+        let mut bot = test_bot_with(
+            playerbot_world::MockWorld::builder()
+                .equipped_ranged_subclass(3)
+                .current_ammo_id(BULLETS)
+                .item_in_bags(BULLETS, 1_000)
+                .build(),
+        );
+        bot.interface.with_state(|s| {
+            s.world_snap.self_.class_id = 1;
+            s.world_snap.self_.level = 20;
+        });
+        bot.pending_commands
+            .lock()
+            .push_back(PendingCommand::internal(BotCommand::Maintenance));
+        process_commands(&mut bot);
+        let events = bot.interface.events();
+        assert!(
+            events.contains(&playerbot_world::MockEvent::InventoryAddItem {
+                item: playerbot_world::ItemId(BULLETS),
+                count: 400,
+            }),
+            "five stacks held, seven is full at level 20: {events:?}"
+        );
+        assert!(events.contains(&playerbot_world::MockEvent::SetAmmo(BULLETS)));
     }
 
     /// `travel <place>` on the bot's map is a commanded walk, so a following bot goes too: the travel
