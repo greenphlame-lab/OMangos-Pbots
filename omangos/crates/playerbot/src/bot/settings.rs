@@ -322,6 +322,9 @@ impl StrategyFlags {
     /// `PlayerBots` fetch (`"fetch"`) — walk to the object a `get <link>` named, loot it and come
     /// back. Turned on by `get`, off again when the fetch ends. Consumer: the `fetch` behaviour.
     pub const FETCH: Self = Self::bit2(21);
+    /// `PlayerBots` `RpgJumpStrategy` (`"rpg jump"`) — a moving bot hops now and then while a real
+    /// player is near. Consumer: the `rpg_jump` behaviour.
+    pub const RPG_JUMP: Self = Self::bit2(24);
 
     /// Mutually-exclusive targeting flags. Bare `co <mode>` clears these
     /// before inserting the new one, preserving all other Combat slot flags.
@@ -572,6 +575,7 @@ impl StrategyFlags {
         (Self::SAY, "say"),
         (Self::AVOID_SPECIFIC_CREATURES, "avoid specific creatures"),
         (Self::FETCH, "fetch"),
+        (Self::RPG_JUMP, "rpg jump"),
     ];
 
     /// Look up a flag by the name the addon sends. Multi-word names are

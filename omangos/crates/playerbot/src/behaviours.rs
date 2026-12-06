@@ -35,6 +35,7 @@ pub(crate) mod common {
     pub(crate) mod coordinator_cc;
     pub(crate) mod idle;
     pub(crate) mod resurrect_party;
+    pub(crate) mod rpg_jump;
 }
 
 /// The World tree (the World FSM's root): out-of-combat priorities above the mode dispatch.
@@ -238,6 +239,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         common::coordinator_cc::behaviour(),
         common::resurrect_party::behaviour(),
         common::answer_duel::behaviour(),
+        common::rpg_jump::behaviour(),
         common::idle::behaviour(),
         world::on_taxi::behaviour(),
         world::world_buffs::behaviour(),
