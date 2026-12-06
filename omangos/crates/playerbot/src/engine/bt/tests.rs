@@ -3272,8 +3272,15 @@ fn a_party_buff_goes_out_at_the_highest_learned_rank_and_skips_a_refused_member(
     const RANK_4: SpellId = SpellId(5234);
     let mut mock = BtTestWorld::new();
     mock.known_rank = Some(RANK_4);
-    // The bot itself (handle 0) cannot be buffed this poll; the member (5) can.
+    // The bot itself (handle 0) cannot be buffed this poll; the alive member (5) can.
     mock.refuse_casts_on = vec![0];
+    mock.group_snapshots.insert(
+        5,
+        MockUnit {
+            is_alive: true,
+            ..Default::default()
+        },
+    );
     let mut owned = TestCtxOwned::new();
     owned.snap.group_members[0] = 5;
     owned.snap.group_size = 1;
@@ -3283,6 +3290,60 @@ fn a_party_buff_goes_out_at_the_highest_learned_rank_and_skips_a_refused_member(
         assert_eq!(tick_buff(&mut ctx, &buffs), BtResult::Success);
     }
     assert_eq!(mock.casts, vec![(RANK_4, 5)]);
+}
+
+#[test]
+fn party_buff_ignores_a_dead_member() {
+    // Tank buff ignores a dead warrior tank.
+    let mut mock_tank = BtTestWorld::new();
+    mock_tank.group_snapshots.insert(
+        5,
+        MockUnit {
+            class_id: 1,
+            is_alive: false,
+            ..Default::default()
+        },
+    );
+    let mut owned_tank = TestCtxOwned::new();
+    owned_tank.snap.group_members[0] = 5;
+    owned_tank.snap.group_size = 1;
+    let mut ctx_tank = ctx_with_iface(&mut owned_tank, &mut mock_tank);
+    let thorns = GroupBuff::on_tank(SpellId(9910), &[SpellId(9910)]);
+    assert_eq!(find_buff_target(&mut ctx_tank, &thorns), None);
+
+    // AnyMember mana buff skips non-mana self and ignores a dead mana-using member.
+    let mut mock = BtTestWorld::new();
+    mock.group_snapshots.insert(
+        5,
+        MockUnit {
+            is_alive: false,
+            power_type: 0,
+            ..Default::default()
+        },
+    );
+    let mut owned = TestCtxOwned::new();
+    owned.snap.self_.power_type = 1;
+    owned.snap.group_members[0] = 5;
+    owned.snap.group_size = 1;
+    let mut ctx = ctx_with_iface(&mut owned, &mut mock);
+    assert_eq!(find_buff_target(&mut ctx, &mana_buff()), None);
+}
+
+#[test]
+fn priest_holds_party_buffs_while_a_dead_member_awaits_rez() {
+    const FORT: SpellId = SpellId(1243);
+    let mut mock = BtTestWorld::new();
+    mock.dead_member = Some(0x7777);
+    mock.unit_distance = 12.0;
+    let mut owned = TestCtxOwned::new();
+    owned.snap.self_.in_combat = false;
+    {
+        let mut ctx = ctx_with_iface(&mut owned, &mut mock);
+        ctx.class = PlayerClass::Priest;
+        let buffs = [GroupBuff::on_party(FORT, &[FORT])];
+        assert_eq!(tick_buff(&mut ctx, &buffs), BtResult::Failure);
+    }
+    assert!(mock.casts.is_empty());
 }
 
 /// The reported bug: a druid grouped with a warrior never put Thorns on the warrior. The host's

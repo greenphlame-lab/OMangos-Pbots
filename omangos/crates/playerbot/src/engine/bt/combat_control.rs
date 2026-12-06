@@ -255,17 +255,22 @@ pub(crate) fn tick_dispel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
 }
 
 pub(crate) fn tick_resurrect<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    /// Resurrect-spell cast range (yards). An out-of-range corpse waits for the bot to close; an
-    /// off-map member reads as `f32::MAX` and is skipped entirely.
+    /// Resurrect-spell cast range (yards). An out-of-range corpse on this map pulls the healer
+    /// closer; an off-map member reads as `f32::MAX` and is skipped entirely.
     const REZ_RANGE: f32 = 30.0;
-    let spell = match ctx.class {
+    /// Maximum same-map distance (yards) to walk toward a dead party member to resurrect them.
+    const REZ_APPROACH_RANGE: f32 = 100.0;
+    let base_spell = match ctx.class {
         PlayerClass::Priest => RESURRECTION,
         PlayerClass::Paladin => REDEMPTION,
         PlayerClass::Druid => REBIRTH,
         PlayerClass::Shaman => ANCESTRAL_SPIRIT,
         _ => return BtResult::Failure,
     };
-    if spell != REBIRTH && ctx.in_combat() {
+    if base_spell != REBIRTH && ctx.in_combat() {
+        return BtResult::Failure;
+    }
+    if ctx.self_is_casting() || ctx.self_is_channeling() {
         return BtResult::Failure;
     }
 
@@ -282,10 +287,17 @@ pub(crate) fn tick_resurrect<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
     // a follower on another continent than its master reads the master — alive, just off-map — as a
     // dead party member (`!unit_is_alive` is true for an absent unit) and casts Resurrection at him
     // every tick, targetless, forever. A bot never moves mid-cast, so the loop freezes it and it never
-    // travels to the master. Resurrect spells are 30y; an out-of-range corpse waits for the bot to close.
-    if ctx.interface.unit_distance(dead) > REZ_RANGE {
+    // travels to the master. If the corpse is on this map just outside 30y, walk into range first.
+    let dist = ctx.interface.unit_distance(dead);
+    if dist > REZ_RANGE {
+        if !ctx.in_combat() && dist < REZ_APPROACH_RANGE {
+            let pos = ctx.interface.unit_position(dead);
+            ctx.interface.move_to(pos.x, pos.y, pos.z);
+            return BtResult::Running;
+        }
         return BtResult::Failure;
     }
+    let spell = ctx.interface.highest_known_rank(base_spell);
     if ctx.interface.can_cast(spell, dead) && ctx.interface.cast_spell(spell, dead) {
         ctx.note_spell_cast(spell);
         let name = ctx.spell_name(spell);

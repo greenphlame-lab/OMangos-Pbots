@@ -60,6 +60,46 @@ pub(crate) fn tick_buff<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
     buffs: &[GroupBuff],
 ) -> BtResult {
+    /// Max distance (yards) at which an out-of-combat rezzer holds buffs to rez a dead ally first.
+    const REZ_PRIORITY_RANGE: f32 = 100.0;
+    /// Same freshness window as `Bt::Recovering` (`interpreter.rs`) so buffing never stands a
+    /// drinking/eating bot up mid-drink.
+    const RECOVERING_FRESH_MS: u64 = 5_000;
+
+    // Never cast a buff while already casting/channeling, while on GCD (including a cast just
+    // queued by `Tree::World` on this same tick, such as `Resurrection` or a heal), or while
+    // actively drinking/eating.
+    if ctx.self_is_casting()
+        || ctx.self_is_channeling()
+        || ctx.gcd_active()
+        || ctx
+            .blackboard
+            .get_u64(crate::engine::blackboard::Key::RecoverActiveMs)
+            .is_some_and(|stamp| {
+                ctx.server_time_ms.saturating_sub(stamp) < RECOVERING_FRESH_MS
+            })
+    {
+        return BtResult::Failure;
+    }
+
+    // Out-of-combat rezzers (Priest/Paladin/Shaman) never burn mana or GCD on party buffs while a
+    // nearby group member is lying dead on this map: let them drink up and resurrect first, then
+    // buff everyone (including the freshly rezzed ally).
+    if !ctx.in_combat()
+        && matches!(
+            ctx.class,
+            crate::bot::state::PlayerClass::Priest
+                | crate::bot::state::PlayerClass::Paladin
+                | crate::bot::state::PlayerClass::Shaman
+        )
+        && ctx
+            .interface
+            .find_dead_party_member()
+            .is_some_and(|dead| ctx.interface.unit_distance(dead) < REZ_PRIORITY_RANGE)
+    {
+        return BtResult::Failure;
+    }
+
     for buff in buffs {
         // The buff lists name each spell's top rank; a leveling bot casts the highest rank it has
         // learned. Asking for an unlearned rank is refused by the spellbook check, which used to
@@ -175,11 +215,17 @@ fn find_buff_target_excluding<W: World + 'static>(
         BuffTarget::Tank => group_tanks(ctx)
             .into_iter()
             .filter(fresh)
-            .find(|&t| !has_any_rank(ctx.interface, t, buff.aura_ranks)),
+            .find(|&t| {
+                (t == me || ctx.interface.unit_is_alive(t))
+                    && !has_any_rank(ctx.interface, t, buff.aura_ranks)
+            }),
         BuffTarget::Healer => ctx
             .interface
             .group_get_healer()
-            .filter(|&h| !has_any_rank(ctx.interface, h, buff.aura_ranks))
+            .filter(|&h| {
+                (h == me || ctx.interface.unit_is_alive(h))
+                    && !has_any_rank(ctx.interface, h, buff.aura_ranks)
+            })
             .filter(fresh),
         BuffTarget::AnyMember => {
             // A unit needs the buff when it lacks every rank and — for an Intellect/Spirit buff —
@@ -200,7 +246,7 @@ fn find_buff_target_excluding<W: World + 'static>(
                 if h == 0 || h == me {
                     continue;
                 }
-                if needs(ctx.interface, h) {
+                if ctx.interface.unit_is_alive(h) && needs(ctx.interface, h) {
                     return Some(h);
                 }
                 // The member's active combat pet is a buff target too — upstream `FindPartyMember`
