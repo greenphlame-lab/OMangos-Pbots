@@ -174,9 +174,33 @@ pub(crate) fn tick_free_rooted_ally<W: World + 'static>(ctx: &mut TickContext<'_
     }
 }
 
-/// Mage: hand a conjured food/water stack to a nearby party member that has none. Failure when the
-/// mage carries no such item or every member already has some. upstream: `GiveFoodAction` /
-/// `GiveWaterAction` over `PartyMemberWithoutItemValue`.
+/// Map a `Conjure Food` / `Conjure Water` spell id to the exact conjured item id it creates.
+fn conjured_item_for_spell(spell: playerbot_world::SpellId) -> Option<u32> {
+    match spell.raw() {
+        // Conjure Food ranks 1..=7
+        587 => Some(5349),   // Conjured Muffin
+        597 => Some(1113),   // Conjured Bread
+        990 => Some(1114),   // Conjured Rye
+        6129 => Some(1487),  // Conjured Pumpernickel
+        10144 => Some(8075), // Conjured Sourdough
+        10145 => Some(8076), // Conjured Sweet Roll
+        28612 => Some(22895), // Conjured Cinnamon Roll
+        // Conjure Water ranks 1..=7
+        5504 => Some(5350),  // Conjured Water
+        5505 => Some(2288),  // Conjured Fresh Water
+        5506 => Some(2136),  // Conjured Purified Water
+        6127 => Some(3772),  // Conjured Spring Water
+        10138 => Some(8077), // Conjured Mineral Water
+        10139 => Some(8078), // Conjured Sparkling Water
+        10140 => Some(8079), // Conjured Crystal Water
+        _ => None,
+    }
+}
+
+/// Mage: hand a conjured food/water stack to a nearby party member that has none. Prefers the
+/// conjured item matching the mage's highest learned conjure rank (falling back to any conjured
+/// item when the mage's spellbook isn't populated, e.g. unit tests) so a leveled mage never
+/// hands out leftover low-level muffins/bread.
 pub(crate) fn tick_give_conjured<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
     food: bool,
@@ -186,7 +210,12 @@ pub(crate) fn tick_give_conjured<W: World + 'static>(
     const GIVE_RANGE: f32 = 30.0;
     /// A conjured stack is 20; share at most a stack so the mage keeps re-conjuring cheaply.
     const SHARE_MAX: u32 = 20;
-    let items = if food {
+    let best_item = mage_conjure_spell(ctx, food).and_then(conjured_item_for_spell);
+    let single;
+    let items: &[u32] = if let Some(best) = best_item {
+        single = [best];
+        &single
+    } else if food {
         CONJURED_FOOD_ITEMS
     } else {
         CONJURED_WATER_ITEMS
@@ -220,14 +249,14 @@ pub(crate) fn tick_give_conjured<W: World + 'static>(
     }
 }
 
-/// Mage: conjure a food/water stack for the party. Fires only when a nearby member lacks the item
-/// *and* the mage isn't already carrying a shareable stack (so `GiveConjured` can hand it over).
+/// Mage: conjure a food/water stack for the party. Fires only when a nearby member lacks the
+/// mage's current-rank conjured item *and* the mage isn't already carrying a shareable stack of it
+/// (so `GiveConjured` can hand it over, instead of being blocked by leftover low-level bread).
 /// upstream: `PartyMemberWithoutFood`/`PartyMemberWithoutWater` → `CastConjureFood`/`WaterAction`.
 pub(crate) fn tick_conjure_for_party<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
     food: bool,
 ) -> BtResult {
-    use crate::data::spells::vanilla::mage::{CONJURED_FOOD_ITEMS, CONJURED_WATER_ITEMS};
     /// Party-member proximity for the "needs food" scan (matches `tick_give_conjured`).
     const GIVE_RANGE: f32 = 30.0;
     /// A conjured stack is 20; don't conjure more once the mage can already share a full stack.
@@ -235,26 +264,28 @@ pub(crate) fn tick_conjure_for_party<W: World + 'static>(
     if ctx.class != crate::bot::state::PlayerClass::Mage {
         return BtResult::Failure;
     }
-    let items = if food {
-        CONJURED_FOOD_ITEMS
-    } else {
-        CONJURED_WATER_ITEMS
-    };
-    // Only conjure when someone actually needs it.
-    if ctx.interface.party_member_lacking_item(items, GIVE_RANGE) == 0 {
-        return BtResult::Failure;
-    }
-    // Already holding enough to give → let `GiveConjured` hand it over instead of over-conjuring.
-    let carried: u32 = items
-        .iter()
-        .map(|&i| ctx.interface.item_count_in_bags(playerbot_world::ItemId(i)))
-        .sum();
-    if carried >= SHARE_MAX {
-        return BtResult::Failure;
-    }
     let Some(spell) = mage_conjure_spell(ctx, food) else {
         return BtResult::Failure;
     };
+    let Some(best_item) = conjured_item_for_spell(spell) else {
+        return BtResult::Failure;
+    };
+    // Only conjure when someone actually lacks the mage's current-rank conjured food/water.
+    if ctx
+        .interface
+        .party_member_lacking_item(&[best_item], GIVE_RANGE)
+        == 0
+    {
+        return BtResult::Failure;
+    }
+    // Already holding enough of our current rank to give → let `GiveConjured` hand it over.
+    if ctx
+        .interface
+        .item_count_in_bags(playerbot_world::ItemId(best_item))
+        >= SHARE_MAX
+    {
+        return BtResult::Failure;
+    }
     if ctx.interface.cast_spell(spell, ctx.bot_handle) {
         ctx.note_spell_cast(spell);
         ctx.monitor(format_args!(
