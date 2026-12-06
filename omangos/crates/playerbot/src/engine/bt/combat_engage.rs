@@ -559,7 +559,9 @@ pub(crate) fn tick_engage_target<W: World + 'static>(ctx: &mut TickContext<'_, W
             && u64::from(ctx.self_mana()) * 100 < u64::from(max_mana) * OOM_MELEE_PCT;
         if ctx.interface.auto_shoot(target) {
             ctx.monitor(format_args!("ENGAGE: auto_shoot on 0x{target:X}"));
-        } else if oom {
+        } else if oom && ctx.class != crate::bot::state::PlayerClass::Hunter {
+            // Hunters deal Auto Shot damage for 0 mana — never send a ranged-ready hunter into
+            // melee chase just because mana dipped below 10% on a tick where auto_shoot missed.
             ctx.interface.attack(target);
             ctx.monitor(format_args!("ENGAGE: OOM melee on 0x{target:X}"));
         } else {

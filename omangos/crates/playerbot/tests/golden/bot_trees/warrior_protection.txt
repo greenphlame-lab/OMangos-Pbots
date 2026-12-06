@@ -249,6 +249,7 @@ Sel
                   Seq
                     StrategyEnabled(StrategyFlags(536870912, 0))
                     Sel
+                      Custom(BehaviorLeaf { label: "HunterDeadzoneStepback", display_text: None, .. })
                       Seq
                         Not
                           TargetInLos
