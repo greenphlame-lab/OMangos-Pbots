@@ -447,6 +447,7 @@ mod tests {
             used_talent_count: 0,
             action_bar: 0,
             honor: crate::honor::HonorState::default(),
+            honor_victim_kills: crate::honor::TodayVictimKills::default(),
             guid: ObjectGuid::from_high_counter(HighGuid::Player, 1),
             is_bot: false,
             owned_character: false,

@@ -232,6 +232,46 @@ pub fn honorable_kill_points(
     (points / group_size as f32).trunc()
 }
 
+/// How many times a character has killed each enemy player TODAY, for the honor repeat-kill falloff
+/// (each kill of the same victim on the same day pays 25% less, and the 10th onward pays nothing).
+///
+/// Lives on the `Player`, so it travels with the character across map transfers (a battleground
+/// is a fresh map instance every match), and is seeded at login from today's rows of the dated
+/// `character_honor_cp` log, so a relog or server restart does not reset the falloff either.
+/// Keyed by the victim's guid counter, as the log's `victim_id` column is.
+///
+/// upstream: `Player::CalculateTotalKills(victim, today, today)` over the in-memory `m_honorCP`
+/// (loaded from `character_honor_cp`), called from `MaNGOS::Honor::HonorableKillPoints`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TodayVictimKills {
+    /// The unix day number the counts belong to. A count from any other day reads as zero.
+    pub day: i32,
+    /// Kill count per victim guid counter.
+    pub counts: std::collections::HashMap<u32, u32>,
+}
+
+impl TodayVictimKills {
+    /// Today's kills of `victim` (zero if the counts are from an earlier day).
+    #[must_use]
+    pub fn count(&self, today: i32, victim: u32) -> u32 {
+        if self.day == today {
+            self.counts.get(&victim).copied().unwrap_or(0)
+        } else {
+            0
+        }
+    }
+
+    /// Records one more kill of `victim` today, dropping any earlier day's counts.
+    pub fn record(&mut self, today: i32, victim: u32) {
+        if self.day != today {
+            self.day = today;
+            self.counts.clear();
+        }
+        let count = self.counts.entry(victim).or_insert(0);
+        *count = count.saturating_add(1);
+    }
+}
+
 /// A character's live honor accumulation. The dated kill log + the weekly server-wide RP
 /// maintenance are later increments; this tracks the running totals the UI shows and the stored RP
 /// that fixes the rank. upstream: the `Player` honor members + `UpdateHonor`'s aggregates.

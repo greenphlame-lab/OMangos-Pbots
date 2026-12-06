@@ -25882,7 +25882,6 @@ async fn run_map(
                 weather.set_change_interval(config.interval.change_weather);
                 weather
             },
-            pvp_kills: HashMap::new(),
             #[cfg(feature = "metrics")]
             kill_counters: HashMap::new(),
             item_store,
@@ -29011,16 +29010,6 @@ pub struct MapData {
     /// This map's live weather: the shared season-chance table + each populated zone's current
     /// weather and next-roll time. upstream: `WeatherSystem` / `WeatherMgr`.
     weather: weather_state::WeatherState,
-    /// How many times each killer has killed each victim TODAY, for the honor diminishing-returns
-    /// curve: `(day, count)`, where `day` is the UTC day number the count belongs to (the day the
-    /// weekly honor maintenance also keys on). A count from an earlier day reads as zero, so the
-    /// falloff forgives a victim at the day boundary as upstream's
-    /// `CalculateTotalKills(victim, today, today)` does. Deliberately an in-memory per-map counter
-    /// rather than upstream's dated log: a relog / restart / map transfer resets the falloff. A
-    /// known, accepted divergence — the anti-farm edge is marginal and a durable version would need
-    /// an async restructure of this synchronous kill path. upstream: `Player::CalculateTotalKills`
-    /// over `m_honorCP` dates, called from `MaNGOS::Honor::HonorableKillPoints` (Formulas.h).
-    pvp_kills: HashMap<(ObjectGuid, ObjectGuid), (i32, u32)>,
     /// Memoized Prometheus counter handles for the hot creature-kill path, keyed by
     /// `(killer class, zone)` — bounded (nine classes × the zones seen on this map). See
     /// [`Self::record_creature_kill`].
@@ -97307,12 +97296,10 @@ impl MapState {
                 continue;
             }
             let (level, rank_points) = (u32::from(player.level), player.honor.stored_rp);
-            // Only today's kills of this victim count. upstream:
-            // `killer->CalculateTotalKills(victim, today, today)`.
-            let total_kills = match self.sim.pvp_kills.get(&(recipient, victim)) {
-                Some(&(day, count)) if day == today => count,
-                _ => 0,
-            };
+            // Only today's kills of this victim count, tallied on the recipient so the falloff
+            // follows them across battleground matches, map transfers, relogs and restarts.
+            // upstream: `killer->CalculateTotalKills(victim, today, today)`.
+            let total_kills = player.honor_victim_kills.count(today, victim.counter());
             let points = honor::honorable_kill_points(
                 level,
                 rank_points,
@@ -97330,9 +97317,9 @@ impl MapState {
                 victim,
                 u32::from(victim_rank.rank),
             );
-            self.sim
-                .pvp_kills
-                .insert((recipient, victim), (today, total_kills.saturating_add(1)));
+            if let Some(Entity::Player(player)) = self.sim.map.get_mut(recipient) {
+                player.honor_victim_kills.record(today, victim.counter());
+            }
         }
         // NOTE: the battleground HK column is NOT credited here. Upstream drives it from
         // `BattleGround::HandleKillPlayer` — a different roster (the whole match, not the killer's

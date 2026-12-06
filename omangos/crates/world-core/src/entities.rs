@@ -127,7 +127,8 @@ mod honor;
 pub use honor::{
     HonorHistory, HonorStandingRow, apply_honor_maintenance, delete_honor_cp,
     finish_honor_maintenance, load_honor_history, load_honor_maintenance_day, load_honor_standings,
-    load_week_contributions, log_honor_cp, oldest_honor_log_day, save_honor, set_honor_week,
+    load_today_victim_kills, load_week_contributions, log_honor_cp, oldest_honor_log_day,
+    save_honor, set_honor_week,
 };
 
 mod instance_db;
@@ -351,6 +352,10 @@ pub struct Player {
     /// PvP honor accumulation (CP/rank). In-memory for now; persistence + the dated kill log are a
     /// later increment. upstream: the `Player` honor members.
     pub honor: crate::honor::HonorState,
+    /// Today's kills of each enemy player, for the honor repeat-kill falloff. Carried across map
+    /// transfers and seeded from the dated honor log at login. upstream: `m_honorCP` via
+    /// `CalculateTotalKills`.
+    pub honor_victim_kills: crate::honor::TodayVictimKills,
     /// Earned reputation per faction id (relative to the `Faction.dbc` base).
     pub reputations: HashMap<u32, i32>,
     /// Live faction-state flags (`FACTION_FLAG_*`) for factions the player has toggled (At-War /
@@ -1307,6 +1312,7 @@ impl Player {
             bank_bag_slots: 0,
             action_bar: 0,
             honor: crate::honor::HonorState::default(),
+            honor_victim_kills: crate::honor::TodayVictimKills::default(),
             reputations: HashMap::new(),
             reputation_flags: HashMap::new(),
             forced_reactions: HashMap::new(),

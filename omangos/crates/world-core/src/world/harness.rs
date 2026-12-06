@@ -184,7 +184,6 @@ impl TestMap {
                 dbc: Arc::new(Dbc::empty()),
                 spell_store: Arc::new(SpellStore::empty()),
                 weather: WeatherState::new(Arc::new(WeatherChancesStore::empty())),
-                pvp_kills: HashMap::new(),
                 #[cfg(feature = "metrics")]
                 kill_counters: HashMap::new(),
                 item_store: Arc::new(ItemUseStore::default()),

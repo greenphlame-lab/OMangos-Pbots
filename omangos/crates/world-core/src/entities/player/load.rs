@@ -24,7 +24,7 @@ use crate::entities::{
     ActionButton, Appearance, LoadError, OwnedItem, PLAYER_FLAGS_RESTING, Player, Position,
     PowerKind, PvpInfo, QuestSlot, REST_STATE_NORMAL, REST_STATE_RESTED, SkillRank, Stats,
     UNIT_FLAG_PLAYER_CONTROLLED, byte, count, count_i64, count16, load_honor_history,
-    persistent_player_flags, power_kind, stat_bonus,
+    load_today_victim_kills, persistent_player_flags, power_kind, stat_bonus,
 };
 
 /// A saved vital pool as `characters.health` / `characters.power` holds it, or `fresh` for a row
@@ -306,6 +306,10 @@ pub async fn load(
             .await
             .unwrap_or_default()
     };
+    // Today's kills per victim, so the repeat-kill honor falloff survives a relog / restart.
+    let honor_victim_kills = load_today_victim_kills(pool, guid, honor_history.today_day)
+        .await
+        .unwrap_or_default();
     Ok(Some(Player {
         instance_save_pending: false,
         guid: ObjectGuid::from_high_counter(HighGuid::Player, guid),
@@ -447,6 +451,7 @@ pub async fn load(
             highest_rank: u8::try_from(row.highest_honor_rank).unwrap_or(0),
             last_week_standing: u32::try_from(row.last_week_standing).unwrap_or(0),
         },
+        honor_victim_kills,
         reputations: reputation_standings,
         reputation_flags,
         forced_reactions: HashMap::new(),
