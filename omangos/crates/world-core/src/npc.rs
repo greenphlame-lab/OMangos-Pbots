@@ -29,34 +29,42 @@ pub const DEFAULT_GOSSIP_MESSAGE: u32 = 0x00FF_FFFF;
 
 /// Synthetic `text_id` prefix for per-creature `questgiver_greeting` / `trainer_greeting` fallback
 /// when an NPC has no `gossip_menu` row (`SYNTH_CREATURE_GREETING_PREFIX | entry`).
-pub const SYNTH_CREATURE_GREETING_PREFIX: u32 = 0xFE00_0000;
+///
+/// Every synthetic id stays inside the positive 24-bit range the 1.12.1 client uses for its own
+/// texts (at or below [`DEFAULT_GOSSIP_MESSAGE`]) and above every real `npc_text` id. With the high
+/// bit set (the old `0xFE00_0000 | entry`) the client received the menu and the text yet never
+/// opened the gossip window (S, 2026-12-06: Hemet Nesingwary, entry 715).
+pub const SYNTH_CREATURE_GREETING_PREFIX: u32 = 0x00F0_0000;
 /// Bitmask for extracting the creature entry from a synthetic per-creature greeting `text_id`.
-pub const SYNTH_CREATURE_ENTRY_MASK: u32 = 0x00FF_FFFF;
+pub const SYNTH_CREATURE_ENTRY_MASK: u32 = 0x0007_FFFF;
+/// The bits that identify a synthetic per-creature greeting `text_id` (prefix plus the unused entry
+/// bits above [`SYNTH_CREATURE_ENTRY_MASK`]).
+pub const SYNTH_CREATURE_GREETING_MATCH: u32 = !SYNTH_CREATURE_ENTRY_MASK & DEFAULT_GOSSIP_MESSAGE;
 
 /// Synthetic auctioneer RP greeting `text_id`.
-pub const SYNTH_GREETING_AUCTIONEER: u32 = 0xFFFF_FF01;
+pub const SYNTH_GREETING_AUCTIONEER: u32 = 0x00FF_FF01;
 /// Synthetic banker RP greeting `text_id`.
-pub const SYNTH_GREETING_BANKER: u32 = 0xFFFF_FF02;
+pub const SYNTH_GREETING_BANKER: u32 = 0x00FF_FF02;
 /// Synthetic innkeeper RP greeting `text_id`.
-pub const SYNTH_GREETING_INNKEEPER: u32 = 0xFFFF_FF03;
+pub const SYNTH_GREETING_INNKEEPER: u32 = 0x00FF_FF03;
 /// Synthetic flight master RP greeting `text_id`.
-pub const SYNTH_GREETING_FLIGHTMASTER: u32 = 0xFFFF_FF04;
+pub const SYNTH_GREETING_FLIGHTMASTER: u32 = 0x00FF_FF04;
 /// Synthetic spirit healer RP greeting `text_id`.
-pub const SYNTH_GREETING_SPIRITHEALER: u32 = 0xFFFF_FF05;
+pub const SYNTH_GREETING_SPIRITHEALER: u32 = 0x00FF_FF05;
 /// Synthetic trainer RP greeting `text_id`.
-pub const SYNTH_GREETING_TRAINER: u32 = 0xFFFF_FF06;
+pub const SYNTH_GREETING_TRAINER: u32 = 0x00FF_FF06;
 /// Synthetic stable master RP greeting `text_id`.
-pub const SYNTH_GREETING_STABLEMASTER: u32 = 0xFFFF_FF07;
+pub const SYNTH_GREETING_STABLEMASTER: u32 = 0x00FF_FF07;
 /// Synthetic battlemaster RP greeting `text_id`.
-pub const SYNTH_GREETING_BATTLEMASTER: u32 = 0xFFFF_FF08;
+pub const SYNTH_GREETING_BATTLEMASTER: u32 = 0x00FF_FF08;
 /// Synthetic guild/tabard NPC RP greeting `text_id`.
-pub const SYNTH_GREETING_GUILD: u32 = 0xFFFF_FF09;
+pub const SYNTH_GREETING_GUILD: u32 = 0x00FF_FF09;
 /// Synthetic repair vendor RP greeting `text_id`.
-pub const SYNTH_GREETING_REPAIR: u32 = 0xFFFF_FF0A;
+pub const SYNTH_GREETING_REPAIR: u32 = 0x00FF_FF0A;
 /// Synthetic general vendor RP greeting `text_id`.
-pub const SYNTH_GREETING_VENDOR: u32 = 0xFFFF_FF0B;
+pub const SYNTH_GREETING_VENDOR: u32 = 0x00FF_FF0B;
 /// Synthetic questgiver RP greeting `text_id`.
-pub const SYNTH_GREETING_QUESTGIVER: u32 = 0xFFFF_FF0C;
+pub const SYNTH_GREETING_QUESTGIVER: u32 = 0x00FF_FF0C;
 
 /// Vanilla RP flavor greeting text for a synthetic role greeting `text_id`.
 #[must_use]
@@ -2075,6 +2083,47 @@ async fn load_broadcast_titles(
 #[cfg(test)]
 mod tests {
     use super::{NpcStore, VendorItemRow};
+
+    /// Every synthetic greeting `text_id` is one the 1.12.1 client opens a gossip window for: in
+    /// its own positive 24-bit range (at or below `DEFAULT_GOSSIP_MESSAGE`), and a per-creature id
+    /// is never mistaken for a role greeting or the default text. The old `0xFE00_0000 | entry`
+    /// had the high bit set, and the client never showed Hemet Nesingwary's window (S, 2026-12-06).
+    #[test]
+    fn synthetic_greeting_ids_stay_in_the_clients_text_range() {
+        use super::{
+            DEFAULT_GOSSIP_MESSAGE, SYNTH_CREATURE_ENTRY_MASK, SYNTH_CREATURE_GREETING_MATCH,
+            SYNTH_CREATURE_GREETING_PREFIX, SYNTH_GREETING_AUCTIONEER, SYNTH_GREETING_QUESTGIVER,
+        };
+        let is_creature =
+            |id: u32| id & SYNTH_CREATURE_GREETING_MATCH == SYNTH_CREATURE_GREETING_PREFIX;
+        let hemet = SYNTH_CREATURE_GREETING_PREFIX | 0x2CB;
+        let last = SYNTH_CREATURE_GREETING_PREFIX | SYNTH_CREATURE_ENTRY_MASK;
+        for id in [
+            hemet,
+            last,
+            SYNTH_GREETING_AUCTIONEER,
+            SYNTH_GREETING_QUESTGIVER,
+        ] {
+            assert!(
+                id <= DEFAULT_GOSSIP_MESSAGE,
+                "{id:#x} is outside the client's text range"
+            );
+        }
+        assert!(is_creature(hemet) && is_creature(last));
+        assert_eq!(
+            hemet & SYNTH_CREATURE_ENTRY_MASK,
+            0x2CB,
+            "Hemet Nesingwary, entry 715"
+        );
+        for id in [
+            DEFAULT_GOSSIP_MESSAGE,
+            SYNTH_GREETING_AUCTIONEER,
+            SYNTH_GREETING_QUESTGIVER,
+            50_223,
+        ] {
+            assert!(!is_creature(id), "{id:#x} reads as a per-creature greeting");
+        }
+    }
 
     /// A vendor list's count is its real length. Upstream's `uint8 GetItemCount()` wraps a
     /// 256-row list to 0, which lets `.npc additem` grow a full list without bound — see

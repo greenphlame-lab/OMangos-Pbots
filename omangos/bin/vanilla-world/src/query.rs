@@ -926,9 +926,11 @@ pub async fn npc_text_response(
     text_id: u32,
     locale: Locale,
 ) -> Result<(wire::ServerOpcode, Vec<u8>)> {
-    // Synthetic per-creature greeting (`0xFE00_0000 | entry`): look up the NPC's real Blizzard
+    // Synthetic per-creature greeting (`0x00F0_0000 | entry`): look up the NPC's real Blizzard
     // `questgiver_greeting` or `trainer_greeting` text when it has no `gossip_menu` row.
-    if text_id & 0xFF00_0000 == world_core::npc::SYNTH_CREATURE_GREETING_PREFIX {
+    if text_id & world_core::npc::SYNTH_CREATURE_GREETING_MATCH
+        == world_core::npc::SYNTH_CREATURE_GREETING_PREFIX
+    {
         let entry =
             i32::try_from(text_id & world_core::npc::SYNTH_CREATURE_ENTRY_MASK).unwrap_or(0);
         let text: Option<String> = sqlx::query_scalar(
