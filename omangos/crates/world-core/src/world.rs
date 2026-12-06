@@ -25403,7 +25403,7 @@ enum HonorShare {
 /// Today's UTC day number (days since the Unix epoch) — the date the honor counters key on.
 /// upstream: `World::GetDateToday`.
 fn honor_day_today() -> i32 {
-    i32::try_from(now_unix() / 86_400).unwrap_or(0)
+    honor::honor_day_today()
 }
 
 /// The current wall-clock time in unix seconds, for mail delivery/expiry stamps.
@@ -95275,12 +95275,7 @@ impl MapState {
                 let (pool, tx) = (self.sim.pool.clone(), self.sim.self_tx.clone());
                 let counter = target.counter();
                 tokio::spawn(async move {
-                    let today_day = i32::try_from(
-                        std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .map_or(0, |d| d.as_secs() / 86_400),
-                    )
-                    .unwrap_or(0);
+                    let today_day = crate::honor::honor_day_today();
                     let week_begin = today_day - today_day.rem_euclid(7);
                     match entities::load_honor_history(&pool, counter, today_day, week_begin).await
                     {
@@ -97541,7 +97536,7 @@ impl MapState {
         });
         // Append to the dated contribution log (the yesterday / last-week fields aggregate it).
         let log_pool = self.sim.pool.clone();
-        let day = i32::try_from(now_unix() / 86_400).unwrap_or(0);
+        let day = honor_day_today();
         let victim_id = victim.counter();
         let victim_type: u8 = if victim.is_player() {
             4

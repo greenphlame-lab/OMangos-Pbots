@@ -295,12 +295,7 @@ pub async fn load(
     // The today / yesterday / last-week honor fields come from the dated contribution log. Day 0 of the unix
     // epoch is a Thursday, so `day % 7 == 0` is the maintenance-week boundary.
     let honor_history = {
-        let today_day = i32::try_from(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs() / 86_400),
-        )
-        .unwrap_or(0);
+        let today_day = crate::honor::honor_day_today();
         let week_begin = today_day - today_day.rem_euclid(7);
         load_honor_history(pool, guid, today_day, week_begin)
             .await

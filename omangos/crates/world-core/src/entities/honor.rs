@@ -193,7 +193,7 @@ pub struct HonorHistory {
 }
 
 /// Aggregates a character's dated honor log into the today / yesterday / last-week UI totals.
-/// `today_day` and `week_begin_day` are unix day numbers (`unix / 86400`). upstream:
+/// `today_day` and `week_begin_day` are server-local day numbers ([`crate::honor::local_day_number`]). upstream:
 /// `UpdateHonor`'s date buckets — `today_honorableKills` / `today_dishonorableKills` are the
 /// `itr->isKill && itr->date == today` entries of each type.
 ///
