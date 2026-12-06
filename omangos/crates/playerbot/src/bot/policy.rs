@@ -134,7 +134,19 @@ pub fn decide_engage_target<W: World + 'static>(
 
     // 1. Defend (both modes): the units already attacking the bot. A bot being hit MUST fight back,
     //    even if the attacker is momentarily awkward to reach (ranged classes shoot; melee close in).
-    if !bot.attackers.is_empty() {
+    // An "attacker" no one in the group is fighting (it is not in combat and is not hitting this
+    // bot) is one the coordinator would hold the bot off anyway as "not pulled yet". Picking it here
+    // parked the whole party: every bot took it as its target, held off it, and never reached the
+    // master's real fight below. Live in Scarlet Monastery after a wipe and `.revive`: four bots
+    // "Holding off Scarlet Tracking Hound — waiting for the pull" while their master fought a
+    // Scarlet Soldier alone, until each was ordered `attack`.
+    let attackers: Vec<UnitHandle> = bot
+        .attackers
+        .iter()
+        .copied()
+        .filter(|&a| !held_unpulled(bot, a))
+        .collect();
+    if !attackers.is_empty() {
         // Stay on the attacker we're already fighting if it is still attacking us (don't switch
         // targets mid-swing just because another attacker crept closer); else the nearest attacker
         // that is NOT inside its stall blacklist — `abandon_if_stalled` runs just before this, and
@@ -152,12 +164,12 @@ pub fn decide_engage_target<W: World + 'static>(
         if let Some(c) = selected
             .into_iter()
             .chain(current)
-            .find(|c| bot.attackers.contains(c) && bot.interface.unit_is_alive(*c))
+            .find(|c| attackers.contains(c) && bot.interface.unit_is_alive(*c))
         {
             return (Some(c), EngageWhy::DefendSelf);
         }
-        let pick = nearest(bot, bot.attackers.iter().copied(), false, true)
-            .or_else(|| nearest(bot, bot.attackers.iter().copied(), false, false));
+        let pick = nearest(bot, attackers.iter().copied(), false, true)
+            .or_else(|| nearest(bot, attackers.iter().copied(), false, false));
         return (pick, EngageWhy::DefendSelf);
     }
 
@@ -258,7 +270,11 @@ fn group_defense_target<W: World + 'static>(
     // `AttackersValue::InCombat` (the target's victim / threat is the member).
     let member_range = crate::config::get().sight_distance;
     let threatens_group = |mob: UnitHandle| -> bool {
-        if mob == 0 || !bot.interface.unit_is_alive(mob) || !bot.interface.can_attack(mob) {
+        if mob == 0
+            || !bot.interface.unit_is_alive(mob)
+            || !bot.interface.can_attack(mob)
+            || held_unpulled(bot, mob)
+        {
             return false;
         }
         let tgt = bot.interface.unit_current_target(mob);
@@ -301,6 +317,14 @@ fn group_defense_target<W: World + 'static>(
         .copied()
         .filter(|&u| threatens_group(u) && within_leash(bot, u));
     nearest(bot, candidates, false, true)
+}
+
+/// Whether the coordinator holds this bot off `mob` because nobody in the group is fighting it
+/// yet (design D14) — such a mob is no threat to defend against, and taking it as the engage
+/// target only parks the bot in front of it.
+fn held_unpulled<W: World + 'static>(bot: &BotState<W>, mob: UnitHandle) -> bool {
+    crate::bot::coordination::attack_block(&bot.settings, bot.handle, &bot.interface, mob)
+        == Some(crate::bot::coordination::AttackBlock::Unpulled)
 }
 
 /// Whether `mob` is a fight this bot may take on for its group without leaving it: for a bot that
@@ -758,6 +782,65 @@ mod tests {
         // The same selection, but now the master is in combat with it — a real engagement, so the
         // grouped bot joins in. This is the behaviour the gate above must not break.
         let bot = bot_with_master_targeting_mob(true);
+        assert_eq!(acquire_engage_target(&bot), Some(10));
+    }
+
+    /// The reported bug: a party standing still while its master fought. A mob nobody was
+    /// fighting (out of combat, hitting no one) still sat in the bots' attacker list and pointed
+    /// at a groupmate; every bot took it as its target, the coordinator held them off it as "not
+    /// pulled yet", and they never reached the master's real fight. That mob must not capture the
+    /// target: the bot assists the master instead.
+    #[test]
+    fn an_unpulled_attacker_does_not_keep_the_bot_from_its_masters_fight() {
+        let alive = MockUnit {
+            is_alive: true,
+            ..MockUnit::default()
+        };
+        // Mob 10: not in combat, still pointing at groupmate 2.
+        let idle = MockUnit {
+            is_alive: true,
+            current_target: 2,
+            ..MockUnit::default()
+        };
+        // Mob 20: the master's fight.
+        let fought = MockUnit {
+            is_alive: true,
+            in_combat: true,
+            current_target: 999,
+            ..MockUnit::default()
+        };
+        let master = MockUnit {
+            is_alive: true,
+            in_combat: true,
+            current_target: 20,
+            ..MockUnit::default()
+        };
+        let mut world = MockWorld::builder()
+            .self_snap(alive)
+            .unit(2, alive)
+            .unit(10, idle)
+            .unit(20, fought)
+            .unit(999, master)
+            .nearby_hostile(vec![10, 20])
+            .build();
+        world.set_group(&[2]);
+        let mut bot = BotState::new(
+            1,
+            world,
+            PlayerClass::Warrior,
+            PlayerSpec::WarriorArms,
+            BotRole::DPS,
+            trees(),
+        );
+        bot.master_guid = Some(999);
+        bot.nearby_units = vec![10, 20];
+        bot.attackers = vec![10];
+        bot.refresh_group_membership();
+        bot.settings.coordinator.hold_pulls = true;
+        assert_eq!(acquire_engage_target(&bot), Some(20));
+        // Without the coordinator's hold the same mob is still fought (no regression for bots
+        // outside a coordinated dungeon group).
+        bot.settings.coordinator.hold_pulls = false;
         assert_eq!(acquire_engage_target(&bot), Some(10));
     }
 
