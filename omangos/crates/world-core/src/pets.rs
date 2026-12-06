@@ -1823,6 +1823,18 @@ impl Aspect {
         matches!(self, Self::HunterPet(_) | Self::SummonPet(_))
     }
 
+    /// The number `UNIT_FIELD_PETNUMBER` carries for this unit: the pet's own number, or `0` for a
+    /// charm, which has no pet identity.
+    /// upstream: classic/src/game/Entities/Unit.cpp `CharmInfo::GetPetNumber`
+    #[must_use]
+    pub fn pet_number(&self) -> u32 {
+        match self {
+            Self::HunterPet(pet) => pet.pet_number,
+            Self::SummonPet(pet) => pet.pet_number,
+            Self::Charmed(_) => 0,
+        }
+    }
+
     /// The pet's happiness, if it is a hunter beast (the only kind that has any).
     #[must_use]
     pub fn happiness(&self) -> Option<u32> {

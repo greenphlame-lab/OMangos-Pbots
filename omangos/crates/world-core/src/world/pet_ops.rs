@@ -686,30 +686,36 @@ pub(crate) fn pet_cancel_aura(
 /// upstream: classic/src/game/Entities/PetHandler.cpp
 /// `WorldSession::HandlePetNameQueryOpcode` (:433-465)
 ///
-/// NAMED GAP: upstream also answers a *found-but-stale* guid — no charm info, or a live
-/// `UNIT_FIELD_PETNUMBER` that disagrees with the one asked for — with the same negative reply
-/// (empty name, zero timestamp) this port sends for an unresolvable guid. This port has no
-/// `charm_info`/`UNIT_FIELD_PETNUMBER` equivalent to check that second case against, so it answers
-/// only the "guid doesn't resolve to a live creature at all" half of upstream's condition.
+/// A guid that resolves to a creature with no controlled state (a warlock's dead imp left behind
+/// after its replacement was summoned), or whose pet number disagrees with the one asked for, gets
+/// the same negative reply as a guid that resolves to nothing, exactly as upstream does. Answering
+/// such a guid with the creature's name and a `0` timestamp filed a stale entry under a pet number
+/// a *live* pet also carried, so the client re-queried that number at once — and the 1.12 client
+/// crashed (EIP 0, `ECX` = the pet number) running the pending-query callbacks for the second
+/// answer (Dec 6 2026, Arathi Basin, two imps both numbered 74).
 pub(crate) fn pet_name_query(
     world: &mut MapState,
     player: ObjectGuid,
     pet_number: u32,
     pet: ObjectGuid,
 ) {
-    let Some(Entity::Creature(creature)) = world.sim.map.get(pet) else {
+    // upstream: PetHandler.cpp:437 — `!pet || !pet->GetCharmInfo() ||
+    // pet->GetCharmInfo()->GetPetNumber() != petnumber` all take the negative branch.
+    let found = match (world.sim.map.get(pet), world.sim.controlled.get(pet)) {
+        (Some(Entity::Creature(creature)), Some(state))
+            if state.aspect.pet_number() == pet_number =>
+        {
+            Some((creature.name.clone(), state.name_timestamp))
+        }
+        _ => None,
+    };
+    let Some((name, pet_name_timestamp)) = found else {
         let (opcode, mut body) = wire::server::pet::pet_name_query_response(pet_number, "", 0);
         // upstream: PetHandler.cpp:444 — a trailing `uint8(0)` the found reply does not carry.
         body.push(0);
         world.send_raw(player, opcode, body);
         return;
     };
-    let name = creature.name.clone();
-    let pet_name_timestamp = world
-        .sim
-        .controlled
-        .get(pet)
-        .map_or(0, |state| state.name_timestamp);
     let (opcode, body) =
         wire::server::pet::pet_name_query_response(pet_number, &name, pet_name_timestamp);
     world.send_raw(player, opcode, body);
@@ -1754,6 +1760,28 @@ mod tests {
                 _ => None,
             });
         assert_eq!(answered, Some(("Kiguron".to_owned(), stamped.unwrap_or(0))));
+
+        // A number the live pet does not carry, and then a creature whose controlled state is gone
+        // (the dead imp left behind when its replacement is summoned), both get upstream's
+        // ten-byte negative reply, never the name under a `0` stamp.
+        let negative = |fixture: &mut TestMap| {
+            fixture
+                .drain_packets(owner)
+                .into_iter()
+                .find_map(|packet| match packet {
+                    crate::world::Outgoing::Packet { opcode, body }
+                        if opcode == wire::opcodes::SMSG_PET_NAME_QUERY_RESPONSE =>
+                    {
+                        Some(body)
+                    }
+                    _ => None,
+                })
+        };
+        pet_name_query(fixture.map(), owner, PET_NUMBER + 1, pet);
+        assert_eq!(negative(&mut fixture).map(|body| body.len()), Some(10));
+        let _ = fixture.map().sim.controlled.remove(pet);
+        pet_name_query(fixture.map(), owner, PET_NUMBER, pet);
+        assert_eq!(negative(&mut fixture).map(|body| body.len()), Some(10));
     }
 
     /// A guid that resolves to nothing still answers — an empty name and a zero timestamp,

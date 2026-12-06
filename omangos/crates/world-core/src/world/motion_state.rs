@@ -197,6 +197,13 @@ pub(crate) fn update_motion(world: &mut MapState, now: Instant, near_only: bool)
             && (world.sim.melee.state.contains_key(&guid)
                 || world.sim.motion_state.follow_disabled.contains(&guid))
         {
+            // Halt at the live cursor and tell the client before dropping the leg. Dropping it
+            // silently left every observer gliding the bot to the end of the old follow spline
+            // while the server held it where combat caught it, so a player who walked up to the
+            // bot they saw got "out of range" on every swing (Dec 6 2026: a bot 37 yards from
+            // where the client drew it). upstream: `TargetedMovementGeneratorMedium::Interrupt`
+            // → `Unit::InterruptMoving` → `StopMoving` (the stop spline is broadcast).
+            world.sync_and_halt_mover(guid, now);
             if let Some(mm) = world.sim.motion_state.masters.get_mut(&guid) {
                 mm.clear_spline();
             }
@@ -256,6 +263,20 @@ pub(crate) fn update_motion(world: &mut MapState, now: Instant, near_only: bool)
             world.sync_and_halt_mover(guid, now);
             if let Some(mm) = world.sim.motion_state.masters.get_mut(&guid) {
                 mm.clear_spline();
+            }
+            continue;
+        }
+        // A bot walking a point leg holds it while it casts a cast-time or channelled spell, and
+        // the leg resumes once the cast is over. A bot has no client to cancel the cast when it
+        // moves, so without this its brain's positioning move (range, kiting, regrouping) carried
+        // it across the ground with the cast bar still running and the spell landed anyway.
+        // upstream: classic/src/modules/PlayerBots/playerbot/PlayerbotAI.cpp
+        // `PlayerbotAI::CastSpell` (`bot->StopMoving()` before a cast-time spell) and
+        // `MovementAction::MoveTo`, which a casting bot never reaches.
+        if top == GeneratorKind::Point && guid.is_player() && world.casting_holds_movement(guid) {
+            world.sync_and_halt_mover(guid, now);
+            if let Some(mm) = world.sim.motion_state.masters.get_mut(&guid) {
+                mm.interrupt();
             }
             continue;
         }
