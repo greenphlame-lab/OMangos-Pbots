@@ -3215,6 +3215,32 @@ pub(crate) fn clear_unit_auras(world: &mut MapState, unit: ObjectGuid) -> Vec<au
     state.book.clear(unit)
 }
 
+/// Clears a dying player's non-death-persistent auras while keeping `SPELL_ATTR_EX3_DEATH_PERSISTENT`
+/// holders (Warrior stances, Paladin auras, flasks, Resurrection Sickness).
+/// upstream: `Unit::RemoveAllAurasOnDeath` (`!holder->IsDeathPersistent()`).
+pub(crate) fn clear_unit_auras_on_death(
+    world: &mut MapState,
+    unit: ObjectGuid,
+) -> Vec<auras::ActiveAura> {
+    let spell_store = &world.sim.spell_store;
+    let state = &mut world.sim.aura;
+    state.health_keepers.remove(&unit);
+    state
+        .party_area_copies
+        .retain(|&(holder, ..), _| holder != unit);
+    state
+        .pet_area_copies
+        .retain(|&(holder, ..), _| holder != unit);
+    state
+        .party_area_sources
+        .retain(|&(caster, _)| caster != unit);
+    state.book.clear_except(unit, |aura| {
+        spell_store
+            .get(aura.spell)
+            .is_some_and(spells::is_death_persistent)
+    })
+}
+
 /// Applies `template` from `caster` to `target` as an area-aura copy of the caster's own `source`
 /// aura: the copy takes the remaining time of that aura (`GetAuraDuration()`), not its own spell's
 /// duration.

@@ -1195,6 +1195,16 @@ pub fn cancels_auto_repeat(spell: &SpellTemplate) -> bool {
     spell.attributes_ex3 & SPELL_ATTR_EX3_CASTING_CANCELS_AUTOREPEAT != 0
 }
 
+/// `SPELL_ATTR_EX3_DEATH_PERSISTENT`: aura survives the holder's death (Warrior stances, Paladin
+/// auras, flasks, Resurrection Sickness). upstream: `SpellAttributesEx3::SPELL_ATTR_EX3_DEATH_PERSISTENT`.
+pub const SPELL_ATTR_EX3_DEATH_PERSISTENT: u32 = 0x0010_0000;
+
+/// Whether `spell`'s aura survives the holder's death (`SPELL_ATTR_EX3_DEATH_PERSISTENT`).
+#[must_use]
+pub fn is_death_persistent(spell: &SpellTemplate) -> bool {
+    spell.attributes_ex3 & SPELL_ATTR_EX3_DEATH_PERSISTENT != 0
+}
+
 /// Whether the cast's `SMSG_SPELL_START` / `SMSG_SPELL_GO` should carry `CAST_FLAG_HIDDEN_COMBATLOG`
 /// (0x01), which tells the client not to write a combat-log line for it. Every triggered cast hides
 /// itself — that is what makes procs quiet — **except** an auto-repeat ranged one, which is

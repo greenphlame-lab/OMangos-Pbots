@@ -1929,6 +1929,33 @@ impl AuraBook {
         self.auras.remove(&guid).unwrap_or_default()
     }
 
+    /// Removes every aura on `guid` for which `keep` returns `false`, returning the removed auras
+    /// while leaving matching auras (e.g. `SPELL_ATTR_EX3_DEATH_PERSISTENT` stances, flasks) intact.
+    pub fn clear_except(
+        &mut self,
+        guid: ObjectGuid,
+        keep: impl Fn(&ActiveAura) -> bool,
+    ) -> Vec<ActiveAura> {
+        let Some(entries) = self.auras.get_mut(&guid) else {
+            return Vec::new();
+        };
+        let mut removed = Vec::new();
+        let mut kept = Vec::new();
+        for aura in entries.drain(..) {
+            if keep(&aura) {
+                kept.push(aura);
+            } else {
+                removed.push(aura);
+            }
+        }
+        if kept.is_empty() {
+            self.auras.remove(&guid);
+        } else {
+            *entries = kept;
+        }
+        removed
+    }
+
     /// Consumes up to `damage` from the unit's absorb pools (`SPELL_AURA_SCHOOL_ABSORB`
     /// amounts), oldest first, returning the absorbed total and the spells whose pool ran dry
     /// (the caller removes those auras with full cleanup).

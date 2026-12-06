@@ -76124,7 +76124,7 @@ impl MapState {
         // stunnable at full duration. upstream: classic/src/game/Entities/Unit.cpp
         // `Unit::SetDeathState`'s `ClearDiminishings()` on `JUST_DIED` (:8554)
         self.sim.aura.diminishing.clear_unit(player);
-        for aura in aura_state::clear_unit_auras(self, player) {
+        for aura in aura_state::clear_unit_auras_on_death(self, player) {
             let pairs = auras::clear_fields(self.sim.aura.book.of(player), aura.slot);
             self.broadcast_raw_near(player, &pairs);
             aura_state::forget_saved_aura(self, player, aura.spell, aura.caster);
