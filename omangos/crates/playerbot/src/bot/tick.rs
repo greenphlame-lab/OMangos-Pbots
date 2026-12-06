@@ -2035,6 +2035,8 @@ fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
         && bot.blackboard.get_u32(Key::StruggleLevelDrop).is_none()
         && !bot.interface.factory_has_real_player_master()
         && !bot.interface.self_is_owned_character()
+        && !bot.interface.is_in_battleground()
+        && bot.interface.bot_is_overworld()
     {
         let pos = bot.interface.unit_position(bot.handle);
         bot.blackboard
@@ -2607,6 +2609,7 @@ mod broke_gear_tests {
         broke.interface.with_state(|s| {
             s.lowest_item_durability_pct = Some(0);
             s.money = 0;
+            s.world_snap.is_overworld = true;
         });
         recovery_tick(&mut broke);
         assert!(broke.blackboard.get_vec3(Key::StruggleStartPos).is_some());
@@ -2619,5 +2622,15 @@ mod broke_gear_tests {
         });
         recovery_tick(&mut solvent);
         assert!(solvent.blackboard.get_vec3(Key::StruggleStartPos).is_none());
+
+        // In a battleground the hearth would leave the match: no mark (Arathi Basin, Dec 6).
+        let mut in_bg = bot(PlayerClass::Warrior, PlayerSpec::WarriorArms);
+        in_bg.interface.with_state(|s| {
+            s.lowest_item_durability_pct = Some(0);
+            s.money = 0;
+            s.in_battleground = true;
+        });
+        recovery_tick(&mut in_bg);
+        assert!(in_bg.blackboard.get_vec3(Key::StruggleStartPos).is_none());
     }
 }

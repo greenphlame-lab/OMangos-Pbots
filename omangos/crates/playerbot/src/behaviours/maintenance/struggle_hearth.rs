@@ -57,6 +57,12 @@ pub(crate) fn still_at_struggle_spot(
 /// Whether the bot should hearth out: still at the spot its struggle began, or standing in the
 /// zone it avoids after dying to players there.
 pub(crate) fn wants_out<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
+    // Never out of a battleground or an instance: a hearth there leaves the match (Arathi Basin,
+    // Dec 6: bots marked broke with broken gear stood at their graveyard casting the stone after
+    // every revive instead of heading back to the flags).
+    if ctx.interface.is_in_battleground() || !ctx.interface.bot_is_overworld() {
+        return false;
+    }
     if ctx
         .blackboard
         .get_u32(Key::AvoidZone)

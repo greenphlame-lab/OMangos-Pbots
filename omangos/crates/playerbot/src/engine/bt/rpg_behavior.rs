@@ -109,9 +109,12 @@ pub(crate) fn is_self_bot<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool 
 /// Whether the bot keeps its idle emotes (social text emotes, the chat animation, the town
 /// loiter's `/bored`) to itself: a player's own self-botted character, and any bot in a party with a
 /// real player. A human playing with bots does not want them waving and dancing at them all day
-/// (S, 2026-12-05). Emotes a player orders by command are not idle emotes and still play.
+/// (S, 2026-12-05). Nor in a battleground (S, 2026-12-06: "bots should also not emote in bgs").
+/// Emotes a player orders by command are not idle emotes and still play.
 pub(crate) fn emotes_squelched<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
-    is_self_bot(ctx) || ctx.interface.factory_group_has_real_player()
+    is_self_bot(ctx)
+        || ctx.interface.factory_group_has_real_player()
+        || ctx.interface.is_in_battleground()
 }
 
 pub(crate) fn is_traced_bot<W: World + 'static>(ctx: &TickContext<'_, W>) -> bool {
