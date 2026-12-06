@@ -10,6 +10,7 @@ use crate::{
     },
     engine::aura_helpers::FROST_NOVA_RANKS,
     engine::bt::{
+        BehaviorLeaf,
         Bt::{
             self, CastAoEOnTarget, CastOnSelf, CastOnTarget, Cmp, HasFocusTarget, InCombat,
             TargetIsCasting,
@@ -17,9 +18,29 @@ use crate::{
         Op::{AtLeast, Below},
         Resource::{AoeClusterCount, SelfHealthPct, SelfManaPct, TargetDistance, TargetHealthPct},
     },
+    engine::bt_nodes::BtResult,
+    engine::context::TickContext,
     engine::macro_fsm::ActiveFsm,
 };
 use playerbot_world::World;
+
+/// True only when Blink is actually castable right now (learned, off cooldown, enough mana, not
+/// stunned/silenced/on GCD). Checking `KnowsSpell(BLINK)` alone let `FaceAwayFromTarget` spin the
+/// mage 180° away every tick while Blink was on its 15 s cooldown, twitching in place instead of
+/// casting Frostbolt.
+fn blink_ready<W: World + 'static>() -> Bt<W> {
+    Bt::Custom(BehaviorLeaf {
+        label: "BlinkReady",
+        handler: |ctx: &mut TickContext<'_, W>| {
+            if ctx.interface.can_cast(BLINK, ctx.bot_handle) {
+                BtResult::Success
+            } else {
+                BtResult::Failure
+            }
+        },
+        display_text: None,
+    })
+}
 
 #[must_use]
 pub fn build_tree<W: World + 'static>(fsm: ActiveFsm) -> Bt<W> {
@@ -85,7 +106,7 @@ pub(super) fn combat_tree<W: World + 'static>() -> Bt<W> {
                             Bt::target_has_any_rank(FROST_NOVA_RANKS),
                             Sel!(
                                 Seq!(
-                                    Bt::KnowsSpell(BLINK),
+                                    blink_ready(),
                                     Bt::FaceAwayFromTarget,
                                     CastOnSelf(BLINK),
                                 ),
@@ -93,10 +114,10 @@ pub(super) fn combat_tree<W: World + 'static>() -> Bt<W> {
                             ),
                         ),
                         // 3. Mob in melee but Frost Nova on CD / not learned —
-                        //    if we know Blink, blink out anyway; else this arm
+                        //    if Blink is ready, blink out anyway; else this arm
                         //    fails and we nuke at point-blank.
                         Seq!(
-                            Bt::KnowsSpell(BLINK),
+                            blink_ready(),
                             Bt::FaceAwayFromTarget,
                             CastOnSelf(BLINK),
                         ),

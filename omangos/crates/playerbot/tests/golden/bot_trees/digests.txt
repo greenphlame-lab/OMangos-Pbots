@@ -13,9 +13,9 @@ Druid DruidRestoration ee28dc919046320f
 Hunter HunterBeastMastery 5435496b9aa6da4f
 Hunter HunterMarksmanship c06708bdb4c24ca3
 Hunter HunterSurvival 183e180ba6f0101d
-Mage MageArcane 3755b2590bdfcc67
+Mage MageArcane 1b9252cdfff53ef7
 Mage MageFire 29ac0364c523c3cf
-Mage MageFrost 3755b2590bdfcc67
+Mage MageFrost 1b9252cdfff53ef7
 Rogue RogueAssassination dd09f6f9ccc43d7a
 Rogue RogueCombat c69389e60c1fbbee
 Rogue RogueSubtlety dcb56a478cb63a5a
