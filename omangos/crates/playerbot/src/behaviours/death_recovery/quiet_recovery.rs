@@ -6,7 +6,7 @@
 //! 2. **Run back and reclaim the corpse** — upstream's preference, since reclaiming costs no
 //!    Resurrection Sickness — when the corpse lies out of every human's sight (a ghost is invisible
 //!    to the living; only the revive itself is seen) and the spirit healer is not the better call
-//!    ([`should_spirit_healer`]: nothing to lose, dying in a loop, no corpse, a corpse too far off,
+//!    ([`should_spirit_healer`]: dying in a loop, no corpse, a corpse too far off,
 //!    a run gone on too long, mobs camping the body).
 //! 3. Otherwise, if no human is within the render keep-out (`HUMAN_RENDER_KEEPOUT`, 175 yards) of
 //!    the graveyard, **revive at the spirit healer** there.
@@ -506,7 +506,8 @@ mod tests {
     fn reviving_withdraws_an_earlier_logout_request() {
         crate::login::retire::request(GUID + 4);
         let mut owned = owned(MockWorld::builder(), GUID + 4);
-        owned.snap.durability_pct = 0; // gear broken: nothing to lose, the healer it is
+        // Dying in a loop: the healer it is.
+        owned.blackboard.set(Key::DeathCount, Value::U32(9));
         let _ = tick(&mut owned);
         assert_eq!(tick(&mut owned), BtResult::Success);
         assert!(!crate::login::retire::is_requested(GUID + 4));

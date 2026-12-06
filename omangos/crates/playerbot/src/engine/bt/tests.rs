@@ -885,14 +885,20 @@ fn an_out_of_mana_caster_wands_and_only_a_wandless_one_melees() {
 }
 
 #[test]
-fn should_spirit_healer_when_gear_is_broken() {
-    // Default fixture: durability 0% (< 10) and no real-player master → the dead bot should
-    // spirit-heal rather than corpse-run back into the same death.
+fn broken_gear_still_runs_back_for_the_body() {
+    // Silvermoon: gear at 0% is no reason for the healer — its durability loss and sickness kept
+    // broke bots dying on the walk to town. With a corpse to run to, a fresh death corpse-runs.
+    use crate::engine::blackboard::{Key, Value};
+    let mut mock = BtTestWorld::new();
+    mock.corpse_present = true;
     let mut owned = TestCtxOwned::new();
-    assert_eq!(
-        Bt::ShouldSpiritHealer.tick(&mut owned.ctx()),
-        BtResult::Success
-    );
+    owned.snap.durability_pct = 0;
+    owned.time_ms = 60_000;
+    owned
+        .blackboard
+        .set(Key::DeathTimestampMs, Value::U64(60_000));
+    let mut ctx = ctx_with_iface(&mut owned, &mut mock);
+    assert_eq!(Bt::ShouldSpiritHealer.tick(&mut ctx), BtResult::Failure);
 }
 
 /// A player's own character the bot AI plays for them never takes the spirit healer on its own,

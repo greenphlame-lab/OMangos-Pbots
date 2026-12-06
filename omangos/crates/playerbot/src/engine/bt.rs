@@ -886,8 +886,9 @@ pub enum Bt<W: World + 'static> {
     /// Use spirit healer as last resort.
     UseSpiritHealer,
     /// Condition: the dead bot should revive at the spirit healer instead of running back to its
-    /// corpse — there's nothing to lose (resurrection sickness or gear nearly broken) or it's dying
-    /// in a loop (death count over the threshold). A bot under a real player's command waits for the
+    /// corpse — it's dying in a loop (death count over the threshold), has no corpse or one too far
+    /// off, has been dead too long, or mobs camp the body. Broken gear is no reason: the healer's
+    /// durability loss and sickness kept broke bots dying (Silvermoon). A bot under a real player's command waits for the
     /// master instead. upstream: `ShouldSpiritHealerValue` (the durability/ress-sickness/death-count
     /// gates).
     ShouldSpiritHealer,

@@ -5,17 +5,14 @@ use crate::engine::context::TickContext;
 use playerbot_world::World;
 
 /// Whether a dead bot should revive at the spirit healer rather than run back to its corpse — the
-/// playerbots' corpse-first preference: the healer only when there is nothing to lose (gear nearly
-/// broken), when the bot is dying in a loop, when there is no corpse,
-/// when it has been dead too long (or its corpse run is stuck), or when mobs camp the corpse.
+/// playerbots' corpse-first preference: the healer only when the bot is dying in a loop, when there
+/// is no corpse, when it has been dead too long (or its corpse run is stuck), or when mobs camp the corpse.
 /// Otherwise it sticks to the corpse — reclaiming it costs no Resurrection Sickness.
 ///
 /// upstream: classic/src/modules/PlayerBots/playerbot/strategy/values/DeadValues.cpp
 /// `ShouldSpiritHealerValue::Calculate`
 pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> bool {
     use crate::engine::blackboard::Key;
-    /// Gear nearly broken (durability %). upstream: `durability < 10`.
-    const MIN_DURABILITY: u8 = 10;
     /// upstream: `DEATH_COUNT_BEFORE_REVIVING_AT_SPIRIT_HEALER`.
     const MAX_DEATHS: u32 = 8;
     /// Dead this long *and* having died before → stop corpse-running. upstream:
@@ -71,11 +68,12 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     if ctx.interface.factory_has_real_player_master() {
         return false;
     }
-    // Gear already broken: the healer's durability cost takes nothing more. Silvermoon: not
-    // Resurrection Sickness (upstream's other "nothing to lose") — the healer renews the sickness
-    // and takes another quarter off the gear, so a sick bot that died again went straight back to
-    // the healer, sick again, until its gear broke. Reclaiming the body costs neither.
-    let nothing_to_lose = ctx.interface.bot_durability_pct() < MIN_DURABILITY;
+    // Silvermoon: no upstream `durability < 10` "nothing to lose" gate. The healer takes a quarter
+    // off every item *and* gives Resurrection Sickness, which sends the bot walking to town at a
+    // quarter of its strength; for a broke bot with broken gear that walk was the next death. On
+    // Dec 6 (build 2308162) 437 of 439 deaths in 20 minutes ended at the healer, three in four of
+    // them through this gate, and 538 of 1,852 bots wore broken gear a day after a free repair
+    // (S: "we did a free repair and it didn't help"). Reclaiming the body costs nothing.
     let dying_in_a_loop = death_count > MAX_DEATHS;
     // No body to run back to → revive at the healer. upstream: `!bot->GetCorpse()`. The
     // dead subtree releases (creating the corpse) before this evaluates, so this is the
@@ -88,7 +86,7 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
         let me = ctx.self_pos();
         (c.x - me.x).hypot(c.y - me.y) > CORPSE_RUN_MAX_YARDS
     });
-    if nothing_to_lose || dying_in_a_loop || corpse.is_none() || too_far {
+    if dying_in_a_loop || corpse.is_none() || too_far {
         return true;
     }
 
