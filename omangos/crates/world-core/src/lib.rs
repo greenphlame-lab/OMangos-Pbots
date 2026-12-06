@@ -178,6 +178,7 @@ pub mod scripts;
 pub mod session;
 pub mod session_channel;
 pub mod shutdown;
+pub mod silvermoon_policy;
 pub mod spawn_groups;
 pub mod spell_list;
 pub mod spells;

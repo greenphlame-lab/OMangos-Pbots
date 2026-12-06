@@ -54,6 +54,11 @@ pub(crate) struct BotMirror {
     /// Last `"SMBRAIN"` addon status line pushed to each human session and when it was sent, so
     /// the `SilvermoonBrain` status panel updates immediately on change and heartbeats every 15 s.
     pub(crate) brain_push: HashMap<ObjectGuid, (String, tokio::time::Instant)>,
+    /// Each human's Silvermoon policy (bag-window item rules and the Policies window), read from
+    /// `vanilla.silvermoon_policy` the first time this map needs it and dropped when they leave.
+    pub(crate) policies: HashMap<ObjectGuid, crate::silvermoon_policy::SilvermoonPolicy>,
+    /// When each human's item rules were last applied (every 10 s).
+    pub(crate) policy_rules_at: HashMap<ObjectGuid, tokio::time::Instant>,
     /// Live positions (and copies) of every player a bot may follow that is online ANYWHERE — each
     /// real (human) player and each bot that leads a group — keyed by low guid, refreshed once per
     /// ~second by the bot host (`refresh_cross_map_masters`). This is the only cross-map window a

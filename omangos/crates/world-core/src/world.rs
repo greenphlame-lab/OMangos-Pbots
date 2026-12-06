@@ -229,6 +229,7 @@ mod script_near_caster;
 mod script_range_tests;
 mod script_state;
 mod select_attacking;
+mod silvermoon_policy_ops;
 mod skip_log;
 mod social_state;
 mod spawn_pool_state;
@@ -95846,6 +95847,7 @@ impl MapState {
                 self.push_silvermoon_brain_for(host, player, false);
             }
         }
+        self.apply_silvermoon_item_rules();
     }
 
     /// Hand a real player's chat command to a bot this map owns: the host parses it, checks the

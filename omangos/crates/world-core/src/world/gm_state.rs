@@ -1181,63 +1181,54 @@ pub(crate) fn gm_bot_self(world: &mut MapState, player_guid: ObjectGuid, persist
     }
 }
 
-/// Handles `.bot pol <subcommand>` from `SilvermoonBrain` (Rotation pane + Policy sync).
+/// Handles `.bot pol <subcommand>` from `SilvermoonBrain` (the Policies window, the Rotation pane
+/// and the bag window's item rules).
 ///
-/// Supported subcommands:
 /// - `rotdefault`: replies with `"SMROT"` listing the character's actual class rotation (filtered
 ///   to spells the character currently knows), chunked as `R;...` / `+;...`.
-/// - `rot clear`: clears the custom rotation priority list and replies with `"SMPOL"` `rb=`.
-/// - `rot <Name:bits,...>` / `rot+ <Name:bits,...>`: sets or appends custom rotation rules on the
-///   map's bot host and replies with `"SMPOL"` `rb=...`.
-/// - `show`: pushes `"SMPOL"` (with any saved custom rotation) and `"SMBRAIN"`.
+/// - every policy command (`item <id> sell|ah|destroy|keep|bank|clear [once|always]`,
+///   `vendorslots`, `bags buy|bigger`, `tradegoods`, `disenchant`, `askequip`, `zone`, `spell`,
+///   `travel`, `eat`, `drink`, `flee`, `potion`, `ah`, `upgrade`, `weapon`, `rot ...`, `rot+ ...`,
+///   `rot clear`, `reset`): updates and saves the character's policy.
+/// - `show` / `log` (and every command above): pushes the whole policy back as `"SMPOL"` pieces, and
+///   puts the saved rotation on this map's bot host.
+///
+/// upstream (Silvermoon fork): `SilvermoonPolicyAction::Execute` -> `SilvermoonPolicyCommand`,
+/// `SilvermoonSendPolicyPanel`.
 fn gm_bot_policy(world: &mut MapState, player_guid: ObjectGuid, raw: &str) {
     let sub = raw.trim();
     if sub.eq_ignore_ascii_case("rotdefault") {
         send_class_rotation_defaults(world, player_guid);
-        send_policy_rotation_state(world, player_guid);
+        world.send_silvermoon_policy_panel(player_guid);
         return;
     }
-    if sub.eq_ignore_ascii_case("rot clear") {
-        if let Some(host) = world.bot_host.as_mut() {
-            host.set_custom_rotation(player_guid.raw(), Vec::new(), false);
-        }
-        send_policy_rotation_state(world, player_guid);
-        return;
-    }
-    if let Some(rest) = sub
-        .strip_prefix("rot+ ")
-        .or_else(|| sub.strip_prefix("rot "))
-    {
-        let append = sub.starts_with("rot+ ");
+    let rotation = world
+        .silvermoon_policy_command(player_guid, sub)
+        .unwrap_or_else(|| world.silvermoon_policy(player_guid).rotation.clone());
+    let has_host_copy = world
+        .bot_host
+        .as_ref()
+        .is_some_and(|host| !host.custom_rotation(player_guid.raw()).is_empty());
+    // The host keeps its copy per map and only in memory: refresh it from the saved policy whenever
+    // the rotation changed, or the host has none yet (a new map, a restart).
+    if world.bot_host.is_some() && (!rotation.is_empty() || has_host_copy) {
         let known_by_lower = known_player_spells_by_lower_name(world, player_guid);
-        let mut entries = Vec::new();
-        for part in rest.split(',') {
-            let Some((name_raw, bits_raw)) = part.rsplit_once(':') else {
-                continue;
-            };
-            let name = name_raw.trim();
-            if name.is_empty() {
-                continue;
-            }
-            let cond = bits_raw.trim().parse::<u32>().unwrap_or(0);
-            let spell_id = known_by_lower
-                .get(&name.to_ascii_lowercase())
-                .copied()
-                .unwrap_or(0);
-            entries.push(crate::bot_host::CustomRotationEntry {
-                spell_id,
-                name: name.to_owned(),
-                cond,
-            });
-        }
+        let entries = rotation
+            .iter()
+            .map(|(name, cond)| crate::bot_host::CustomRotationEntry {
+                spell_id: known_by_lower
+                    .get(&name.to_ascii_lowercase())
+                    .copied()
+                    .unwrap_or(0),
+                name: name.clone(),
+                cond: u32::from(*cond),
+            })
+            .collect();
         if let Some(host) = world.bot_host.as_mut() {
-            host.set_custom_rotation(player_guid.raw(), entries, append);
+            host.set_custom_rotation(player_guid.raw(), entries, false);
         }
-        send_policy_rotation_state(world, player_guid);
-        return;
     }
     if sub.eq_ignore_ascii_case("show") {
-        send_policy_rotation_state(world, player_guid);
         #[cfg(feature = "playerbots")]
         if let Some(host) = world.bot_host.take() {
             world.push_silvermoon_brain_for(host.as_ref(), player_guid, true);
@@ -1281,21 +1272,6 @@ fn known_player_spells_by_lower_name(
         }
     }
     by_name
-}
-
-/// Pushes `"SMPOL"` with the player's current custom rotation (`rb=Name:bits,...`).
-fn send_policy_rotation_state(world: &MapState, player_guid: ObjectGuid) {
-    let entries = world
-        .bot_host
-        .as_ref()
-        .map(|h| h.custom_rotation(player_guid.raw()))
-        .unwrap_or_default();
-    let rb = entries
-        .iter()
-        .map(|rule| format!("{}:{}", rule.name, rule.cond))
-        .collect::<Vec<_>>()
-        .join(",");
-    world.send_player_addon(player_guid, "SMPOL", &format!("rb={rb}"));
 }
 
 /// Default combat rotation priority entry `(spell_name, silvermoon_cond_bits, trigger_label)`,
