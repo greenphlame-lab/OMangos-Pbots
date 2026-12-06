@@ -457,6 +457,23 @@ pub fn tick<W: World + 'static>(bot: &mut BotState<W>, elapsed_ms: u32, minimal:
         bot.interface.auto_equip_upgrades();
     }
 
+    // Keep Hunter/Warlock pet spell ranks in sync on login, pet level-up, or pet swap
+    // (e.g. Warlock summoning a different demon or a Hunter pet dinging independently).
+    if matches!(
+        bot.class,
+        crate::bot::state::PlayerClass::Hunter | crate::bot::state::PlayerClass::Warlock
+    ) && bot.interface.factory_bot_has_pet()
+    {
+        let sig = (
+            bot.interface.factory_pet_entry(),
+            bot.interface.factory_pet_level(),
+        );
+        if sig.1 > 0 && bot.last_pet_spell_sync != Some(sig) {
+            bot.last_pet_spell_sync = Some(sig);
+            crate::factory::pet::init_pet_spells_in(&mut bot.interface);
+        }
+    }
+
     // 4.1 Sync local encounter FSM → shared GroupState.
     // Every bot writes its local view; since all bots in the same zone see
     // the same events, they converge on the same state. The write is cheap
@@ -1241,6 +1258,15 @@ fn apply_bot_event_side_effects<W: World + 'static>(
             // A player's own always-online character leaves its new points for its owner.
             if !bot.interface.self_is_owned_character() {
                 crate::factory::talents::init_talents_tree_in(&mut bot.interface, true);
+            }
+            // Refresh Hunter/Warlock pet spell ranks on level-up (and clear the cached
+            // `(entry, level)` signature so a pet that dings a tick later also syncs).
+            if matches!(
+                bot.class,
+                crate::bot::state::PlayerClass::Hunter | crate::bot::state::PlayerClass::Warlock
+            ) {
+                bot.last_pet_spell_sync = None;
+                crate::factory::pet::init_pet_spells_in(&mut bot.interface);
             }
         }
         // Event-driven ammo: a bot that shot itself dry restocks as it leaves combat, so its next

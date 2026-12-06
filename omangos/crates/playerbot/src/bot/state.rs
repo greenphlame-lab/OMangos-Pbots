@@ -340,6 +340,10 @@ pub struct BotState<W: World + 'static> {
     /// Whether the one-shot startup bag-upgrade equip sweep has run yet, so bots that already hold
     /// unequipped upgrades in their bags equip them on first out-of-combat tick.
     pub startup_equip_checked: bool,
+    /// `(pet_entry, pet_level)` last synced by [`crate::factory::pet::init_pet_spells_in`] for
+    /// Hunter and Warlock bots. Triggers once on login, whenever the pet levels up, or whenever a
+    /// different demon / newly tamed beast is active so pet spell ranks stay level-appropriate.
+    pub last_pet_spell_sync: Option<(u32, u32)>,
 
     // ── Behavior-tree trace capture (`bot-debug` builds only) ───────────
     /// When true, the tick captures the BT active-path + `ctx.monitor()` diagnostic lines for the
@@ -453,6 +457,7 @@ impl<W: World + 'static> BotState<W> {
             last_notice_seq: 0,
             tank_set_refresh_due: false,
             startup_equip_checked: false,
+            last_pet_spell_sync: None,
             #[cfg(feature = "bot-debug")]
             trace_enabled: false,
             #[cfg(feature = "bot-debug")]

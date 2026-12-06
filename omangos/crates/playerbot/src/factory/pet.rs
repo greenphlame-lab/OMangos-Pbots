@@ -28,6 +28,7 @@
 
 use super::FactoryTransaction;
 use crate::bot::state::PlayerClass;
+use playerbot_world::World;
 
 /* ── Hunter pet types ─────────────────────────────────────────────────── */
 
@@ -579,22 +580,29 @@ pub fn init_pet(tx: &mut FactoryTransaction<'_>) {
 /// Port of `PlayerbotFactory::InitPetSpells` — per-class / per-expansion
 /// pet spell learning.
 pub fn init_pet_spells(tx: &mut FactoryTransaction<'_>) {
-    if !tx.factory_bot_has_pet() {
+    init_pet_spells_in(tx.world_mut());
+}
+
+/// Core of [`init_pet_spells`] operating directly on the `World` seam, so both
+/// the one-shot factory (via [`FactoryTransaction`]) and live bot ticks / level-ups
+/// share one pet-spell learning path.
+pub fn init_pet_spells_in(world: &mut dyn World) {
+    if !world.factory_bot_has_pet() {
         return;
     }
 
-    let class = PlayerClass::from_class_id(tx.unit_class(tx.bot_self()));
+    let class = PlayerClass::from_class_id(world.unit_class(world.bot_self()));
 
     #[cfg(feature = "vanilla")]
     if class == Some(PlayerClass::Hunter) {
-        init_hunter_pet_spells(tx);
+        init_hunter_pet_spells(world);
     }
 
     // Warlock spells — both vanilla and TBC. WotLK learns them
     // automatically so the C++ side guards on `#ifndef MANGOSBOT_TWO`.
     #[cfg(any(feature = "vanilla", feature = "tbc"))]
     if class == Some(PlayerClass::Warlock) {
-        init_warlock_pet_spells(tx);
+        init_warlock_pet_spells(world);
     }
 
     // Silence the unused-variable warning on expansions where both
@@ -603,29 +611,29 @@ pub fn init_pet_spells(tx: &mut FactoryTransaction<'_>) {
 }
 
 #[cfg(feature = "vanilla")]
-fn init_hunter_pet_spells(tx: &mut FactoryTransaction<'_>) {
-    let pet_level = tx.factory_pet_level();
+fn init_hunter_pet_spells(world: &mut dyn World) {
+    let pet_level = world.factory_pet_level();
     if pet_level == 0 {
         return;
     }
 
-    let family = tx.factory_pet_family();
+    let family = world.factory_pet_family();
     if let Some(pet_type) = hunter_pet_type_from_family(family) {
         let table = hunter_pet_spell_table(pet_type);
         for (level_required, spell_id) in table {
             if pet_level < level_required {
                 continue;
             }
-            if !tx.factory_pet_has_spell(spell_id) {
-                tx.factory_pet_learn_spell(spell_id);
+            if !world.factory_pet_has_spell(spell_id) {
+                world.factory_pet_learn_spell(spell_id);
             }
             // Non-passive filter happens on the C++ side —
             // `IsPassiveSpell(spellID)` gates toggle autocast there.
             // Cower (and its ranks) is learned but autocast off.
             if COWER_SPELL_IDS.contains(&spell_id) {
-                tx.factory_pet_toggle_autocast(spell_id, false);
+                world.factory_pet_toggle_autocast(spell_id, false);
             } else {
-                tx.factory_pet_toggle_autocast(spell_id, true);
+                world.factory_pet_toggle_autocast(spell_id, true);
             }
         }
     }
@@ -633,42 +641,42 @@ fn init_hunter_pet_spells(tx: &mut FactoryTransaction<'_>) {
     // Growl / Natural Armor / Great Stamina — highest-rank-wins, learn
     // only if the pet does not already know it.
     let growl = highest_rank(GROWL_RANKS, pet_level);
-    if growl != 0 && !tx.factory_pet_has_spell(growl) {
-        tx.factory_pet_learn_spell(growl);
+    if growl != 0 && !world.factory_pet_has_spell(growl) {
+        world.factory_pet_learn_spell(growl);
     }
 
     let natural_armor = highest_rank(NATURAL_ARMOR_RANKS, pet_level);
-    if natural_armor != 0 && !tx.factory_pet_has_spell(natural_armor) {
-        tx.factory_pet_learn_spell(natural_armor);
+    if natural_armor != 0 && !world.factory_pet_has_spell(natural_armor) {
+        world.factory_pet_learn_spell(natural_armor);
     }
 
     let great_stamina = highest_rank(GREAT_STAMINA_RANKS, pet_level);
-    if great_stamina != 0 && !tx.factory_pet_has_spell(great_stamina) {
-        tx.factory_pet_learn_spell(great_stamina);
+    if great_stamina != 0 && !world.factory_pet_has_spell(great_stamina) {
+        world.factory_pet_learn_spell(great_stamina);
     }
 
     // Resistance spells (Arcane/Fire/Frost/Nature/Shadow) at level ≥ 20.
     if pet_level >= 20 {
         for &spell_id in PET_RESISTANCE_SPELLS {
-            if !tx.factory_pet_has_spell(spell_id) {
-                tx.factory_pet_learn_spell(spell_id);
+            if !world.factory_pet_has_spell(spell_id) {
+                world.factory_pet_learn_spell(spell_id);
             }
         }
     }
 }
 
 #[cfg(any(feature = "vanilla", feature = "tbc"))]
-fn init_warlock_pet_spells(tx: &mut FactoryTransaction<'_>) {
-    let pet_level = tx.factory_pet_level();
+fn init_warlock_pet_spells(world: &mut dyn World) {
+    let pet_level = world.factory_pet_level();
     if pet_level == 0 {
         return;
     }
 
-    let entry = tx.factory_pet_entry();
+    let entry = world.factory_pet_entry();
     let table = warlock_pet_spell_table(entry);
     for &(level_required, spell_id) in table {
-        if pet_level >= level_required {
-            tx.factory_pet_learn_spell(spell_id);
+        if pet_level >= level_required && !world.factory_pet_has_spell(spell_id) {
+            world.factory_pet_learn_spell(spell_id);
         }
     }
 }
