@@ -1490,6 +1490,10 @@ pub trait MapAccess: crate::world::LiveMapAccess {
     /// `FindPotion`.
     fn bot_find_potion_in_bags(&self, guid: u64, category: u8) -> u32;
 
+    /// The buff consumables the bot carries and could use now, as `(kind, entry)` sorted by kind:
+    /// `0` elixir, `1` flask, `2` scroll, `3` food, `4` weapon enchant. upstream: `BuffAction`.
+    fn bot_buff_items(&self, guid: u64) -> Vec<(u8, u32)>;
+
     /// How many group loot rolls are awaiting the bot's vote. upstream: `Group::CountRollVote`.
     fn bot_pending_roll_count(&self, guid: u64) -> u32;
 

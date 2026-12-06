@@ -468,6 +468,9 @@ pub enum BotCommand {
     /// `avoid creature [?|reset|<id|name|-id>,…]` — show, clear or edit the creatures the
     /// `avoid specific creatures` strategy steps away from. upstream: `AvoidCreatureListAction`.
     AvoidCreature(String),
+    /// `buff` — list the buff consumables the bot carries and is not wearing yet, by kind.
+    /// upstream: `BuffAction`.
+    ListBuffItems,
     /// `pull capability` / `pull readiness` — whether the bot can pull at all, or pull the
     /// speaker's target now. upstream: `PullCheckAction`.
     PullCheck {
@@ -651,11 +654,11 @@ impl BotCommand {
             DebugFsm, DestroyItem, DoQuest, Emote, EquipItemByName, Flag, Flee, Focus, FocusHeal,
             FollowTarget, Free, GiveLeader, GoTo, Guard, GuildCommand, GuildLeave, Help,
             InvitePlayer, Join, Jump, KeepItem, Lead, LeaveGroup, Lfg, ListBankItems,
-            ListEquipment, ListInventory, ListMailItems, ListQuests, ListReputation, ListSettings,
-            ListSkills, ListSpells, ListTalents, LogLevel, Loot, LootRoll, MailSummary,
-            MailTakeAll, MailTakeIndex, MarkTarget, MaxDps, Mount, MoveStyle, NeedRole, Outfit,
-            Pet, PossibleAttackTargets, Preset, Pull, PullBack, PullCheck, PullRti,
-            QueryAllStrategies, QueryCcRti, QueryFormation, QueryLootPolicy, QueryRange,
+            ListBuffItems, ListEquipment, ListInventory, ListMailItems, ListQuests, ListReputation,
+            ListSettings, ListSkills, ListSpells, ListTalents, LogLevel, Loot, LootRoll,
+            MailSummary, MailTakeAll, MailTakeIndex, MarkTarget, MaxDps, Mount, MoveStyle,
+            NeedRole, Outfit, Pet, PossibleAttackTargets, Preset, Pull, PullBack, PullCheck,
+            PullRti, QueryAllStrategies, QueryCcRti, QueryFormation, QueryLootPolicy, QueryRange,
             QueryReactivity, QueryRti, QuerySaveMana, QueryStance, QueryStrategies, QuestAccept,
             QuestDrop, QuestReward, Ready, ReleaseSpirit, Repair, Reset, ResetAi, ResetBehaviour,
             ResetStrategies, Resurrect, ReviveTarget, RtscCancel, RtscFileLoad, RtscFileSave,
@@ -868,6 +871,7 @@ impl BotCommand {
             | Preset(_)
             | Collect { .. }
             | AvoidCreature(_)
+            | ListBuffItems
             | CombatOrder(_)
             | Batch(_) => SecurityLevel::AllowAll,
         }
@@ -3087,6 +3091,29 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
         BotCommand::CombatOrder(text) => {
             let msg = combat_order(bot, text);
             reply(bot, pc, &msg);
+        }
+        BotCommand::ListBuffItems => {
+            let buffs = bot.interface.bot_buff_items();
+            let bags = bot.interface.bot_get_inventory();
+            let mut last_kind = None;
+            for (kind, entry) in buffs {
+                let Some(item) = bags.iter().find(|item| item.item_id == entry) else {
+                    continue;
+                };
+                let item = item.clone();
+                if last_kind != Some(kind) {
+                    let header = match kind {
+                        0 => "--- Elixir ---",
+                        1 => "--- Flask ---",
+                        2 => "--- Scroll ---",
+                        3 => "--- Food ---",
+                        _ => "--- Enchant ---",
+                    };
+                    reply(bot, pc, header);
+                    last_kind = Some(kind);
+                }
+                reply(bot, pc, &format_item_link(&item));
+            }
         }
         BotCommand::AvoidCreature(text) => {
             for msg in avoid_creature(bot, text) {

@@ -1123,6 +1123,9 @@ impl MapAccess for DecideAccess<'_> {
     fn bot_find_potion_in_bags(&self, guid: u64, category: u8) -> u32 {
         self.md.bot_find_potion_in_bags(guid, category)
     }
+    fn bot_buff_items(&self, guid: u64) -> Vec<(u8, u32)> {
+        self.md.bot_buff_items(guid)
+    }
     fn bot_pending_roll_count(&self, guid: u64) -> u32 {
         self.md.bot_pending_roll_count(guid)
     }

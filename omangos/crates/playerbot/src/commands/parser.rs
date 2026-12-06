@@ -600,6 +600,11 @@ const COMMANDS: &[CommandSpec] = &[
         parse: |_, _| Some(BotCommand::PullCheck { readiness: true }),
     },
     // upstream: `CombatOrderTargetAction` (`order assist|protect <name>`, `order clear`, `order ?`).
+    // upstream: `BuffAction`.
+    CommandSpec {
+        names: &["buff"],
+        parse: |_, _| Some(BotCommand::ListBuffItems),
+    },
     // upstream: `AvoidCreatureListAction`.
     CommandSpec {
         names: &["avoid creature"],

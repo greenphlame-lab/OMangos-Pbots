@@ -1275,6 +1275,10 @@ impl World for NativeWorld {
         ItemId(self.access().bot_find_potion_in_bags(self.bot, category))
     }
 
+    fn bot_buff_items(&self) -> Vec<(u8, u32)> {
+        self.access().bot_buff_items(self.bot)
+    }
+
     fn get_nearby_lootable(&self, range: f32) -> UnitList {
         self.access()
             .bot_lootable_corpses_near(self.bot, range)

@@ -2387,6 +2387,111 @@ impl MapData {
             })
             .collect()
     }
+    /// The buff consumables in the bot's bags it could use now, as `(kind, entry)`: kind `0` elixir,
+    /// `1` flask, `2` scroll, `3` food, `4` weapon enchant (oil, stone). An item whose buff the bot
+    /// already wears is left out, and so is an enchant while the main hand already carries one.
+    /// Restorative potions, utility potions, bandages and healthstones are not buffs.
+    /// upstream: `BuffAction`'s `FindBuffVisitor` (consumable subclasses elixir / flask / scroll /
+    /// food / other / item enhancement, `CanUseItem`, `HasAura`, the item-for-spell temp enchant).
+    pub(crate) fn bot_buff_items(&self, guid: u64) -> Vec<(u8, u32)> {
+        /// `SPELL_EFFECT_HEAL` / `SPELL_EFFECT_ENERGIZE` — a restorative potion or healthstone.
+        const EFFECT_HEAL: i32 = 10;
+        const EFFECT_ENERGIZE: i32 = 30;
+        /// `SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY` — oils, sharpening and weight stones.
+        const EFFECT_ENCHANT_ITEM_TEMPORARY: i32 = 54;
+        /// `SPELL_AURA_MOD_REGEN` / `SPELL_AURA_MOD_POWER_REGEN` — eating and drinking.
+        const AURA_MOD_REGEN: u32 = 20;
+        const AURA_MOD_POWER_REGEN: u32 = 21;
+        /// `SPELL_AURA_PERIODIC_HEAL` — a bandage's channel.
+        const AURA_PERIODIC_HEAL: u32 = 8;
+        // The utility potions (speed, school immunity / absorb, free action) — not buffs.
+        const UTILITY_AURAS: [u32; 4] = [31, 39, 69, 77];
+        /// Vanilla's scroll subclass in this item data.
+        const SUBCLASS_SCROLL: u8 = 4;
+        let bot = ObjectGuid::from_raw(guid);
+        let Some(Entity::Player(player)) = self.map.get(bot) else {
+            return Vec::new();
+        };
+        let wears = |spell: u32| {
+            self.aura
+                .book
+                .of(bot)
+                .iter()
+                .any(|aura| aura.spell == spell)
+        };
+        let main_hand_enchanted = player.items.iter().any(|item| {
+            item.bag == inventory::BUILTIN_BAG
+                && item.slot == inventory::SLOT_MAIN_HAND
+                && item.temp_enchant.is_some()
+        });
+        let class_bit = 1i32 << u32::from(player.class.saturating_sub(1));
+        let mut found: Vec<(u8, u32)> = Vec::new();
+        for item in &player.items {
+            let carried = (item.bag == inventory::BUILTIN_BAG
+                && (inventory::BACKPACK_START..inventory::BACKPACK_END).contains(&item.slot))
+                || (inventory::FIRST_BAG_SLOT..=inventory::LAST_BAG_SLOT).contains(&item.bag);
+            if !carried
+                || item.item_class != 0
+                || item.required_level > player.level
+                || (item.allowable_class > 0 && item.allowable_class & class_bit == 0)
+                || found.iter().any(|&(_, entry)| entry == item.entry)
+            {
+                continue;
+            }
+            let Some(on_use) = self
+                .item_store
+                .get(item.entry)
+                .and_then(|uses| uses.spells.first())
+            else {
+                continue;
+            };
+            let Some(spell) = self.spell_store.get(on_use.spell) else {
+                continue;
+            };
+            if wears(on_use.spell) {
+                continue;
+            }
+            let auras: Vec<u32> = spell
+                .apply_aura
+                .iter()
+                .copied()
+                .filter(|&a| a != 0)
+                .collect();
+            let kind = if spell.effect.contains(&EFFECT_ENCHANT_ITEM_TEMPORARY) {
+                if main_hand_enchanted {
+                    continue;
+                }
+                4
+            } else if auras
+                .iter()
+                .any(|&a| a == AURA_MOD_REGEN || a == AURA_MOD_POWER_REGEN)
+            {
+                3
+            } else if auras.is_empty()
+                || auras.contains(&AURA_PERIODIC_HEAL)
+                || auras.iter().any(|a| UTILITY_AURAS.contains(a))
+                || spell
+                    .effect
+                    .iter()
+                    .any(|&effect| effect == EFFECT_HEAL || effect == EFFECT_ENERGIZE)
+            {
+                continue;
+            } else if item.item_subclass == SUBCLASS_SCROLL {
+                2
+            } else {
+                // A flask (1) or an elixir (0).
+                u8::from(
+                    self.loot_state
+                        .store
+                        .item_name(item.entry)
+                        .is_some_and(|name| name.starts_with("Flask")),
+                )
+            };
+            found.push((kind, item.entry));
+        }
+        found.sort_unstable();
+        found
+    }
     pub(crate) fn bot_find_potion_in_bags(&self, guid: u64, category: u8) -> u32 {
         /// Vanilla lumps every potion and elixir at consumable subclass 3.
         const SUBCLASS_POTION: u8 = 3;

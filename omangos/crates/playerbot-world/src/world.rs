@@ -1291,6 +1291,13 @@ pub trait World: Send {
         ItemId(0)
     }
 
+    /// The buff consumables in the bot's bags it could use now, as `(kind, item id)` sorted by
+    /// kind: `0` elixir, `1` flask, `2` scroll, `3` food, `4` weapon enchant. Ones whose buff the
+    /// bot already wears are left out. upstream: `BuffAction`'s `FindBuffVisitor`.
+    fn bot_buff_items(&self) -> Vec<(u8, u32)> {
+        Vec::new()
+    }
+
     /// Find the best food or drink in the bot's bags for its level.
     /// `category`: 11 = food (HP regen), 59 = drink (mana regen).
     /// Returns `ItemId(0)` if nothing suitable found.
