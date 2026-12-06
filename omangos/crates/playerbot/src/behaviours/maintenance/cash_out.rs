@@ -24,8 +24,13 @@ const EQUIPMENT_SLOTS: u8 = 19;
 const SLOT_MAIN_HAND: u8 = 15;
 /// The broken score at which gear counts as broken. upstream: `broken >= 3`.
 const BROKEN_SCORE: u32 = 3;
-/// How far the bot looks for a vendor.
-const VENDOR_RANGE: f32 = 30.0;
+/// How far the bot looks for a vendor when cashing out. Matches `sell_in_passing::TIGHT_RANGE`
+/// so a broke bot that hearths to an inn or walks into a village immediately spots the local vendor.
+const VENDOR_RANGE: f32 = 150.0;
+/// `ITEM_CLASS_CONSUMABLE`, `ITEM_CLASS_CONTAINER`, `ITEM_CLASS_AMMO`.
+const ITEM_CLASS_CONSUMABLE: u32 = 0;
+const ITEM_CLASS_CONTAINER: u32 = 1;
+const ITEM_CLASS_AMMO: u32 = 6;
 /// `ITEM_CLASS_WEAPON` / `ITEM_SUBCLASS_WEAPON_FISHING_POLE`.
 const ITEM_CLASS_WEAPON: u32 = 2;
 const SUBCLASS_FISHING_POLE: u32 = 20;
@@ -35,6 +40,9 @@ const ITEM_CLASS_QUEST: u32 = 12;
 const BIND_QUEST: u32 = 4;
 /// `ITEM_QUALITY_RARE`: blue and better gear is never cashed out.
 const QUALITY_RARE: u32 = 3;
+/// Hearthstone and Soul Shard are never cashed out.
+const ITEM_HEARTHSTONE: u32 = 6948;
+const ITEM_SOUL_SHARD: u32 = 6265;
 
 /// The `cash_out` behaviour.
 pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
@@ -85,6 +93,7 @@ pub(crate) fn sellable_for_cash(
     !matches!(
         usage,
         ItemUsage::Equip
+            | ItemUsage::BrokenEquip
             | ItemUsage::Quest
             | ItemUsage::Use
             | ItemUsage::Keep
@@ -93,6 +102,66 @@ pub(crate) fn sellable_for_cash(
             | ItemUsage::ForceGreed
             | ItemUsage::GuildTask
     )
+}
+
+/// Fast, context-free estimate of the copper a bot can raise right now by cashing out its bags.
+/// Mirrors [`sellable_for_cash`] without requiring a full `TickContext`, so `bot::purpose` and
+/// `travel_select` can see green `BoE` gear, trade goods, ore, herbs and spare bags — not only grey
+/// junk (`has_sellable_items`).
+pub(crate) fn cash_out_bag_value<W: World + ?Sized>(world: &W) -> u32 {
+    let smallest_bag = world.bot_smallest_bag_size();
+    let mut total = 0u32;
+    for item in &world.bot_get_inventory() {
+        if item.item_id == ITEM_HEARTHSTONE || item.item_id == ITEM_SOUL_SHARD {
+            continue;
+        }
+        let Some(proto) = crate::itempool::host::prototype(item.item_id) else {
+            continue;
+        };
+        if proto.sell_price == 0
+            || proto.class_id == ITEM_CLASS_QUEST
+            || proto.class_id == ITEM_CLASS_CONSUMABLE
+            || proto.class_id == ITEM_CLASS_AMMO
+            || proto.bonding == BIND_QUEST
+            || proto.quality >= QUALITY_RARE
+            || (proto.class_id == ITEM_CLASS_WEAPON && proto.sub_class == SUBCLASS_FISHING_POLE)
+            || (proto.class_id == ITEM_CLASS_CONTAINER && proto.container_slots > smallest_bag)
+            || crate::item_usage::is_item_needed_for_skill(item.item_id, |_| true)
+        {
+            continue;
+        }
+        total = total.saturating_add(proto.sell_price.saturating_mul(item.count.max(1)));
+    }
+    total
+}
+
+/// Whether a broke bot with broken gear already carries enough sellable bag loot to cover at least
+/// one repair piece, making an immediate vendor cash-out trip worthwhile (without waiting for 10
+/// kills bare-fisted or 80% full bags).
+pub(crate) fn cash_out_worth_trip<W: World + ?Sized>(
+    world: &W,
+    bb: &crate::engine::blackboard::Blackboard,
+    now_ms: u64,
+) -> bool {
+    use crate::engine::blackboard::Key;
+    if !crate::bot::policy::broke_with_broken_gear(world, bb, now_ms) {
+        return false;
+    }
+    if bb
+        .get_u64(Key::ServiceFutileUntilMs)
+        .is_some_and(|until| now_ms < until)
+    {
+        return false;
+    }
+    let value = cash_out_bag_value(world);
+    if value == 0 {
+        return false;
+    }
+    let least = match world.bot_cheapest_repair() {
+        0 => world.bot_repair_bill(),
+        cheapest => cheapest,
+    };
+    value >= least.max(1)
 }
 
 /// Sell the bag loot the bot can spare at the nearest vendor when it is cashing out.
@@ -197,6 +266,11 @@ mod tests {
         let food = proto(0, 1, 5);
         assert!(!sellable_for_cash(4540, &food, ItemUsage::Use));
         assert!(!sellable_for_cash(1, &proto(4, 2, 300), ItemUsage::Equip));
+        assert!(!sellable_for_cash(
+            7298,
+            &proto(2, 2, 468),
+            ItemUsage::BrokenEquip
+        ));
         assert!(sellable_for_cash(1, &proto(4, 2, 300), ItemUsage::BadEquip));
     }
 }

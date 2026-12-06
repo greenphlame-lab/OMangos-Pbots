@@ -1967,6 +1967,7 @@ fn outlevelled_move<W: World + 'static>(bot: &mut BotState<W>) {
         || bot.interface.is_in_battleground()
         || !bot.interface.bot_is_overworld()
         || bot.interface.is_in_capital()
+        || crate::bot::policy::broke_with_broken_gear(&bot.interface, &bot.blackboard, now)
     {
         return;
     }

@@ -1053,7 +1053,7 @@ Sel
       DurabilityBelow(0.3)
       LowestItemDurabilityBelow(0.1)
       LowestItemDurabilityBelow(1.0)
-    Throttle(60000ms) T100
+    Throttle(10000ms) T100
       RepairEquipment
   Seq
     Not

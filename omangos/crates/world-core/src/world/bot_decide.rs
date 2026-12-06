@@ -61,6 +61,9 @@ pub enum BotIntent {
     BotRepairAll {
         guid: u64,
     },
+    BotRepairAllFree {
+        guid: u64,
+    },
     BotTrainAt {
         guid: u64,
         trainer: u64,
@@ -1530,6 +1533,27 @@ impl MapAccess for DecideAccess<'_> {
         self.intents.push(BotIntent::BotRepairAll { guid });
         true
     }
+    fn bot_repair_all_free(&mut self, guid: u64) -> usize {
+        let count = match self.md.map.get(ObjectGuid::from_raw(guid)) {
+            Some(Entity::Player(player)) => player
+                .items
+                .iter()
+                .filter(|item| {
+                    item.max_durability > 0
+                        && item.durability < item.max_durability
+                        && ((item.bag == crate::inventory::BUILTIN_BAG
+                            && item.slot < crate::inventory::BACKPACK_END)
+                            || (crate::inventory::FIRST_BAG_SLOT..=crate::inventory::LAST_BAG_SLOT)
+                                .contains(&item.bag))
+                })
+                .count(),
+            _ => 0,
+        };
+        if count > 0 {
+            self.intents.push(BotIntent::BotRepairAllFree { guid });
+        }
+        count
+    }
     fn bot_train_at(&mut self, guid: u64, trainer: u64, reserve: u32) -> u32 {
         self.intents.push(BotIntent::BotTrainAt {
             guid,
@@ -2321,12 +2345,15 @@ impl MapAccess for DecideAccess<'_> {
         true
     }
     fn bot_add_item_to_bags(&mut self, guid: u64, item_id: u32, count: u32) -> u32 {
+        if count == 0 {
+            return 0;
+        }
         self.intents.push(BotIntent::BotAddItemToBags {
             guid,
             item_id,
             count,
         });
-        0
+        count
     }
     fn bot_set_ammo(&mut self, guid: u64, item_id: u32) {
         self.intents.push(BotIntent::BotSetAmmo { guid, item_id });
@@ -2760,6 +2787,9 @@ pub fn apply_bot_intent(map: &mut dyn MapAccess, intent: BotIntent) {
         }
         BotIntent::BotRepairAll { guid } => {
             map.bot_repair_all(guid);
+        }
+        BotIntent::BotRepairAllFree { guid } => {
+            map.bot_repair_all_free(guid);
         }
         BotIntent::BotTrainAt {
             guid,

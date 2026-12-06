@@ -332,6 +332,10 @@ pub(crate) fn tick_restock_ammo<W: World + 'static>(ctx: &mut TickContext<'_, W>
     );
     let money = ctx.interface.bot_get_money();
     let spendable = money.saturating_sub(ctx.interface.bot_repair_bill());
+    // When a bow/gun quiver is completely empty, allow an emergency 1–2 lot refill from raw money
+    // even if a large repair bill is still pending: 200–400 arrows cost a few copper/silver and
+    // let a hunter actually kill mobs to earn the rest of its repair bill.
+    let empty_quiver = load_as_ammo && ctx.interface.item_count_in_bags(ItemId(ammo_id)) == 0;
     let lot = crate::itempool::host::prototype(ammo_id)
         .map_or(crate::factory::ammo::AMMO_STACK, |proto| {
             proto.buy_count.max(1)
@@ -352,10 +356,17 @@ pub(crate) fn tick_restock_ammo<W: World + 'static>(ctx: &mut TickContext<'_, W>
     let stocking_vendor = vendors.into_iter().find_map(|vendor| {
         ctx.interface
             .vendor_item_price(vendor, ammo_id)
-            .filter(|&price| spendable >= price)
-            .map(|price| (vendor, price))
+            .and_then(|price| {
+                if spendable >= price {
+                    Some((vendor, price, spendable))
+                } else if empty_quiver && money >= price {
+                    Some((vendor, price, money.min(price.saturating_mul(2))))
+                } else {
+                    None
+                }
+            })
     });
-    let Some((vendor, price)) = stocking_vendor else {
+    let Some((vendor, price, budget)) = stocking_vendor else {
         if trip
             && crate::behaviours::free_time::rpg_town::in_town(ctx)
             && ctx.blackboard.get_vec3(Key::TravelDest).is_none()
@@ -370,7 +381,7 @@ pub(crate) fn tick_restock_ammo<W: World + 'static>(ctx: &mut TickContext<'_, W>
         }
         return BtResult::Failure;
     };
-    let lots = ammo_lots(rounds, lot, spendable, price);
+    let lots = ammo_lots(rounds, lot, budget, price);
     approach_and_interact(ctx, vendor, move |ctx| {
         if ctx.interface.buy_from_vendor(ammo_id, lots) {
             // A thrown weapon is carried, not loaded: `Player::CanUseAmmo` refuses anything

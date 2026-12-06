@@ -27,7 +27,9 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
                     Bt::LowestItemDurabilityBelow(0.10),
                     Bt::LowestItemDurabilityBelow(1.0)
                 ))
-                .every(60_000)
+                // Check every 10 s (matching `cash_out`): right after a broke bot sells loot at a
+                // vendor-repairer it should repair immediately instead of waiting a minute.
+                .every(10_000)
         },
     }
 }

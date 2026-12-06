@@ -554,6 +554,33 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
     );
 
     add_ah_need(&mut needs, ah_range);
+    // Broke with broken gear and sellable bag loot: route directly to the nearest friendly vendor
+    // so `cash_out` can convert green BoE gear / trade goods / ore / herbs into repair money.
+    // Without this, `evaluate_needs` only emits VENDOR when bags > 80% full, so broke bots in
+    // `Purpose::Town` with 1–3g of bag loot never walked to a vendor.
+    let cash_out_vendor_due = !ctx.interface.factory_has_real_player_master()
+        && !ctx.interface.self_is_owned_character()
+        && (crate::behaviours::maintenance::cash_out::cash_out_worth_trip(
+            &*ctx.interface,
+            ctx.blackboard,
+            ctx.server_time_ms,
+        ) || (purpose_is(ctx, crate::bot::purpose::Purpose::Town)
+            && crate::bot::policy::broke_with_broken_gear(
+                &*ctx.interface,
+                ctx.blackboard,
+                ctx.server_time_ms,
+            )
+            && (has_sellable
+                || crate::behaviours::maintenance::cash_out::cash_out_bag_value(&*ctx.interface)
+                    > 0)));
+    if cash_out_vendor_due
+        && !needs
+            .iter()
+            .any(|(p, _)| *p == crate::travel::destination::TravelPurpose::VENDOR)
+    {
+        needs.push((crate::travel::destination::TravelPurpose::VENDOR, 7.5));
+        needs.sort_by(|a, b| b.1.total_cmp(&a.1));
+    }
     // Out of ammo with the money for it after the repair: a vendor trip, ranked just under a
     // failing-gear repair and full bags (S, Dec 6: ammo "after they can afford repair").
     if super::ammo_trip_due(

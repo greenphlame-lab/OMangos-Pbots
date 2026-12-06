@@ -324,7 +324,7 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
         // Still on the way in (a travel leg to the capital or a vendor) counts as the visit too, so
         // a long trip does not use up the dwell before the bot arrives.
         let on_the_way = bot.blackboard.get_vec3(Key::TravelDest).is_some();
-        if !town_ok && (on_the_way || repair_errand(bot, now_ms)) {
+        if !town_ok && (on_the_way || repair_errand(bot, now_ms) || cash_out_now(bot, now_ms)) {
             return Purpose::Town;
         }
         if town_ok
@@ -355,6 +355,7 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     if town_ok
         && (crate::bot::policy::has_pressing_town_need(bot)
             || ah_trip_due(bot, now_ms)
+            || cash_out_now(bot, now_ms)
             || (bot.wild.stint_kills >= cfg.kills_before_town.max(1)
                 && town_in_reach(bot)
                 && bot.interface.bot_bag_space_pct() > STINT_SELL_PCT
@@ -365,12 +366,13 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
         return Purpose::Town;
     }
     // A bot too young for town still goes to have failing gear mended — to the nearest repairer
-    // (the travel chooser's REPAIR need, never a capital). Left alone, every death took another
+    // (the travel chooser's REPAIR need, never a capital) — or to cash out bag loot when broke
+    // with broken gear so it can afford that repair. Left alone, every death took another
     // tenth off its gear until it fought with broken weapons and no armour and died in a loop: the
     // live capture, a level-7 rogue with all nine equipped items at durability 0 losing to a
     // Gray Forest Wolf with its energy bar full, every Sinister Strike refused. upstream: the travel
     // strategy's repair target (`ChooseTravelTargetAction`, `should repair`) knows no level floor.
-    if !town_ok && repair_errand(bot, now_ms) {
+    if !town_ok && (repair_errand(bot, now_ms) || cash_out_now(bot, now_ms)) {
         return Purpose::Town;
     }
 
@@ -522,6 +524,7 @@ pub(crate) fn stands_in_town<W: World + ?Sized>(world: &W) -> bool {
 /// visit open forever, since selling can never bring the bags down.
 fn town_business_remaining<W: World + 'static>(bot: &BotState<W>) -> bool {
     crate::bot::policy::has_pressing_town_need(bot)
+        || cash_out_now(bot, bot.server_time_ms)
         || cash_out(bot, bot.server_time_ms)
         || bot
             .blackboard
@@ -530,13 +533,27 @@ fn town_business_remaining<W: World + 'static>(bot: &BotState<W>) -> bool {
         || (bot.interface.bot_bag_space_pct() > BAG_DONE_PCT && bot.interface.has_sellable_items())
 }
 
+/// Whether a broke bot with broken gear already carries enough cash-out loot (green `BoE` gear,
+/// trade goods, ore, herbs, greys) to pay for at least one repair piece — go to a vendor right now
+/// instead of dying trying to get 10 kills bare-fisted.
+fn cash_out_now<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
+    !bot.interface.factory_has_real_player_master()
+        && !bot.interface.self_is_owned_character()
+        && crate::behaviours::maintenance::cash_out::cash_out_worth_trip(
+            &bot.interface,
+            &bot.blackboard,
+            now_ms,
+        )
+}
+
 /// Whether a broke bot with broken gear has loot to sell toward its repair: it should take it to a
 /// vendor whatever its bag fill. upstream: greenbots `playerbot/silvermoon/Recovery.cpp` (`cashOut`:
 /// broken gear and no money for the repair) + `GoalScorer.cpp` ("broke: sell loot for repairs").
 fn cash_out<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
     !bot.interface.factory_has_real_player_master()
         && !bot.interface.self_is_owned_character()
-        && bot.interface.has_sellable_items()
+        && (bot.interface.has_sellable_items()
+            || crate::behaviours::maintenance::cash_out::cash_out_bag_value(&bot.interface) > 0)
         && crate::bot::policy::broke_with_broken_gear(&bot.interface, &bot.blackboard, now_ms)
 }
 
