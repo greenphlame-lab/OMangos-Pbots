@@ -6841,6 +6841,8 @@ mod tests {
                 // CHAT_TYPE_YELL, Universal — the herald yells in a language everyone reads.
                 chat_type: 1,
                 language: 0,
+                sound: 0,
+                emote: 0,
             },
         )]));
 
@@ -6881,6 +6883,8 @@ mod tests {
             text: crate::locales::LocaleText::new(text.to_owned()),
             chat_type: 1,
             language: 0,
+            sound: 0,
+            emote: 0,
         };
         let mut fixture = TestMap::new().with_map_id(30, 1);
         fixture.map().sim.ai_store = std::sync::Arc::new(crate::ai::AiStore::with_texts([

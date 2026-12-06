@@ -73,6 +73,8 @@ impl ScriptHarness {
                     content: crate::locales::LocaleText::new(line.to_owned()),
                     chat_type: 0,
                     language: 0,
+                    sound: 0,
+                    emote: 0,
                 },
             )
         });
@@ -96,6 +98,8 @@ impl ScriptHarness {
                     text: crate::locales::LocaleText::new(line.to_owned()),
                     chat_type: 0,
                     language: 0,
+                    sound: 0,
+                    emote: 0,
                 },
             )
         });

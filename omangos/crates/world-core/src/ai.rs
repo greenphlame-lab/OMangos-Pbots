@@ -412,6 +412,12 @@ pub struct AiText {
     pub chat_type: u8,
     /// Language id (`7` = Common, `33` = Demonic, …).
     pub language: u8,
+    /// Sound entry id played alongside the line (`0` = silent).
+    /// upstream: `broadcast_text.SoundEntriesId1` / `SoundEntriesId2`.
+    pub sound: u32,
+    /// One-shot emote id played on the speaker (`0` = none).
+    /// upstream: `broadcast_text.EmoteId1`.
+    pub emote: u32,
 }
 
 /// One `creature_ai_summons` row: where `ACTION_T_SUMMON_ID` places its summon.
@@ -481,6 +487,7 @@ impl AiStore {
         reason = "one load per AI data table; the length is the table count"
     )]
     pub async fn load(pool: &PgPool) -> Result<Self, sqlx::Error> {
+        use sqlx::Row as _;
         let rows = sqlx::query!(
             "SELECT creature_id, event_type, event_inverse_phase_mask, event_chance, \
                     event_flags, event_param1, event_param2, event_param3, event_param4, \
@@ -525,8 +532,10 @@ impl AiStore {
             keyed.push((row.creature_id, entry));
         }
         let (events, guid_events) = file_event_rows(keyed);
-        let text_rows = sqlx::query!(
-            "SELECT id, text, text1, chattypeid, languageid FROM vanilla.broadcast_text",
+        let text_rows = sqlx::query(
+            "SELECT id, text, text1, chattypeid, languageid, \
+                    soundentriesid1, soundentriesid2, emoteid1 \
+             FROM vanilla.broadcast_text",
         )
         .fetch_all(pool)
         .await?;
@@ -538,20 +547,35 @@ impl AiStore {
         let mut female_arm: HashSet<u32> = HashSet::new();
         let mut texts: HashMap<u32, AiText> = HashMap::with_capacity(text_rows.len());
         for row in text_rows {
-            let id = row.id.unsigned_abs();
-            let default = match row.text {
+            let raw_id: i32 = row.try_get("id")?;
+            let id = raw_id.unsigned_abs();
+            let male_text: Option<String> = row.try_get("text")?;
+            let female_text: Option<String> = row.try_get("text1")?;
+            let default = match male_text {
                 Some(text) if !text.is_empty() => text,
                 _ => {
                     female_arm.insert(id);
-                    row.text1.unwrap_or_default()
+                    female_text.unwrap_or_default()
                 }
+            };
+            let chat_type: i32 = row.try_get("chattypeid")?;
+            let language: i32 = row.try_get("languageid")?;
+            let sound1: i32 = row.try_get("soundentriesid1")?;
+            let sound2: i32 = row.try_get("soundentriesid2")?;
+            let emote1: i32 = row.try_get("emoteid1")?;
+            let sound = if sound1 > 0 {
+                u32::try_from(sound1).unwrap_or(0)
+            } else {
+                u32::try_from(sound2).unwrap_or(0)
             };
             texts.insert(
                 id,
                 AiText {
                     text: crate::locales::LocaleText::new(default),
-                    chat_type: u8::try_from(row.chattypeid).unwrap_or(0),
-                    language: u8::try_from(row.languageid).unwrap_or(0),
+                    chat_type: u8::try_from(chat_type).unwrap_or(0),
+                    language: u8::try_from(language).unwrap_or(0),
+                    sound,
+                    emote: u32::try_from(emote1).unwrap_or(0),
                 },
             );
         }

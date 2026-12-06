@@ -2579,6 +2579,10 @@ pub struct ScriptText {
     pub chat_type: u8,
     /// The spoken language id (0 = universal).
     pub language: u32,
+    /// Sound entry id played alongside the line (`0` = silent). upstream: `script_texts.sound`.
+    pub sound: u32,
+    /// One-shot emote id played on the speaker (`0` = none). upstream: `script_texts.emote`.
+    pub emote: u32,
 }
 
 /// The lowest `script_texts` entry id that is in range, and the highest.
@@ -2629,7 +2633,7 @@ impl ScriptTexts {
             "SELECT entry, content_default, \
                     content_loc1, content_loc2, content_loc3, \
                     content_loc4, content_loc5, content_loc6, \
-                    type, language \
+                    type, language, sound, emote \
              FROM vanilla.script_texts",
         )
         .fetch_all(pool)
@@ -2654,6 +2658,8 @@ impl ScriptTexts {
             )?;
             let chat_type: i16 = row.try_get("type")?;
             let language: i16 = row.try_get("language")?;
+            let sound: i32 = row.try_get("sound")?;
+            let emote: i32 = row.try_get("emote")?;
             localised += content.override_count();
             texts.insert(
                 entry,
@@ -2661,6 +2667,8 @@ impl ScriptTexts {
                     content,
                     chat_type: u8::try_from(chat_type).unwrap_or(0),
                     language: u32::from(language.unsigned_abs()),
+                    sound: u32::try_from(sound).unwrap_or(0),
+                    emote: u32::try_from(emote).unwrap_or(0),
                 },
             );
         }

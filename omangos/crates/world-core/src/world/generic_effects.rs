@@ -189,9 +189,22 @@ impl MapState {
         if let Some(&line) = lines.get(index)
             && let Some(text) = self.sim.script_services.texts.get(line)
         {
-            let (content, chat_type, language) =
-                (text.content.clone(), text.chat_type, text.language);
-            self.monster_script_text(spawn, &content, chat_type, language, Some(player));
+            let (content, chat_type, language, sound, emote) = (
+                text.content.clone(),
+                text.chat_type,
+                text.language,
+                text.sound,
+                text.emote,
+            );
+            self.monster_script_text(
+                spawn,
+                &content,
+                chat_type,
+                language,
+                sound,
+                emote,
+                Some(player),
+            );
         }
         if completes {
             let entry = i32::try_from(spawn.entry()).unwrap_or(i32::MAX);

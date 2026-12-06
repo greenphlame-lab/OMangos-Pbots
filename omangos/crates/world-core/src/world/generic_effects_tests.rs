@@ -750,6 +750,8 @@ async fn temperature_reading_credits_only_the_completion_spawn() {
         content: crate::locales::LocaleText::new(text.to_owned()),
         chat_type: 0,
         language: 0,
+        sound: 0,
+        emote: 0,
     };
     fixture.map().sim.script_services.texts =
         std::sync::Arc::new(crate::scripts::ScriptTexts::from_rows(

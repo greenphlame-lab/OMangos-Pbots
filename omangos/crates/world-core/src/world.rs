@@ -689,6 +689,9 @@ struct CreatureManaStats {
     /// `RegeneratePower`'s `timerMultiplier`: the beat length in seconds — `5` on a creature's
     /// `REGEN_TIME_FULL_UNIT` beat, `4` on a pet's 4000 ms one.
     timer_multiplier: f32,
+    /// Whether the creature spent mana within the last 5 seconds (`IsUnderLastManaUseEffect()`),
+    /// suppressing base/spirit in-combat mana regen while allowing flat MP5 auras through.
+    under_last_mana_use: bool,
 }
 
 /// `UNIT_FLAG_PLAYER_CONTROLLED` (`0x8`) and gains `UNIT_FLAG_IN_COMBAT` (`0x0008_0000`) while
@@ -3769,9 +3772,16 @@ impl EventCtx<'_> {
             tracing::warn!(entry, "script_texts line missing");
             return;
         };
-        let (content, chat_type, language) = (line.content.clone(), line.chat_type, line.language);
-        self.task
-            .monster_script_text(creature, &content, chat_type, language, target);
+        let (content, chat_type, language, sound, emote) = (
+            line.content.clone(),
+            line.chat_type,
+            line.language,
+            line.sound,
+            line.emote,
+        );
+        self.task.monster_script_text(
+            creature, &content, chat_type, language, sound, emote, target,
+        );
     }
 
     /// Starts `creature` escorting `player` along its `script_waypoint` path `pathid`
@@ -4561,9 +4571,16 @@ impl GoSpawnCtx<'_> {
             tracing::warn!(entry, "script_texts line missing");
             return;
         };
-        let (content, chat_type, language) = (line.content.clone(), line.chat_type, line.language);
-        self.task
-            .monster_script_text(creature, &content, chat_type, language, target);
+        let (content, chat_type, language, sound, emote) = (
+            line.content.clone(),
+            line.chat_type,
+            line.language,
+            line.sound,
+            line.emote,
+        );
+        self.task.monster_script_text(
+            creature, &content, chat_type, language, sound, emote, target,
+        );
     }
 
     /// Gives another `creature` a temporary faction with the `TEMPFACTION_*` mask `flags` — the
@@ -4715,9 +4732,15 @@ impl ScriptCtx<'_> {
             tracing::warn!(entry, "script_texts line missing");
             return;
         };
-        let (content, chat_type, language) = (line.content.clone(), line.chat_type, line.language);
+        let (content, chat_type, language, sound, emote) = (
+            line.content.clone(),
+            line.chat_type,
+            line.language,
+            line.sound,
+            line.emote,
+        );
         self.task
-            .monster_script_text(self.me, &content, chat_type, language, target);
+            .monster_script_text(self.me, &content, chat_type, language, sound, emote, target);
     }
 
     /// Makes the first live creature of `entry` on the map speak `script_texts` line `neg_id` — a
@@ -4732,9 +4755,15 @@ impl ScriptCtx<'_> {
             tracing::warn!(neg_id, "script_texts line missing");
             return;
         };
-        let (content, chat_type, language) = (line.content.clone(), line.chat_type, line.language);
+        let (content, chat_type, language, sound, emote) = (
+            line.content.clone(),
+            line.chat_type,
+            line.language,
+            line.sound,
+            line.emote,
+        );
         self.task
-            .monster_script_text(speaker, &content, chat_type, language, None);
+            .monster_script_text(speaker, &content, chat_type, language, sound, emote, None);
     }
 
     /// Plays a one-shot emote animation. upstream: `Unit::HandleEmote`.
@@ -7225,9 +7254,16 @@ impl ScriptCtx<'_> {
             tracing::warn!(entry, "script_texts line missing");
             return;
         };
-        let (content, chat_type, language) = (line.content.clone(), line.chat_type, line.language);
-        self.task
-            .monster_script_text(creature, &content, chat_type, language, target);
+        let (content, chat_type, language, sound, emote) = (
+            line.content.clone(),
+            line.chat_type,
+            line.language,
+            line.sound,
+            line.emote,
+        );
+        self.task.monster_script_text(
+            creature, &content, chat_type, language, sound, emote, target,
+        );
     }
 
     /// Shows `player` a script-built gossip menu whose rows carry **literal** text — the form for
@@ -37300,6 +37336,11 @@ impl MapState {
                     .aura
                     .book
                     .modifier_total(guid, MOD_POWER_REGEN_PERCENT, POWER_MANA);
+            let under_last_mana_use = self
+                .sim
+                .last_mana_use
+                .get(&guid)
+                .is_some_and(|&t| t.elapsed() < Duration::from_secs(5));
             let Some(Entity::Creature(creature)) = self.sim.map.get_mut(guid) else {
                 continue;
             };
@@ -37322,9 +37363,11 @@ impl MapState {
                     is_pet,
                     player_controlled,
                     timer_multiplier: 5.0,
+                    under_last_mana_use,
                 },
             ) {
                 creature.mana = mana;
+                self.broadcast_power(guid, POWER_MANA, mana);
             }
         }
     }
@@ -37457,6 +37500,11 @@ impl MapState {
                     .aura
                     .book
                     .modifier_total(guid, MOD_POWER_REGEN_PERCENT, POWER_MANA);
+            let under_last_mana_use = self
+                .sim
+                .last_mana_use
+                .get(&guid)
+                .is_some_and(|&t| t.elapsed() < Duration::from_secs(5));
             let Some(Entity::Creature(creature)) = self.sim.map.get_mut(guid) else {
                 continue;
             };
@@ -37478,6 +37526,7 @@ impl MapState {
             }
             let health = creature.health;
             // `RegeneratePower(4.f)` — mana only here; focus has its own timer.
+            let mut mana_changed = None;
             if creature.power_type == 0
                 && Self::creature_regenerates_power(creature, in_combat)
                 && let Some(mana) = Self::creature_mana_regen(
@@ -37496,13 +37545,18 @@ impl MapState {
                             & entities::UNIT_FLAG_PLAYER_CONTROLLED
                             != 0,
                         timer_multiplier: 4.0,
+                        under_last_mana_use,
                     },
                 )
             {
                 creature.mana = mana;
+                mana_changed = Some(mana);
             }
             if healed.is_some() {
                 self.broadcast_health(guid, health, false);
+            }
+            if let Some(mana) = mana_changed {
+                self.broadcast_power(guid, POWER_MANA, mana);
             }
         }
     }
@@ -37601,20 +37655,22 @@ impl MapState {
             return None;
         }
         let mut add = if combat_or_controlled {
-            // upstream: `sqrt(intellect) * OCTRegenMPPerSpirit() * ManaIncreaseRate / 5.f *
-            // timerMultiplier`, all f32. `IsUnderLastManaUseEffect()` — a 5000 ms suppression
-            // after the unit spends mana — has no analogue here: `sim.last_mana_use` exists but
-            // `pay_cast_cost` is player-gated, so a creature never stamps it and the suppression
-            // can never fire. Recorded rather than approximated.
-            let oct = Self::oct_regen_mp_per_spirit(stats.unit_class, stats.spirit);
-            let value =
-                stats.intellect.sqrt() * oct * stats.mana_rate / 5.0 * stats.timer_multiplier;
-            if value == 0.0 && !stats.is_pet && !stats.player_controlled {
-                // upstream: `(GetMaxPower(POWER_MANA) / 20) / 5.f * timerMultiplier`. The first
-                // division is INTEGER — `uint32 / 20`.
-                f64::from((max_mana / 20) as f32 / 5.0 * stats.timer_multiplier)
+            // upstream: `if (!IsUnderLastManaUseEffect())` — the five-second rule suppresses
+            // spirit/fallback mana regen for 5000 ms after the creature spends mana, while
+            // letting flat MP5 auras (`MOD_POWER_REGEN`) still tick below.
+            if stats.under_last_mana_use {
+                0.0
             } else {
-                f64::from(value)
+                let oct = Self::oct_regen_mp_per_spirit(stats.unit_class, stats.spirit);
+                let value =
+                    stats.intellect.sqrt() * oct * stats.mana_rate / 5.0 * stats.timer_multiplier;
+                if value == 0.0 && !stats.is_pet && !stats.player_controlled {
+                    // upstream: `(GetMaxPower(POWER_MANA) / 20) / 5.f * timerMultiplier`. The first
+                    // division is INTEGER — `uint32 / 20`.
+                    f64::from((max_mana / 20) as f32 / 5.0 * stats.timer_multiplier)
+                } else {
+                    f64::from(value)
+                }
             }
         } else {
             // upstream: `addValue = maxValue / 3.0f` — a FLOAT divide, and this arm takes no rate.
@@ -46390,7 +46446,10 @@ impl MapState {
         // Aura-only taunts (Mocking Blow, Challenging Shout, Challenging Roar) carry
         // `SPELL_AURA_MOD_TAUNT` (11) without `SPELL_EFFECT_ATTACK_ME`: snap victim/chase
         // immediately here too so they don't wait for the next combat tick.
-        #[expect(clippy::items_after_statements, reason = "scoped to the aura-taunt block")]
+        #[expect(
+            clippy::items_after_statements,
+            reason = "scoped to the aura-taunt block"
+        )]
         const AURA_MOD_TAUNT: u32 = 11;
         if !spell.effect.contains(&EFFECT_ATTACK_ME)
             && spell.apply_aura.contains(&AURA_MOD_TAUNT)
@@ -56267,8 +56326,16 @@ impl MapState {
         if let Some(Entity::Creature(creature)) = self.sim.map.get_mut(caster) {
             if power_type == spells::POWER_HEALTH {
                 creature.health = creature.health.saturating_sub(cost);
+                let health = creature.health;
+                self.broadcast_health(caster, health, false);
             } else if u32::from(creature.power_type) == power_type {
                 creature.mana = creature.mana.saturating_sub(cost);
+                let mana = creature.mana;
+                let power = power_type.cast_signed();
+                if power == POWER_MANA {
+                    self.sim.last_mana_use.insert(caster, Instant::now());
+                }
+                self.broadcast_power(caster, power, mana);
             }
             return;
         }
@@ -85763,12 +85830,18 @@ impl MapState {
     /// [`LocaleText`](crate::locales::LocaleText) row, not as a finished string, because which
     /// string it is depends on who hears it.
     /// upstream: `DoScriptText` → `WorldObject::MonsterText`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "carries all script_texts columns alongside speaker and target"
+    )]
     fn monster_script_text(
         &mut self,
         creature: ObjectGuid,
         content: &crate::locales::LocaleText,
         chat_type: u8,
         language: u32,
+        sound: u32,
+        emote: u32,
         target: Option<ObjectGuid>,
     ) {
         let Some(Entity::Creature(entity)) = self.sim.map.get(creature) else {
@@ -85777,6 +85850,15 @@ impl MapState {
         let (name, position) = (entity.name.clone(), entity.position);
         let wire_chat_type = Self::monster_chat_wire_type(chat_type, name, creature, target);
         let observers = self.monster_chat_listeners(creature, &position, chat_type);
+        if sound > 0 {
+            let (opcode, body) = wire::server::sound::play_sound(sound);
+            for &observer in &observers {
+                self.send_raw(observer, opcode, body.clone());
+            }
+        }
+        if emote > 0 {
+            self.monster_oneshot_emote(creature, emote);
+        }
         // The `uint32` the reference writes; a modelled-language clamp here would make an
         // unmodelled creature language UNIVERSAL, i.e. readable by everyone.
         self.send_localised_monster_chat(observers, content, &wire_chat_type, language);
@@ -85884,6 +85966,15 @@ impl MapState {
         let effective_type = chat_type.unwrap_or(line.chat_type);
         let wire_chat_type = Self::monster_chat_wire_type(effective_type, name, creature, target);
         let observers = self.monster_chat_listeners(creature, &position, effective_type);
+        if line.sound > 0 {
+            let (opcode, body) = wire::server::sound::play_sound(line.sound);
+            for &observer in &observers {
+                self.send_raw(observer, opcode, body.clone());
+            }
+        }
+        if line.emote > 0 {
+            self.monster_oneshot_emote(creature, line.emote);
+        }
         let language = u32::from(line.language);
         self.send_localised_monster_chat(observers, &line.text, &wire_chat_type, language);
     }
@@ -101983,9 +102074,16 @@ impl MapState {
                     if let Some(guid) = self.creature_by_entry(entry)
                         && let Some(line) = self.sim.script_services.texts.get(text_id)
                     {
-                        let (content, chat_type, language) =
-                            (line.content.clone(), line.chat_type, line.language);
-                        self.monster_script_text(guid, &content, chat_type, language, None);
+                        let (content, chat_type, language, sound, emote) = (
+                            line.content.clone(),
+                            line.chat_type,
+                            line.language,
+                            line.sound,
+                            line.emote,
+                        );
+                        self.monster_script_text(
+                            guid, &content, chat_type, language, sound, emote, None,
+                        );
                     }
                 }
                 MapEffect::RespawnCreature(guid) => self.respawn_creature(guid, now),
@@ -102510,9 +102608,16 @@ impl MapState {
                     if self.sim.map.get(guid).is_some()
                         && let Some(line) = self.sim.script_services.texts.get(text_id)
                     {
-                        let (content, chat_type, language) =
-                            (line.content.clone(), line.chat_type, line.language);
-                        self.monster_script_text(guid, &content, chat_type, language, None);
+                        let (content, chat_type, language, sound, emote) = (
+                            line.content.clone(),
+                            line.chat_type,
+                            line.language,
+                            line.sound,
+                            line.emote,
+                        );
+                        self.monster_script_text(
+                            guid, &content, chat_type, language, sound, emote, None,
+                        );
                     }
                 }
                 MapEffect::MorphCreature { guid, entry } => {
@@ -134013,6 +134118,7 @@ mod tests {
             is_pet: false,
             player_controlled: false,
             timer_multiplier: 5.0,
+            under_last_mana_use: false,
         }
     }
 
@@ -134127,6 +134233,54 @@ mod tests {
             MapState::creature_mana_regen(500, 900, false, 0, -100, mana_stats(8, 0.0, 0.0)),
             None,
             "a -100% aura leaves the pool untouched"
+        );
+    }
+
+    /// The five-second rule suppresses a fighting creature's base/spirit mana regen for 5 s after
+    /// spending mana while still letting flat MP5 auras tick, and `pay_cast_cost` stamps
+    /// `last_mana_use` and broadcasts the updated mana bar to nearby players.
+    #[tokio::test]
+    async fn creature_five_second_rule_suppresses_base_regen_and_pay_cast_cost_broadcasts_mana() {
+        let mut stats = mana_stats(2, 163.0, 163.0);
+        stats.under_last_mana_use = true;
+        assert_eq!(
+            MapState::creature_mana_regen(500, 3_191, true, 0, 0, stats),
+            None,
+            "within 5 s of spending mana, base/spirit regen is suppressed"
+        );
+        assert_eq!(
+            MapState::creature_mana_regen(500, 3_191, true, 50, 0, stats),
+            Some(550),
+            "flat MP5 aura still ticks during the five-second rule"
+        );
+
+        let mut fixture = TestMap::new();
+        let watcher = fixture.spawn_player(|_| {});
+        let whitemane = fixture.spawn_creature(|c| {
+            c.entry = 3977;
+            c.power_type = 0;
+            c.mana = 2_000;
+            c.max_mana = 2_000;
+        });
+        let _ = fixture.drain_packets(watcher);
+
+        fixture.map().pay_cast_cost(whitemane, 215, 0);
+
+        assert!(
+            fixture.map().sim.last_mana_use.contains_key(&whitemane),
+            "spending mana must stamp last_mana_use for the creature"
+        );
+        let mana = match fixture.map().sim.map.get(whitemane) {
+            Some(Entity::Creature(c)) => c.mana,
+            _ => panic!("creature missing"),
+        };
+        assert_eq!(mana, 1_785);
+        let packets = fixture.drain_packets(watcher);
+        assert!(
+            packets
+                .iter()
+                .any(|p| matches!(p, Outgoing::Packet { opcode, .. } if opcode.get() == 0x00A9)),
+            "creature mana spend must broadcast SMSG_UPDATE_OBJECT to nearby clients"
         );
     }
 
@@ -166612,6 +166766,8 @@ mod tests {
                     // CHAT_TYPE_SAY.
                     chat_type: 0,
                     language: 0,
+                    sound: 0,
+                    emote: 0,
                 },
             )]));
             fixture.map().sim.script_store = Arc::new(
@@ -166693,6 +166849,8 @@ mod tests {
                 // CHAT_TYPE_SAY.
                 chat_type: 0,
                 language: 0,
+                sound: 0,
+                emote: 0,
             },
         )]));
         fixture.map().sim.script_store = Arc::new(dbscripts::ScriptStore::from_steps(
@@ -168445,6 +168603,8 @@ mod tests {
                     // CHAT_TYPE_SAY: range-limited, so both listeners must be near the speaker.
                     chat_type: 0,
                     language: 0,
+                    sound: 0,
+                    emote: 0,
                 },
             )]));
 
@@ -168539,6 +168699,8 @@ mod tests {
                     content: crate::locales::LocaleText::new("Bloodfist smash!".to_owned()),
                     chat_type: 0,
                     language: 0,
+                    sound: 0,
+                    emote: 0,
                 },
             )]));
         let hogger = fixture.spawn_creature(|creature| creature.entry = 448);
@@ -168579,6 +168741,75 @@ mod tests {
         );
     }
 
+    /// `script_texts` and `broadcast_text` lines with a non-zero `sound` or `emote` send
+    /// `SMSG_PLAY_SOUND` and `SMSG_EMOTE` alongside the chat line to listeners in range.
+    #[tokio::test]
+    async fn script_text_and_broadcast_text_play_voice_sound_and_emote() {
+        const SCRIPT_TEXT: i32 = -1_189_005;
+        const BROADCAST_TEXT: u32 = 9_999;
+
+        let mut fixture = TestMap::new();
+        fixture.map().sim.script_services.texts =
+            Arc::new(crate::scripts::ScriptTexts::from_rows([(
+                SCRIPT_TEXT,
+                crate::scripts::ScriptText {
+                    content: crate::locales::LocaleText::new("Infidels!".to_owned()),
+                    chat_type: 1,
+                    language: 0,
+                    sound: 5835,
+                    emote: 15,
+                },
+            )]));
+        fixture.map().sim.ai_store = Arc::new(crate::ai::AiStore::with_texts([(
+            BROADCAST_TEXT,
+            crate::ai::AiText {
+                text: crate::locales::LocaleText::new("Arise, my champion!".to_owned()),
+                chat_type: 1,
+                language: 0,
+                sound: 5840,
+                emote: 25,
+            },
+        )]));
+
+        let mograine = fixture.spawn_creature(|c| c.entry = 3976);
+        let listener = fixture.spawn_player(|_| {});
+        let _ = fixture.drain_packets(listener);
+
+        ScriptCtx::new(fixture.map(), mograine).script_text(SCRIPT_TEXT, None);
+        let packets = fixture.drain_packets(listener);
+        assert!(
+            packets.iter().any(|p| matches!(
+                p,
+                Outgoing::Packet { opcode, body }
+                    if opcode.get() == 0x02D2 && body == &5835_u32.to_le_bytes()
+            )),
+            "script_text must play SMSG_PLAY_SOUND (5835) to listeners"
+        );
+        assert!(
+            packets
+                .iter()
+                .any(|p| matches!(p, Outgoing::Packet { opcode, .. } if opcode.get() == 0x0103)),
+            "script_text must play SMSG_EMOTE when emote > 0"
+        );
+
+        ScriptCtx::new(fixture.map(), mograine).broadcast_text(BROADCAST_TEXT, None);
+        let packets = fixture.drain_packets(listener);
+        assert!(
+            packets.iter().any(|p| matches!(
+                p,
+                Outgoing::Packet { opcode, body }
+                    if opcode.get() == 0x02D2 && body == &5840_u32.to_le_bytes()
+            )),
+            "broadcast_text must play SMSG_PLAY_SOUND (5840) to listeners"
+        );
+        assert!(
+            packets
+                .iter()
+                .any(|p| matches!(p, Outgoing::Packet { opcode, .. } if opcode.get() == 0x0103)),
+            "broadcast_text must play SMSG_EMOTE when emote > 0"
+        );
+    }
+
     /// The same, one table over: a `broadcast_text` line — the table `broadcast_text_locale`'s
     /// 66,624 rows translate — is resolved against the hearer's locale too.
     ///
@@ -168607,6 +168838,8 @@ mod tests {
                 // CHAT_TYPE_YELL: still range-limited (only 6/7 reach the whole zone).
                 chat_type: 1,
                 language: 0,
+                sound: 0,
+                emote: 0,
             },
         )]));
 

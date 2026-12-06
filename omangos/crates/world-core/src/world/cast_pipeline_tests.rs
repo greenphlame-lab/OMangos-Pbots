@@ -12712,7 +12712,10 @@ async fn a_casting_bot_takes_no_point_leg_until_the_cast_ends() {
     fixture.map().start_bot_move(caster, dest, &[]);
 
     // Assert: now it walks.
-    assert!(has_leg(&mut fixture), "the move goes out once the cast is over");
+    assert!(
+        has_leg(&mut fixture),
+        "the move goes out once the cast is over"
+    );
 
     // Act: a fresh cast begins while that leg is in flight, and the movers tick.
     assert!(cast(&mut fixture, caster, BOLT, Some(foe)));
@@ -12720,5 +12723,8 @@ async fn a_casting_bot_takes_no_point_leg_until_the_cast_ends() {
     super::motion_state::update_motion(fixture.map(), now, false);
 
     // Assert: the leg is stopped for the cast.
-    assert!(!has_leg(&mut fixture), "a leg in flight stops when the cast begins");
+    assert!(
+        !has_leg(&mut fixture),
+        "a leg in flight stops when the cast begins"
+    );
 }
