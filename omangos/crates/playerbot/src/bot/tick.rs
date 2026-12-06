@@ -1928,6 +1928,127 @@ fn too_high_rescue<W: World + 'static>(bot: &mut BotState<W>) {
     }
 }
 
+/// How often (ms) the outlevelled-area move looks, before the per-bot spread. upstream:
+/// `silvermoon_level_zone`, 45–90 minutes (15–25 for a faction's front-runners).
+const OUTLEVELLED_CHECK_MS: u64 = 30 * 60 * 1_000;
+/// A bot more than this many levels above its area has outlevelled it. upstream: the `margin` of
+/// the level-zone check (5; 3 for front-runners).
+const OUTLEVELLED_LEVELS: i32 = 5;
+/// Mobs worth XP within this many yards keep an outlevelled bot where it is. upstream: the
+/// `AnyUnitInObjectRangeCheck(player, 120.0f)` of the level-zone check.
+const WORTHWHILE_RANGE: f32 = 120.0;
+/// This many mobs worth XP nearby (3 below the bot to 2 above) keep it there: an area's level is
+/// often its town's (Lakeshire 15) while the zone's mobs run higher. upstream: `worthwhile >= 5`.
+const WORTHWHILE_MOBS: usize = 5;
+
+/// Silvermoon's level-appropriate zones: a free random bot standing in an area more than five
+/// levels below it, with fewer than five mobs worth XP around, is moved to an area fitted to its
+/// level. Without it bots kept questing and grinding grey mobs in zones they had long outlevelled
+/// (no XP, little money) — the C++ bots levelled 600–1,900 times a day with this move in place,
+/// the Rust ones under 200. Checked every half hour or so (spread by bot), alive, out of combat,
+/// solo, masterless, overworld, level 6 and up.
+/// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` `[SilvermoonProcessBot]` ("outleveled
+/// area %u (level %d), teleporting it to a level-appropriate zone": `SilvermoonHubTeleport` or
+/// `RandomTeleportForLevel`)
+fn outlevelled_move<W: World + 'static>(bot: &mut BotState<W>) {
+    use crate::engine::blackboard::{Key, Value};
+    let now = bot.server_time_ms;
+    // Spread the checks so bots logged in together are not all looked at on the same tick.
+    let interval = OUTLEVELLED_CHECK_MS + (bot.handle % 15) * 60 * 1_000;
+    match bot.blackboard.get_u64(Key::OutlevelledCheckMs) {
+        Some(at) if now.saturating_sub(at) < interval => return,
+        Some(_) => {}
+        None => {
+            // The first look comes one interval after login: a bot that just logged in or was
+            // just moved has had no time to find work where it stands.
+            bot.blackboard.set(Key::OutlevelledCheckMs, Value::U64(now));
+            return;
+        }
+    }
+    bot.blackboard.set(Key::OutlevelledCheckMs, Value::U64(now));
+    if !bot.interface.factory_is_random_bot()
+        || bot.interface.self_is_owned_character()
+        || bot.interface.factory_has_real_player_master()
+        || bot.group_size() > 1
+        || bot.self_level() < 6
+        || !bot.self_is_alive()
+        || bot.self_in_combat()
+        || bot.self_on_taxi()
+        || bot.interface.is_in_battleground()
+        || !bot.interface.bot_is_overworld()
+        || bot.interface.is_in_capital()
+    {
+        return;
+    }
+    let (level, area_level) = (i32::from(bot.self_level()), bot.interface.bot_area_level());
+    if area_level <= 0 || level <= area_level + OUTLEVELLED_LEVELS {
+        return;
+    }
+    let worthwhile = bot
+        .interface
+        .get_nearby_units(WORTHWHILE_RANGE, true)
+        .iter()
+        .filter(|&&unit| {
+            let mob = i32::from(bot.interface.unit_level(unit));
+            bot.interface.unit_is_alive(unit) && mob >= level - 3 && mob <= level + 2
+        })
+        .count();
+    if worthwhile >= WORTHWHILE_MOBS {
+        return;
+    }
+    let Some(dest) = level_dest(bot) else {
+        return;
+    };
+    tracing::info!(
+        bot = bot.interface.factory_bot_guid_low(),
+        level,
+        area_level,
+        to_x = dest.x,
+        to_y = dest.y,
+        "silvermoon: bot outlevelled its area, moving it to a level-appropriate one"
+    );
+    if bot
+        .interface
+        .teleport_to(dest.map_id, dest.x, dest.y, dest.z, 0.0)
+    {
+        crate::travel::planner::clear_travel_dest(&mut bot.blackboard);
+        bot.travel_target.clear();
+    }
+}
+
+/// A questing or grinding area fitted to the bot's own level (less any struggling drop), on its map
+/// and at least [`RESCUE_MIN_YARDS`] away, rotated across the candidates by bot and time.
+fn level_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world::BotTravelDest> {
+    use crate::engine::blackboard::Key;
+    use crate::travel::destination::TravelPurpose;
+    let here = bot.self_pos();
+    let drop = bot
+        .blackboard
+        .get_u32(Key::StruggleLevelDrop)
+        .and_then(|d| u8::try_from(d).ok())
+        .unwrap_or(0);
+    let level = bot.self_level().saturating_sub(drop).max(1);
+    let pool: Vec<playerbot_world::BotTravelDest> = bot
+        .interface
+        .find_travel_dests_at_level(
+            (TravelPurpose::GRIND | TravelPurpose::QUEST_ALL_OBJ).bits(),
+            RESCUE_RANGE,
+            50,
+            level,
+        )
+        .iter()
+        .copied()
+        .filter(|d| {
+            d.map_id == here.map_id && (d.x - here.x).hypot(d.y - here.y) >= RESCUE_MIN_YARDS
+        })
+        .collect();
+    if pool.is_empty() {
+        return None;
+    }
+    let idx = usize::try_from((bot.handle ^ bot.server_time_ms) % (pool.len() as u64)).unwrap_or(0);
+    pool.get(idx).copied()
+}
+
 /// Where a death-loop rescue lands. A bot with a pressing town need goes to the nearest NPC who
 /// serves it (failing gear it can pay to mend: a repairer; full bags: a vendor): put in an easier area instead, it walked straight back to the town by
 /// the mobs that killed it to mend its gear (Brohvynlu, rescued three times in seven minutes to
@@ -1963,7 +2084,7 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
     }
     // Fall back to `RESCUE_MIN_YARDS` (600 yd) when nothing farther is indexed, and rotate across
     // qualifying candidates instead of deterministically picking the single closest spot.
-    // A broke bot with broken gear needs its own, bigger step down (`StruggleLevelDrop`, 7): four
+    // A broke bot with broken gear needs its own, bigger step down (`StruggleLevelDrop`, 5): four
     // levels down kept Jeahko (level 34, gear broken, 99 copper) in Desolace among the Carrion
     // Horrors that killed him 92 times in under two hours, rescued 19 times (Dec 6).
     let drop = bot
@@ -2006,10 +2127,12 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
 /// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonRecoveryTick]`
 fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
     // Silvermoon no-freebies broken-gear recovery: a bot with at least one completely broken
-    // equipped piece (0 durability) that cannot afford a repair steps down 7 levels to easy
-    // green/grey mobs it can still kill to earn real silver and vendor trash until it can pay for
-    // its own repair.
-    const BROKEN_GEAR_LEVEL_DROP: u8 = 7;
+    // equipped piece (0 durability) that cannot afford a repair steps down 5 levels to green mobs
+    // it can still kill to earn real silver and vendor trash until it can pay for its own repair.
+    // Not 7: seven down is grey for a level 30 (no XP at all), and 538 of 1,852 bots were held
+    // there on Dec 6. upstream: greenbots `GoalScorer.cpp` (careful mode: green mobs, 3+ levels
+    // below the bot and still giving XP).
+    const BROKEN_GEAR_LEVEL_DROP: u8 = 5;
     use crate::engine::blackboard::{Key, Value};
     let now = bot.server_time_ms;
     let money = bot.interface.bot_get_money();
@@ -2033,6 +2156,7 @@ fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
     }
     death_loop_rescue(bot);
     too_high_rescue(bot);
+    outlevelled_move(bot);
     let broke_broken_gear =
         crate::bot::policy::broke_with_broken_gear(&bot.interface, &bot.blackboard, now);
     // Silvermoon: the moment a bot goes broke with broken gear, it marks where that happened, so

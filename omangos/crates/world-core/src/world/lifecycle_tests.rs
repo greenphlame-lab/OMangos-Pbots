@@ -2455,6 +2455,49 @@ async fn a_ghost_exhausted_in_deep_water_returns_to_its_graveyard() {
     );
 }
 
+/// Health after `who` spends two minutes fully under plain water.
+fn health_after_two_minutes_under_water(is_bot: bool) -> u32 {
+    let mut fixture = TestMap::new();
+    let swimmer = fixture.spawn_player(|p| {
+        p.is_bot = is_bot;
+        p.max_health = 1_000;
+        p.health = 1_000;
+    });
+    let status = terrain::LiquidStatus {
+        kind: terrain::LIQUID_WATER,
+        surface: 10.0,
+        ground: -100.0,
+        state: terrain::LiquidState::Under,
+        entry: 0,
+    };
+    if let Some(Entity::Player(p)) = fixture.map().sim.map.get_mut(swimmer) {
+        p.environment
+            .apply_liquid_status(Some(status), crate::environment::DEFAULT_COLLISION_HEIGHT);
+    }
+    let now = super::Instant::now();
+    for _ in 0..240 {
+        fixture.map().update_mirror_timers(swimmer, 500, now);
+    }
+    vitals(&mut fixture, swimmer).0
+}
+
+/// A player out of breath drowns; a server-side bot has the playerbots `breath` cheat and never
+/// does (Dec 6: ~160 bot deaths an hour with no attacker, bots drowning in Menethil's harbour).
+///
+/// upstream: playerbots `BotCheatMask::breath` (`AiPlayerbot.BotCheats = "taxi,item,breath"`)
+#[tokio::test]
+async fn a_bot_never_drowns() {
+    assert!(
+        health_after_two_minutes_under_water(false) < 1_000,
+        "a player out of breath takes drowning damage"
+    );
+    assert_eq!(
+        health_after_two_minutes_under_water(true),
+        1_000,
+        "a bot does not"
+    );
+}
+
 /// A hunter lying in Feign Death sees the feign bar (mirror timer 2, carrying the aura's remaining
 /// and full duration and its spell id), and staying down until it runs out kills him.
 ///

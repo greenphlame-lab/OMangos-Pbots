@@ -228,10 +228,16 @@ pub(crate) fn tick_restock_ammo<W: World + 'static>(ctx: &mut TickContext<'_, W>
         return BtResult::Failure;
     };
     let (ammo_id, qty, load_as_ammo) = (plan.entry, plan.quantity, plan.load_as_ammo);
-    let spendable = ctx
-        .interface
-        .bot_get_money()
-        .saturating_sub(ctx.interface.bot_max_repair_cost());
+    // Ammo comes out of the repair fund when the quiver is empty: a hunter with no ammo deals
+    // almost no damage, so it can never earn the repair the fund is kept for (Dec 6: 96 of 130
+    // random-bot hunters carried none). upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp`
+    // (the weapon-first repair: what lets the bot fight comes before the rest).
+    let money = ctx.interface.bot_get_money();
+    let spendable = if ctx.interface.item_count_in_bags(ItemId(ammo_id)) == 0 {
+        money
+    } else {
+        money.saturating_sub(ctx.interface.bot_max_repair_cost())
+    };
     let vendors: Vec<u64> = ctx
         .interface
         .get_nearby_npcs(30.0, NPC_FLAG_VENDOR)

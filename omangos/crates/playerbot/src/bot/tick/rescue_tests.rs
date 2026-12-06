@@ -1,6 +1,6 @@
 //! The death-loop rescue (`death_loop_rescue`).
 
-use super::{death_loop_rescue, too_high_rescue};
+use super::{death_loop_rescue, outlevelled_move, too_high_rescue};
 use crate::bot::state::{BotState, BotTrees, PlayerClass, PlayerSpec};
 use crate::engine::bt::Bt;
 use playerbot_world::{BotRole, BotTravelDest, MockEvent, MockUnit, MockWorld, MockWorldBuilder};
@@ -223,4 +223,44 @@ fn a_bot_in_an_area_far_above_it_is_moved() {
         1,
         "looked at once every three minutes"
     );
+}
+
+/// A random bot well above its area, with no mobs worth XP around, is moved to an area fitted to
+/// its level: first looked at one interval after login, then every interval.
+#[test]
+fn a_bot_that_outlevelled_its_area_is_moved() {
+    let hour = 60 * 60 * 1_000;
+    let mut fits = bot(35);
+    fits.interface.with_state(|s| {
+        s.is_random_bot = true;
+        s.area_level = 30;
+    });
+    fits.server_time_ms = 1_000;
+    outlevelled_move(&mut fits);
+    fits.server_time_ms += hour;
+    outlevelled_move(&mut fits);
+    assert!(teleports(&fits).is_empty(), "five levels over is fine");
+
+    let mut over = bot(40);
+    over.interface.with_state(|s| {
+        s.is_random_bot = true;
+        s.area_level = 30;
+    });
+    over.server_time_ms = 1_000;
+    outlevelled_move(&mut over);
+    assert!(teleports(&over).is_empty(), "not on the first look");
+    over.server_time_ms += hour;
+    outlevelled_move(&mut over);
+    assert_eq!(teleports(&over), vec![(2_000.0, 0.0)]);
+    over.server_time_ms += 1_000;
+    outlevelled_move(&mut over);
+    assert_eq!(teleports(&over).len(), 1, "then not again for a while");
+
+    let mut own = bot(40);
+    own.interface.with_state(|s| s.area_level = 30);
+    own.server_time_ms = 1_000;
+    outlevelled_move(&mut own);
+    own.server_time_ms += hour;
+    outlevelled_move(&mut own);
+    assert!(teleports(&own).is_empty(), "not a random bot");
 }

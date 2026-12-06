@@ -342,6 +342,8 @@ pub enum Key {
     SellOrderDoneMs,
     /// u64: when the "area far too high for me" rescue last looked (`bot::tick`).
     TooHighCheckMs,
+    /// u64: when the outlevelled-area move last looked (`bot::tick`).
+    OutlevelledCheckMs,
 
     // Add new keys above this line. Keep count accurate.
     _Count,
@@ -518,6 +520,7 @@ impl Key {
         Key::AhOrderDoneMs,
         Key::SellOrderDoneMs,
         Key::TooHighCheckMs,
+        Key::OutlevelledCheckMs,
     ];
 }
 

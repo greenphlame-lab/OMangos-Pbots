@@ -115449,7 +115449,15 @@ impl MapState {
         };
         let (max_health, level) = (player.max_health, player.level);
         let in_magma = player.environment.flags() & environment::flag::IN_MAGMA != 0;
-        let pulses = player.environment.step(diff, ctx);
+        let mut pulses = player.environment.step(diff, ctx);
+        // Server-side bots never drown: the playerbots `breath` cheat, on by default for both bot
+        // kinds (`[playerbots.cheats]`, upstream `AiPlayerbot.BotCheats = "taxi,item,breath"`).
+        // Without it ~160 bot deaths an hour on Dec 6 had no attacker at all — 20%-of-max-health
+        // drowning bites on bots fishing and pathing through Menethil's harbour, the killer the
+        // victim itself. upstream: `BotCheatMask::breath`.
+        if player.is_bot {
+            pulses.retain(|pulse| *pulse != environment::TimerType::Breath);
+        }
         let packets = player.environment.drain_client_packets();
 
         for (opcode, body) in packets {

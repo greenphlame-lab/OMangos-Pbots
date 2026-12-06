@@ -346,6 +346,33 @@ fn ammo_restock_plan_tops_up_low_hunter() {
     );
 }
 
+/// A hunter with a bow and arrows stays at range; with the quiver empty it fights in melee, since
+/// every shot is refused without ammo.
+#[test]
+fn a_hunter_out_of_ammo_fights_in_melee() {
+    for (arrows, ranged) in [(200, true), (0, false)] {
+        let mut builder = MockWorld::builder()
+            .equipped_ranged_subclass(2) // bow
+            .current_ammo_id(2512);
+        if arrows > 0 {
+            builder = builder.item_in_bags(2512, arrows);
+        }
+        let mut iface = builder.build();
+        let enc = MockEncounter { active: true };
+        let mut owned = TestCtxOwned::new();
+        owned.snap.self_.class_id = 3; // hunter
+        owned.snap.self_.level = 30;
+        let ctx = make_encounter_ctx(
+            &mut owned,
+            &mut iface,
+            &enc,
+            PlayerClass::Hunter,
+            BotRole::DPS,
+        );
+        assert_eq!(ctx.is_ranged_or_healer(), ranged, "{arrows} arrows");
+    }
+}
+
 #[test]
 fn ammo_restock_plan_skips_when_stocked() {
     let mut iface = MockWorld::builder()

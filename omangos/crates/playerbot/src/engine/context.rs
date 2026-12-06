@@ -498,7 +498,11 @@ impl<W: World + 'static> TickContext<'_, W> {
         self.role.is_tank()
     }
 
-    /// True if this bot is a ranged DPS or healer (should stay at range).
+    /// True if this bot is a ranged DPS or healer (should stay at range). A hunter whose bow, gun
+    /// or crossbow has no ammo left fights in melee: every shot is refused without ammo, and held
+    /// at range it stood "fighting" mobs at full health for minutes while they killed it (Dec 6:
+    /// 96 of 130 random-bot hunters carried no ammo; 16 of the 29 bots locked in a fight that a
+    /// minute later still had their target at 100% were hunters).
     pub fn is_ranged_or_healer(&self) -> bool {
         if self.role.is_heal() {
             return true;
@@ -506,10 +510,27 @@ impl<W: World + 'static> TickContext<'_, W> {
         if !self.role.is_dps() {
             return false;
         }
-        matches!(
-            self.class,
-            PlayerClass::Mage | PlayerClass::Warlock | PlayerClass::Hunter | PlayerClass::Priest
-        )
+        match self.class {
+            PlayerClass::Hunter => !self.hunter_out_of_ammo(),
+            PlayerClass::Mage | PlayerClass::Warlock | PlayerClass::Priest => true,
+            _ => false,
+        }
+    }
+
+    /// Whether this bot holds a bow, gun or crossbow and has none of the ammo it fires left.
+    pub fn hunter_out_of_ammo(&self) -> bool {
+        let ranged = self.interface.bot_equipped_ranged_subclass();
+        if ranged == u32::MAX
+            || crate::factory::ammo::ammo_for_weapon(ranged, self.self_class_id()).is_none()
+        {
+            return false;
+        }
+        let ammo = self.interface.bot_current_ammo_id();
+        ammo == 0
+            || self
+                .interface
+                .item_count_in_bags(playerbot_world::ItemId(ammo))
+                == 0
     }
 }
 

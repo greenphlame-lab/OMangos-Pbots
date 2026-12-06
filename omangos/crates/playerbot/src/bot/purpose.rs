@@ -20,9 +20,10 @@
 //!   in one) to town; a sick bot stays there until the aura is gone. Failing gear sends a younger
 //!   bot too, on a repair errand to the nearest repairer, never to a capital.
 //! - A quest hub with no quest spot in range turns into **Travel**; arriving ends the travel.
-//! - A gatherer alternates questing and gathering every `gather_stint_secs`.
-//! - **Idle** — nothing meaningful done for `idle_secs` — sends the bot to town (too young: somewhere
-//!   new). The idle clock is reset by ANY meaningful activity ([`meaningful_activity`]): a fight,
+//! - A gatherer gathers one `gather_stint_secs` stint for every [`QUEST_STINTS_PER_GATHER`] stints of
+//!   questing; a broke miner or herbalist with broken gear gathers in half-hour sessions.
+//! - **Idle** — nothing meaningful done for `idle_secs` — sends the bot to town when it has
+//!   business there, otherwise somewhere new. The idle clock is reset by ANY meaningful activity ([`meaningful_activity`]): a fight,
 //!   looting, gathering, eating, an errand, or walking to a destination — not only combat, so a bot
 //!   busy looting or walking to its next spot is never yanked to town.
 //!
@@ -45,6 +46,29 @@ pub const TOWN_MIN_LEVEL: u8 = 13;
 /// town run is TRIGGERED by `policy::has_pressing_town_need` (bags > 80% used); the gap down to this
 /// low-water mark is the hysteresis band that stops Gather↔Town flip-flop at the fill line.
 const BAG_DONE_PCT: u8 = 50;
+
+/// Questing stints a gatherer holds for every gathering stint (`gather_stint_secs` each). Gathering
+/// pays little next to quest rewards and no XP, so it is the side job: half of every gatherer's time
+/// on nodes kept 358 of 805 online bots gathering on Dec 6 (115 the evening before), with 161 left
+/// questing and 7.8 levels an hour across the realm. upstream: greenbots
+/// `playerbot/silvermoon/GoalScorer.cpp` (`GoalKind::Gather` worth a few minutes of XP, against a
+/// quest's full reward).
+pub const QUEST_STINTS_PER_GATHER: u64 = 5;
+
+/// How long (ms) a broke miner or herbalist with broken gear gathers in one session before it
+/// quests again for as long. upstream: greenbots `playerbot/silvermoon/Recovery.cpp`
+/// `[SilvermoonRecoveryTick]` (the catch-up session: 30 minutes in the gathering area, then a rest).
+pub const BROKE_GATHER_SESSION_MS: u64 = 30 * 60 * 1_000;
+
+/// Bag fill (%) above which a stint's worth of kills makes a town visit worth it: below it there is
+/// too little loot to sell for the walk. upstream: greenbots `GoalScorer.cpp` (`GoalKind::Vendor`
+/// is worth something only from 65% full).
+const STINT_SELL_PCT: u8 = 65;
+
+/// Kills since the last town visit after which a broke bot with broken gear takes its loot to a
+/// vendor whatever its bag fill. upstream: greenbots `GoalScorer.cpp` (the cash-out: "broke: sell
+/// loot for repairs", straight to a vendor with loot worth selling).
+const CASH_OUT_KILLS: u32 = 10;
 
 /// How long (ms) a failed quest-spot / travel search is remembered before the bot tries again.
 pub const SEARCH_RETRY_MS: u64 = 60_000;
@@ -121,6 +145,9 @@ impl Purpose {
 pub struct WildLife {
     /// Kills since the bot last left town — after `kills_before_town` it goes back.
     pub stint_kills: u32,
+    /// Until when (server ms) a broke gatherer quests before its next gathering session: set as it
+    /// leaves a gathering stint, [`BROKE_GATHER_SESSION_MS`] on.
+    pub gather_rest_until_ms: u64,
     /// The first purpose has been picked (a bot logs in holding the default and picks from where
     /// it stands: in a town it starts with a town visit, anywhere else out questing).
     pub started: bool,
@@ -251,6 +278,9 @@ pub fn update<W: World + 'static>(bot: &mut BotState<W>, now_ms: u64) {
         if next == Purpose::Travel {
             bot.blackboard.clear(Key::TravelLegChosen);
         }
+        if bot.purpose == Purpose::Gather {
+            bot.wild.gather_rest_until_ms = now_ms.saturating_add(BROKE_GATHER_SESSION_MS);
+        }
         if next == Purpose::Town {
             // A leg chosen for the purpose being left (a quest spot, a grind spot, a far questing
             // area) is not a way into town; left standing it would hold the visit open as "still on
@@ -318,12 +348,18 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
         };
     }
 
-    // 2. Hard pulls to town: a pressing maintenance need, a stint's worth of kills, or Resurrection
-    //    Sickness — a sick bot is a fraction of itself and waits it out in town, not out questing.
+    // 2. Hard pulls to town: a pressing maintenance need, a stint's worth of kills with loot to
+    //    sell, a broke bot's cash-out, or Resurrection Sickness — a sick bot is a fraction of itself
+    //    and waits it out in town, not out questing. A stint of kills with little in the bags is no
+    //    reason to walk in: those visits held 248 of 805 online bots in town on Dec 6.
     if town_ok
         && (crate::bot::policy::has_pressing_town_need(bot)
             || ah_trip_due(bot, now_ms)
-            || (bot.wild.stint_kills >= cfg.kills_before_town.max(1) && town_in_reach(bot))
+            || (bot.wild.stint_kills >= cfg.kills_before_town.max(1)
+                && town_in_reach(bot)
+                && bot.interface.bot_bag_space_pct() > STINT_SELL_PCT
+                && bot.interface.has_sellable_items())
+            || (bot.wild.stint_kills >= CASH_OUT_KILLS && cash_out(bot, now_ms))
             || sick(bot))
     {
         return Purpose::Town;
@@ -342,14 +378,24 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     //    money without fighting, which it can no longer win. upstream: greenbots
     //    `playerbot/silvermoon/Recovery.cpp` `[SilvermoonRecoveryTick]` (the "broke with nothing to
     //    sell, gathers with" catch-up session; S, Dec 6: "focus on gathering ... if low money").
+    //    In half-hour sessions, each followed by as long questing green mobs, so the bot still earns
+    //    XP and quest rewards (a session with no end kept broke gatherers on nodes for good).
     if broke_gatherer(bot, now_ms) {
-        return Purpose::Gather;
+        match current {
+            Purpose::Gather if held_ms < BROKE_GATHER_SESSION_MS => return Purpose::Gather,
+            Purpose::Gather => return Purpose::QuestHub,
+            _ if now_ms < bot.wild.gather_rest_until_ms => {}
+            _ => return Purpose::Gather,
+        }
     }
 
     // 3. Idle too long: nothing meaningful done for `idle_secs` (the idle clock is reset by every
     //    meaningful activity, see `observe`). Drift to town, or — too young for town — somewhere new.
+    //    Town only with business there (loot to sell, an errand): an idle walk into town for nothing
+    //    is ten minutes of no XP. upstream: greenbots `GoalScorer.cpp` (an idle bot picks its next
+    //    best goal; town chores are worth something only when needed).
     if now_ms.saturating_sub(bot.last_action_ms) > secs(cfg.idle_secs) {
-        if town_ok && town_in_reach(bot) {
+        if town_ok && town_in_reach(bot) && town_business_remaining(bot) {
             return Purpose::Town;
         }
         return if current == Purpose::Travel {
@@ -375,7 +421,9 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
                     return Purpose::Gather;
                 }
             }
-            if gatherer && held_ms >= secs(cfg.gather_stint_secs) {
+            if gatherer
+                && held_ms >= secs(cfg.gather_stint_secs).saturating_mul(QUEST_STINTS_PER_GATHER)
+            {
                 return Purpose::Gather;
             }
             Purpose::QuestHub
@@ -474,11 +522,22 @@ pub(crate) fn stands_in_town<W: World + ?Sized>(world: &W) -> bool {
 /// visit open forever, since selling can never bring the bags down.
 fn town_business_remaining<W: World + 'static>(bot: &BotState<W>) -> bool {
     crate::bot::policy::has_pressing_town_need(bot)
+        || cash_out(bot, bot.server_time_ms)
         || bot
             .blackboard
             .get_u64(Key::AhTripUntilMs)
             .is_some_and(|until| bot.server_time_ms < until)
         || (bot.interface.bot_bag_space_pct() > BAG_DONE_PCT && bot.interface.has_sellable_items())
+}
+
+/// Whether a broke bot with broken gear has loot to sell toward its repair: it should take it to a
+/// vendor whatever its bag fill. upstream: greenbots `playerbot/silvermoon/Recovery.cpp` (`cashOut`:
+/// broken gear and no money for the repair) + `GoalScorer.cpp` ("broke: sell loot for repairs").
+fn cash_out<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
+    !bot.interface.factory_has_real_player_master()
+        && !bot.interface.self_is_owned_character()
+        && bot.interface.has_sellable_items()
+        && crate::bot::policy::broke_with_broken_gear(&bot.interface, &bot.blackboard, now_ms)
 }
 
 /// Whether the bot carries enough to list ([`Key::AhStacks`], 6 or more stacks) and no auction
@@ -663,6 +722,8 @@ mod tests {
         assert_eq!(bot.last_action_ms, now, "walking to a spot is activity");
     }
 
+    /// Idling moves the bot on: to a town in reach when it has business there (loot to sell),
+    /// otherwise somewhere new — an idle walk into town for nothing is time with no XP.
     #[test]
     fn standing_around_is_not_activity_and_still_drifts_to_town() {
         let idle_ms = ms(cfg().idle_secs);
@@ -676,7 +737,16 @@ mod tests {
             "no town in reach: somewhere new, not a march across the map"
         );
         near_stormwind(&mut bot);
-        assert_eq!(next_purpose(&bot, now), Purpose::Town);
+        assert_eq!(
+            next_purpose(&bot, now),
+            Purpose::Travel,
+            "a town in reach but nothing to do there"
+        );
+        bot.interface.with_state(|s| {
+            s.world_snap.bag_space_pct = 60;
+            s.has_sellable_items = true;
+        });
+        assert_eq!(next_purpose(&bot, now), Purpose::Town, "loot to sell");
     }
 
     /// Puts the bot in Elwynn, 800 yards from Stormwind: a town within reach.
@@ -753,11 +823,18 @@ mod tests {
         let mut bot = bot(40, Purpose::QuestHub, 0, 10_000);
         near_stormwind(&mut bot);
         bot.wild.stint_kills = cfg().kills_before_town;
+        bot.interface.with_state(|s| {
+            s.world_snap.bag_space_pct = 70;
+            s.has_sellable_items = true;
+        });
         bot.blackboard
             .set(Key::TravelDest, Value::Vec3(-9441.0, 448.0, 50.0));
         update(&mut bot, 10_000);
         assert_eq!(bot.purpose, Purpose::Town);
         assert_eq!(bot.blackboard.get_vec3(Key::TravelDest), None);
+        // Sold out.
+        bot.interface
+            .with_state(|s| s.world_snap.bag_space_pct = 10);
         let later = 10_000 + ms(cfg().town_dwell_secs) + 1;
         assert_eq!(
             next_purpose(&bot, later),
@@ -766,14 +843,46 @@ mod tests {
         );
     }
 
+    /// A stint of kills sends the bot to sell its loot, but only with the bags filling up: a visit
+    /// for a few items is a walk for nothing.
     #[test]
     fn a_stint_of_kills_sends_the_bot_back_to_town() {
         let mut bot = bot(40, Purpose::QuestHub, 0, 10_000);
         near_stormwind(&mut bot);
         bot.wild.stint_kills = cfg().kills_before_town;
+        bot.interface.with_state(|s| {
+            s.world_snap.bag_space_pct = 40;
+            s.has_sellable_items = true;
+        });
+        assert_eq!(
+            next_purpose(&bot, 10_000),
+            Purpose::QuestHub,
+            "little to sell"
+        );
+        bot.interface
+            .with_state(|s| s.world_snap.bag_space_pct = 70);
         assert_eq!(next_purpose(&bot, 10_000), Purpose::Town);
         bot.wild.stint_kills -= 1;
         assert_eq!(next_purpose(&bot, 10_000), Purpose::QuestHub);
+    }
+
+    /// A broke bot with broken gear and loot to sell takes it to a vendor after a few kills,
+    /// whatever its bag fill: the loot is its repair money.
+    #[test]
+    fn a_broke_bot_with_loot_cashes_out() {
+        let now = 100_000;
+        let mut bot = bot(30, Purpose::QuestHub, 0, now);
+        bot.interface.with_state(|s| {
+            s.lowest_item_durability_pct = Some(0);
+            s.money = 0;
+            s.repair_bill = 5_000;
+            s.world_snap.bag_space_pct = 20;
+            s.has_sellable_items = true;
+        });
+        bot.wild.stint_kills = super::CASH_OUT_KILLS - 1;
+        assert_eq!(next_purpose(&bot, now), Purpose::QuestHub, "just left town");
+        bot.wild.stint_kills = super::CASH_OUT_KILLS;
+        assert_eq!(next_purpose(&bot, now), Purpose::Town);
     }
 
     /// A bot revived with Resurrection Sickness spends it in town — not out questing at a quarter of
@@ -866,7 +975,7 @@ mod tests {
     }
 
     /// A broke miner or herbalist with broken gear gathers instead of fighting until it can pay for
-    /// its repair; one with no node skill quests on (seven levels down); one with money goes to town.
+    /// its repair; one with no node skill quests on (five levels down); one with money goes to town.
     #[test]
     fn a_broke_gatherer_with_broken_gear_gathers() {
         let now = 100_000;
@@ -879,11 +988,27 @@ mod tests {
         });
         assert_eq!(next_purpose(&bot, now), Purpose::Gather);
         bot.purpose = Purpose::Gather;
-        let later = now + 10 * super::secs(cfg().gather_stint_secs);
+        bot.purpose_since_ms = now;
+        let session = super::BROKE_GATHER_SESSION_MS;
         assert_eq!(
-            next_purpose(&bot, later),
+            next_purpose(&bot, now + session - 1),
             Purpose::Gather,
-            "held while broke"
+            "held for its session"
+        );
+        assert_eq!(
+            next_purpose(&bot, now + session),
+            Purpose::QuestHub,
+            "then it quests for a while"
+        );
+        bot.purpose = Purpose::QuestHub;
+        bot.purpose_since_ms = now + session;
+        bot.wild.gather_rest_until_ms = now + 2 * session;
+        bot.last_action_ms = now + 2 * session;
+        assert_eq!(next_purpose(&bot, now + 2 * session - 1), Purpose::QuestHub);
+        assert_eq!(
+            next_purpose(&bot, now + 2 * session),
+            Purpose::Gather,
+            "and gathers again while still broke"
         );
 
         bot.interface.with_state(|s| s.skills.clear());
@@ -1034,6 +1159,12 @@ mod tests {
         bot.purpose_since_ms = now - stint;
         bot.last_action_ms = now;
         assert!(bot.interface.has_gathering_skill(), "fixture: a herbalist");
+        assert_eq!(
+            next_purpose(&bot, now),
+            Purpose::QuestHub,
+            "questing is the main job"
+        );
+        bot.purpose_since_ms = now - stint * super::QUEST_STINTS_PER_GATHER;
         assert_eq!(next_purpose(&bot, now), Purpose::Gather);
         bot.purpose = Purpose::Gather;
         assert_eq!(next_purpose(&bot, now), Purpose::QuestHub);
