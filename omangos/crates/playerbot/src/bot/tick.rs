@@ -573,6 +573,22 @@ pub fn tick<W: World + 'static>(bot: &mut BotState<W>, elapsed_ms: u32, minimal:
     // not override them.
     retire_ended_pull_order(bot);
     retire_ended_fetch(bot);
+    // When the bot dies, drop any stale commanded focus, forced intention (`attack` / `pull` /
+    // RTSC), and stall blacklist from the fight that killed it. Otherwise a prior `attack` order on
+    // a mob that evaded back to spawn (so `can_attack` stays true!) survives death and keeps
+    // `command_owns_focus` returning `true` after resurrection, short-circuiting the engagement
+    // policy (`DefendSelf` / `DefendGroup` / `AssistMaster`) so the bot never auto-assists again
+    // until manually ordered `attack`.
+    if !bot.self_is_alive() {
+        bot.settings.focus_target = None;
+        bot.settings.focus_commanded = false;
+        if bot.bdi.forced_intention.is_some() {
+            bot.bdi.forced_intention = None;
+            bot.bdi.intention_changed = true;
+        }
+        bot.blackboard.clear(Key::BadTargetHandle);
+        bot.blackboard.clear(Key::BadTargetUntilMs);
+    }
     crate::bot::policy::apply(bot);
 
     // Drop a focus whose target is no longer attackable (dead / evading / crowd-controlled).
@@ -582,19 +598,27 @@ pub fn tick<W: World + 'static>(bot: &mut BotState<W>, elapsed_ms: u32, minimal:
         bot.settings.focus_target = None;
     }
     // A finished command must not pin the bot: when the commanded target is gone (dead / evading),
-    // retire the forced intention that targeted it so `command_owns_focus` stops short-circuiting the
-    // policy — otherwise it stays true forever and the bot never runs its assist / re-acquire path,
-    // sitting inert through the WHOLE next fight (watched: a tank ignores the master's next pull for
-    // the entire OOC-combat window, then just drifts back to follow). Keyed off the intention's OWN
-    // target, not `settings.focus_target`: `policy::apply` (run just above) has already cleared the
-    // focus for the dead target by the time we get here, so keying on the focus silently orphaned the
-    // intention — the actual bug.
-    if let Some(target) = bot.bdi.forced_intention.and_then(|fi| fi.target())
-        && !bot.interface.can_attack(target)
-    {
-        bot.settings.focus_target = None;
-        bot.bdi.forced_intention = None;
-        bot.bdi.intention_changed = true;
+    // or a targetless KillTarget order has no focus left, retire the forced intention so
+    // `command_owns_focus` stops short-circuiting the policy — otherwise it stays true forever and
+    // the bot never runs its assist / re-acquire path, sitting inert through the WHOLE next fight.
+    if let Some(fi) = bot.bdi.forced_intention {
+        let stale = match fi.target() {
+            Some(target) => !bot.interface.can_attack(target),
+            None => {
+                matches!(
+                    fi,
+                    crate::bdi::intentions::ForcedIntention::Desire {
+                        desire: crate::bdi::desires::DesireKind::KillTarget,
+                        ..
+                    }
+                ) && bot.settings.focus_target.is_none()
+            }
+        };
+        if stale {
+            bot.settings.focus_target = None;
+            bot.bdi.forced_intention = None;
+            bot.bdi.intention_changed = true;
+        }
     }
     // A pull that ended before its pull action landed (timed out, its mob gone, an add on the bot)
     // leaves no order behind: drop the focus and the order on that mob, or the combat pipeline would
