@@ -8,6 +8,9 @@
 //!    to the living; only the revive itself is seen) and the spirit healer is not the better call
 //!    ([`should_spirit_healer`]: dying in a loop, no corpse, a corpse too far off,
 //!    a run gone on too long, mobs camping the body).
+//!    A run that is over without reaching the body (stuck, gone on too long, the body too far) and
+//!    whose body is not camped ends in a **revive where the ghost stands**, out of sight: no
+//!    durability loss, no sickness (Silvermoon's ghost rescue; see [`tick_quiet_recovery`]).
 //! 3. Otherwise, if no human is within the render keep-out (`HUMAN_RENDER_KEEPOUT`, 175 yards) of
 //!    the graveyard, **revive at the spirit healer** there.
 //! 4. Otherwise, if the corpse is out of sight after all, run back to it unseen.
@@ -32,7 +35,7 @@
 
 use crate::engine::behaviour::{Behaviour, Node, Tree};
 use crate::engine::blackboard::{Key, Value};
-use crate::engine::bt::{BehaviorLeaf, Bt, should_spirit_healer};
+use crate::engine::bt::{BehaviorLeaf, Bt, corpse_run_give_up, should_spirit_healer};
 use crate::engine::bt_nodes::BtResult;
 use crate::engine::context::TickContext;
 use crate::login::population::HUMAN_RENDER_KEEPOUT;
@@ -84,6 +87,13 @@ fn wild_solo_gate<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult 
 }
 
 /// One tick of the quiet recovery (see the module docs).
+///
+/// Silvermoon's ghost rescue: a random bot that could not reach its body was revived where it
+/// stood (no durability loss, no sickness) rather than at the spirit healer, whose quarter off
+/// every item and Resurrection Sickness kept broke bots dying (Dec 6: 437 of 439 deaths in 20
+/// minutes ended at the healer, and 538 of 1,852 bots wore broken gear a day after a free repair).
+/// upstream: greenbots `playerbot/silvermoon/SilvermoonMgr.cpp` ("couldn't reach its corpse,
+/// revived where it stands"; "dead for %u minutes, reviving it")
 pub(crate) fn tick_quiet_recovery<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     let now = ctx.server_time_ms;
     let guid = ctx.interface.factory_bot_guid_low();
@@ -106,6 +116,22 @@ pub(crate) fn tick_quiet_recovery<W: World + 'static>(ctx: &mut TickContext<'_, 
 
     let corpse = ctx.interface.get_corpse_position();
     let corpse_unseen = corpse.filter(|&c| !seen(ctx, c));
+
+    // 1b. The run back is over (stuck, too long, the body too far) but the body is not camped:
+    // revive where the ghost stands, out of sight, instead of at the spirit healer.
+    if corpse.is_some()
+        && ctx.blackboard.get_bool(Key::CorpseCamped) != Some(true)
+        && !seen(ctx, me)
+    {
+        let (dead_too_long, stuck, too_far) = corpse_run_give_up(ctx);
+        if dead_too_long || stuck || too_far {
+            ctx.interface.bot_resurrect_full();
+            revived(ctx, guid);
+            crate::travel::planner::clear_travel_dest(ctx.blackboard);
+            ctx.why("could not get back to my body: revived where I stand");
+            return BtResult::Success;
+        }
+    }
     let spirit =
         should_spirit_healer(ctx) || ctx.blackboard.get_bool(Key::CorpseCamped) == Some(true);
 
@@ -345,9 +371,10 @@ mod tests {
     }
 
     /// A corpse further off than a ghost runs in the give-up window, or a run gone on that long,
-    /// takes the unwatched healer instead.
+    /// ends in a revive where the ghost stands, out of sight — not the spirit healer, whose
+    /// durability loss and sickness kept broke bots dying (Silvermoon's ghost rescue).
     #[test]
-    fn a_corpse_out_of_reach_takes_the_unwatched_healer() {
+    fn a_corpse_out_of_reach_is_revived_where_it_stands() {
         // Far: the corpse 1,500 yards from the graveyard the ghost stands at.
         let mut far = TestCtxOwned::new();
         far.interface = MockWorld::builder()
@@ -359,10 +386,8 @@ mod tests {
         far.snap.durability_pct = 100;
         let _ = tick(&mut far);
         assert_eq!(tick(&mut far), BtResult::Success);
-        assert!(
-            happened(&far, &MockEvent::UseSpiritHealer),
-            "too far to run"
-        );
+        assert!(happened(&far, &MockEvent::ResurrectFull), "too far to run");
+        assert!(!happened(&far, &MockEvent::UseSpiritHealer));
 
         // Long: a near corpse, but the run has gone on past the give-up window.
         let mut long = owned(MockWorld::builder(), GUID + 9);
@@ -375,14 +400,15 @@ mod tests {
         long.time_ms += 6 * 60 * 1_000 + 1_000;
         assert_eq!(tick(&mut long), BtResult::Success);
         assert!(
-            happened(&long, &MockEvent::UseSpiritHealer),
+            happened(&long, &MockEvent::ResurrectFull),
             "a run that long is stuck"
         );
+        assert!(!happened(&long, &MockEvent::UseSpiritHealer));
     }
 
     /// A ghost that keeps coming closer to its body runs on past the old 90-second cut — S's own
     /// character was pulled back to the graveyard halfway there — while one that comes no closer
-    /// for a minute is stuck and takes the unwatched healer.
+    /// for a minute is stuck and is revived where it stands.
     #[test]
     fn a_corpse_run_gives_up_only_when_it_stops_getting_closer() {
         let set_pos = |owned: &mut TestCtxOwned, x: f32| {
@@ -408,16 +434,12 @@ mod tests {
             "a run that is getting there is never cut short"
         );
 
-        // Stuck where it stands for over a minute: it gives up and makes for the healer.
+        // Stuck where it stands for over a minute: it gives up and is revived on the spot.
         run.time_ms += 61_000;
         let _ = tick(&mut run);
         assert!(
-            run.interface
-                .events()
-                .iter()
-                .any(|e| matches!(e, MockEvent::MoveTo { x, .. } if (x - 300.0).abs() < 0.1))
-                || happened(&run, &MockEvent::UseSpiritHealer),
-            "a stalled run gives up for the spirit healer"
+            happened(&run, &MockEvent::ResurrectFull),
+            "a stalled run ends in a revive where it stands"
         );
     }
 

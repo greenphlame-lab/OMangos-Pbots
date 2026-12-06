@@ -15,25 +15,6 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     use crate::engine::blackboard::Key;
     /// upstream: `DEATH_COUNT_BEFORE_REVIVING_AT_SPIRIT_HEALER`.
     const MAX_DEATHS: u32 = 8;
-    /// Dead this long *and* having died before → stop corpse-running. upstream:
-    /// `deadTime > 10 * MINUTE && deathCount > 1`.
-    const LONG_DEAD_REPEAT_MS: u64 = 10 * 60 * 1000;
-    /// Dead this long regardless of death count. upstream: `deadTime > 20 * MINUTE`.
-    const LONG_DEAD_MS: u64 = 20 * 60 * 1000;
-    /// Corpse-run give-up: a ghost that has come no closer to its corpse for this long is stuck
-    /// (no path, a mountain in the way, a body on a ledge) and revives at the spirit healer.
-    /// Silvermoon: the old flat 90 s cut every run longer than that — a 500-yard graveyard walk
-    /// was "stuck" halfway there — and 5,768 of 5,855 bot deaths in one afternoon ended at the
-    /// healer, each taking a quarter off every item: half the bots ran with broken gear (S watched
-    /// their own character pulled back to the graveyard halfway to its body, 2026-12-05).
-    const CORPSE_RUN_STALL_MS: u64 = 60 * 1000;
-    /// Progress closer than this (yards, squared) counts as coming closer to the body.
-    const CORPSE_RUN_PROGRESS_SQ: f32 = 3.0 * 3.0;
-    /// A run still going this long gives up whatever its progress.
-    const CORPSE_RUN_GIVEUP_MS: u64 = 6 * 60 * 1000;
-    /// The farthest corpse a ghost sets out for: what it runs in the give-up window at run speed
-    /// (7 yd/s, `baseMoveSpeed[MOVE_RUN]`) with half spare for the path not being a straight line.
-    const CORPSE_RUN_MAX_YARDS: f32 = 7.0 * 360.0 * 0.5;
     /// `sPlayerbotAIConfig.sightDistance` — the enemies-near / in-sight radius.
     const SIGHT: f32 = 100.0;
     // Silvermoon: a real player's own character — `.bot self`, or one of their characters the
@@ -43,16 +24,6 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
         return false;
     }
     let death_count = ctx.blackboard.get_u32(Key::DeathCount).unwrap_or(0);
-    // Dead too long to keep corpse-running — cut losses at the healer. upstream's two
-    // `deadTime` gates. `DeathTimestampMs` is stamped by `RecordDeathTime`.
-    let dead_ms = ctx
-        .blackboard
-        .get_u64(Key::DeathTimestampMs)
-        .map_or(0, |died_at| ctx.server_time_ms.saturating_sub(died_at));
-    let dead_too_long =
-        (dead_ms > LONG_DEAD_REPEAT_MS && death_count > 1) || dead_ms > LONG_DEAD_MS;
-    let corpse_run_stuck = dead_ms > CORPSE_RUN_GIVEUP_MS
-        || corpse_run_stalled(ctx, CORPSE_RUN_STALL_MS, CORPSE_RUN_PROGRESS_SQ);
     // HARD GIVE-UP — overrides the wait-for-master courtesy below. A bot (grouped or not)
     // that has lain dead this long is not getting a rez; self-rescue at the spirit healer
     // (sanctioned teleport/revive) rather than break the illusion by lying dead for minutes.
@@ -60,6 +31,7 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     // master gate below made it wait FOREVER (it only revived once the group broke). The
     // 30s "wait for the master" window in the death subtree (step 2) is the courtesy; past
     // these give-up thresholds the bot stops waiting.
+    let (dead_too_long, corpse_run_stuck, too_far) = corpse_run_give_up(ctx);
     if dead_too_long || corpse_run_stuck {
         return true;
     }
@@ -79,13 +51,6 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     // dead subtree releases (creating the corpse) before this evaluates, so this is the
     // abnormal-case safety net, not the common path.
     let corpse = ctx.interface.get_corpse_position();
-    // A corpse further off than a ghost runs in the give-up window would only trip that window:
-    // take the healer now rather than after a doomed 90-second run. (Not upstream's — its
-    // 10/20-minute gates bound the run instead.)
-    let too_far = corpse.is_some_and(|c| {
-        let me = ctx.self_pos();
-        (c.x - me.x).hypot(c.y - me.y) > CORPSE_RUN_MAX_YARDS
-    });
     if dying_in_a_loop || corpse.is_none() || too_far {
         return true;
     }
@@ -108,6 +73,55 @@ pub(crate) fn should_spirit_healer<W: World + 'static>(ctx: &mut TickContext<'_,
     }
     // Stick to the corpse run.
     false
+}
+
+/// Why a ghost's run back to its body is over: `(dead too long, run stuck, body too far)`.
+///
+/// * dead too long — upstream's two `deadTime` gates (`DeathTimestampMs` is stamped by
+///   `RecordDeathTime`);
+/// * run stuck — it has come no closer for a minute, or has run for six;
+/// * body too far — further off than a ghost runs in the give-up window: take the way out now
+///   rather than after a doomed run. (Not upstream's — its 10/20-minute gates bound the run.)
+///
+/// upstream: classic/src/modules/PlayerBots/playerbot/strategy/values/DeadValues.cpp
+/// `ShouldSpiritHealerValue::Calculate` (the `deadTime` gates)
+pub(crate) fn corpse_run_give_up<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+) -> (bool, bool, bool) {
+    use crate::engine::blackboard::Key;
+    /// Dead this long *and* having died before → stop corpse-running. upstream:
+    /// `deadTime > 10 * MINUTE && deathCount > 1`.
+    const LONG_DEAD_REPEAT_MS: u64 = 10 * 60 * 1000;
+    /// Dead this long regardless of death count. upstream: `deadTime > 20 * MINUTE`.
+    const LONG_DEAD_MS: u64 = 20 * 60 * 1000;
+    /// Corpse-run give-up: a ghost that has come no closer to its corpse for this long is stuck
+    /// (no path, a mountain in the way, a body on a ledge). Silvermoon: the old flat 90 s cut
+    /// every run longer than that — a 500-yard graveyard walk was "stuck" halfway there — and
+    /// 5,768 of 5,855 bot deaths in one afternoon ended at the healer, each taking a quarter off
+    /// every item: half the bots ran with broken gear (S watched their own character pulled back
+    /// to the graveyard halfway to its body, 2026-12-05).
+    const CORPSE_RUN_STALL_MS: u64 = 60 * 1000;
+    /// Progress closer than this (yards, squared) counts as coming closer to the body.
+    const CORPSE_RUN_PROGRESS_SQ: f32 = 3.0 * 3.0;
+    /// A run still going this long gives up whatever its progress.
+    const CORPSE_RUN_GIVEUP_MS: u64 = 6 * 60 * 1000;
+    /// The farthest corpse a ghost sets out for: what it runs in the give-up window at run speed
+    /// (7 yd/s, `baseMoveSpeed[MOVE_RUN]`) with half spare for the path not being a straight line.
+    const CORPSE_RUN_MAX_YARDS: f32 = 7.0 * 360.0 * 0.5;
+    let death_count = ctx.blackboard.get_u32(Key::DeathCount).unwrap_or(0);
+    let dead_ms = ctx
+        .blackboard
+        .get_u64(Key::DeathTimestampMs)
+        .map_or(0, |died_at| ctx.server_time_ms.saturating_sub(died_at));
+    let dead_too_long =
+        (dead_ms > LONG_DEAD_REPEAT_MS && death_count > 1) || dead_ms > LONG_DEAD_MS;
+    let stuck = dead_ms > CORPSE_RUN_GIVEUP_MS
+        || corpse_run_stalled(ctx, CORPSE_RUN_STALL_MS, CORPSE_RUN_PROGRESS_SQ);
+    let too_far = ctx.interface.get_corpse_position().is_some_and(|c| {
+        let me = ctx.self_pos();
+        (c.x - me.x).hypot(c.y - me.y) > CORPSE_RUN_MAX_YARDS
+    });
+    (dead_too_long, stuck, too_far)
 }
 
 /// Whether a ghost's run to its corpse has stalled: it has come no closer than

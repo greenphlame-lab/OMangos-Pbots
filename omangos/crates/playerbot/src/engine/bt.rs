@@ -177,7 +177,7 @@ pub(crate) use coordination::{
 };
 
 mod death;
-pub(crate) use death::should_spirit_healer;
+pub(crate) use death::{corpse_run_give_up, should_spirit_healer};
 
 pub(crate) mod self_sustain;
 pub(crate) use self_sustain::{
