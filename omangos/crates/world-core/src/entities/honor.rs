@@ -193,7 +193,7 @@ pub struct HonorHistory {
 }
 
 /// Aggregates a character's dated honor log into the today / yesterday / last-week UI totals.
-/// `today_day` and `week_begin_day` are unix day numbers (`unix / 86400`). upstream:
+/// `today_day` and `week_begin_day` are server-local day numbers ([`crate::honor::local_day_number`]). upstream:
 /// `UpdateHonor`'s date buckets — `today_honorableKills` / `today_dishonorableKills` are the
 /// `itr->isKill && itr->date == today` entries of each type.
 ///
@@ -244,6 +244,48 @@ pub async fn load_honor_history(
         yesterday_kills: u32::try_from(row.yest_kills).unwrap_or(0),
         last_week_cp: row.lw_cp,
         last_week_kills: u32::try_from(row.lw_kills).unwrap_or(0),
+    })
+}
+
+/// Today's honorable player kills from a character's dated log, counted per victim — the seed of
+/// the repeat-kill falloff ([`crate::honor::TodayVictimKills`]) so a relog or restart does not
+/// forgive a farmed victim. upstream: `CalculateTotalKills(victim, today, today)` over `m_honorCP`,
+/// which `Player::LoadFromDB` fills from `character_honor_cp`.
+///
+/// A runtime query (not the compile-time-checked macro), so the offline `.sqlx` cache is untouched.
+///
+/// # Errors
+/// Returns [`LoadError`] if the query fails.
+pub async fn load_today_victim_kills(
+    pool: &PgPool,
+    guid: u32,
+    today_day: i32,
+) -> Result<crate::honor::TodayVictimKills, LoadError> {
+    /// The `victim_type` the log stores for a player victim (`TYPEID_PLAYER`).
+    const VICTIM_TYPE_PLAYER: i16 = 4;
+    let rows: Vec<(i32, i64)> = sqlx::query_as(
+        "SELECT victim_id, COUNT(*) FROM vanilla.character_honor_cp \
+         WHERE character_guid = $1 AND cp_day = $2 AND is_kill AND kill_type = $3 \
+           AND victim_type = $4 AND victim_id <> 0 \
+         GROUP BY victim_id",
+    )
+    .bind(i32::try_from(guid).unwrap_or(0))
+    .bind(today_day)
+    .bind(i16::from(crate::honor::HONORABLE))
+    .bind(VICTIM_TYPE_PLAYER)
+    .fetch_all(pool)
+    .await?;
+    Ok(crate::honor::TodayVictimKills {
+        day: today_day,
+        counts: rows
+            .into_iter()
+            .filter_map(|(victim, kills)| {
+                Some((
+                    u32::try_from(victim).ok()?,
+                    u32::try_from(kills).unwrap_or(u32::MAX),
+                ))
+            })
+            .collect(),
     })
 }
 

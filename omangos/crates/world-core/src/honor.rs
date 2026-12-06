@@ -232,6 +232,72 @@ pub fn honorable_kill_points(
     (points / group_size as f32).trunc()
 }
 
+/// The honor day number for a unix time: whole days since the epoch counted in the SERVER'S LOCAL
+/// time zone (the `TZ` the realm runs in), so "Today" / "Yesterday" and the weekly maintenance
+/// turn over at local midnight rather than at UTC midnight. Day 0 is still Thursday 1970-01-01, so
+/// [`weekday_of`] and the `day % 7` week math are unchanged.
+///
+/// upstream: `World::GetDateToday` → `GetDateByLocalTime(time(nullptr))`, which is `localtime`-based.
+#[must_use]
+pub fn local_day_number(unix: i64) -> i32 {
+    let offset = jiff::Timestamp::from_second(unix).map_or(0, |at| {
+        i64::from(jiff::tz::TimeZone::system().to_offset(at).seconds())
+    });
+    local_day_number_at_offset(unix, offset)
+}
+
+/// [`local_day_number`] for an explicit UTC offset in seconds.
+#[must_use]
+pub fn local_day_number_at_offset(unix: i64, offset_seconds: i64) -> i32 {
+    i32::try_from((unix + offset_seconds).div_euclid(86_400)).unwrap_or(0)
+}
+
+/// Today's honor day number in the server's local time. See [`local_day_number`].
+#[must_use]
+pub fn honor_day_today() -> i32 {
+    local_day_number(jiff::Timestamp::now().as_second())
+}
+
+/// How many times a character has killed each enemy player TODAY, for the honor repeat-kill falloff
+/// (each kill of the same victim on the same day pays 25% less, and the 10th onward pays nothing).
+///
+/// Lives on the `Player`, so it travels with the character across map transfers (a battleground
+/// is a fresh map instance every match), and is seeded at login from today's rows of the dated
+/// `character_honor_cp` log, so a relog or server restart does not reset the falloff either.
+/// Keyed by the victim's guid counter, as the log's `victim_id` column is.
+///
+/// upstream: `Player::CalculateTotalKills(victim, today, today)` over the in-memory `m_honorCP`
+/// (loaded from `character_honor_cp`), called from `MaNGOS::Honor::HonorableKillPoints`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TodayVictimKills {
+    /// The unix day number the counts belong to. A count from any other day reads as zero.
+    pub day: i32,
+    /// Kill count per victim guid counter.
+    pub counts: std::collections::HashMap<u32, u32>,
+}
+
+impl TodayVictimKills {
+    /// Today's kills of `victim` (zero if the counts are from an earlier day).
+    #[must_use]
+    pub fn count(&self, today: i32, victim: u32) -> u32 {
+        if self.day == today {
+            self.counts.get(&victim).copied().unwrap_or(0)
+        } else {
+            0
+        }
+    }
+
+    /// Records one more kill of `victim` today, dropping any earlier day's counts.
+    pub fn record(&mut self, today: i32, victim: u32) {
+        if self.day != today {
+            self.day = today;
+            self.counts.clear();
+        }
+        let count = self.counts.entry(victim).or_insert(0);
+        *count = count.saturating_add(1);
+    }
+}
+
 /// A character's live honor accumulation. The dated kill log + the weekly server-wide RP
 /// maintenance are later increments; this tracks the running totals the UI shows and the stored RP
 /// that fixes the rank. upstream: the `Player` honor members + `UpdateHonor`'s aggregates.
@@ -253,7 +319,7 @@ pub struct HonorState {
     /// Today's honorable contribution — what becomes "Yesterday" at the next day boundary.
     /// upstream: the `itr->date == today` honorable entries of `m_honorCP`.
     pub today_cp: f32,
-    /// The unix day number (`unix / 86400`) the `today_*` counters belong to.
+    /// The server-local day number ([`local_day_number`]) the `today_*` counters belong to.
     /// upstream: `sWorld.GetDateToday()` as `UpdateHonor` last bucketed the log.
     pub today_day: i32,
     /// This week's honorable kills. upstream: `PLAYER_FIELD_THIS_WEEK_KILLS`.
@@ -555,7 +621,7 @@ pub fn weekly_rank_points(this_week_cp: f32, stored_rp: f32, scores: &HonorScore
     calculate_rp_decay(earning, stored_rp)
 }
 
-/// The weekday of a UTC day number (`unix / 86400`), `0` = Sunday … `6` = Saturday. Unix day 0 was a
+/// The weekday of an honor day number ([`local_day_number`]), `0` = Sunday … `6` = Saturday. Unix day 0 was a
 /// Thursday. upstream: the `tm_wday` of `World::GetLocalTimeByTime`.
 #[must_use]
 pub const fn weekday_of(day: i32) -> i32 {
@@ -1112,5 +1178,22 @@ mod tests {
     fn a_dishonorable_award_reaches_the_builder_negated() {
         let (_, body) = pvp_credit(-100, 0x1122_3344_5566_7788, 7);
         assert_eq!(body.get(..4), Some(&(-100_i32).to_le_bytes()[..]));
+    }
+
+    #[test]
+    fn the_honor_day_turns_over_at_local_midnight_not_utc() {
+        // 2026-12-06 00:30 UTC is still 2026-12-05 18:30 in US Central (UTC-6).
+        let utc_half_past_midnight = 1_796_517_000;
+        let central = -6 * 3600;
+        assert_eq!(
+            local_day_number_at_offset(utc_half_past_midnight, central) + 1,
+            local_day_number_at_offset(utc_half_past_midnight, 0),
+            "Central is still on the previous day"
+        );
+        // 06:30 UTC = 00:30 Central: both on the new day.
+        assert_eq!(
+            local_day_number_at_offset(utc_half_past_midnight + 6 * 3600, central),
+            local_day_number_at_offset(utc_half_past_midnight, 0)
+        );
     }
 }

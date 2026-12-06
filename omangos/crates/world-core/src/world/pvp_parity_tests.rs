@@ -1172,11 +1172,9 @@ async fn the_honor_falloff_forgives_a_victim_at_the_day_boundary() {
     let killer = spawn_level_60(&mut fixture, 1, 0.0);
     let victim = spawn_level_60(&mut fixture, 2, 1.0);
     let yesterday = super::honor_day_today() - 1;
-    fixture
-        .map()
-        .sim
-        .pvp_kills
-        .insert((killer, victim), (yesterday, 10));
+    for _ in 0..10 {
+        victim_kills_of(&mut fixture, killer).record(yesterday, victim.counter());
+    }
 
     // Act
     fixture
@@ -1191,10 +1189,56 @@ async fn the_honor_falloff_forgives_a_victim_at_the_day_boundary() {
     );
     assert!(honor.this_week_cp > 0.0, "and pays honor");
     assert_eq!(
-        fixture.map().sim.pvp_kills.get(&(killer, victim)).copied(),
-        Some((super::honor_day_today(), 1)),
+        victim_kills_of(&mut fixture, killer).count(super::honor_day_today(), victim.counter()),
+        1,
         "the count restarts for today"
     );
+}
+
+/// The repeat-kill falloff is tallied on the killer, not on the map, so a fresh map instance (the
+/// next battleground match, a zone transfer) still remembers today's kills of a victim and pays
+/// less for each one.
+///
+/// upstream: `Player::CalculateTotalKills` reads the killer's own `m_honorCP`, which is not
+/// per-map.
+#[tokio::test]
+async fn the_honor_falloff_follows_the_killer_to_a_new_map() {
+    // Arrange: the killer has already killed this victim four times today on another map.
+    let mut fixture = TestMap::new();
+    let killer = spawn_level_60(&mut fixture, 1, 0.0);
+    let victim = spawn_level_60(&mut fixture, 2, 1.0);
+    let today = super::honor_day_today();
+    for _ in 0..4 {
+        victim_kills_of(&mut fixture, killer).record(today, victim.counter());
+    }
+    let fresh_points = crate::honor::honorable_kill_points(60, 0.0, 60, 0.0, 0, 0, 1);
+    let fifth_points = crate::honor::honorable_kill_points(60, 0.0, 60, 0.0, 0, 4, 1);
+
+    // Act
+    fixture
+        .map()
+        .award_honorable_kill(killer, victim, super::HonorShare::KillerOnly);
+
+    // Assert
+    let honor = honor_of(&mut fixture, killer);
+    assert!(fifth_points < fresh_points);
+    assert!(
+        (honor.this_week_cp - fifth_points * fixture.map().sim.config.rate.honor).abs() < 0.01,
+        "the fifth kill pays the reduced amount, got {}",
+        honor.this_week_cp
+    );
+    assert_eq!(
+        victim_kills_of(&mut fixture, killer).count(today, victim.counter()),
+        5
+    );
+}
+
+/// The killer's today-per-victim kill tally.
+fn victim_kills_of(fixture: &mut TestMap, who: ObjectGuid) -> &mut crate::honor::TodayVictimKills {
+    match fixture.map().sim.map.get_mut(who) {
+        Some(crate::entities::Entity::Player(player)) => &mut player.honor_victim_kills,
+        _ => panic!("not a player"),
+    }
 }
 
 /// The victim-rank word of every `SMSG_PVP_CREDIT` sent to `who`.
