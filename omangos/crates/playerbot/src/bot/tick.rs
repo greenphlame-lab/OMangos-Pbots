@@ -1962,6 +1962,21 @@ fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
     death_loop_rescue(bot);
     let broke_broken_gear = bot.interface.bot_lowest_item_durability_pct() == 0
         && !crate::bot::policy::can_repair(&bot.interface, &bot.blackboard, now);
+    // Silvermoon: the moment a bot goes broke with broken gear, it marks where that happened, so
+    // `struggle_hearth` takes it home to its inn (vendors, a repairer, easy mobs nearby) instead of
+    // fighting on bare-fisted where it broke — the Wetlands L30s dying to L24 Skeletons, Dec 6.
+    if broke_broken_gear
+        && bot.blackboard.get_u32(Key::StruggleLevelDrop).is_none()
+        && !bot.interface.factory_has_real_player_master()
+        && !bot.interface.self_is_owned_character()
+    {
+        let pos = bot.interface.unit_position(bot.handle);
+        bot.blackboard
+            .set(Key::StruggleStartPos, Value::Vec3(pos.x, pos.y, pos.z));
+        bot.blackboard
+            .set(Key::StruggleStartMap, Value::U32(pos.map_id));
+        bot.blackboard.clear(Key::StruggleHearthTryMs);
+    }
     let level_drop = bot.recovery.level_drop(now).max(if broke_broken_gear {
         BROKEN_GEAR_LEVEL_DROP
     } else {
@@ -2510,3 +2525,33 @@ fn retire_ended_fetch<W: World + 'static>(bot: &mut BotState<W>) {
 
 #[cfg(test)]
 mod rescue_tests;
+
+#[cfg(test)]
+mod broke_gear_tests {
+    use super::movement_tests::bot;
+    use super::recovery_tick;
+    use crate::bot::state::{PlayerClass, PlayerSpec};
+    use crate::engine::blackboard::Key;
+
+    /// A bot that goes broke with broken gear marks the spot for the struggle hearth (home to its
+    /// inn) and steps down to easy mobs; one that can still pay for a repair does neither.
+    #[test]
+    fn going_broke_with_broken_gear_marks_the_spot_for_the_hearth() {
+        let mut broke = bot(PlayerClass::Warrior, PlayerSpec::WarriorArms);
+        broke.interface.with_state(|s| {
+            s.lowest_item_durability_pct = Some(0);
+            s.money = 0;
+        });
+        recovery_tick(&mut broke);
+        assert!(broke.blackboard.get_vec3(Key::StruggleStartPos).is_some());
+        assert!(broke.blackboard.get_u32(Key::StruggleLevelDrop).is_some());
+
+        let mut solvent = bot(PlayerClass::Warrior, PlayerSpec::WarriorArms);
+        solvent.interface.with_state(|s| {
+            s.lowest_item_durability_pct = Some(0);
+            s.money = 100_000;
+        });
+        recovery_tick(&mut solvent);
+        assert!(solvent.blackboard.get_vec3(Key::StruggleStartPos).is_none());
+    }
+}
