@@ -30514,6 +30514,16 @@ impl MapState {
         if let Some(state) = self.sim.melee.state.get_mut(&victim) {
             state.target = taunter;
         }
+        // Immediately publish `UNIT_FIELD_TARGET`, halt the old chase spline, and retarget chase
+        // to the taunter so Taunt snaps the mob onto the tank right away instead of waiting for
+        // the next melee swing or chase re-poll.
+        self.publish_creature_victim(victim, taunter);
+        let now = Instant::now();
+        self.sync_and_halt_mover(victim, now);
+        if let Some(mm) = self.sim.motion_state.masters.get_mut(&victim) {
+            mm.retarget_chase(taunter);
+            mm.clear_spline();
+        }
         true
     }
 
@@ -46367,6 +46377,26 @@ impl MapState {
         }
         // Aura application: occupy a slot, show the buff/debuff fields, start its timer.
         aura_state::apply_spell_auras(self, caster, target, spell, combo, effect_mask);
+        // Aura-only taunts (Mocking Blow, Challenging Shout, Challenging Roar) carry
+        // `SPELL_AURA_MOD_TAUNT` (11) without `SPELL_EFFECT_ATTACK_ME`: snap victim/chase
+        // immediately here too so they don't wait for the next combat tick.
+        #[expect(clippy::items_after_statements, reason = "scoped to the aura-taunt block")]
+        const AURA_MOD_TAUNT: u32 = 11;
+        if !spell.effect.contains(&EFFECT_ATTACK_ME)
+            && spell.apply_aura.contains(&AURA_MOD_TAUNT)
+            && matches!(self.sim.map.get(target), Some(Entity::Creature(_)))
+            && let Some(state) = self.sim.melee.state.get_mut(&target)
+            && state.target != caster
+        {
+            state.target = caster;
+            self.publish_creature_victim(target, caster);
+            let now = Instant::now();
+            self.sync_and_halt_mover(target, now);
+            if let Some(mm) = self.sim.motion_state.masters.get_mut(&target) {
+                mm.retarget_chase(caster);
+                mm.clear_spline();
+            }
+        }
         // A native `SpellScript::OnHit` runs per struck target — `land_spell` is reached only for a
         // real hit (`SPELL_MISS_NONE`), the miss targets having branched off before. Sap strips the
         // struck target's stealth here; Execute-damage zeroes the caster's rage. upstream:
