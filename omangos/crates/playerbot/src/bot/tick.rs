@@ -1149,6 +1149,13 @@ fn process_events<W: World + 'static>(bot: &mut BotState<W>, _now_ms: u64) {
 /// A received item's strict-upgrade equip pass and re-enchant (`ItemReceived`); the tick after it
 /// applies, a stored tank set follows what the bot now wears (design D9).
 fn upgrade_on_receipt<W: World + 'static>(bot: &mut BotState<W>) {
+    if bot.self_in_combat() || !bot.self_is_alive() {
+        // Armor / off-hand swaps are refused in combat (`EQUIP_ERR_NOT_IN_COMBAT`): defer the
+        // equip sweep to the first out-of-combat alive tick (`startup_equip_checked`) instead of
+        // dropping dungeon-looted upgrades in the bags forever.
+        bot.startup_equip_checked = false;
+        return;
+    }
     bot.interface.auto_equip_upgrades();
     bot.interface.factory_enchant_all_equipment();
     bot.tank_set_refresh_due = true;

@@ -743,6 +743,7 @@ impl ItemPoolManager {
         let stat_weight = info.weight(spec_id);
         if stat_weight == 1
             && (info.slot == u32::from(slot::NECK)
+                || info.slot == u32::from(slot::OFFHAND)
                 || info.slot == u32::from(slot::TRINKET1)
                 || info.slot == u32::from(slot::TRINKET2)
                 || info.slot == u32::from(slot::FINGER1)
@@ -916,6 +917,7 @@ impl ItemPoolManager {
         // about" and skips it for accessory slots.
         if stat_weight == 1
             && (info.slot == u32::from(slot::NECK)
+                || info.slot == u32::from(slot::OFFHAND)
                 || info.slot == u32::from(slot::TRINKET1)
                 || info.slot == u32::from(slot::TRINKET2)
                 || info.slot == u32::from(slot::FINGER1)
