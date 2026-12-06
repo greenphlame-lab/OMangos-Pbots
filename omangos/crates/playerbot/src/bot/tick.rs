@@ -1935,6 +1935,7 @@ fn too_high_rescue<W: World + 'static>(bot: &mut BotState<W>) {
 /// Highland Striders and died there again within half a minute). Otherwise an area fitted four
 /// levels below its own, away from the death spot.
 fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world::BotTravelDest> {
+    use crate::engine::blackboard::Key;
     use crate::travel::destination::TravelPurpose;
     /// Prefer a rescue area at least 1,500 yd away (genuinely different subzone/zone) so a bot
     /// dying in a hot zone doesn't ping-pong 600 yd back and forth across the same lethal area.
@@ -1962,10 +1963,16 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
     }
     // Fall back to `RESCUE_MIN_YARDS` (600 yd) when nothing farther is indexed, and rotate across
     // qualifying candidates instead of deterministically picking the single closest spot.
-    let level = bot
-        .self_level()
-        .saturating_sub(crate::bot::recovery::STRUGGLE_LEVEL_DROP)
-        .max(1);
+    // A broke bot with broken gear needs its own, bigger step down (`StruggleLevelDrop`, 7): four
+    // levels down kept Jeahko (level 34, gear broken, 99 copper) in Desolace among the Carrion
+    // Horrors that killed him 92 times in under two hours, rescued 19 times (Dec 6).
+    let drop = bot
+        .blackboard
+        .get_u32(Key::StruggleLevelDrop)
+        .and_then(|d| u8::try_from(d).ok())
+        .unwrap_or(0)
+        .max(crate::bot::recovery::STRUGGLE_LEVEL_DROP);
+    let level = bot.self_level().saturating_sub(drop).max(1);
     let candidates = bot.interface.find_travel_dests_at_level(
         (TravelPurpose::GRIND | TravelPurpose::QUEST_ALL_OBJ).bits(),
         RESCUE_RANGE,
@@ -2026,8 +2033,8 @@ fn recovery_tick<W: World + 'static>(bot: &mut BotState<W>) {
     }
     death_loop_rescue(bot);
     too_high_rescue(bot);
-    let broke_broken_gear = bot.interface.bot_lowest_item_durability_pct() == 0
-        && !crate::bot::policy::can_repair(&bot.interface, &bot.blackboard, now);
+    let broke_broken_gear =
+        crate::bot::policy::broke_with_broken_gear(&bot.interface, &bot.blackboard, now);
     // Silvermoon: the moment a bot goes broke with broken gear, it marks where that happened, so
     // `struggle_hearth` takes it home to its inn (vendors, a repairer, easy mobs nearby) instead of
     // fighting on bare-fisted where it broke — the Wetlands L30s dying to L24 Skeletons, Dec 6.

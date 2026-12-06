@@ -265,6 +265,19 @@ pub fn update<W: World + 'static>(bot: &mut BotState<W>, now_ms: u64) {
     }
 }
 
+/// `SKILL_MINING` / `SKILL_HERBALISM`: the gathering skills whose nodes sell without a fight.
+const SKILL_MINING: u32 = 186;
+const SKILL_HERBALISM: u32 = 182;
+
+/// Whether a free bot is broke with broken gear and can mine or pick herbs (skinning needs a kill).
+fn broke_gatherer<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
+    !bot.interface.factory_has_real_player_master()
+        && !bot.interface.self_is_owned_character()
+        && (bot.interface.bot_has_skill(SKILL_MINING)
+            || bot.interface.bot_has_skill(SKILL_HERBALISM))
+        && crate::bot::policy::broke_with_broken_gear(&bot.interface, &bot.blackboard, now_ms)
+}
+
 /// The purpose the bot should hold this tick given its current one and the commitment rules.
 fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     let cfg = &crate::config::get().wild;
@@ -323,6 +336,14 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     // strategy's repair target (`ChooseTravelTargetAction`, `should repair`) knows no level floor.
     if !town_ok && repair_errand(bot, now_ms) {
         return Purpose::Town;
+    }
+
+    // 2b. Broke with broken gear and a miner or herbalist: gather until it can pay for a repair —
+    //    money without fighting, which it can no longer win. upstream: greenbots
+    //    `playerbot/silvermoon/Recovery.cpp` `[SilvermoonRecoveryTick]` (the "broke with nothing to
+    //    sell, gathers with" catch-up session; S, Dec 6: "focus on gathering ... if low money").
+    if broke_gatherer(bot, now_ms) {
+        return Purpose::Gather;
     }
 
     // 3. Idle too long: nothing meaningful done for `idle_secs` (the idle clock is reset by every
@@ -842,6 +863,32 @@ mod tests {
         assert_eq!(next_purpose(&bot, now), Purpose::QuestHub);
         bot.purpose = Purpose::QuestHub;
         assert_eq!(next_purpose(&bot, now), Purpose::QuestHub);
+    }
+
+    /// A broke miner or herbalist with broken gear gathers instead of fighting until it can pay for
+    /// its repair; one with no node skill quests on (seven levels down); one with money goes to town.
+    #[test]
+    fn a_broke_gatherer_with_broken_gear_gathers() {
+        let now = 100_000;
+        let mut bot = bot(34, Purpose::QuestHub, 0, now);
+        bot.interface.with_state(|s| {
+            s.lowest_item_durability_pct = Some(0);
+            s.money = 0;
+            s.repair_bill = 5_000;
+            s.skills.insert(super::SKILL_MINING, (120, 150));
+        });
+        assert_eq!(next_purpose(&bot, now), Purpose::Gather);
+        bot.purpose = Purpose::Gather;
+        let later = now + 10 * super::secs(cfg().gather_stint_secs);
+        assert_eq!(
+            next_purpose(&bot, later),
+            Purpose::Gather,
+            "held while broke"
+        );
+
+        bot.interface.with_state(|s| s.skills.clear());
+        bot.purpose = Purpose::QuestHub;
+        assert_eq!(next_purpose(&bot, now), Purpose::QuestHub, "no node skill");
     }
 
     /// The live stall (Dec 2): 302 of 801 bots under a repair threshold with a median of 40 copper,

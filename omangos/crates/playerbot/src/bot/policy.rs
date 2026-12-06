@@ -500,6 +500,16 @@ pub(crate) fn gear_failing<W: World + ?Sized>(world: &W) -> bool {
     world.get_durability_pct() < 0.25 || world.bot_lowest_item_durability_pct() < 10
 }
 
+/// Whether the bot is broke with broken gear: an equipped piece at zero durability and no repair it
+/// can pay for (or none worth the trip, [`can_repair`]). Silvermoon's no-freebies recovery state.
+pub(crate) fn broke_with_broken_gear<W: World + ?Sized>(
+    world: &W,
+    bb: &crate::engine::blackboard::Blackboard,
+    now_ms: u64,
+) -> bool {
+    world.bot_lowest_item_durability_pct() == 0 && !can_repair(world, bb, now_ms)
+}
+
 /// How long (ms) a repair visit that left the gear damaged holds off the next repair trip.
 /// upstream: `RepairOnCooldown` (`30 * MINUTE`).
 pub(crate) const REPAIR_VISIT_COOLDOWN_MS: u64 = 30 * 60 * 1_000;
