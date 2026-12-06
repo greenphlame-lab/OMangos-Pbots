@@ -1,3 +1,4 @@
+mod auction;
 mod group_finder;
 /// Bot command system — parse chat commands and apply to bot settings.
 ///
@@ -538,7 +539,11 @@ pub enum BotCommand {
     ShareQuest,
     DoQuest(String),
     Bank,
+    /// `ah <price> <item>` / `ah vendor` — post at a nearby auctioneer. upstream: `AhAction`.
     AuctionHouse(String),
+    /// `ah bid [price] <item name>` / `ah bid vendor` — buy at a nearby auctioneer. upstream:
+    /// `AhBidAction`.
+    AhBid(String),
     GuildCommand(String),
     BgFree,
     Flag,
@@ -658,7 +663,7 @@ impl BotCommand {
     #[expect(clippy::too_many_lines)]
     pub fn required_security(&self) -> SecurityLevel {
         use BotCommand::{
-            AcceptRevive, AiProfile, ApplyLootPolicy, ApplyStrategies, ApplyStrategiesAll,
+            AcceptRevive, AhBid, AiProfile, ApplyLootPolicy, ApplyStrategies, ApplyStrategiesAll,
             AssignCc, AssignTankTarget, Attack, AttackRti, AuctionHouse, AvoidCreature, Bank,
             BankDepositItem, BankWithdrawItem, Batch, BgFree, BlacklistSpell, BoostTarget,
             BuffTarget, Buy, Buyback, CastByName, CastOne, CcQuery, CcRti, CheckLos, Collect,
@@ -853,6 +858,7 @@ impl BotCommand {
             | BankWithdrawItem(_)
             | SellItemByName(_)
             | AuctionHouse(_)
+            | AhBid(_)
             | GuildCommand(_)
             | BgFree
             | Flag
@@ -1527,7 +1533,7 @@ fn resolve_spec_name(class: PlayerClass, name: &str) -> Option<PlayerSpec> {
 // Complete quality->color table; Common (1) is white, coinciding with the
 // `_` default — kept explicit so every quality is documented.
 #[expect(clippy::match_same_arms)]
-fn quality_color(quality: u8) -> &'static str {
+pub(crate) fn quality_color(quality: u8) -> &'static str {
     match quality {
         0 => "ff9d9d9d", // Poor (grey)
         1 => "ffffffff", // Common (white)
@@ -3486,16 +3492,8 @@ fn apply_command<W: World + 'static>(bot: &mut BotState<W>, pc: &PendingCommand)
                 bot.interface.sell_item(ItemId(item_id));
             }
         }
-        BotCommand::AuctionHouse(_args) => {
-            // PlayerBots "ah" — interact with nearest auctioneer.
-            let npcs = bot.interface.get_nearby_npcs(
-                crate::config::get().nearby_scan_range,
-                crate::npc_flags::AUCTIONEER,
-            );
-            if let Some(&npc) = npcs.first() {
-                bot.interface.interact_npc(npc);
-            }
-        }
+        BotCommand::AuctionHouse(text) => auction::post(bot, pc, text),
+        BotCommand::AhBid(text) => auction::bid(bot, pc, text),
         BotCommand::GuildCommand(sub) => {
             // `sub` is `"guild <verb> [target name]"` — split the two-word verb from the optional
             // target. Name resolution downstream is case-insensitive, so the lowercased target is

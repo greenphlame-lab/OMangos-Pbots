@@ -168,6 +168,7 @@ pub(crate) mod maintenance {
     pub(crate) mod accept_summon;
     pub(crate) mod accept_trade;
     pub(crate) mod activate_area_trigger;
+    pub(crate) mod ah_command;
     pub(crate) mod announce_level_up;
     pub(crate) mod answer_ready_check;
     pub(crate) mod auto_loot_roll;
@@ -364,6 +365,7 @@ pub(crate) fn registry<W: World + 'static>() -> Vec<Behaviour<W>> {
         maintenance::mail_in_passing::behaviour(),
         maintenance::buy_bag::behaviour(),
         maintenance::weapon_upgrade::behaviour(),
+        maintenance::ah_command::behaviour(),
         maintenance::buy_auctions::behaviour(),
         maintenance::post_auctions::behaviour(),
         maintenance::sell_to_vendor::behaviour(),

@@ -336,6 +336,8 @@ pub enum Key {
     FetchOutcome,
     /// u32: how many times the fetch has used its object without a loot window opening.
     FetchTries,
+    /// u64: the issue time of the last `ah vendor` / `ah bid vendor` order whose pass has run.
+    AhOrderDoneMs,
 
     // Add new keys above this line. Keep count accurate.
     _Count,
@@ -509,6 +511,7 @@ impl Key {
         Key::RepairVisitMoney,
         Key::FetchOutcome,
         Key::FetchTries,
+        Key::AhOrderDoneMs,
     ];
 }
 

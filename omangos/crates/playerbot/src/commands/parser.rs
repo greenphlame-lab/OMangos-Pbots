@@ -779,6 +779,10 @@ const COMMANDS: &[CommandSpec] = &[
         },
     },
     CommandSpec {
+        names: &["ah bid"],
+        parse: |_, a| Some(BotCommand::AhBid(a.join(" "))),
+    },
+    CommandSpec {
         names: &["ah"],
         parse: |_, a| Some(BotCommand::AuctionHouse(a.join(" "))),
     },

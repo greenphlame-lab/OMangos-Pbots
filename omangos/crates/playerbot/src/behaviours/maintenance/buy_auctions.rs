@@ -218,7 +218,18 @@ fn evaluate_listing<W: World + 'static>(
 
 /// Browse the faction auction house and buy affordable upgrades, quest items, recipes, or mats.
 fn buy_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    if ctx.interface.self_is_owned_character() {
+    buy_auctions_for(ctx, None)
+}
+
+/// [`buy_auctions`], for a requester when an `ah bid vendor` command ordered it: a player's own
+/// character buys too (it was told to), and each purchase is reported to the requester. upstream:
+/// `AhBidAction::ExecuteCommand` ("vendor") → `AhBidAction::BidItem` ("Buying out … for … on the
+/// AH"; the bots here always buy out, they never leave a bid).
+pub(crate) fn buy_auctions_for<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    requester: Option<u64>,
+) -> BtResult {
+    if requester.is_none() && ctx.interface.self_is_owned_character() {
         return BtResult::Failure;
     }
     let Some(&auctioneer) = ctx
@@ -256,6 +267,13 @@ fn buy_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         for pick in &picks {
             if ctx.interface.auction_buy(pick.auction_id, pick.buyout) {
                 bought += 1;
+                super::ah_command::tell_buyout(
+                    ctx,
+                    requester,
+                    pick.item_id,
+                    pick.count,
+                    pick.buyout,
+                );
                 ctx.monitor(format_args!(
                     "AUCTION: bought {} x item {} (auction {}) for {} copper",
                     pick.count, pick.item_id, pick.auction_id, pick.buyout

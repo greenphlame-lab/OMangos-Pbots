@@ -1092,6 +1092,15 @@ pub struct FetchOrder {
     pub started_ms: u64,
 }
 
+/// A commanded auction-house pass (`ah vendor` / `ah bid vendor`): list or buy, for whom, and when
+/// it was ordered (the pass runs once per order). upstream: `AhAction` / `AhBidAction` with `vendor`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AhOrder {
+    pub buy: bool,
+    pub requester: UnitHandle,
+    pub issued_ms: u64,
+}
+
 /// A named combat order. upstream: `CombatOrderTargetValue` (`"assist:<name>"` /
 /// `"protect:<name>"`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1149,6 +1158,8 @@ pub struct BotSettings {
     pub resist: Option<ResistOrder>,
     /// `get <object>` — the object being fetched, if any. upstream: the `fetch target` value.
     pub fetch: Option<FetchOrder>,
+    /// `ah vendor` / `ah bid vendor` — the last commanded auction-house pass.
+    pub ah_order: Option<AhOrder>,
     pub spell_blacklist: HashSet<SpellId>,
     pub max_combat_range: f32,
     pub flee_hp_pct: f32,
@@ -1396,6 +1407,7 @@ impl Default for BotSettings {
             avoid_creatures: Vec::new(),
             resist: None,
             fetch: None,
+            ah_order: None,
             spell_blacklist: HashSet::new(),
             max_combat_range: 40.0,
             flee_hp_pct: 0.0,

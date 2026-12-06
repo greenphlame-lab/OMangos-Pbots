@@ -197,7 +197,17 @@ fn nothing_to_post<W: World + 'static>(ctx: &mut TickContext<'_, W>, trip: bool)
 
 /// List auctionable loot at an auctioneer in reach.
 fn post_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    if ctx.interface.self_is_owned_character() {
+    post_auctions_for(ctx, None)
+}
+
+/// [`post_auctions`], for a requester when an `ah vendor` command ordered it: a player's own
+/// character posts too (it was told to), and each listing is reported to the requester. upstream:
+/// `AhAction::ExecuteCommand` ("vendor") → `AhAction::PostItem` ("Posting … for … to the AH").
+pub(crate) fn post_auctions_for<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    requester: Option<u64>,
+) -> BtResult {
+    if requester.is_none() && ctx.interface.self_is_owned_character() {
         return BtResult::Failure;
     }
     record_load(ctx);
@@ -277,6 +287,7 @@ fn post_auctions<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         for post in &posts {
             if ctx.interface.auction_post(post.item, post.bid, post.buyout) {
                 listed += 1;
+                super::ah_command::tell_posting(ctx, requester, post.item, post.count, post.buyout);
                 ctx.monitor(format_args!(
                     "AUCTION: listing {} x item {} for {} copper (bid {})",
                     post.count, post.item, post.buyout, post.bid
