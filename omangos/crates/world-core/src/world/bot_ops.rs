@@ -219,10 +219,14 @@ impl crate::bot_host::MapAccess for MapState {
 
     fn stop_moving(&mut self, guid: u64) {
         let guid = ObjectGuid::from_raw(guid);
-        // Drop the whole movement arbiter (the follow relationship and any in-flight leg), then
-        // `stop_creature_movement` broadcasts the halt and clears the wander/arrival state.
-        self.sim.motion_state.masters.remove(&guid);
+        // Halt first, then drop the whole movement arbiter (the follow relationship and any
+        // in-flight leg). `stop_creature_movement` finds the in-flight leg on the arbiter: dropped
+        // first, it saw nothing moving and sent no halt, so every client — the player's own, when
+        // Auto was switched off on their character — kept running the last leg to its end (S,
+        // Dec 6: "she kept moving to a point then eventually came to a stop").
+        // upstream: `Unit::StopMoving` (`MoveSplineInit::Stop`, then `GetMotionMaster()->Clear()`).
         motion_state::stop_creature_movement(self, guid);
+        self.sim.motion_state.masters.remove(&guid);
     }
 
     fn bot_teleport(&mut self, guid: u64, map: u32, x: f32, y: f32, z: f32) -> bool {
@@ -7366,5 +7370,57 @@ impl MapState {
                 self.learn_spell(player_guid, spell);
             }
         }
+    }
+}
+
+/// Stopping a moving bot tells every client watching it — its own player's included — to halt
+/// where it stands, instead of leaving them to run its last leg out.
+#[cfg(test)]
+mod stop_moving_tests {
+    use crate::bot_host::MapAccess;
+    use crate::entities::Entity;
+    use crate::world::harness::TestMap;
+
+    fn has_leg(fixture: &mut TestMap, who: shared::ObjectGuid) -> bool {
+        fixture
+            .map()
+            .sim
+            .motion_state
+            .masters
+            .get(&who)
+            .is_some_and(crate::motion::motion_master::MotionMaster::has_spline)
+    }
+
+    #[tokio::test]
+    async fn stopping_a_moving_bot_sends_the_halt() {
+        let mut fixture = TestMap::new();
+        let bot = fixture.spawn_player(|player| player.is_bot = true);
+        // No navmesh here: the bot walks the straight line.
+        fixture.map().sim.ignore_mmap.insert(bot);
+        let at = fixture
+            .map()
+            .sim
+            .map
+            .get(bot)
+            .map(Entity::position)
+            .expect("the bot is on the map");
+        let dest = wire::Vector3d {
+            x: at.x - 20.0,
+            y: at.y,
+            z: at.z,
+        };
+        fixture.map().start_bot_move(bot, dest, &[]);
+        assert!(has_leg(&mut fixture, bot), "fixture: the bot is under way");
+        let _ = fixture.drain_packets(bot);
+
+        MapAccess::stop_moving(fixture.map(), bot.raw());
+
+        assert!(
+            fixture
+                .sent_opcodes(bot)
+                .contains(&wire::opcodes::SMSG_MONSTER_MOVE),
+            "the halt reaches the bot's own client"
+        );
+        assert!(!has_leg(&mut fixture, bot));
     }
 }
