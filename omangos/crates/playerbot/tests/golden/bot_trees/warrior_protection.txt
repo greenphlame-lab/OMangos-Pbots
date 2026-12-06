@@ -98,6 +98,8 @@ Sel
           IsClass(Paladin)
           IsClass(Druid)
           IsClass(Shaman)
+        Not
+          InBattleground
         Throttle(5000ms) T5
           ResurrectParty
       Seq
@@ -338,6 +340,8 @@ Sel
       IsClass(Paladin)
       IsClass(Druid)
       IsClass(Shaman)
+    Not
+      InBattleground
     Throttle(5000ms) T5
       ResurrectParty
   Seq
