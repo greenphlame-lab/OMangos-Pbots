@@ -118387,6 +118387,24 @@ impl MapState {
                 }
             }
         }
+        // Conjured items (`ITEM_FLAG_CONJURED`, 0x2 — mage food/water, mana gems, healthstones,
+        // firestones, spellstones) vanish on logout, while surviving map transfers / dungeon
+        // portals (`logging_out == false`). upstream: `Player::DestroyConjuredItems`.
+        if logging_out {
+            const ITEM_FLAG_CONJURED: u32 = 0x0000_0002;
+            let conjured: Vec<(u8, u8)> = match self.sim.map.get(guid) {
+                Some(Entity::Player(player)) => player
+                    .items
+                    .iter()
+                    .filter(|item| item.flags & ITEM_FLAG_CONJURED != 0)
+                    .map(|item| (item.bag, item.slot))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            for (bag, slot) in conjured {
+                self.destroy_item(guid, bag, slot, 0);
+            }
+        }
         // Snapshot the remaining buff durations and each holder's live state (eager saves wrote the
         // full duration and the state at apply; charges spent and shields worn down since are only
         // known here).

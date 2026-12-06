@@ -270,6 +270,23 @@ pub(crate) fn tick_conjure_for_party<W: World + 'static>(
     let Some(best_item) = conjured_item_for_spell(spell) else {
         return BtResult::Failure;
     };
+    // Discard obsolete lower-rank conjured food/water left over from earlier levels so it never
+    // clogs the mage's bags or gets handed out.
+    let all_ranks = if food {
+        crate::data::spells::vanilla::mage::CONJURED_FOOD_ITEMS
+    } else {
+        crate::data::spells::vanilla::mage::CONJURED_WATER_ITEMS
+    };
+    for &old in all_ranks {
+        if old != best_item
+            && ctx
+                .interface
+                .item_count_in_bags(playerbot_world::ItemId(old))
+                > 0
+        {
+            ctx.interface.destroy_item(playerbot_world::ItemId(old));
+        }
+    }
     // Only conjure when someone actually lacks the mage's current-rank conjured food/water.
     if ctx
         .interface
