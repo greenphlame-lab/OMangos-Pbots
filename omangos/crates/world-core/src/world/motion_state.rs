@@ -1257,15 +1257,22 @@ pub(crate) fn push_flee_motion(
     else {
         return;
     };
+    if world
+        .sim
+        .motion_state
+        .masters
+        .get(&creature)
+        .is_some_and(|mm| mm.top_kind() == GeneratorKind::Fleeing)
+    {
+        return;
+    }
+    world.sync_and_halt_mover(creature, now);
     let mm = world
         .sim
         .motion_state
         .masters
         .entry(creature)
         .or_insert_with(|| MotionMaster::new(now));
-    if mm.top_kind() == GeneratorKind::Fleeing {
-        return;
-    }
     mm.push(Box::new(FleeGenerator::new(
         source,
         MotionVec3::new(anchor.x, anchor.y, anchor.z),
@@ -1304,6 +1311,7 @@ pub(crate) fn start_confused_motion(world: &mut MapState, unit: ObjectGuid, now:
         return;
     };
     world.sim.confused_origins.insert(unit, pos);
+    world.sync_and_halt_mover(unit, now);
     world
         .sim
         .motion_state
@@ -1318,10 +1326,17 @@ pub(crate) fn start_confused_motion(world: &mut MapState, unit: ObjectGuid, now:
 /// Idempotent. upstream: the motion-master pop after `MoveConfused` ends.
 pub(crate) fn stop_confused_motion(world: &mut MapState, unit: ObjectGuid) {
     if world.sim.confused_origins.remove(&unit).is_some()
-        && let Some(mm) = world.sim.motion_state.masters.get_mut(&unit)
-        && mm.top_kind() == GeneratorKind::Random
+        && world
+            .sim
+            .motion_state
+            .masters
+            .get(&unit)
+            .is_some_and(|mm| mm.top_kind() == GeneratorKind::Random)
     {
-        mm.pop();
+        world.sync_and_halt_mover(unit, Instant::now());
+        if let Some(mm) = world.sim.motion_state.masters.get_mut(&unit) {
+            mm.pop();
+        }
     }
 }
 

@@ -48918,7 +48918,7 @@ impl MapState {
             // A wanderer is driven by `advance_wander` instead, which skips a distracted unit.
             // upstream: `MotionMaster::MoveDistract` → `Mutate(new DistractMovementGenerator)`.
             if !self.sim.distracted.contains_key(&target) {
-                motion_state::halt_creature_motion(self, target);
+                self.sync_and_halt_mover(target, now);
                 if let Some(mm) = self.sim.motion_state.masters.get_mut(&target) {
                     mm.push(Box::new(IdleGenerator));
                 }
@@ -50508,6 +50508,11 @@ impl MapState {
                 .get(&attacker)
                 .is_none_or(|mm| mm.top_kind() != GeneratorKind::Chase)
         {
+            // Snap & halt any in-flight wander/patrol/follow spline BEFORE `push(Chase)` clears
+            // `mm.spline`: a ranged caster mob already within spell range won't immediately launch
+            // a chase spline, so dropping the old spline silently left the client gliding it to the
+            // end of its old wander/patrol leg while the server held it here ("too far away").
+            self.sync_and_halt_mover(attacker, now);
             self.sim
                 .motion_state
                 .masters
@@ -50665,9 +50670,14 @@ impl MapState {
             .masters
             .get(&attacker)
             .is_some_and(|mm| mm.top_kind() == GeneratorKind::Chase)
-            && let Some(mm) = self.sim.motion_state.masters.get_mut(&attacker)
         {
-            mm.pop();
+            // Snap & halt the live chase/distancing spline BEFORE `pop()` drops `mm.spline`, so
+            // dying or ending combat mid-leg always broadcasts `SMSG_MONSTER_MOVE` stop at the
+            // exact server position (preventing "You are too far away to loot that corpse").
+            self.sync_and_halt_mover(attacker, Instant::now());
+            if let Some(mm) = self.sim.motion_state.masters.get_mut(&attacker) {
+                mm.pop();
+            }
         }
         // The attacker may have stopped because it died (health 0) — the client wants that flag.
         if let Some((pos, dead)) = self
@@ -68614,7 +68624,7 @@ impl MapState {
                 .is_some_and(|mm| mm.top_kind() != GeneratorKind::Idle);
         if suspends_master {
             // `Mutate` → `top()->Interrupt()`: the suspended mode's leg stops where it is.
-            motion_state::halt_creature_motion(self, source);
+            self.sync_and_halt_mover(source, Instant::now());
             if let Some(mm) = self.sim.motion_state.masters.get_mut(&source) {
                 mm.push(Box::new(IdleGenerator));
             }
@@ -68647,7 +68657,7 @@ impl MapState {
     /// the idle floor. upstream: classic/src/game/Entities/Unit.cpp `Unit::StopMoving` +
     /// classic/src/game/MotionGenerators/MotionMaster.cpp `MotionMaster::Clear`.
     fn clear_script_motion(&mut self, unit: ObjectGuid) {
-        motion_state::halt_creature_motion(self, unit);
+        self.sync_and_halt_mover(unit, Instant::now());
         self.sim.wander.scripted.remove(&unit);
         self.sim.wander.units.remove(&unit);
         self.sim.motion_state.arrivals.remove(&unit);
@@ -79496,13 +79506,20 @@ impl MapState {
         let now = Instant::now();
         // A stale scripted arrival must not fire under the run home.
         self.sim.motion_state.arrivals.remove(&creature);
-        let mm = self
+        if self
             .sim
             .motion_state
             .masters
-            .entry(creature)
-            .or_insert_with(|| MotionMaster::new(now));
-        if mm.top_kind() != GeneratorKind::Home {
+            .get(&creature)
+            .is_none_or(|mm| mm.top_kind() != GeneratorKind::Home)
+        {
+            self.sync_and_halt_mover(creature, now);
+            let mm = self
+                .sim
+                .motion_state
+                .masters
+                .entry(creature)
+                .or_insert_with(|| MotionMaster::new(now));
             mm.clear_transients();
             mm.push(Box::new(HomeGenerator::new(
                 MotionVec3::new(home.x, home.y, home.z),
@@ -79855,13 +79872,20 @@ impl MapState {
             // below prunes it, and `unit_is_dead` keeps it from being re-selected in the meantime.)
             self.creature_victim_lost(attacker);
         }
+        // Snap the corpse's server position to its live interpolated spline cursor and broadcast
+        // `SMSG_MONSTER_MOVE` stop BEFORE `end_attack` pops `Chase` (clearing `mm.spline`), so any
+        // mob killed mid-chase/distancing/fleeing/patrolling lands its corpse on the exact spot
+        // the client renders it.
+        self.sync_and_halt_mover(creature, now);
+        if let Some(mm) = self.sim.motion_state.masters.get_mut(&creature) {
+            mm.clear_spline();
+        }
         self.end_attack(creature);
         // The dead are in no combat, swingless or not. upstream: `Unit::SetDeathState(JUST_DIED)`
         // → `CombatStop` → `ClearInCombat`.
         if self.sim.pet_combat.remove(&creature) {
             self.refresh_combat_flag(creature);
         }
-        motion_state::halt_creature_motion(self, creature);
         let respawn = self
             .sim
             .map
@@ -143237,6 +143261,110 @@ mod tests {
             clear,
             Ok(()),
             "wizard upstairs has clear LoS to a player on the same floor"
+        );
+    }
+
+    /// Aggroing a wandering mob mid-spline (`begin_attack` pushing `Chase`) and killing a moving
+    /// mob mid-spline (`kill_creature` calling `end_attack` which pops `Chase`) must BOTH snap the
+    /// server position to the live interpolated cursor and broadcast `SMSG_MONSTER_MOVE` stop so
+    /// caster mobs and corpses never desync from where the client renders them.
+    #[tokio::test]
+    async fn aggroing_and_killing_a_moving_creature_snaps_position_and_sends_monster_move_stop() {
+        let mut fixture = TestMap::new();
+        let player = fixture.spawn_player(|p| {
+            p.position.x = 0.0;
+            p.position.y = 0.0;
+            p.position.z = 0.0;
+        });
+        let mob = fixture.spawn_creature(|c| {
+            c.faction = 21;
+            c.max_health = 100;
+            c.health = 100;
+            c.position.x = 0.0;
+            c.position.y = 0.0;
+            c.position.z = 0.0;
+        });
+
+        let start = Instant::now();
+        // Part 1: wandering mob has an in-flight 20 yd spline when aggroed.
+        let wander_spline = MoveSpline::init(
+            &[MotionVec3::new(0.0, 0.0, 0.0), MotionVec3::new(20.0, 0.0, 0.0)],
+            EvaluationMode::Linear,
+            10.0,
+            Facing::Tangent,
+            false,
+        );
+        fixture
+            .map()
+            .sim
+            .motion_state
+            .masters
+            .entry(mob)
+            .or_insert_with(|| MotionMaster::new(start))
+            .set_spline(wander_spline, start);
+        let _ = fixture.drain_packets(player);
+
+        let mid = start + Duration::from_secs(1);
+        fixture.map().begin_attack(mob, player, mid);
+        let pos_on_aggro = fixture
+            .map()
+            .sim
+            .map
+            .get(mob)
+            .expect("mob present")
+            .position();
+        assert!(
+            (pos_on_aggro.x - 10.0).abs() < 0.5,
+            "server position snapped to midpoint ~10 yd on aggro (got {})",
+            pos_on_aggro.x
+        );
+        assert!(
+            fixture
+                .sent_opcodes(player)
+                .contains(&wire::opcodes::SMSG_MONSTER_MOVE),
+            "SMSG_MONSTER_MOVE stop sent before push(Chase) dropped the wander spline"
+        );
+
+        // Part 2: chasing/distancing mob has an in-flight spline when killed.
+        let chase_spline = MoveSpline::init(
+            &[
+                MotionVec3::new(10.0, 0.0, 0.0),
+                MotionVec3::new(30.0, 0.0, 0.0),
+            ],
+            EvaluationMode::Linear,
+            10.0,
+            Facing::Tangent,
+            false,
+        );
+        fixture
+            .map()
+            .sim
+            .motion_state
+            .masters
+            .get_mut(&mob)
+            .expect("motion master present")
+            .set_spline(chase_spline, mid);
+        let _ = fixture.drain_packets(player);
+
+        let death_at = mid + Duration::from_secs(1);
+        fixture.map().kill_creature(mob, player, death_at);
+        let pos_on_death = fixture
+            .map()
+            .sim
+            .map
+            .get(mob)
+            .expect("corpse present")
+            .position();
+        assert!(
+            (pos_on_death.x - 20.0).abs() < 0.5,
+            "corpse position snapped to live midpoint ~20 yd on death (got {})",
+            pos_on_death.x
+        );
+        assert!(
+            fixture
+                .sent_opcodes(player)
+                .contains(&wire::opcodes::SMSG_MONSTER_MOVE),
+            "SMSG_MONSTER_MOVE stop sent before end_attack popped Chase"
         );
     }
 

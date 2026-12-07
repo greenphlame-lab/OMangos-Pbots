@@ -113,6 +113,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/nav/src/backend_rust.rs`, `omangos/crates/world-core/src/{world.rs,world/cast_state.rs}` | Fix caster NPCs (e.g. Syndicate Wizard in Strahnbrad Inn) casting through building floors/walls due to unloaded/evicted nav tiles: (1) add `NavMap::is_tile_resident` and stop `within_los_loaded` from caching fail-open `true` results in `los_cache` when either endpoint's ADT tile is not resident yet; (2) switch `creature_cast_check` and `non_player_completion_refusal` to `within_los_with_m2` (`nav.line_of_sight`, calling `ensure_loaded` just like player casts); (3) call `nav.ensure_loaded(position.x, position.y)` in `move_player` for human players so their current ADT tile's WMO collision BVH stays eagerly loaded and hot in the 320-tile cache. |
 
+| `omangos/crates/world-core/src/{world.rs,world/{ranged_mode.rs,motion_state.rs}}` | Fix caster mob & corpse visual desync ("You are too far away to loot that corpse" / "too far away" in combat): snap the server position to the live interpolated spline cursor and broadcast `SMSG_MONSTER_MOVE` stop (`sync_and_halt_mover`) BEFORE every `MotionMaster::push` / `pop` / `clear` that discards an in-flight spline — specifically `begin_attack` (pushing `Chase` over a wandering/patrolling caster mob's spline), `ranged_mode::do_start_movement`, `kill_creature_inner` + `end_attack_inner` (preventing `end_attack`'s `mm.pop()` from silently dropping the spline before death stops it), `evade`, `flee`, `confuse`, `distract`, `pause_motion`, and `clear_script_motion`. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)

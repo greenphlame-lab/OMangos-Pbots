@@ -478,16 +478,25 @@ fn do_start_movement(world: &mut MapState, creature: ObjectGuid, now: Instant) {
     if !world.is_ai_melee(creature) || world.sim.aura.crowd_controlled(creature) {
         return;
     }
-    let master = world
+    if world
         .sim
         .motion_state
         .masters
-        .entry(creature)
-        .or_insert_with(|| MotionMaster::new(now));
-    if master.top_kind() == GeneratorKind::Chase {
-        master.retarget_chase(victim);
+        .get(&creature)
+        .is_some_and(|mm| mm.top_kind() == GeneratorKind::Chase)
+    {
+        if let Some(master) = world.sim.motion_state.masters.get_mut(&creature) {
+            master.retarget_chase(victim);
+        }
     } else {
-        master.push(Box::new(ChaseGenerator::new(victim)));
+        world.sync_and_halt_mover(creature, now);
+        world
+            .sim
+            .motion_state
+            .masters
+            .entry(creature)
+            .or_insert_with(|| MotionMaster::new(now))
+            .push(Box::new(ChaseGenerator::new(victim)));
     }
 }
 
