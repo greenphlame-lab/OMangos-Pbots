@@ -870,7 +870,7 @@ impl<W: World + 'static> Bt<W> {
                 // a town pile), step again, and never settle: the "bots always oscillate / can't stand
                 // still / drift" bug. A bot told to hold (Stay), an arrived follower, or an idle bot in a
                 // crowd now holds its ground like a real player; a bot in transit still sidesteps piles.
-                if !ctx.self_is_moving() {
+                if !ctx.self_is_moving() || super::self_sustain::mid_meal(ctx) {
                     return BtResult::Failure;
                 }
                 // CollisionValue: standing inside a friendly unit's bounding radius. Hostile overlap

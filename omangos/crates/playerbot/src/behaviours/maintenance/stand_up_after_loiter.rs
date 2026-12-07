@@ -49,6 +49,7 @@ fn tick_stand_up<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         // classic/src/modules/PlayerBots/playerbot/PlayerbotAI.cpp `PlayerbotAI::DoNextAction`
         // (`bot->SetStandState(UNIT_STAND_STATE_STAND)` once the eat/drink wait is over).
         ctx.blackboard.clear(Key::MealSeated);
+        ctx.blackboard.clear(Key::LastConsumeMs);
         ctx.interface.set_stand_state(STAND);
         return BtResult::Success;
     }

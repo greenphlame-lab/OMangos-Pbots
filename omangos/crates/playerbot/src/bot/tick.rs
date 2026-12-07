@@ -1815,6 +1815,10 @@ fn on_fsm_enter<W: World + 'static>(bot: &mut BotState<W>, new: ActiveFsm) {
     use crate::engine::blackboard::{Key, Value};
     match new {
         ActiveFsm::Combat => {
+            // Entering combat cancels any active drink/eat aura: clear the meal/consume throttle
+            // so the bot can drink again immediately once combat ends.
+            bot.blackboard.clear(Key::MealSeated);
+            bot.blackboard.clear(Key::LastConsumeMs);
             // Entering combat: release any stale heal claims so we start fresh.
             if let Some(ref gh) = bot.group_state
                 && let Some(mut gs) = gh.state().try_write()

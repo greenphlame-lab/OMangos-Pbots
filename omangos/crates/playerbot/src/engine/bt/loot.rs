@@ -10,6 +10,11 @@ use playerbot_world::World;
 use super::{interaction_dwell_done, ok};
 
 pub(crate) fn tick_loot<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
+    // Never stand up mid-drink/eat just to walk over and loot a corpse — moving cancels the
+    // food/drink aura and wastes the water/food. Finish the meal first, then loot.
+    if super::self_sustain::mid_meal(ctx) {
+        return BtResult::Failure;
+    }
     // Bags full → do NOT loot. With no free space the loot never fits, the
     // corpse stays lootable, and the bot loops walking-to / opening it forever —
     // which BLOCKS the fall-through to vendor travel, so a full bot just stands
