@@ -66201,17 +66201,51 @@ impl MapState {
         creature: ObjectGuid,
         view: update::CreatureObserver,
     ) -> Vec<(u16, u32)> {
-        if !view.owner && !view.special_info {
-            return Vec::new();
+        let mut fields = if view.owner || view.special_info {
+            update::field_visibility::visible_fields(
+                &self.creature_private_fields(creature),
+                update::field_visibility::FieldView {
+                    master: view.owner,
+                    special_info: view.special_info,
+                    ..update::field_visibility::FieldView::default()
+                },
+            )
+        } else {
+            Vec::new()
+        };
+        // Public pet ownership and name-cache identity (`UF_FLAG_PUBLIC`): late observers who walk
+        // up to a Hunter/Warlock pet after its spawn must receive `UNIT_FIELD_SUMMONEDBY`,
+        // `UNIT_FIELD_CREATEDBY`, `UNIT_FIELD_PETNUMBER`, and `UNIT_FIELD_PET_NAME_TIMESTAMP` in
+        // `CREATE_OBJECT` so the 1.12 client shows `<Owner's Pet>` and sends `CMSG_PET_NAME_QUERY`
+        // to display the pet's real name (e.g. `Hobpaw`) instead of the creature template name
+        // (`Young Nightsaber`).
+        if let Some(state) = self.sim.controlled.get(creature)
+            && !matches!(state.aspect, pets::Aspect::Charmed(_))
+        {
+            const UNIT_FIELD_SUMMONEDBY: u16 = 12;
+            const UNIT_FIELD_CREATEDBY: u16 = 14;
+            const UNIT_FIELD_PETNUMBER: u16 = 139;
+            const UNIT_FIELD_PET_NAME_TIMESTAMP: u16 = 140;
+            let raw = state.owner.raw();
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "intentional u64 guid word splits"
+            )]
+            {
+                fields.push((UNIT_FIELD_SUMMONEDBY, raw as u32));
+                fields.push((UNIT_FIELD_SUMMONEDBY + 1, (raw >> 32) as u32));
+                fields.push((UNIT_FIELD_CREATEDBY, raw as u32));
+                fields.push((UNIT_FIELD_CREATEDBY + 1, (raw >> 32) as u32));
+            }
+            let pet_number = state.aspect.pet_number();
+            if pet_number != 0 {
+                fields.push((UNIT_FIELD_PETNUMBER, pet_number));
+                if state.name_timestamp != 0 {
+                    fields.push((UNIT_FIELD_PET_NAME_TIMESTAMP, state.name_timestamp));
+                }
+            }
         }
-        update::field_visibility::visible_fields(
-            &self.creature_private_fields(creature),
-            update::field_visibility::FieldView {
-                master: view.owner,
-                special_info: view.special_info,
-                ..update::field_visibility::FieldView::default()
-            },
-        )
+        fields
     }
 
     /// Sets or clears a `UNIT_FIELD_FLAGS` bit on a creature, live. upstream:
@@ -143460,6 +143494,90 @@ mod tests {
                 .contains(&wire::opcodes::SMSG_MONSTER_MOVE),
             "new slowed SMSG_MONSTER_MOVE spline broadcast to nearby observer"
         );
+    }
+
+    /// A late non-owner observer who walks up to a Hunter/Warlock pet after its spawn must receive
+    /// `UNIT_FIELD_SUMMONEDBY`, `UNIT_FIELD_CREATEDBY`, `UNIT_FIELD_PETNUMBER`, and
+    /// `UNIT_FIELD_PET_NAME_TIMESTAMP` in the pet's `CREATE_OBJECT` fields so the 1.12 client
+    /// displays `<Owner's Pet>` and queries the pet's real name (`Hobpaw`) instead of falling back
+    /// to the creature template name (`Young Nightsaber`).
+    #[tokio::test]
+    async fn late_observer_create_includes_pet_owner_number_and_name_timestamp() {
+        const UNIT_FIELD_SUMMONEDBY: u16 = 12;
+        const UNIT_FIELD_CREATEDBY: u16 = 14;
+        const UNIT_FIELD_PETNUMBER: u16 = 139;
+        const UNIT_FIELD_PET_NAME_TIMESTAMP: u16 = 140;
+        const PET_NUMBER: u32 = 28;
+        const NAME_TS: u32 = 1_700_000_000;
+
+        let mut fixture = TestMap::new();
+        let owner = fixture.spawn_player(|p| p.name = "Nongu".to_owned());
+        let bystander = fixture.spawn_player(|p| p.name = "God".to_owned());
+        let pet = fixture.spawn_creature(|c| {
+            c.entry = 2031;
+            c.name = "Hobpaw".to_owned();
+        });
+        let now = Instant::now();
+        fixture.map().sim.controlled.insert(
+            pet,
+            pets::Controlled {
+                owner,
+                command: 1,
+                react: 1,
+                spells: Vec::new(),
+                autocast: Vec::new(),
+                teach: Vec::new(),
+                spells_disabled_until: now,
+                next_follow_at: now,
+                next_happiness_at: now,
+                next_loyalty_at: now,
+                next_focus_at: now,
+                last_attack_command_at: None,
+                stay_pos: None,
+                mode_flags: 0,
+                name_timestamp: NAME_TS,
+                aspect: pets::Aspect::HunterPet(pets::HunterPet {
+                    pet_number: PET_NUMBER,
+                    name: "Hobpaw".to_owned(),
+                    level: 20,
+                    focus: 100,
+                    experience: 0,
+                    loyalty_points: 0,
+                    loyalty_level: 1,
+                    xp_for_next_loyalty: 0,
+                    training_points: 0,
+                    happiness: 1_048_000,
+                    renamed: true,
+                    created_by_spell: 13481,
+                }),
+            },
+        );
+        let creature = match fixture.map().sim.map.get(pet).expect("pet on map") {
+            Entity::Creature(c) => c.clone(),
+            _ => panic!("expected creature"),
+        };
+        let view = fixture.map().creature_observer_view(pet, &creature, bystander);
+        assert!(!view.owner, "bystander is not the pet's owner");
+        let fields = fixture.map().creature_private_fields_for(pet, view);
+        assert!(
+            fields.contains(&(UNIT_FIELD_PETNUMBER, PET_NUMBER)),
+            "late observer receives UNIT_FIELD_PETNUMBER"
+        );
+        assert!(
+            fields.contains(&(UNIT_FIELD_PET_NAME_TIMESTAMP, NAME_TS)),
+            "late observer receives UNIT_FIELD_PET_NAME_TIMESTAMP"
+        );
+        #[expect(clippy::cast_possible_truncation)]
+        {
+            assert!(
+                fields.contains(&(UNIT_FIELD_SUMMONEDBY, owner.raw() as u32)),
+                "late observer receives UNIT_FIELD_SUMMONEDBY"
+            );
+            assert!(
+                fields.contains(&(UNIT_FIELD_CREATEDBY, owner.raw() as u32)),
+                "late observer receives UNIT_FIELD_CREATEDBY"
+            );
+        }
     }
 
     /// The travelling-spell visibility recheck is `IsVisibleForOrDetect(…, spell = true)` for ANY

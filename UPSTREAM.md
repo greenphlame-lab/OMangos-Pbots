@@ -117,6 +117,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/world-core/src/world.rs` | Fix snares (Hamstring, Frostbolt, Crippling Poison, Piercing Howl, etc.) not slowing already-fleeing or chasing NPCs: extend `refresh_run_speed`'s live spline re-launch from `GeneratorKind::Point` only to all active non-walk ground splines (`Point | Fleeing | Chase | Follow | Home`), falling back to `mm.spline_current_destination()` so an in-flight flee spline immediately slows down on both server and client instead of finishing at full sprint. |
 
+| `omangos/crates/world-core/src/world.rs` | Include public pet identity fields (`UNIT_FIELD_SUMMONEDBY`, `UNIT_FIELD_CREATEDBY`, `UNIT_FIELD_PETNUMBER`, and `UNIT_FIELD_PET_NAME_TIMESTAMP`) in `creature_private_fields_for` so late observers who walk up to any Hunter or Warlock pet after its spawn receive them in `CREATE_OBJECT`, displaying `<Owner's Pet>` and triggering `CMSG_PET_NAME_QUERY` to show the pet's actual name (e.g. `Hobpaw` instead of `Young Nightsaber`). |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)
