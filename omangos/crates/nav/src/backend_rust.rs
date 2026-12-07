@@ -2031,6 +2031,15 @@ impl NavMap {
         self.los_view().line_of_sight(from, to, ignore_m2)
     }
 
+    /// Whether the ADT tile containing `(x, y)` is currently resident in memory. Callers that
+    /// memoise [`line_of_sight_loaded`](Self::line_of_sight_loaded) must skip caching when either
+    /// endpoint's tile is not resident yet, so a fail-open `true` is not pinned after the tile
+    /// finishes loading.
+    #[must_use]
+    pub fn is_tile_resident(&self, x: f32, y: f32) -> bool {
+        self.tiles.contains_key(&tile_of(x, y))
+    }
+
     /// The mesh height at `(x, y)` nearest `hint_z`, or `None` off-mesh.
     pub fn height_at(&mut self, x: f32, y: f32, hint_z: f32) -> Option<f32> {
         self.ensure_loaded(x, y);

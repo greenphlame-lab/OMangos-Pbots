@@ -5240,7 +5240,7 @@ pub(super) fn completion_refusal(
 /// upstream: classic/src/game/Spells/Spell.cpp `Spell::CheckCast(false)` — the LOS arm (:4865) and
 /// `CheckRange(false)` (:5141 → :6216-6249)
 fn non_player_completion_refusal(
-    world: &MapState,
+    world: &mut MapState,
     caster: ObjectGuid,
     spell: &spells::SpellTemplate,
     target: ObjectGuid,
@@ -5257,7 +5257,7 @@ fn non_player_completion_refusal(
         return None;
     };
     if !super::select_attacking::is_ignore_los_spell(spell)
-        && !world.within_los_loaded(caster, target, true)
+        && !world.within_los_with_m2(caster, target, nav::IGNORE_M2)
     {
         return Some(Reason::LINE_OF_SIGHT);
     }

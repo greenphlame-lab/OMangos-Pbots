@@ -30601,6 +30601,12 @@ impl MapState {
         }
         let visible =
             nav.line_of_sight_loaded((a.x, a.y, a.z + 2.0), (b.x, b.y, b.z + 2.0), ignore_m2);
+        // Never memoise a fail-open `true` when either endpoint's ADT tile was not resident yet:
+        // once the tile finishes loading (e.g. an inn's WMO floor BVH), the next LoS check must
+        // see the real geometry instead of a stale cached `true`.
+        if visible && !(nav.is_tile_resident(a.x, a.y) && nav.is_tile_resident(b.x, b.y)) {
+            return true;
+        }
         let mut cache = self.los_cache.borrow_mut();
         // Bound memory: drop everything once the working set blows past the cap (despawned/cooled-down
         // pairs are never looked up again, so a periodic wipe is the cheapest reclaim).
@@ -66394,6 +66400,17 @@ impl MapState {
     /// `classic/src/game/AI/ScriptDevAI/scripts/kalimdor/zulfarrak/boss_zumrah.cpp`,
     /// `.../eastern_kingdoms/zulgurub/boss_mandokir.cpp` and `.../naxxramas/naxxramas.cpp`
     fn within_los(&mut self, observer: ObjectGuid, target: ObjectGuid) -> bool {
+        self.within_los_with_m2(observer, target, nav::M2_BLOCKS)
+    }
+
+    /// Line of sight between two units, requesting/touching both endpoints' ADT tiles so an
+    /// evicted or not-yet-loaded tile cannot fail open on a spell cast.
+    pub(crate) fn within_los_with_m2(
+        &mut self,
+        observer: ObjectGuid,
+        target: ObjectGuid,
+        ignore_m2: bool,
+    ) -> bool {
         let (Some(a), Some(b)) = (
             self.sim.map.get(observer).map(Entity::position),
             self.sim.map.get(target).map(Entity::position),
@@ -66402,7 +66419,7 @@ impl MapState {
         };
         match self.nav.as_mut() {
             Some(nav) => {
-                nav.line_of_sight((a.x, a.y, a.z + 2.0), (b.x, b.y, b.z + 2.0), nav::M2_BLOCKS)
+                nav.line_of_sight((a.x, a.y, a.z + 2.0), (b.x, b.y, b.z + 2.0), ignore_m2)
             }
             None => true,
         }
@@ -86130,7 +86147,7 @@ impl MapState {
     /// (:4800-4925: `IsWithinLOSInMap`, `UNIT_FLAG_UNTARGETABLE`, `CheckTargetCreatureType`),
     /// "check targets" (:5046-5094), `CheckRange` (:5141-5149 → :6216-6250) and `CheckCasterAuras` (:5153-5160 → :6005-6110)
     fn creature_cast_check(
-        &self,
+        &mut self,
         caster: ObjectGuid,
         spell: &spells::SpellTemplate,
         target: ObjectGuid,
@@ -86214,7 +86231,7 @@ impl MapState {
                 });
             }
             if !select_attacking::is_ignore_los_spell(spell)
-                && !self.within_los_loaded(caster, target, true)
+                && !self.within_los_with_m2(caster, target, nav::IGNORE_M2)
             {
                 return Err(Reason::LINE_OF_SIGHT);
             }
@@ -118042,8 +118059,15 @@ impl MapState {
         // only: a *creature* crossing a grid boundary does not load anything in the reference
         // either (`Map::CreatureCellRelocation` refuses the move instead, for non-active units).
         // upstream: the `EnsureGridLoadedAtEnter(new_cell, player)` in `Map::PlayerRelocation`.
-        if matches!(self.sim.map.get(guid), Some(Entity::Player(_))) {
+        if let Some(Entity::Player(player)) = self.sim.map.get(guid) {
+            let is_human = !player.is_bot;
             self.ensure_grid_loaded_at_enter(position.x, position.y, Instant::now());
+            // Keep every human player's current ADT tile loaded and hot in the nav/LoS cache so
+            // building interiors (inn floors, walls) are already resident before nearby mobs aggro
+            // or start casting.
+            if is_human && let Some(nav) = self.nav.as_mut() {
+                nav.ensure_loaded(position.x, position.y);
+            }
         }
         // A zone the client announced is applied on this relocation, once the player has moved or
         // turned. upstream: `Player::SetPosition`'s delayed-zone-update arm.
@@ -143145,6 +143169,74 @@ mod tests {
                 Some(Entity::Creature(c)) if c.vis_flags & VIS_FLAG_CREEP == 0
             ),
             "unstealthed creature clears VIS_FLAG_CREEP"
+        );
+    }
+
+    /// A caster creature upstairs (e.g. Syndicate Wizard in an inn) cannot start a Fireball cast
+    /// through a horizontal WMO floor to a player downstairs (`LINE_OF_SIGHT`), while a player on
+    /// the same floor is unobstructed.
+    #[tokio::test]
+    async fn creature_cannot_cast_through_horizontal_inn_floor() {
+        const FIREBALL: u32 = 20_815;
+        // Horizontal WMO floor at z = 5.0 separating upstairs (z = 6.0) from downstairs (z = 0.0).
+        const FLOOR: [[(f32, f32, f32); 3]; 2] = [
+            [(-10.0, -10.0, 5.0), (10.0, -10.0, 5.0), (10.0, 10.0, 5.0)],
+            [(-10.0, -10.0, 5.0), (10.0, 10.0, 5.0), (-10.0, 10.0, 5.0)],
+        ];
+        let mut fireball = spells::SpellTemplate::test_zeroed();
+        fireball.id = FIREBALL;
+        fireball.range_index = 4;
+        fireball.effect[0] = 2; // SPELL_EFFECT_SCHOOL_DAMAGE
+        fireball.base_points[0] = 50;
+        fireball.die_sides[0] = 1;
+        fireball.implicit_target_a[0] = 6; // TARGET_UNIT_ENEMY
+        let mut fixture = TestMap::new()
+            .with_los_occluders(&FLOOR)
+            .with_dbc(|dbc| dbc.push_spell_range(4, 0.0, 30.0))
+            .with_spells([fireball]);
+        let downstairs = fixture.spawn_player(|player| {
+            player.position.x = 0.0;
+            player.position.y = 0.0;
+            player.position.z = 0.0;
+        });
+        let upstairs = fixture.spawn_player(|player| {
+            player.position.x = 4.0;
+            player.position.y = 0.0;
+            player.position.z = 6.0;
+        });
+        let wizard = fixture.spawn_creature(|unit| {
+            unit.faction = 21;
+            unit.position.x = 0.0;
+            unit.position.y = 0.0;
+            unit.position.z = 6.0;
+        });
+
+        let blocked = fixture.map().start_creature_cast(
+            wizard,
+            FIREBALL,
+            downstairs,
+            Instant::now(),
+            false,
+            false,
+        );
+        assert_eq!(
+            blocked,
+            Err(spells::CastFailure::LINE_OF_SIGHT),
+            "wizard upstairs must be blocked by the inn floor"
+        );
+
+        let clear = fixture.map().start_creature_cast(
+            wizard,
+            FIREBALL,
+            upstairs,
+            Instant::now(),
+            false,
+            false,
+        );
+        assert_eq!(
+            clear,
+            Ok(()),
+            "wizard upstairs has clear LoS to a player on the same floor"
         );
     }
 
