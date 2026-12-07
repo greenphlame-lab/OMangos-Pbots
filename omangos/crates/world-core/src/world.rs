@@ -110422,19 +110422,34 @@ impl MapState {
         for observer in self.players_near(holder) {
             self.send_raw(observer, opcode, body.clone());
         }
-        // Silvermoon: `SMSG_FORCE_RUN_SPEED_CHANGE` does not accelerate an already-running
-        // `SMSG_MONSTER_MOVE` spline on the 1.12 client, so unstealthing (or popping Sprint /
-        // dropping a snare) mid-leg left a `.bot self` character stuck in a slow walking animation
-        // until the old 3.5 yd/s spline finished. Immediately re-launch an active non-walk point
-        // leg from the live interpolated position at the new speed.
+        // Silvermoon: `SMSG_FORCE_RUN_SPEED_CHANGE` / `SMSG_SPLINE_SET_RUN_SPEED` do not re-scale
+        // an already-running `SMSG_MONSTER_MOVE` spline on the 1.12 client or the server's in-flight
+        // `MoveSpline`, so applying a snare (Hamstring, Frostbolt, Crippling Poison) to a fleeing or
+        // chasing mob — or unstealthing / popping Sprint on a moving bot — left it running at the
+        // old speed until the spline finished. Immediately re-launch any active non-walk ground leg
+        // (`Point`, `Fleeing`, `Chase`, `Follow`, `Home`) from the live interpolated position at the
+        // new speed.
         let relaunch_dest = self.sim.motion_state.masters.get(&holder).and_then(|mm| {
-            let needs_respeed = mm.top_kind() == GeneratorKind::Point
+            let respeedable = matches!(
+                mm.top_kind(),
+                GeneratorKind::Point
+                    | GeneratorKind::Fleeing
+                    | GeneratorKind::Chase
+                    | GeneratorKind::Follow
+                    | GeneratorKind::Home
+            );
+            let needs_respeed = respeedable
                 && mm.has_spline()
                 && mm.spline_is_walk() == Some(false)
                 && mm
                     .spline_speed()
                     .is_some_and(|cur| (cur - speed.max(0.1)).abs() > SPLINE_RESPEED_DELTA);
-            needs_respeed.then(|| mm.point_dest()).flatten()
+            needs_respeed
+                .then(|| {
+                    mm.point_dest()
+                        .or_else(|| mm.spline_current_destination())
+                })
+                .flatten()
         });
         if let Some(dest) = relaunch_dest {
             let now = Instant::now();
@@ -143365,6 +143380,85 @@ mod tests {
                 .sent_opcodes(player)
                 .contains(&wire::opcodes::SMSG_MONSTER_MOVE),
             "SMSG_MONSTER_MOVE stop sent before end_attack popped Chase"
+        );
+    }
+
+    /// Applying Hamstring (`AURA_MOD_DECREASE_SPEED`, -50%) to a creature already in flight on a
+    /// `Fleeing` spline immediately re-launches its spline at the slowed speed (~3.5 yd/s instead
+    /// of 7.0 yd/s) and broadcasts `SMSG_MONSTER_MOVE` so it doesn't finish fleeing at full sprint.
+    #[tokio::test]
+    async fn hamstring_slows_an_already_fleeing_creature_mid_spline() {
+        const HAMSTRING: u32 = 7373;
+        const MOD_DECREASE_SPEED: u32 = 33;
+        let mut hamstring = spells::SpellTemplate::test_zeroed();
+        hamstring.id = HAMSTRING;
+        hamstring.effect = [2, 6, 0];
+        hamstring.apply_aura = [0, MOD_DECREASE_SPEED, 0];
+        hamstring.base_points = [44, -51, 0];
+        hamstring.base_dice = [1, 1, 0];
+        hamstring.die_sides = [1, 1, 0];
+        hamstring.implicit_target_a = [6, 6, 0];
+        let mut fixture = TestMap::new().with_spells([hamstring.clone()]);
+        let player = fixture.spawn_player(|p| {
+            p.position.x = 0.0;
+        });
+        let sentry = fixture.spawn_creature(|c| {
+            c.faction = 21;
+            c.max_health = 500;
+            c.health = 500;
+            c.position.x = 0.0;
+        });
+
+        let start = Instant::now();
+        let flee_spline = MoveSpline::init(
+            &[
+                MotionVec3::new(0.0, 0.0, 0.0),
+                MotionVec3::new(10.0, 0.0, 0.0),
+            ],
+            EvaluationMode::Linear,
+            7.0,
+            Facing::Tangent,
+            false,
+        );
+        let mm = fixture
+            .map()
+            .sim
+            .motion_state
+            .masters
+            .entry(sentry)
+            .or_insert_with(|| MotionMaster::new(start));
+        mm.push(Box::new(FleeGenerator::new(
+            Some(player),
+            MotionVec3::new(0.0, 0.0, 0.0),
+        )));
+        mm.set_spline(flee_spline, start);
+        let _ = fixture.drain_packets(player);
+
+        hold_aura_with(
+            &mut fixture,
+            sentry,
+            &hamstring,
+            [(0, 0), (MOD_DECREASE_SPEED, (-50_i32).cast_unsigned()), (0, 0)],
+        );
+        fixture.map().aura_side_effects(sentry, &hamstring, true);
+
+        let new_speed = fixture
+            .map()
+            .sim
+            .motion_state
+            .masters
+            .get(&sentry)
+            .and_then(MotionMaster::spline_speed)
+            .expect("flee spline still active");
+        assert!(
+            new_speed < 4.5,
+            "Hamstring slowed the in-flight flee spline from 7.0 to ~4.0 yd/s (got {new_speed})"
+        );
+        assert!(
+            fixture
+                .sent_opcodes(player)
+                .contains(&wire::opcodes::SMSG_MONSTER_MOVE),
+            "new slowed SMSG_MONSTER_MOVE spline broadcast to nearby observer"
         );
     }
 

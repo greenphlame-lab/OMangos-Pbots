@@ -115,6 +115,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/world-core/src/{world.rs,world/{ranged_mode.rs,motion_state.rs}}` | Fix caster mob & corpse visual desync ("You are too far away to loot that corpse" / "too far away" in combat): snap the server position to the live interpolated spline cursor and broadcast `SMSG_MONSTER_MOVE` stop (`sync_and_halt_mover`) BEFORE every `MotionMaster::push` / `pop` / `clear` that discards an in-flight spline — specifically `begin_attack` (pushing `Chase` over a wandering/patrolling caster mob's spline), `ranged_mode::do_start_movement`, `kill_creature_inner` + `end_attack_inner` (preventing `end_attack`'s `mm.pop()` from silently dropping the spline before death stops it), `evade`, `flee`, `confuse`, `distract`, `pause_motion`, and `clear_script_motion`. |
 
+| `omangos/crates/world-core/src/world.rs` | Fix snares (Hamstring, Frostbolt, Crippling Poison, Piercing Howl, etc.) not slowing already-fleeing or chasing NPCs: extend `refresh_run_speed`'s live spline re-launch from `GeneratorKind::Point` only to all active non-walk ground splines (`Point | Fleeing | Chase | Follow | Home`), falling back to `mm.spline_current_destination()` so an in-flight flee spline immediately slows down on both server and client instead of finishing at full sprint. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)
