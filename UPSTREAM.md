@@ -119,6 +119,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/world-core/src/world.rs` | Include public pet identity fields (`UNIT_FIELD_SUMMONEDBY`, `UNIT_FIELD_CREATEDBY`, `UNIT_FIELD_PETNUMBER`, and `UNIT_FIELD_PET_NAME_TIMESTAMP`) in `creature_private_fields_for` so late observers who walk up to any Hunter or Warlock pet after its spawn receive them in `CREATE_OBJECT`, displaying `<Owner's Pet>` and triggering `CMSG_PET_NAME_QUERY` to show the pet's actual name (e.g. `Hobpaw` instead of `Young Nightsaber`). |
 
+| `omangos/crates/world-core/src/world.rs` | Allow empty bags (e.g. an unequipped Red Leather Bag in the backpack) to be stored inside equipped bags and bank bags: `placement_allowed` previously refused any `item.container_slots > 0` into `dst_bag != BUILTIN_BAG` with `EQUIP_ERR_NONEMPTY_BAG_OVER_OTHER_BAG`; now it only refuses non-empty bags (`!Self::is_empty_bag(player, item)`), matching upstream `Player::_CanStoreItem_InSpecificSlot`. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)

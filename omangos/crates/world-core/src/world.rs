@@ -87388,8 +87388,9 @@ impl MapState {
     }
 
     /// Whether `item` may be placed at `(dst_bag, dst_slot)`: built-in destinations apply the slot-
-    /// fit / equip / two-hand / bank rules; an equipped bag accepts any non-container item within
-    /// its slot count. upstream: `Player::CanStoreItem` / `CanEquipItem` (the bag arm).
+    /// fit / equip / two-hand / bank rules; an equipped bag accepts any item (including an empty
+    /// bag, but not a non-empty bag) within its slot count. upstream: `Player::CanStoreItem` /
+    /// `CanEquipItem` (the bag arm).
     fn placement_allowed(
         &self,
         player: &Player,
@@ -87400,8 +87401,11 @@ impl MapState {
         use crate::inventory::{BANK_BAG_END, BANK_BAG_START, fail};
         if dst_bag != BUILTIN_BAG {
             // Into an equipped bag: it must exist and the slot must be in range
-            // (`EQUIP_ERR_INT_BAG_ERROR`), and a bag cannot nest.
-            // upstream: `Player::_CanStoreItem_InSpecificSlot` (the equipped-bag arm).
+            // (`EQUIP_ERR_INT_BAG_ERROR`), and a non-empty bag cannot go inside another bag
+            // (`EQUIP_ERR_NONEMPTY_BAG_OVER_OTHER_BAG`). Empty bags may be stored inside equipped
+            // bags and bank bags.
+            // upstream: `Player::_CanStoreItem_InSpecificSlot` (the equipped-bag arm:
+            // `if (pItem && pItem->IsBag() && !((Bag*)pItem)->IsEmpty()) return EQUIP_ERR_NONEMPTY_BAG_OVER_OTHER_BAG`).
             let Some(container) = player.items.iter().find(|bag| {
                 bag.bag == BUILTIN_BAG && bag.slot == dst_bag && bag.container_slots > 0
             }) else {
@@ -87410,7 +87414,7 @@ impl MapState {
             if dst_slot >= container.container_slots {
                 return Err(fail::INT_BAG_ERROR);
             }
-            if item.container_slots > 0 {
+            if item.container_slots > 0 && !Self::is_empty_bag(player, item) {
                 return Err(fail::BAG_IN_BAG);
             }
             // Specialized bags (soul/herb/enchanting/engineering/quivers) accept only their family.
@@ -136857,6 +136861,88 @@ mod tests {
             )),
             "the bag leads the pair"
         );
+    }
+
+    /// An empty bag (such as an unequipped bag in the backpack) can be stored inside an equipped
+    /// bag or bank bag, while a non-empty equipped bag is refused with
+    /// `EQUIP_ERR_NONEMPTY_BAG_OVER_OTHER_BAG`.
+    ///
+    /// upstream: classic/src/game/Entities/Player.cpp `Player::_CanStoreItem_InSpecificSlot`
+    #[tokio::test]
+    async fn an_empty_bag_can_be_stored_in_a_bank_bag_while_a_nonempty_bag_cannot() {
+        let mut fixture = TestMap::new();
+        let owner = fixture.spawn_player(|player| {
+            player.bank_bag_slots = 1;
+            let mut bank_bag = entities::OwnedItem::test_dummy(740);
+            bank_bag.bag = BUILTIN_BAG;
+            bank_bag.slot = inventory::BANK_BAG_START;
+            bank_bag.item_class = 1;
+            bank_bag.item_subclass = 0;
+            bank_bag.container_slots = 8;
+            player.items.push(bank_bag);
+
+            let mut empty_bag = entities::OwnedItem::test_dummy(741);
+            empty_bag.bag = BUILTIN_BAG;
+            empty_bag.slot = 36;
+            empty_bag.item_class = 1;
+            empty_bag.item_subclass = 0;
+            empty_bag.container_slots = 8;
+            player.items.push(empty_bag);
+
+            let mut full_bag = entities::OwnedItem::test_dummy(742);
+            full_bag.bag = BUILTIN_BAG;
+            full_bag.slot = inventory::FIRST_BAG_SLOT;
+            full_bag.item_class = 1;
+            full_bag.item_subclass = 0;
+            full_bag.container_slots = 8;
+            player.items.push(full_bag);
+
+            let mut cloth = entities::OwnedItem::test_dummy(743);
+            cloth.bag = inventory::FIRST_BAG_SLOT;
+            cloth.slot = 0;
+            player.items.push(cloth);
+        });
+        let empty_guid = ObjectGuid::from_high_counter(HighGuid::Item, 741);
+        let full_guid = ObjectGuid::from_high_counter(HighGuid::Item, 742);
+        let _ = fixture.drain_packets(owner);
+
+        // Empty bag from backpack into bank bag succeeds.
+        fixture
+            .map()
+            .move_item(owner, (BUILTIN_BAG, 36), (inventory::BANK_BAG_START, 0));
+        let moved_pos = match fixture.map().sim.map.get(owner) {
+            Some(Entity::Player(player)) => player
+                .items
+                .iter()
+                .find(|item| item.guid == empty_guid)
+                .map(|item| (item.bag, item.slot)),
+            _ => None,
+        };
+        assert_eq!(moved_pos, Some((inventory::BANK_BAG_START, 0)));
+
+        // Non-empty equipped bag into bank bag is still refused with BAG_IN_BAG.
+        let _ = fixture.drain_packets(owner);
+        fixture.map().move_item(
+            owner,
+            (BUILTIN_BAG, inventory::FIRST_BAG_SLOT),
+            (inventory::BANK_BAG_START, 1),
+        );
+        let failure = fixture
+            .drain_packets(owner)
+            .into_iter()
+            .find_map(|packet| match packet {
+                Outgoing::Packet { opcode, body }
+                    if opcode == inventory::SMSG_INVENTORY_CHANGE_FAILURE =>
+                {
+                    let guid = body
+                        .get(1..9)
+                        .and_then(|w| w.try_into().ok())
+                        .map_or(0, u64::from_le_bytes);
+                    Some((body.first().copied().unwrap_or(0), guid))
+                }
+                _ => None,
+            });
+        assert_eq!(failure, Some((inventory::fail::BAG_IN_BAG, full_guid.raw())));
     }
 
     /// A herb dropped into an equipped Soul Pouch is refused with
