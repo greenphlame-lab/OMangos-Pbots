@@ -144,9 +144,11 @@ pub(crate) fn tick_quiet_recovery<W: World + 'static>(ctx: &mut TickContext<'_, 
     // res sick when body is accessible").
     let spirit = healer_forced(ctx) || ctx.blackboard.get_bool(Key::CorpseCamped) == Some(true);
 
-    // 2. The corpse lies out of sight and the healer is not the better call: run back, reclaim it.
+    // 2. The healer is not the better call: run back and reclaim the corpse even if a human is
+    //    near the body (e.g. after World PvP, a ghost still runs back to its corpse like a real
+    //    player instead of immediately taking Resurrection Sickness at the Spirit Healer).
     if !spirit
-        && let Some(corpse) = corpse_unseen
+        && let Some(corpse) = corpse
         && let Some(result) =
             run_to_corpse(ctx, guid, me, corpse, dead_for >= logout_after, dead_for)
     {
@@ -537,12 +539,30 @@ mod tests {
     }
 
     #[test]
+    fn a_bot_killed_near_a_human_still_runs_back_to_its_corpse() {
+        // Human standing right next to the corpse (310, 0), graveyard (0, 0) unseen:
+        // the bot must still corpse-run instead of immediately taking Res Sickness.
+        let mut owned = owned(MockWorld::builder().human_at(310.0, 0.0), GUID + 10);
+        let _ = tick(&mut owned); // release
+        assert_eq!(tick(&mut owned), BtResult::Running);
+        assert!(
+            moved_to_corpse(&owned),
+            "ghost must path back to its corpse even when a human is nearby"
+        );
+        assert!(
+            !happened(&owned, &MockEvent::UseSpiritHealer),
+            "must not immediately take Res Sickness at the spirit healer"
+        );
+    }
+
+    #[test]
     fn with_every_way_back_watched_the_ghost_waits_then_asks_to_log_out() {
         let logout_after = u64::from(crate::config::get().wild.death_logout_after_secs) * 1_000;
         let mut owned = owned(
             MockWorld::builder().human_at(310.0, 0.0).human_at(5.0, 0.0),
             GUID + 3,
         );
+        owned.blackboard.set(Key::CorpseCamped, Value::Bool(true));
         owned
             .blackboard
             .set(Key::DeathTimestampMs, Value::U64(owned.time_ms));
