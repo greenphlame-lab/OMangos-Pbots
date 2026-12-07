@@ -142,7 +142,33 @@ pub async fn load(
     .await?
     .map_or(0, |xp| count_i64(xp, "xp_for_next_level").unwrap_or(0));
 
-    let outfit = load_outfit(pool, guid_low, row.race, row.class, loot_store).await?;
+    let mut outfit = load_outfit(pool, guid_low, row.race, row.class, loot_store).await?;
+
+    // Conjured items (`ITEM_FLAG_CONJURED`, 0x2) expire after 15 minutes offline even if the
+    // previous session ended via disconnect/crash/server restart instead of a clean logout.
+    // upstream: classic/src/game/Entities/Player.cpp `Player::_LoadInventory` (`time_diff > 15 * MINUTE`).
+    let offline_secs = if row.logout_time > 0 {
+        (jiff::Timestamp::now().as_second() - row.logout_time).max(0)
+    } else {
+        0
+    };
+    if offline_secs >= 15 * 60 {
+        const ITEM_FLAG_CONJURED: u32 = 0x0000_0002;
+        let mut expired_guids = Vec::new();
+        outfit.items.retain(|item| {
+            if item.flags & ITEM_FLAG_CONJURED != 0 {
+                expired_guids.push(item.guid.counter());
+                false
+            } else {
+                true
+            }
+        });
+        for item_guid in expired_guids {
+            if let Err(err) = super::super::item_db::delete_item(pool, item_guid).await {
+                tracing::warn!(item_guid, ?err, "could not delete expired conjured item on login");
+            }
+        }
+    }
 
     // The `CASE` is upstream's `else quest_time = 0`: a deadline is only read back for a quest that
     // has one, is not already rewarded, and is actually in the log. The column is written on every

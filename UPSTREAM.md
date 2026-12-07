@@ -103,6 +103,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/playerbot/src/{engine/bt/{loot.rs,self_sustain.rs,interpreter.rs},behaviours/maintenance/stand_up_after_loiter.rs,bot/tick.rs}` | Fix party bots cancelling their drink/eat animation and wasting water: (1) skip `tick_loot` and `MoveOutOfCollision` while `mid_meal` is active so bots finish drinking instead of standing up 0–2 s later to loot a corpse or sidestep a party member; (2) raise `CONSUME_THROTTLE_MS` from 6 s → 24 s (matching Vanilla's 24–30 s food/drink duration so bots don't chug a fresh water every 6 s) and clear `LastConsumeMs` on `meal_over`, early `stand_up_after_loiter`, and `ActiveFsm::Combat` enter so interrupted drinks can immediately restart once safe. |
 
+| `omangos/crates/world-core/src/entities/player/load.rs` | Expire and delete `ITEM_FLAG_CONJURED` (`0x2`) items on login when a character has been offline for ≥ 15 minutes (`Player::_LoadInventory` parity), so conjured food/water/gems/stones also vanish after server restarts, crashes, or legacy saves where clean logout didn't run. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)
