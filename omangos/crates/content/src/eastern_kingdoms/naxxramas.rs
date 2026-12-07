@@ -1089,6 +1089,14 @@ impl CreatureScript for NothAi {
 pub struct SummonSkeletonsNoth;
 
 impl AuraScript for SummonSkeletonsNoth {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
         for spell in SPELL_SUMMON_WARRIORS {
             ctx.cast_triggered_untargeted(spell);
@@ -2031,6 +2039,14 @@ impl SpellScript for SummonBlizzard {
 pub struct SapphironsWingBuffetDespawn;
 
 impl AuraScript for SapphironsWingBuffetDespawn {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
         ctx.cast_triggered_at_self(SPELL_DESPAWN_BUFFET_EFFECT);
     }
@@ -2066,6 +2082,14 @@ impl SpellScript for DespawnBuffet {
 pub struct PeriodicIceBolt;
 
 impl AuraScript for PeriodicIceBolt {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
         let me = ctx.me();
         if !ctx.unit_alive(me) || ctx.unit_has_aura(me, SPELL_ICEBOLT_IMMUNITY) {
@@ -2691,6 +2715,14 @@ impl AuraScript for ThaddiusCharge {
         let holder = ctx.me();
         ctx.creature_remove_aura(holder, SPELL_POSITIVE_CHARGE_BUFF);
         ctx.creature_remove_aura(holder, SPELL_NEGATIVE_CHARGE_BUFF);
+    }
+
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
     }
 
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
@@ -3435,6 +3467,14 @@ impl SummonUnrelenting {
 }
 
 impl AuraScript for SummonUnrelenting {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
         // Pick a random living- (right-) side Sub-Boss Trigger and spawn the wave add on it. The
         // summon is Gothik's, so his `on_summoned` sends it into the fight and the instance tracks
@@ -4187,6 +4227,14 @@ impl SpellScript for ChainsKelThuzad {
 pub struct FrostBlast;
 
 impl AuraScript for FrostBlast {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
         let holder = ctx.me();
         let max = ctx.unit_max_health(holder);
@@ -4817,6 +4865,14 @@ impl PlagueWaveController {
 }
 
 impl AuraScript for PlagueWaveController {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
         // Cycle the quadrants by tick: [0,1,2,3,2,1] repeating. upstream: `spellForTick[(ticks-1)%6]`.
         let tick = ctx.aura_tick_count(self.controller);

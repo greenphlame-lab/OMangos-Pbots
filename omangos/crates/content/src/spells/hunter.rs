@@ -61,6 +61,14 @@ impl SpellScript for TameBeastChannel {
 }
 
 impl AuraScript for TameBeastChannel {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, caster: ObjectGuid) {
         // `data.caster = data.target = aura->GetCaster()`: the HUNTER casts the tame dummy at
         // himself, instead of the holder (the beast) self-casting it; the dummy's arm then reads

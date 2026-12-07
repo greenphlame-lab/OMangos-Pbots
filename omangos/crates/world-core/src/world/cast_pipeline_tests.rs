@@ -12568,6 +12568,12 @@ async fn eating_buzzard_wings_from_the_bags_makes_the_eater_well_fed() {
     const WELL_FED: u32 = 19709;
     const DURATION_27S: u32 = 205;
     const DURATION_15M: u32 = 347;
+    // Mirror `FoodAnimation` (`spell_food_animation`, bound to 5007 in `vanilla.spell_scripts`):
+    // a heartbeat-only `AuraScript` must not suppress the food's Well Fed periodic trigger.
+    struct HeartbeatOnlyFoodScript;
+    impl crate::scripts::AuraScript for HeartbeatOnlyFoodScript {
+        fn on_heartbeat(&self, _ctx: &mut super::ScriptCtx<'_>, _caster: ObjectGuid) {}
+    }
     let mut food = SpellTemplate::test_zeroed();
     food.id = FOOD;
     food.category = 11;
@@ -12593,6 +12599,10 @@ async fn eating_buzzard_wings_from_the_bags_makes_the_eater_well_fed() {
     well_fed.base_dice = [1, 1, 0];
     well_fed.misc_value = [2, 4, 0];
     let mut fixture = TestMap::new()
+        .with_aura_scripts([(
+            FOOD,
+            Box::new(HeartbeatOnlyFoodScript) as Box<dyn crate::scripts::AuraScript>,
+        )])
         .with_dbc(|dbc| {
             for (id, ms) in [(DURATION_27S, 27_000), (DURATION_15M, 900_000)] {
                 dbc.spell_durations.rows.push(

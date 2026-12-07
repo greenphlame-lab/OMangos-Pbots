@@ -864,17 +864,21 @@ pub trait AuraScript: Send + Sync {
         _eff_index: usize,
     ) {
     }
-    /// Selects how this aura's periodic trigger is dispatched. The default lets
-    /// [`on_periodic_trigger`](Self::on_periodic_trigger) replace the trigger spell, matching the
-    /// existing native scripts. Target-selection scripts such as Molten Core's Fire Blossom return
-    /// [`PeriodicTriggerAction::Redirect`] so the engine preserves the original cast and changes
-    /// only `PeriodicTriggerData::target`. upstream: `AuraScript::OnPeriodicTrigger`.
+    /// Selects how this aura's periodic trigger is dispatched. The default
+    /// ([`PeriodicTriggerAction::Default`]) leaves the spell's own periodic trigger intact so
+    /// scripts bound for other hooks (`FoodAnimation` / `DrinkAnimation`'s `on_heartbeat`,
+    /// `AshbringerItemAura`'s `on_apply`, …) do not silently swallow the aura's trigger spell
+    /// (such as Well Fed). Scripts that replace the trigger spell via
+    /// [`on_periodic_trigger`](Self::on_periodic_trigger) return
+    /// [`PeriodicTriggerAction::Suppress`]; target-selection scripts such as Molten Core's Fire
+    /// Blossom return [`PeriodicTriggerAction::Redirect`] so the engine preserves the original cast
+    /// and changes only `PeriodicTriggerData::target`. upstream: `AuraScript::OnPeriodicTrigger`.
     fn periodic_trigger_action(
         &self,
         _ctx: &mut ScriptCtx<'_>,
         _caster: ObjectGuid,
     ) -> PeriodicTriggerAction {
-        PeriodicTriggerAction::Suppress
+        PeriodicTriggerAction::Default
     }
 
     /// Runs when [`periodic_trigger_action`](Self::periodic_trigger_action) returns

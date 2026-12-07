@@ -107,6 +107,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/playerbot/src/behaviours/maintenance/cash_out.rs` | Make broke-bot repair cash-out more aggressive until all gear is repaired: lower `BROKEN_SCORE` from `3` → `1` (trigger on any broken equipped item while `money < repair_reserve`), allow selling hoarded `ItemUsage::Keep` trade goods (`ITEM_CLASS_TRADE_GOODS`: cloth, meat, herbs, ore, gems) when broke with broken gear, and explicitly guard `ITEM_CLASS_QUIVER`/`ITEM_CLASS_KEY` in `sellable_for_cash`. |
 
+| `omangos/crates/world-core/src/{scripts.rs,world/{aura_state.rs,cast_pipeline_tests.rs,effect_parity_tests.rs}}`, `omangos/crates/content/src/{eastern_kingdoms/{blackrock_depths.rs,blackwing_lair.rs,naxxramas.rs},kalimdor/temple_of_ahnqiraj.rs,spells/hunter.rs}` | Fix Well Fed food (e.g. Tasty Lion Steak `5007` → `19709`, Grilled Squid, Smoked Desert Dumplings) and other periodic-trigger buffs not applying: change `AuraScript::periodic_trigger_action`'s default from `PeriodicTriggerAction::Suppress` to `PeriodicTriggerAction::Default` so cosmetic/heartbeat-only scripts (`FoodAnimation`, `DrinkAnimation`, `AshbringerItemAura`) no longer silently swallow the aura's `SPELL_AURA_PERIODIC_TRIGGER_SPELL`, and have the 13 scripts that intentionally replace periodic triggers via `on_periodic_trigger` explicitly return `PeriodicTriggerAction::Suppress`. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)

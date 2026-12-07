@@ -1086,6 +1086,14 @@ fn exploding_heart_bursts(stacks: u32, distance_sq: f32) -> bool {
 pub struct FiveFatFingerExplodingHeartTechnique;
 
 impl world_core::scripts::AuraScript for FiveFatFingerExplodingHeartTechnique {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
         let Some((ax, ay, az)) = ctx.aura_apply_position(SPELL_FIVE_FAT_FINGER) else {
             return;

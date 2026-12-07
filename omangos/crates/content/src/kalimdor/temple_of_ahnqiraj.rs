@@ -2431,6 +2431,14 @@ impl CreatureScript for DirtMoundAi {
 pub struct PeriodicScarabTrigger;
 
 impl AuraScript for PeriodicScarabTrigger {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
         ctx.cast_triggered_untargeted(SPELL_SUMMON_SCARABS);
     }
@@ -2448,6 +2456,14 @@ impl AuraScript for SummonOuroAtMound {
     fn on_apply(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid, _eff_index: usize) {
         let mound = ctx.me();
         ctx.notify(mound, EVENT_MOUND_RAISES_OURO);
+    }
+
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
     }
 
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
@@ -2595,6 +2611,14 @@ const SPELL_SUMMON_MOUTH_TENTACLES_1: u32 = 26_236;
 pub struct PeriodicSummonEyeTrigger;
 
 impl AuraScript for PeriodicSummonEyeTrigger {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, caster: ObjectGuid) {
         for spell in SPELL_SUMMON_EYE_TENTACLE {
             ctx.creature_cast_triggered_untargeted(caster, spell);

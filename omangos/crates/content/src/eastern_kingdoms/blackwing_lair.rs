@@ -1235,6 +1235,14 @@ impl SpellScript for CorruptedTotems {
 pub struct SummonInfernals;
 
 impl AuraScript for SummonInfernals {
+    fn periodic_trigger_action(
+        &self,
+        _ctx: &mut ScriptCtx<'_>,
+        _caster: ObjectGuid,
+    ) -> world_core::scripts::PeriodicTriggerAction {
+        world_core::scripts::PeriodicTriggerAction::Suppress
+    }
+
     fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, _caster: ObjectGuid) {
         let holder = ctx.me();
         ctx.creature_cast_triggered_at_self(holder, 23_426);

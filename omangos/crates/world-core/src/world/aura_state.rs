@@ -11284,6 +11284,14 @@ mod tests {
         /// resolves the channel object.
         struct TameRedirectProbe(std::sync::Arc<std::sync::atomic::AtomicU32>);
         impl scripts::AuraScript for TameRedirectProbe {
+            fn periodic_trigger_action(
+                &self,
+                _ctx: &mut ScriptCtx<'_>,
+                _caster: ObjectGuid,
+            ) -> scripts::PeriodicTriggerAction {
+                scripts::PeriodicTriggerAction::Suppress
+            }
+
             fn on_periodic_trigger(&self, ctx: &mut ScriptCtx<'_>, caster: ObjectGuid) {
                 self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 ctx.creature_cast_triggered(caster, caster, TAME_DUMMY);

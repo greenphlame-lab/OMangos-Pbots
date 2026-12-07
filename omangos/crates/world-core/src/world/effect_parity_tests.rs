@@ -1542,6 +1542,14 @@ async fn a_zero_trigger_periodic_aura_still_ticks_its_aura_script() {
     const SUMMON_SKELETONS: u32 = 29_252;
     struct TickProbe(std::sync::Arc<std::sync::atomic::AtomicU32>);
     impl crate::scripts::AuraScript for TickProbe {
+        fn periodic_trigger_action(
+            &self,
+            _ctx: &mut super::ScriptCtx<'_>,
+            _caster: ObjectGuid,
+        ) -> crate::scripts::PeriodicTriggerAction {
+            crate::scripts::PeriodicTriggerAction::Suppress
+        }
+
         fn on_periodic_trigger(&self, _ctx: &mut super::ScriptCtx<'_>, _caster: ObjectGuid) {
             self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
