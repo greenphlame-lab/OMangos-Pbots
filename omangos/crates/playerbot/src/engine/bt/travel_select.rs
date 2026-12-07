@@ -560,6 +560,11 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
     // `Purpose::Town` with 1–3g of bag loot never walked to a vendor.
     let cash_out_vendor_due = !ctx.interface.factory_has_real_player_master()
         && !ctx.interface.self_is_owned_character()
+        && !crate::behaviours::maintenance::cash_out::cash_out_futile(
+            ctx.blackboard,
+            ctx.server_time_ms,
+        )
+        && crate::behaviours::maintenance::cash_out::has_cash_out_broken_gear(&*ctx.interface)
         && (crate::behaviours::maintenance::cash_out::cash_out_worth_trip(
             &*ctx.interface,
             ctx.blackboard,

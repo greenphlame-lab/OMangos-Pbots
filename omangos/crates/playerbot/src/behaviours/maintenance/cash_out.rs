@@ -34,8 +34,12 @@ const ITEM_CLASS_AMMO: u32 = 6;
 /// `ITEM_CLASS_WEAPON` / `ITEM_SUBCLASS_WEAPON_FISHING_POLE`.
 const ITEM_CLASS_WEAPON: u32 = 2;
 const SUBCLASS_FISHING_POLE: u32 = 20;
-/// `ITEM_CLASS_QUEST`.
+/// `ITEM_CLASS_QUEST`, `ITEM_CLASS_QUIVER`, `ITEM_CLASS_KEY`.
+const ITEM_CLASS_QUIVER: u32 = 11;
 const ITEM_CLASS_QUEST: u32 = 12;
+const ITEM_CLASS_KEY: u32 = 13;
+/// How long (ms) cash-out stays suppressed after checking bags and finding nothing sellable.
+const CASH_OUT_FUTILE_MS: u64 = 30 * 60 * 1_000;
 /// `BIND_QUEST_ITEM`.
 const BIND_QUEST: u32 = 4;
 /// `ITEM_QUALITY_RARE`: blue and better gear is never cashed out.
@@ -104,6 +108,22 @@ pub(crate) fn sellable_for_cash(
     )
 }
 
+/// Whether `cash_out` recently found nothing sellable in bags and is on cooldown.
+pub(crate) fn cash_out_futile(bb: &crate::engine::blackboard::Blackboard, now_ms: u64) -> bool {
+    bb.get_u64(crate::engine::blackboard::Key::CashOutFutileUntilMs)
+        .is_some_and(|until| now_ms < until)
+}
+
+/// Whether the bot's worn gear meets [`cash_out_due`]'s broken-score threshold (main hand at 0
+/// durability, or 3+ worn pieces at 0 durability).
+pub(crate) fn has_cash_out_broken_gear<W: World + ?Sized>(world: &W) -> bool {
+    let score: u32 = (0..EQUIPMENT_SLOTS)
+        .filter(|&slot| world.factory_bot_equipped_item_broken(slot))
+        .map(|slot| if slot == SLOT_MAIN_HAND { 3 } else { 1 })
+        .sum();
+    score >= BROKEN_SCORE
+}
+
 /// Fast, context-free estimate of the copper a bot can raise right now by cashing out its bags.
 /// Mirrors [`sellable_for_cash`] without requiring a full `TickContext`, so `bot::purpose` and
 /// `travel_select` can see green `BoE` gear, trade goods, ore, herbs and spare bags — not only grey
@@ -122,6 +142,8 @@ pub(crate) fn cash_out_bag_value<W: World + ?Sized>(world: &W) -> u32 {
             || proto.class_id == ITEM_CLASS_QUEST
             || proto.class_id == ITEM_CLASS_CONSUMABLE
             || proto.class_id == ITEM_CLASS_AMMO
+            || proto.class_id == ITEM_CLASS_QUIVER
+            || proto.class_id == ITEM_CLASS_KEY
             || proto.bonding == BIND_QUEST
             || proto.quality >= QUALITY_RARE
             || (proto.class_id == ITEM_CLASS_WEAPON && proto.sub_class == SUBCLASS_FISHING_POLE)
@@ -144,7 +166,10 @@ pub(crate) fn cash_out_worth_trip<W: World + ?Sized>(
     now_ms: u64,
 ) -> bool {
     use crate::engine::blackboard::Key;
-    if !crate::bot::policy::broke_with_broken_gear(world, bb, now_ms) {
+    if cash_out_futile(bb, now_ms)
+        || !has_cash_out_broken_gear(world)
+        || !crate::bot::policy::broke_with_broken_gear(world, bb, now_ms)
+    {
         return false;
     }
     if bb
@@ -189,6 +214,12 @@ fn cash_out<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         })
         .collect();
     if to_sell.is_empty() {
+        ctx.blackboard.set(
+            crate::engine::blackboard::Key::CashOutFutileUntilMs,
+            crate::engine::blackboard::Value::U64(
+                ctx.server_time_ms.saturating_add(CASH_OUT_FUTILE_MS),
+            ),
+        );
         return BtResult::Failure;
     }
     let Some(&vendor) = ctx

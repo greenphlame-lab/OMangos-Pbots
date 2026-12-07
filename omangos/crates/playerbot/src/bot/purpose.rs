@@ -553,7 +553,13 @@ fn cash_out<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
     !bot.interface.factory_has_real_player_master()
         && !bot.interface.self_is_owned_character()
         && (bot.interface.has_sellable_items()
-            || crate::behaviours::maintenance::cash_out::cash_out_bag_value(&bot.interface) > 0)
+            || (!crate::behaviours::maintenance::cash_out::cash_out_futile(
+                &bot.blackboard,
+                now_ms,
+            ) && crate::behaviours::maintenance::cash_out::has_cash_out_broken_gear(
+                &bot.interface,
+            ) && crate::behaviours::maintenance::cash_out::cash_out_bag_value(&bot.interface)
+                > 0))
         && crate::bot::policy::broke_with_broken_gear(&bot.interface, &bot.blackboard, now_ms)
 }
 

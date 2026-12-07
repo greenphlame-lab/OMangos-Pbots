@@ -2135,16 +2135,26 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
     // A broke bot with broken gear needs its own, bigger step down (`StruggleLevelDrop`, 5): four
     // levels down kept Jeahko (level 34, gear broken, 99 copper) in Desolace among the Carrion
     // Horrors that killed him 92 times in under two hours, rescued 19 times (Dec 6).
+    let broke_broken = crate::bot::policy::broke_with_broken_gear(
+        &bot.interface,
+        &bot.blackboard,
+        bot.server_time_ms,
+    );
     let drop = bot
         .blackboard
         .get_u32(Key::StruggleLevelDrop)
         .and_then(|d| u8::try_from(d).ok())
         .unwrap_or(0)
-        .max(crate::bot::recovery::STRUGGLE_LEVEL_DROP);
+        .max(if broke_broken {
+            10
+        } else {
+            crate::bot::recovery::STRUGGLE_LEVEL_DROP
+        });
     let level = bot.self_level().saturating_sub(drop).max(1);
+    let search_range = if broke_broken { 12_000.0 } else { RESCUE_RANGE };
     let candidates = bot.interface.find_travel_dests_at_level(
         (TravelPurpose::GRIND | TravelPurpose::QUEST_ALL_OBJ).bits(),
-        RESCUE_RANGE,
+        search_range,
         50,
         level,
     );

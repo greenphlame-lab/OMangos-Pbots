@@ -350,6 +350,9 @@ pub enum Key {
     /// u64: while > now, no ammo trip: the bot stood in town and no vendor in reach sold its ammo
     /// for what it could spend (`engine::bt::town::tick_restock_ammo`).
     AmmoFutileUntilMs,
+    /// u64: while > now, no cash-out town trip: `cash_out` checked the bot's bags and found no
+    /// sellable items it was allowed to vendor (`behaviours::maintenance::cash_out`).
+    CashOutFutileUntilMs,
     /// u64: when a ghost found every spot round its body in some mob's reach and began waiting
     /// out of reach for them to leave (`quiet_recovery`).
     CorpseCampSinceMs,
@@ -532,6 +535,7 @@ impl Key {
         Key::OutlevelledCheckMs,
         Key::SelfPullTarget,
         Key::AmmoFutileUntilMs,
+        Key::CashOutFutileUntilMs,
         Key::CorpseCampSinceMs,
     ];
 }
