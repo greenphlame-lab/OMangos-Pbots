@@ -66818,6 +66818,7 @@ impl MapState {
     ///
     /// upstream: classic/src/game/Spells/SpellAuras.cpp `Aura::HandleAuraDummy` (:1266-1290,
     /// :1463-1531)
+    #[expect(clippy::too_many_lines, reason = "per-spell dummy aura switch")]
     fn generic_aura_dummy(&mut self, holder: ObjectGuid, spell_id: u32, apply: bool) {
         const FORSAKEN_SKILL: u32 = 7054;
         const HAUNTING_SPIRITS: u32 = 7057;
@@ -66825,6 +66826,10 @@ impl MapState {
         const CURSE_OF_THE_BLEAKHEART: u32 = 6946;
         const NET_O_MATIC: u32 = 13139;
         const NET_O_MATIC_SELF_ROOT: u32 = 13138;
+        /// Creature `Sneak` dummy aura (52+ stealth NPCs: Syndicate Spy, Shadowmaw Panther, …)
+        /// that applies the real `AURA_MOD_STEALTH` + `-50%` speed spell (`22766`).
+        const SNEAK_DUMMY: u32 = 7939;
+        const SNEAK_STEALTH: u32 = 22_766;
         const SLEEP_UNTIL_CANCELLED: [u32; 2] = [6606, 16093];
         const SUBMERGE_VISUAL: u32 = 28819;
         /// The unit `Submerge Visual` despawns. upstream: the `GetEntry() == 16236` test.
@@ -66894,6 +66899,32 @@ impl MapState {
                             .triggered_by_aura
                             .remove(&(caster, NET_O_MATIC_SELF_ROOT)),
                     };
+                }
+            }
+            SNEAK_DUMMY => {
+                if apply {
+                    if !self
+                        .sim
+                        .aura
+                        .book
+                        .of(holder)
+                        .iter()
+                        .any(|aura| aura.spell == SNEAK_STEALTH)
+                    {
+                        cast_state::mark_next_cast_at_unit(self);
+                        cast_state::execute_cast(
+                            self,
+                            holder,
+                            SNEAK_STEALTH,
+                            holder,
+                            0,
+                            None,
+                            None,
+                            true,
+                        );
+                    }
+                } else {
+                    aura_state::remove_all_auras_of_spell(self, holder, SNEAK_STEALTH);
                 }
             }
             id if SLEEP_UNTIL_CANCELLED.contains(&id) => {
@@ -107873,14 +107904,32 @@ impl MapState {
                     if !apply && self.sim.aura.is_stealthed(holder) {
                         continue;
                     }
-                    if let Some(Entity::Player(player)) = self.sim.map.get_mut(holder) {
-                        if apply {
-                            player.vis_flags |= VIS_FLAG_CREEP;
-                        } else {
-                            player.vis_flags &= !VIS_FLAG_CREEP;
+                    match self.sim.map.get_mut(holder) {
+                        Some(Entity::Player(player)) => {
+                            if apply {
+                                player.vis_flags |= VIS_FLAG_CREEP;
+                            } else {
+                                player.vis_flags &= !VIS_FLAG_CREEP;
+                            }
+                            bytes_changed = true;
+                            stealth_toggled = true;
                         }
-                        bytes_changed = true;
-                        stealth_toggled = true;
+                        Some(Entity::Creature(creature)) => {
+                            if apply {
+                                creature.vis_flags |= VIS_FLAG_CREEP;
+                            } else {
+                                creature.vis_flags &= !VIS_FLAG_CREEP;
+                            }
+                            bytes_changed = true;
+                            stealth_toggled = true;
+                        }
+                        _ => {}
+                    }
+                    // If a creature's `Sneak` stealth (22766) drops while its `7939` dummy wrapper
+                    // is still up, clear the wrapper so EventAI's `CAST_AURA_NOT_PRESENT` re-stealths
+                    // once out of combat.
+                    if !apply && spell.id == 22_766 {
+                        aura_state::remove_all_auras_of_spell(self, holder, 7939);
                     }
                     // Recompute the whole byte-1 word from the current aura book so the stealth bit
                     // and a co-held Detect Amore bit coexist (the upstream handlers each touch only
@@ -108012,10 +108061,19 @@ impl MapState {
                 _ => {}
             }
         }
-        if bytes_changed && let Some(Entity::Player(player)) = self.sim.map.get(holder) {
-            let (stand, form, vis) = (player.stand_state, player.shapeshift_form, player.vis_flags);
-            let (opcode, body) = update::unit_bytes1_update(holder, stand, form, vis);
-            self.broadcast_near_raw(holder, opcode, &body);
+        if bytes_changed {
+            match self.sim.map.get(holder) {
+                Some(Entity::Player(player)) => {
+                    let (stand, form, vis) =
+                        (player.stand_state, player.shapeshift_form, player.vis_flags);
+                    let (opcode, body) = update::unit_bytes1_update(holder, stand, form, vis);
+                    self.broadcast_near_raw(holder, opcode, &body);
+                }
+                Some(Entity::Creature(_)) => {
+                    self.broadcast_creature_bytes1(holder);
+                }
+                _ => {}
+            }
         }
         // Movement speed rides its own aura slots; recompute from whatever is active.
         let normalizes = spell.apply_aura.contains(&AURA_USE_NORMAL_MOVEMENT_SPEED);
@@ -109531,11 +109589,22 @@ impl MapState {
         // and is kept last here too, so the cheap arc/distance rejections run first.
         // upstream: `Unit::IsVisibleForOrDetect`'s `GetStealthVisibilityDistance` + `isInFront` +
         // the closing `return IsWithinLOS(ox, oy, oz);`.
-        let strength = self
+        let mut strength = self
             .sim
             .aura
             .stealth_strength_via_auras(target)
             .unwrap_or(0);
+        // Creature stealth spells such as Sneak (22766), Shadowstalker Stealth (5916), Faded
+        // (6408), and Ashenvale Outrunner Sneak (20540) carry 0 per-level scaling in
+        // `spell_template` (`amount = 1..5`), which would otherwise leave a level 37 mob visible
+        // at the 45 yd cap. Floor stealthed creatures at `level * 5` (matching Rogue Stealth's
+        // 5-per-level baseline) while leaving stronger boss stealths untouched.
+        if matches!(self.sim.map.get(target), Some(Entity::Creature(_))) {
+            let level_floor = i32::from(self.unit_level(target)) * 5;
+            if strength < level_floor {
+                strength = level_floor;
+            }
+        }
         let detect = self.sim.aura.stealth_detect_strength(observer);
         // The floor is the OBSERVER's combat reach: upstream evaluates this on the stealther's
         // `VisibilityData` with the observer passed in as `target`, and it is `target` that supplies
@@ -142984,6 +143053,98 @@ mod tests {
                 .sent_opcodes(mage)
                 .contains(&wire::opcodes::SMSG_SPELLLOGMISS),
             "the caster is told SPELL_MISS_IMMUNE"
+        );
+    }
+
+    /// Creatures that stealth via the `7939` (`Sneak`) dummy aura (Syndicate Spy, Shadowmaw
+    /// Panther, and 50+ other Vanilla stealth mobs) apply `22766` (`AURA_MOD_STEALTH`), set
+    /// `VIS_FLAG_CREEP` (`0x02`) on `creature.vis_flags`, hide from same-level players beyond
+    /// ~7.5 yd, reveal up close, and clear both auras + `VIS_FLAG_CREEP` on `break_stealth`.
+    #[tokio::test]
+    async fn creature_sneak_dummy_applies_stealth_hides_at_range_and_sets_creep_flag() {
+        const SNEAK_DUMMY: u32 = 7939;
+        const SNEAK_STEALTH: u32 = 22_766;
+        const VIS_FLAG_CREEP: u8 = 0x02;
+        let mut dummy = spells::SpellTemplate::test_zeroed();
+        dummy.id = SNEAK_DUMMY;
+        dummy.effect[0] = 6;
+        dummy.apply_aura[0] = auras::AURA_DUMMY;
+        dummy.implicit_target_a[0] = 1;
+        let mut sneak = spells::SpellTemplate::test_zeroed();
+        sneak.id = SNEAK_STEALTH;
+        sneak.effect = [6, 6, 0];
+        sneak.apply_aura = [auras::AURA_MOD_STEALTH, 33, 0];
+        sneak.base_points = [0, -51, 0];
+        sneak.die_sides = [1, 1, 0];
+        sneak.implicit_target_a = [1, 1, 0];
+        let mut fixture = TestMap::new().with_spells([dummy, sneak]);
+        let observer = fixture.spawn_player(|player| {
+            player.level = 37;
+            player.position.x = 0.0;
+            player.position.orientation = 0.0;
+        });
+        let spy = fixture.spawn_creature(|unit| {
+            unit.level = 37;
+            unit.faction = 21;
+            unit.position.x = 20.0;
+        });
+
+        cast_state::execute_cast(
+            fixture.map(),
+            spy,
+            SNEAK_DUMMY,
+            spy,
+            0,
+            None,
+            None,
+            true,
+        );
+        assert!(
+            fixture.map().sim.aura.is_stealthed(spy),
+            "Sneak 7939 triggers 22766 MOD_STEALTH"
+        );
+        assert!(
+            matches!(
+                fixture.map().sim.map.get(spy),
+                Some(Entity::Creature(c)) if c.vis_flags & VIS_FLAG_CREEP != 0
+            ),
+            "stealthed creature carries VIS_FLAG_CREEP"
+        );
+        assert!(
+            fixture.map().hidden_from(spy, observer),
+            "same-level player at 20 yd cannot see stealthed Syndicate Spy"
+        );
+
+        if let Some(Entity::Creature(c)) = fixture.map().sim.map.get_mut(spy) {
+            c.position.x = 5.0;
+        }
+        assert!(
+            !fixture.map().hidden_from(spy, observer),
+            "same-level player at 5 yd in front detects stealthed Syndicate Spy"
+        );
+
+        fixture.map().break_stealth(spy);
+        assert!(
+            !fixture.map().sim.aura.is_stealthed(spy),
+            "break_stealth strips 22766"
+        );
+        assert!(
+            !fixture
+                .map()
+                .sim
+                .aura
+                .book
+                .of(spy)
+                .iter()
+                .any(|a| a.spell == SNEAK_DUMMY),
+            "clearing 22766 also clears the 7939 dummy wrapper so EventAI can re-stealth OOC"
+        );
+        assert!(
+            matches!(
+                fixture.map().sim.map.get(spy),
+                Some(Entity::Creature(c)) if c.vis_flags & VIS_FLAG_CREEP == 0
+            ),
+            "unstealthed creature clears VIS_FLAG_CREEP"
         );
     }
 
