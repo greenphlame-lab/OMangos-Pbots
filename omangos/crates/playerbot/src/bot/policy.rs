@@ -489,7 +489,7 @@ fn within_leash<W: World + 'static>(bot: &BotState<W>, mob: UnitHandle) -> bool 
 /// The live 4-hour count on Dec 2: 302 of 801 bots under a repair threshold with a median of 40
 /// copper, 84 of them parked in capitals, and 49 bots in all gaining any XP.
 pub(crate) fn has_pressing_town_need<W: World + 'static>(bot: &BotState<W>) -> bool {
-    bot.interface.bot_bag_space_pct() > 80
+    (bot.interface.bot_bag_space_pct() > 80 && bot.interface.has_sellable_items())
         || (gear_failing(&bot.interface)
             && can_repair(&bot.interface, &bot.blackboard, bot.server_time_ms))
         || ammo_trip_due(bot)

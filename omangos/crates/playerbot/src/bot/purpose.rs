@@ -568,8 +568,13 @@ fn cash_out<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
 /// Silvermoon's AH goal in `RequestGoalAction::Execute` (`ahItems.size() >= 6u`), which the goal
 /// chooser could pick over questing.
 fn ah_trip_due<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
+    /// Minimum silver (5s) required before making a capital AH trip so broke bots don't walk to
+    /// an auctioneer they can't even pay deposits at.
+    const AH_TRIP_MIN_COPPER: u32 = 500;
     let load = bot.blackboard.get_u32(Key::AhStacks).unwrap_or(0);
     usize::try_from(load).unwrap_or(usize::MAX) >= crate::engine::bt::travel_select::AH_TRIP_STACKS
+        && bot.interface.bot_get_money() >= AH_TRIP_MIN_COPPER
+        && !crate::bot::policy::broke_with_broken_gear(&bot.interface, &bot.blackboard, now_ms)
         && bot
             .blackboard
             .get_u64(Key::AhTripNextMs)
@@ -946,8 +951,10 @@ mod tests {
     #[test]
     fn full_bags_send_a_questing_bot_to_town_at_once() {
         let mut bot = bot(40, Purpose::QuestHub, 9_000, 10_000);
-        bot.interface
-            .with_state(|s| s.world_snap.bag_space_pct = 90);
+        bot.interface.with_state(|s| {
+            s.world_snap.bag_space_pct = 90;
+            s.has_sellable_items = true;
+        });
         assert_eq!(next_purpose(&bot, 10_000), Purpose::Town);
     }
 

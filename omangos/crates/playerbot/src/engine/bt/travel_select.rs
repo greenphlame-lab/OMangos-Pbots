@@ -47,11 +47,11 @@ const LOCAL_TRAVEL_RANGE: f32 = 1000.0;
 const SERVICE_FUTILE_MS: u64 = 180_000;
 /// Stacks to list that make an auction house trip worth it. upstream: Silvermoon's
 /// `ahItems.size() >= 6u` in `RequestGoalAction::Execute`.
-/// Stacks worth listing before the bot makes a dedicated AH trip (lowered from 6 → 3 for a
-/// livelier Silvermoon auction house).
-pub(crate) const AH_TRIP_STACKS: usize = 3;
+/// Stacks worth listing before the bot makes a dedicated AH trip (5 stacks so bots don't
+/// constantly abandon questing to walk to a capital city with 3 stray stacks).
+pub(crate) const AH_TRIP_STACKS: usize = 5;
 /// With this many stacks the trip may be long (up to 3,000 yd).
-const AH_TRIP_FAR_STACKS: usize = 5;
+const AH_TRIP_FAR_STACKS: usize = 7;
 /// How far an auction house trip goes: a nearby town, or further with a full load. upstream:
 /// `distance > 600.0f && (stacks < 8 || distance > 3000.0f)` makes the trip "too far".
 const AH_TRIP_NEAR_RANGE: f32 = 600.0;
@@ -1152,10 +1152,10 @@ mod tests {
 
     #[test]
     fn an_auction_house_trip_needs_three_stacks_and_goes_further_with_five() {
-        assert_eq!(ah_trip_range(2), None);
-        assert_eq!(ah_trip_range(3), Some(AH_TRIP_NEAR_RANGE));
-        assert_eq!(ah_trip_range(4), Some(AH_TRIP_NEAR_RANGE));
-        assert_eq!(ah_trip_range(5), Some(AH_TRIP_FAR_RANGE));
+        assert_eq!(ah_trip_range(4), None);
+        assert_eq!(ah_trip_range(5), Some(AH_TRIP_NEAR_RANGE));
+        assert_eq!(ah_trip_range(6), Some(AH_TRIP_NEAR_RANGE));
+        assert_eq!(ah_trip_range(7), Some(AH_TRIP_FAR_RANGE));
     }
 
     use super::{

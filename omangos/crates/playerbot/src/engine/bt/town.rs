@@ -54,11 +54,14 @@ pub(crate) fn tick_smart_destroy<W: World + 'static>(ctx: &mut TickContext<'_, W
     if discard_surplus_thrown(ctx) {
         return BtResult::Success;
     }
+    let only_gray =
+        ctx.interface.factory_has_real_player_master() || ctx.interface.factory_is_in_real_guild();
+    if !only_gray && discard_orphaned_quest_items(ctx) {
+        return BtResult::Success;
+    }
     if ctx.interface.bot_bag_space_pct() < FULL_PCT {
         return BtResult::Failure;
     }
-    let only_gray =
-        ctx.interface.factory_has_real_player_master() || ctx.interface.factory_is_in_real_guild();
     let inventory = ctx.interface.bot_get_inventory();
     let mut destroyed = false;
 
@@ -103,6 +106,36 @@ pub(crate) fn tick_smart_destroy<W: World + 'static>(ctx: &mut TickContext<'_, W
     } else {
         BtResult::Failure
     }
+}
+
+/// `ITEM_CLASS_QUEST` / `BIND_QUEST_ITEM`.
+const ITEM_CLASS_QUEST: u32 = 12;
+const BIND_QUEST_ITEM: u32 = 4;
+
+/// Discards one orphaned quest item (`ITEM_CLASS_QUEST` or `BIND_QUEST_ITEM`, unsellable, not
+/// needed by any active quest in the bot's log) so leftover quest items (e.g. Taming Rods,
+/// Containment Coffers, Empty Waterskins) don't permanently clog autonomous bots' bags.
+fn discard_orphaned_quest_items<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> bool {
+    let inventory = ctx.interface.bot_get_inventory();
+    for item in &inventory {
+        let Some(proto) = crate::itempool::host::prototype(item.item_id) else {
+            continue;
+        };
+        if (proto.class_id != ITEM_CLASS_QUEST && proto.bonding != BIND_QUEST_ITEM)
+            || proto.sell_price > 0
+        {
+            continue;
+        }
+        if crate::item_usage::query_item_usage(ctx, item.item_id)
+            == crate::item_usage::ItemUsage::None
+            && !crate::item_usage::query_item_needed_for_quest(ctx, item.item_id, true)
+        {
+            return ctx
+                .interface
+                .destroy_item(playerbot_world::ItemId(item.item_id));
+        }
+    }
+    false
 }
 
 /// `ITEM_CLASS_WEAPON` / `ITEM_SUBCLASS_WEAPON_THROWN`.

@@ -2113,7 +2113,9 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
     let same_map = |d: &playerbot_world::BotTravelDest| d.map_id == here.map_id;
     let distance = |d: &playerbot_world::BotTravelDest| (d.x - here.x).hypot(d.y - here.y);
     if crate::bot::policy::has_pressing_town_need(bot) {
-        let purpose = if crate::bot::policy::gear_failing(&bot.interface) {
+        let purpose = if crate::bot::policy::gear_failing(&bot.interface)
+            && crate::bot::policy::can_repair(&bot.interface, &bot.blackboard, bot.server_time_ms)
+        {
             TravelPurpose::REPAIR
         } else {
             TravelPurpose::VENDOR
@@ -2152,31 +2154,45 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
         });
     let level = bot.self_level().saturating_sub(drop).max(1);
     let search_range = if broke_broken { 12_000.0 } else { RESCUE_RANGE };
+    let pick_from = |candidates: &[playerbot_world::BotTravelDest]| -> Option<playerbot_world::BotTravelDest> {
+        let far: Vec<playerbot_world::BotTravelDest> = candidates
+            .iter()
+            .copied()
+            .filter(|d| same_map(d) && distance(d) >= RESCUE_PREFER_MIN_YARDS)
+            .collect();
+        let pool: Vec<playerbot_world::BotTravelDest> = if far.is_empty() {
+            candidates
+                .iter()
+                .copied()
+                .filter(|d| same_map(d) && distance(d) >= RESCUE_MIN_YARDS)
+                .collect()
+        } else {
+            far
+        };
+        if pool.is_empty() {
+            return None;
+        }
+        let idx = usize::try_from((bot.handle ^ bot.server_time_ms) % (pool.len() as u64)).unwrap_or(0);
+        pool.get(idx).copied()
+    };
+    // Prefer a safe friendly hub (quest giver or inn) at the easier level so a dying bot is never
+    // teleported directly onto a hostile mob spawn point (e.g. Wariia landing on Bluegill Murlocs).
+    let safe_hubs = bot.interface.find_travel_dests_at_level(
+        (TravelPurpose::QUEST_GIVER | TravelPurpose::INN).bits(),
+        search_range,
+        100,
+        level,
+    );
+    if let Some(hub) = pick_from(&safe_hubs) {
+        return Some(hub);
+    }
     let candidates = bot.interface.find_travel_dests_at_level(
         (TravelPurpose::GRIND | TravelPurpose::QUEST_ALL_OBJ).bits(),
         search_range,
-        50,
+        100,
         level,
     );
-    let far: Vec<playerbot_world::BotTravelDest> = candidates
-        .iter()
-        .copied()
-        .filter(|d| same_map(d) && distance(d) >= RESCUE_PREFER_MIN_YARDS)
-        .collect();
-    let pool: Vec<playerbot_world::BotTravelDest> = if far.is_empty() {
-        candidates
-            .iter()
-            .copied()
-            .filter(|d| same_map(d) && distance(d) >= RESCUE_MIN_YARDS)
-            .collect()
-    } else {
-        far
-    };
-    if pool.is_empty() {
-        return None;
-    }
-    let idx = usize::try_from((bot.handle ^ bot.server_time_ms) % (pool.len() as u64)).unwrap_or(0);
-    pool.get(idx).copied()
+    pick_from(&candidates)
 }
 
 /// Silvermoon recovery: feed the rolling death/money window, publish the struggling level drop for
