@@ -105,6 +105,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/world-core/src/entities/player/load.rs` | Expire and delete `ITEM_FLAG_CONJURED` (`0x2`) items on login when a character has been offline for ≥ 15 minutes (`Player::_LoadInventory` parity), so conjured food/water/gems/stones also vanish after server restarts, crashes, or legacy saves where clean logout didn't run. |
 
+| `omangos/crates/playerbot/src/behaviours/maintenance/cash_out.rs` | Make broke-bot repair cash-out more aggressive until all gear is repaired: lower `BROKEN_SCORE` from `3` → `1` (trigger on any broken equipped item while `money < repair_reserve`), allow selling hoarded `ItemUsage::Keep` trade goods (`ITEM_CLASS_TRADE_GOODS`: cloth, meat, herbs, ore, gems) when broke with broken gear, and explicitly guard `ITEM_CLASS_QUIVER`/`ITEM_CLASS_KEY` in `sellable_for_cash`. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)

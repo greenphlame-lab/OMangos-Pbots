@@ -22,15 +22,17 @@ use playerbot_world::{ItemId, World};
 const EQUIPMENT_SLOTS: u8 = 19;
 /// `EQUIPMENT_SLOT_MAINHAND`. upstream: `broken += slot == EQUIPMENT_SLOT_MAINHAND ? 3 : 1`.
 const SLOT_MAIN_HAND: u8 = 15;
-/// The broken score at which gear counts as broken. upstream: `broken >= 3`.
-const BROKEN_SCORE: u32 = 3;
+/// The broken score at which gear counts as broken: any single equipped item at 0 durability when
+/// the bot cannot afford a full repair triggers aggressive cash-out until all gear is repaired.
+const BROKEN_SCORE: u32 = 1;
 /// How far the bot looks for a vendor when cashing out. Matches `sell_in_passing::TIGHT_RANGE`
 /// so a broke bot that hearths to an inn or walks into a village immediately spots the local vendor.
 const VENDOR_RANGE: f32 = 150.0;
-/// `ITEM_CLASS_CONSUMABLE`, `ITEM_CLASS_CONTAINER`, `ITEM_CLASS_AMMO`.
+/// `ITEM_CLASS_CONSUMABLE`, `ITEM_CLASS_CONTAINER`, `ITEM_CLASS_AMMO`, `ITEM_CLASS_TRADE_GOODS`.
 const ITEM_CLASS_CONSUMABLE: u32 = 0;
 const ITEM_CLASS_CONTAINER: u32 = 1;
 const ITEM_CLASS_AMMO: u32 = 6;
+const ITEM_CLASS_TRADE_GOODS: u32 = 7;
 /// `ITEM_CLASS_WEAPON` / `ITEM_SUBCLASS_WEAPON_FISHING_POLE`.
 const ITEM_CLASS_WEAPON: u32 = 2;
 const SUBCLASS_FISHING_POLE: u32 = 20;
@@ -87,12 +89,21 @@ pub(crate) fn sellable_for_cash(
 ) -> bool {
     if proto.sell_price == 0
         || proto.class_id == ITEM_CLASS_QUEST
+        || proto.class_id == ITEM_CLASS_QUIVER
+        || proto.class_id == ITEM_CLASS_KEY
         || proto.bonding == BIND_QUEST
         || proto.quality >= QUALITY_RARE
         || (proto.class_id == ITEM_CLASS_WEAPON && proto.sub_class == SUBCLASS_FISHING_POLE)
         || crate::item_usage::is_item_needed_for_skill(item_id, |_| true)
     {
         return false;
+    }
+    // Hoarded white/green trade goods (cloth, meat, herbs, ore, gems) tagged `ItemUsage::Keep`
+    // for future recipes/quests are still cashed out when the bot is broke with broken gear —
+    // repairing broken weapons/armor beats hoarding mats. Active quest items (`ItemUsage::Quest`)
+    // remain protected.
+    if usage == ItemUsage::Keep && proto.class_id == ITEM_CLASS_TRADE_GOODS {
+        return true;
     }
     !matches!(
         usage,
@@ -267,20 +278,35 @@ mod tests {
     }
 
     #[test]
-    fn two_broken_armour_pieces_are_not_enough() {
-        assert!(!cash_out_due(&[0, 4], 0, 500));
-        assert!(cash_out_due(&[0, 4, 6], 0, 500));
+    fn any_broken_piece_triggers_cash_out_when_broke() {
+        assert!(!cash_out_due(&[], 0, 500));
+        assert!(cash_out_due(&[0], 0, 500));
+        assert!(cash_out_due(&[0, 4], 0, 500));
+        assert!(!cash_out_due(&[0, 4], 500, 500));
     }
 
     #[test]
     fn loot_sells_but_quest_items_tools_and_blues_do_not() {
-        // Trade goods (cloth) nobody uses: sold.
+        // Trade goods (cloth, meat, gems) sell even when hoarded (`Keep` / `Skill` / `Ah`).
         assert!(sellable_for_cash(2589, &proto(7, 1, 13), ItemUsage::None));
         assert!(sellable_for_cash(2589, &proto(7, 1, 13), ItemUsage::Ah));
-        // A quest item, a blue, a mining pick, something unsellable: kept.
+        assert!(sellable_for_cash(1081, &proto(7, 1, 50), ItemUsage::Keep));
+        assert!(sellable_for_cash(1210, &proto(7, 2, 250), ItemUsage::Skill));
+        // Active quest items, blues, mining picks, quivers, keys, unsellables: kept.
         assert!(!sellable_for_cash(
             1,
             &proto(ITEM_CLASS_QUEST, 1, 10),
+            ItemUsage::None
+        ));
+        assert!(!sellable_for_cash(1081, &proto(7, 1, 50), ItemUsage::Quest));
+        assert!(!sellable_for_cash(
+            11362,
+            &proto(ITEM_CLASS_QUIVER, 1, 250),
+            ItemUsage::None
+        ));
+        assert!(!sellable_for_cash(
+            5020,
+            &proto(ITEM_CLASS_KEY, 1, 3),
             ItemUsage::None
         ));
         assert!(!sellable_for_cash(
