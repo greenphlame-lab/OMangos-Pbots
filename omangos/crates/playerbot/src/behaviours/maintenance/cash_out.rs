@@ -22,17 +22,24 @@ use playerbot_world::{ItemId, World};
 const EQUIPMENT_SLOTS: u8 = 19;
 /// `EQUIPMENT_SLOT_MAINHAND`. upstream: `broken += slot == EQUIPMENT_SLOT_MAINHAND ? 3 : 1`.
 const SLOT_MAIN_HAND: u8 = 15;
-/// The broken score at which gear counts as broken: any single equipped item at 0 durability when
-/// the bot cannot afford a full repair triggers aggressive cash-out until all gear is repaired.
-const BROKEN_SCORE: u32 = 1;
+/// The broken score at which a broke bot leaves the field for a cash-out town trip: main hand at
+/// 0 durability (3), or 3+ worn pieces at 0 durability. upstream: `broken >= 3`.
+const BROKEN_TRIP_SCORE: u32 = 3;
+/// The broken score at which a broke bot already near a vendor keeps cashing out spare loot: any
+/// single worn piece at 0 durability until it can afford a full repair.
+const BROKEN_SELL_SCORE: u32 = 1;
 /// How far the bot looks for a vendor when cashing out. Matches `sell_in_passing::TIGHT_RANGE`
 /// so a broke bot that hearths to an inn or walks into a village immediately spots the local vendor.
 const VENDOR_RANGE: f32 = 150.0;
-/// `ITEM_CLASS_CONSUMABLE`, `ITEM_CLASS_CONTAINER`, `ITEM_CLASS_AMMO`, `ITEM_CLASS_TRADE_GOODS`.
+/// `ITEM_CLASS_CONSUMABLE`, `ITEM_CLASS_CONTAINER`, `ITEM_CLASS_REAGENT`, `ITEM_CLASS_AMMO`,
+/// `ITEM_CLASS_TRADE_GOODS`, `ITEM_CLASS_RECIPE`, `ITEM_CLASS_MISC`.
 const ITEM_CLASS_CONSUMABLE: u32 = 0;
 const ITEM_CLASS_CONTAINER: u32 = 1;
+const ITEM_CLASS_REAGENT: u32 = 5;
 const ITEM_CLASS_AMMO: u32 = 6;
 const ITEM_CLASS_TRADE_GOODS: u32 = 7;
+const ITEM_CLASS_RECIPE: u32 = 9;
+const ITEM_CLASS_MISC: u32 = 15;
 /// `ITEM_CLASS_WEAPON` / `ITEM_SUBCLASS_WEAPON_FISHING_POLE`.
 const ITEM_CLASS_WEAPON: u32 = 2;
 const SUBCLASS_FISHING_POLE: u32 = 20;
@@ -69,15 +76,15 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
     }
 }
 
-/// Whether gear this broken, with this much money, is a cash-out: a broken score of three or more
-/// and less money than a full repair costs. `broken_slots` lists the equipped slots at zero
-/// durability. upstream: `bool cashOut = broken >= 3 && bot->GetMoney() < reserve`.
+/// Whether gear this broken, with this much money, should cash out at a nearby vendor: any broken
+/// worn piece while short of a full repair reserve. `broken_slots` lists the equipped slots at
+/// zero durability.
 pub(crate) fn cash_out_due(broken_slots: &[u8], money: u32, repair_reserve: u32) -> bool {
     let score: u32 = broken_slots
         .iter()
         .map(|&slot| if slot == SLOT_MAIN_HAND { 3 } else { 1 })
         .sum();
-    score >= BROKEN_SCORE && money < repair_reserve
+    score >= BROKEN_SELL_SCORE && money < repair_reserve
 }
 
 /// Whether a bag item may be sold to cash out. upstream: `SilvermoonBagSellValue`'s filter, plus the
@@ -88,6 +95,7 @@ pub(crate) fn sellable_for_cash(
     usage: ItemUsage,
 ) -> bool {
     if proto.sell_price == 0
+        || proto.start_quest != 0
         || proto.class_id == ITEM_CLASS_QUEST
         || proto.class_id == ITEM_CLASS_QUIVER
         || proto.class_id == ITEM_CLASS_KEY
@@ -125,20 +133,20 @@ pub(crate) fn cash_out_futile(bb: &crate::engine::blackboard::Blackboard, now_ms
         .is_some_and(|until| now_ms < until)
 }
 
-/// Whether the bot's worn gear meets [`cash_out_due`]'s broken-score threshold (main hand at 0
-/// durability, or 3+ worn pieces at 0 durability).
+/// Whether the bot's worn gear meets the trip-trigger threshold (main hand at 0 durability, or 3+
+/// worn pieces at 0 durability) so a single broken bracer does not pull a bot out of the field.
 pub(crate) fn has_cash_out_broken_gear<W: World + ?Sized>(world: &W) -> bool {
     let score: u32 = (0..EQUIPMENT_SLOTS)
         .filter(|&slot| world.factory_bot_equipped_item_broken(slot))
         .map(|slot| if slot == SLOT_MAIN_HAND { 3 } else { 1 })
         .sum();
-    score >= BROKEN_SCORE
+    score >= BROKEN_TRIP_SCORE
 }
 
 /// Fast, context-free estimate of the copper a bot can raise right now by cashing out its bags.
-/// Mirrors [`sellable_for_cash`] without requiring a full `TickContext`, so `bot::purpose` and
-/// `travel_select` can see green `BoE` gear, trade goods, ore, herbs and spare bags — not only grey
-/// junk (`has_sellable_items`).
+/// Mirrors [`sellable_for_cash`] without requiring a full `TickContext`, so `bot::purpose`,
+/// `bot::policy` and `travel_select` can see green `BoE` gear, trade goods, ore, herbs and spare
+/// bags — not only grey junk (`has_sellable_items`).
 pub(crate) fn cash_out_bag_value<W: World + ?Sized>(world: &W) -> u32 {
     let smallest_bag = world.bot_smallest_bag_size();
     let mut total = 0u32;
@@ -150,11 +158,15 @@ pub(crate) fn cash_out_bag_value<W: World + ?Sized>(world: &W) -> u32 {
             continue;
         };
         if proto.sell_price == 0
+            || proto.start_quest != 0
             || proto.class_id == ITEM_CLASS_QUEST
             || proto.class_id == ITEM_CLASS_CONSUMABLE
+            || proto.class_id == ITEM_CLASS_REAGENT
             || proto.class_id == ITEM_CLASS_AMMO
+            || proto.class_id == ITEM_CLASS_RECIPE
             || proto.class_id == ITEM_CLASS_QUIVER
             || proto.class_id == ITEM_CLASS_KEY
+            || (proto.class_id == ITEM_CLASS_MISC && proto.quality > 0)
             || proto.bonding == BIND_QUEST
             || proto.quality >= QUALITY_RARE
             || (proto.class_id == ITEM_CLASS_WEAPON && proto.sub_class == SUBCLASS_FISHING_POLE)

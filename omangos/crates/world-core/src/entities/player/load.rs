@@ -165,7 +165,11 @@ pub async fn load(
         });
         for item_guid in expired_guids {
             if let Err(err) = super::super::item_db::delete_item(pool, item_guid).await {
-                tracing::warn!(item_guid, ?err, "could not delete expired conjured item on login");
+                tracing::warn!(
+                    item_guid,
+                    ?err,
+                    "could not delete expired conjured item on login"
+                );
             }
         }
     }

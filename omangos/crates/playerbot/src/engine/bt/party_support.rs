@@ -178,12 +178,12 @@ pub(crate) fn tick_free_rooted_ally<W: World + 'static>(ctx: &mut TickContext<'_
 fn conjured_item_for_spell(spell: playerbot_world::SpellId) -> Option<u32> {
     match spell.raw() {
         // Conjure Food ranks 1..=7
-        587 => Some(5349),   // Conjured Muffin
-        597 => Some(1113),   // Conjured Bread
-        990 => Some(1114),   // Conjured Rye
-        6129 => Some(1487),  // Conjured Pumpernickel
-        10144 => Some(8075), // Conjured Sourdough
-        10145 => Some(8076), // Conjured Sweet Roll
+        587 => Some(5349),    // Conjured Muffin
+        597 => Some(1113),    // Conjured Bread
+        990 => Some(1114),    // Conjured Rye
+        6129 => Some(1487),   // Conjured Pumpernickel
+        10144 => Some(8075),  // Conjured Sourdough
+        10145 => Some(8076),  // Conjured Sweet Roll
         28612 => Some(22895), // Conjured Cinnamon Roll
         // Conjure Water ranks 1..=7
         5504 => Some(5350),  // Conjured Water

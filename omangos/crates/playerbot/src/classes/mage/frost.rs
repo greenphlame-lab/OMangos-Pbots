@@ -105,22 +105,14 @@ pub(super) fn combat_tree<W: World + 'static>() -> Bt<W> {
                         Seq!(
                             Bt::target_has_any_rank(FROST_NOVA_RANKS),
                             Sel!(
-                                Seq!(
-                                    blink_ready(),
-                                    Bt::FaceAwayFromTarget,
-                                    CastOnSelf(BLINK),
-                                ),
+                                Seq!(blink_ready(), Bt::FaceAwayFromTarget, CastOnSelf(BLINK),),
                                 Bt::KiteFromTarget(15.0),
                             ),
                         ),
                         // 3. Mob in melee but Frost Nova on CD / not learned —
                         //    if Blink is ready, blink out anyway; else this arm
                         //    fails and we nuke at point-blank.
-                        Seq!(
-                            blink_ready(),
-                            Bt::FaceAwayFromTarget,
-                            CastOnSelf(BLINK),
-                        ),
+                        Seq!(blink_ready(), Bt::FaceAwayFromTarget, CastOnSelf(BLINK),),
                     ),
                 ),
                 // Cone of Cold shines while target is rooted by Nova.

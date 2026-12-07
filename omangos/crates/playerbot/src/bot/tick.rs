@@ -2152,33 +2152,35 @@ fn rescue_dest<W: World + 'static>(bot: &BotState<W>) -> Option<playerbot_world:
         .and_then(|d| u8::try_from(d).ok())
         .unwrap_or(0)
         .max(if broke_broken {
-            10
+            6
         } else {
             crate::bot::recovery::STRUGGLE_LEVEL_DROP
         });
     let level = bot.self_level().saturating_sub(drop).max(1);
-    let search_range = if broke_broken { 12_000.0 } else { RESCUE_RANGE };
-    let pick_from = |candidates: &[playerbot_world::BotTravelDest]| -> Option<playerbot_world::BotTravelDest> {
-        let far: Vec<playerbot_world::BotTravelDest> = candidates
-            .iter()
-            .copied()
-            .filter(|d| same_map(d) && distance(d) >= RESCUE_PREFER_MIN_YARDS)
-            .collect();
-        let pool: Vec<playerbot_world::BotTravelDest> = if far.is_empty() {
-            candidates
+    let search_range = if broke_broken { 5_000.0 } else { RESCUE_RANGE };
+    let pick_from =
+        |candidates: &[playerbot_world::BotTravelDest]| -> Option<playerbot_world::BotTravelDest> {
+            let far: Vec<playerbot_world::BotTravelDest> = candidates
                 .iter()
                 .copied()
-                .filter(|d| same_map(d) && distance(d) >= RESCUE_MIN_YARDS)
-                .collect()
-        } else {
-            far
+                .filter(|d| same_map(d) && distance(d) >= RESCUE_PREFER_MIN_YARDS)
+                .collect();
+            let pool: Vec<playerbot_world::BotTravelDest> = if far.is_empty() {
+                candidates
+                    .iter()
+                    .copied()
+                    .filter(|d| same_map(d) && distance(d) >= RESCUE_MIN_YARDS)
+                    .collect()
+            } else {
+                far
+            };
+            if pool.is_empty() {
+                return None;
+            }
+            let idx = usize::try_from((bot.handle ^ bot.server_time_ms) % (pool.len() as u64))
+                .unwrap_or(0);
+            pool.get(idx).copied()
         };
-        if pool.is_empty() {
-            return None;
-        }
-        let idx = usize::try_from((bot.handle ^ bot.server_time_ms) % (pool.len() as u64)).unwrap_or(0);
-        pool.get(idx).copied()
-    };
     // Prefer a safe friendly hub (quest giver or inn) at the easier level so a dying bot is never
     // teleported directly onto a hostile mob spawn point (e.g. Wariia landing on Bluegill Murlocs).
     let safe_hubs = bot.interface.find_travel_dests_at_level(

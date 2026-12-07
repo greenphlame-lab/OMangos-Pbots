@@ -259,7 +259,9 @@ pub(crate) fn tick_resurrect<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
     /// closer; an off-map member reads as `f32::MAX` and is skipped entirely.
     const REZ_RANGE: f32 = 30.0;
     /// Maximum same-map distance (yards) to walk toward a dead party member to resurrect them.
-    const REZ_APPROACH_RANGE: f32 = 100.0;
+    /// Kept tight (45 yd, just outside 30 yd rez range) so a healer does not wander across a
+    /// dungeon and body-pull packs.
+    const REZ_APPROACH_RANGE: f32 = 45.0;
     let base_spell = match ctx.class {
         PlayerClass::Priest => RESURRECTION,
         PlayerClass::Paladin => REDEMPTION,

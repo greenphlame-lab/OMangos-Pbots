@@ -54,13 +54,13 @@ pub(crate) fn tick_smart_destroy<W: World + 'static>(ctx: &mut TickContext<'_, W
     if discard_surplus_thrown(ctx) {
         return BtResult::Success;
     }
+    if ctx.interface.bot_bag_space_pct() < FULL_PCT {
+        return BtResult::Failure;
+    }
     let only_gray =
         ctx.interface.factory_has_real_player_master() || ctx.interface.factory_is_in_real_guild();
     if !only_gray && discard_orphaned_quest_items(ctx) {
         return BtResult::Success;
-    }
-    if ctx.interface.bot_bag_space_pct() < FULL_PCT {
-        return BtResult::Failure;
     }
     let inventory = ctx.interface.bot_get_inventory();
     let mut destroyed = false;
@@ -123,6 +123,7 @@ fn discard_orphaned_quest_items<W: World + 'static>(ctx: &mut TickContext<'_, W>
         };
         if (proto.class_id != ITEM_CLASS_QUEST && proto.bonding != BIND_QUEST_ITEM)
             || proto.sell_price > 0
+            || proto.start_quest != 0
         {
             continue;
         }

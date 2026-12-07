@@ -66,7 +66,7 @@ fn mid_recovery<W: World + 'static>(ctx: &TickContext<'_, W>, now: u64) -> bool 
 
 pub(crate) fn tick_consumables<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     use crate::engine::blackboard::{Key as ConsumeKey, Value as ConsumeVal};
-    const CONSUME_THROTTLE_MS: u64 = 24_000;
+    const CONSUME_THROTTLE_MS: u64 = 12_000;
     let uses_mana = ctx.self_power_type() == 0;
     let hp_pct = ctx.self_hp_pct();
     let mana_pct = ctx.self_mana_pct();

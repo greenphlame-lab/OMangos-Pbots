@@ -556,12 +556,14 @@ mod tests {
     }
 
     #[test]
-    fn with_every_way_back_watched_the_ghost_waits_then_asks_to_log_out() {
+    fn when_corpse_is_camped_and_healer_is_watched_the_ghost_waits_then_asks_to_log_out() {
         let logout_after = u64::from(crate::config::get().wild.death_logout_after_secs) * 1_000;
         let mut owned = owned(
             MockWorld::builder().human_at(310.0, 0.0).human_at(5.0, 0.0),
             GUID + 3,
         );
+        // Corpse is camped (so step 2 declines the corpse run) and both the corpse and the spirit
+        // healer are in a human's view: the ghost waits quietly and eventually asks to log out.
         owned.blackboard.set(Key::CorpseCamped, Value::Bool(true));
         owned
             .blackboard

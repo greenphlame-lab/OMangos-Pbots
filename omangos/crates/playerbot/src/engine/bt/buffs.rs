@@ -61,7 +61,8 @@ pub(crate) fn tick_buff<W: World + 'static>(
     buffs: &[GroupBuff],
 ) -> BtResult {
     /// Max distance (yards) at which an out-of-combat rezzer holds buffs to rez a dead ally first.
-    const REZ_PRIORITY_RANGE: f32 = 100.0;
+    /// Kept tight (45 yd, just outside 30 yd rez range) so a distant corpse never stalls party buffs.
+    const REZ_PRIORITY_RANGE: f32 = 45.0;
     /// Same freshness window as `Bt::Recovering` (`interpreter.rs`) so buffing never stands a
     /// drinking/eating bot up mid-drink.
     const RECOVERING_FRESH_MS: u64 = 5_000;
@@ -75,9 +76,7 @@ pub(crate) fn tick_buff<W: World + 'static>(
         || ctx
             .blackboard
             .get_u64(crate::engine::blackboard::Key::RecoverActiveMs)
-            .is_some_and(|stamp| {
-                ctx.server_time_ms.saturating_sub(stamp) < RECOVERING_FRESH_MS
-            })
+            .is_some_and(|stamp| ctx.server_time_ms.saturating_sub(stamp) < RECOVERING_FRESH_MS)
     {
         return BtResult::Failure;
     }
@@ -212,13 +211,10 @@ fn find_buff_target_excluding<W: World + 'static>(
                 Some(me).filter(fresh)
             }
         }
-        BuffTarget::Tank => group_tanks(ctx)
-            .into_iter()
-            .filter(fresh)
-            .find(|&t| {
-                (t == me || ctx.interface.unit_is_alive(t))
-                    && !has_any_rank(ctx.interface, t, buff.aura_ranks)
-            }),
+        BuffTarget::Tank => group_tanks(ctx).into_iter().filter(fresh).find(|&t| {
+            (t == me || ctx.interface.unit_is_alive(t))
+                && !has_any_rank(ctx.interface, t, buff.aura_ranks)
+        }),
         BuffTarget::Healer => ctx
             .interface
             .group_get_healer()

@@ -66462,9 +66462,7 @@ impl MapState {
             return false;
         };
         match self.nav.as_mut() {
-            Some(nav) => {
-                nav.line_of_sight((a.x, a.y, a.z + 2.0), (b.x, b.y, b.z + 2.0), ignore_m2)
-            }
+            Some(nav) => nav.line_of_sight((a.x, a.y, a.z + 2.0), (b.x, b.y, b.z + 2.0), ignore_m2),
             None => true,
         }
     }
@@ -110483,10 +110481,7 @@ impl MapState {
                     .spline_speed()
                     .is_some_and(|cur| (cur - speed.max(0.1)).abs() > SPLINE_RESPEED_DELTA);
             needs_respeed
-                .then(|| {
-                    mm.point_dest()
-                        .or_else(|| mm.spline_current_destination())
-                })
+                .then(|| mm.point_dest().or_else(|| mm.spline_current_destination()))
                 .flatten()
         });
         if let Some(dest) = relaunch_dest {
@@ -118672,24 +118667,8 @@ impl MapState {
                 }
             }
         }
-        // Conjured items (`ITEM_FLAG_CONJURED`, 0x2 — mage food/water, mana gems, healthstones,
-        // firestones, spellstones) vanish on logout, while surviving map transfers / dungeon
-        // portals (`logging_out == false`). upstream: `Player::DestroyConjuredItems`.
-        if logging_out {
-            const ITEM_FLAG_CONJURED: u32 = 0x0000_0002;
-            let conjured: Vec<(u8, u8)> = match self.sim.map.get(guid) {
-                Some(Entity::Player(player)) => player
-                    .items
-                    .iter()
-                    .filter(|item| item.flags & ITEM_FLAG_CONJURED != 0)
-                    .map(|item| (item.bag, item.slot))
-                    .collect(),
-                _ => Vec::new(),
-            };
-            for (bag, slot) in conjured {
-                self.destroy_item(guid, bag, slot, 0);
-            }
-        }
+        // Conjured items (`ITEM_FLAG_CONJURED`, 0x2) survive quick relogs and map transfers, and
+        // expire on login after 15+ minutes offline (`entities/player/load.rs`).
         // Snapshot the remaining buff durations and each holder's live state (eager saves wrote the
         // full duration and the state at apply; charges spent and shields worn down since are only
         // known here).
@@ -136942,7 +136921,10 @@ mod tests {
                 }
                 _ => None,
             });
-        assert_eq!(failure, Some((inventory::fail::BAG_IN_BAG, full_guid.raw())));
+        assert_eq!(
+            failure,
+            Some((inventory::fail::BAG_IN_BAG, full_guid.raw()))
+        );
     }
 
     /// A herb dropped into an equipped Soul Pouch is refused with
@@ -143272,16 +143254,7 @@ mod tests {
             unit.position.x = 20.0;
         });
 
-        cast_state::execute_cast(
-            fixture.map(),
-            spy,
-            SNEAK_DUMMY,
-            spy,
-            0,
-            None,
-            None,
-            true,
-        );
+        cast_state::execute_cast(fixture.map(), spy, SNEAK_DUMMY, spy, 0, None, None, true);
         assert!(
             fixture.map().sim.aura.is_stealthed(spy),
             "Sneak 7939 triggers 22766 MOD_STEALTH"
@@ -143423,7 +143396,10 @@ mod tests {
         let start = Instant::now();
         // Part 1: wandering mob has an in-flight 20 yd spline when aggroed.
         let wander_spline = MoveSpline::init(
-            &[MotionVec3::new(0.0, 0.0, 0.0), MotionVec3::new(20.0, 0.0, 0.0)],
+            &[
+                MotionVec3::new(0.0, 0.0, 0.0),
+                MotionVec3::new(20.0, 0.0, 0.0),
+            ],
             EvaluationMode::Linear,
             10.0,
             Facing::Tangent,
@@ -143558,7 +143534,11 @@ mod tests {
             &mut fixture,
             sentry,
             &hamstring,
-            [(0, 0), (MOD_DECREASE_SPEED, (-50_i32).cast_unsigned()), (0, 0)],
+            [
+                (0, 0),
+                (MOD_DECREASE_SPEED, (-50_i32).cast_unsigned()),
+                (0, 0),
+            ],
         );
         fixture.map().aura_side_effects(sentry, &hamstring, true);
 
@@ -143642,7 +143622,9 @@ mod tests {
             Entity::Creature(c) => c.clone(),
             _ => panic!("expected creature"),
         };
-        let view = fixture.map().creature_observer_view(pet, &creature, bystander);
+        let view = fixture
+            .map()
+            .creature_observer_view(pet, &creature, bystander);
         assert!(!view.owner, "bystander is not the pet's owner");
         let fields = fixture.map().creature_private_fields_for(pet, view);
         assert!(
