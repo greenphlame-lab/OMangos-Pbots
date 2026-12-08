@@ -257,11 +257,8 @@ fn cash_out<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         );
         return BtResult::Failure;
     }
-    let Some(&vendor) = ctx
-        .interface
-        .get_nearby_npcs(VENDOR_RANGE, NPC_FLAG_VENDOR)
-        .first()
-    else {
+    let vendors = ctx.interface.get_nearby_npcs(VENDOR_RANGE, NPC_FLAG_VENDOR);
+    let Some(vendor) = crate::engine::bt::first_reachable_npc(ctx, &vendors) else {
         return BtResult::Failure;
     };
     approach_and_interact(ctx, vendor, move |ctx| {

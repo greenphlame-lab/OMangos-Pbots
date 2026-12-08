@@ -180,6 +180,9 @@ fn weapon_upgrade<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult 
         .copied()
         .collect();
     for vendor in vendors {
+        if crate::engine::bt::npc_blacklisted(ctx, vendor) {
+            continue;
+        }
         let Some((item, price)) = weapon_wanted(
             level,
             |skill| ctx.interface.bot_has_skill(skill),

@@ -88,6 +88,9 @@ fn buy_bag<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         .copied()
         .collect();
     for vendor in vendors {
+        if crate::engine::bt::npc_blacklisted(ctx, vendor) {
+            continue;
+        }
         let Some((item, price)) = bag_wanted(empty_slots, spare_bags, budget, |item| {
             ctx.interface.vendor_item_price(vendor, item)
         }) else {

@@ -63,10 +63,11 @@ mod combat_engage;
 #[cfg(test)]
 pub(crate) use combat_engage::cc_spell_targets_type;
 pub(crate) use combat_engage::{
-    NPC_INTERACT_DWELL_MS, NPC_INTERACT_STOP, approach_and_interact, grind_mob_underfoot,
-    interaction_dwell_done, tick_attack_rti_priority, tick_cc_cast_on_nearest, tick_cc_cast_on_rti,
-    tick_close_to_target, tick_engage_target, tick_grind, tick_heal_interrupt,
-    tick_kite_from_target, tick_preheal, tick_pull, tick_use_potion, tick_wait_for_attack,
+    NPC_INTERACT_DWELL_MS, NPC_INTERACT_STOP, approach_and_interact, first_reachable_npc,
+    grind_mob_underfoot, interaction_dwell_done, npc_blacklisted, tick_attack_rti_priority,
+    tick_cc_cast_on_nearest, tick_cc_cast_on_rti, tick_close_to_target, tick_engage_target,
+    tick_grind, tick_heal_interrupt, tick_kite_from_target, tick_preheal, tick_pull,
+    tick_use_potion, tick_wait_for_attack,
 };
 pub(crate) use combat_engage::{effective_combat_level, grind_pick_ok, wild_solo};
 
@@ -104,7 +105,8 @@ pub(crate) use travel_select::{tick_apply_world_buffs, tick_choose_travel_target
 
 mod travel;
 pub(crate) use travel::{
-    blacklist_dest, dest_blacklisted, tick_cross_continent, tick_take_taxi, tick_travel,
+    blacklist_dest, dest_blacklisted, dest_blacklisted_within, tick_cross_continent,
+    tick_take_taxi, tick_travel,
 };
 
 mod quest;

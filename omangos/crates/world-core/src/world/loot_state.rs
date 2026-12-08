@@ -4185,6 +4185,30 @@ mod loot_status_tests {
         );
     }
 
+    /// A skinnable creature whose respawn timer matches its corpse decay timer (e.g. 300s)
+    /// respawns IN PLACE via `respawn_creature` without despawning through `place_creature`.
+    /// That path must also reset `creature_status`, or the next kill's loot release mistakes the
+    /// corpse for `CreatureLootKind::Skinning` and immediately expires it (`Skinned`).
+    #[tokio::test]
+    async fn an_in_place_respawn_forgets_loot_status_so_skinnable_corpses_do_not_vanish() {
+        let mut map = TestMap::new();
+        let beast = map.spawn_creature(|creature: &mut Creature| {
+            creature.health = 0;
+            creature.skinning_loot_id = 1557;
+        });
+        set_loot_status(map.map(), beast, CreatureLootStatus::Looted, false);
+        assert_eq!(status(&mut map, beast), CreatureLootStatus::Looted);
+
+        let now = Instant::now();
+        map.map().respawn_creature(beast, now);
+
+        assert_eq!(
+            status(&mut map, beast),
+            CreatureLootStatus::None,
+            "an in-place respawn must clear the prior life's Looted status"
+        );
+    }
+
     /// Under master loot, an over-threshold CONDITIONAL drop the master does not qualify for is
     /// still his to assign (`LOOT_SLOT_MASTER`), and it is the RECEIVER's condition that decides:
     /// a member who fails it is refused with `LOOT_ERROR_MASTER_OTHER` and the item stays.

@@ -125,9 +125,6 @@ impl crate::bot_host::MapAccess for MapState {
     }
 
     fn bot_move_avoiding_mobs(&mut self, guid: u64, x: f32, y: f32, z: f32, except: u64) -> bool {
-        if self.bot_step_off_elevator_if_riding(guid, x, y, z) {
-            return true;
-        }
         /// How far around the bot to look for mobs to route around. A bot far below a mob's level
         /// sees that mob's aggro reach grow ~1 yd/level (`aggro_radius_with`), so the scan has to
         /// extend past the *largest* reach a candidate could have, not just the base ring. The leg
@@ -141,6 +138,10 @@ impl crate::bot_host::MapAccess for MapState {
         const PROXIMITY_COST: f32 = 5.0;
         /// upstream: `PathFinder::createFilter`'s `setAreaCost(13, 20.0f)` (mob aggro).
         const AGGRO_COST: f32 = 20.0;
+
+        if self.bot_step_off_elevator_if_riding(guid, x, y, z) {
+            return true;
+        }
 
         let origin = ObjectGuid::from_raw(guid);
         // Still walking this leg, not yet due for a re-plan: keep it, and skip the scan.

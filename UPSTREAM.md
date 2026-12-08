@@ -129,6 +129,10 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/world-core/src/{update.rs,update/movement.rs,world.rs}` | Fix Warrior Charge/Intercept dropping players through uneven terrain (e.g. Mistvale Valley in STV): add `update::charge_path` and have `charge_to` send the terrain-normalized `PathFinder` polyline (`pathfinder_route` + `normalize_path_z`) instead of a 2-point straight chord that cuts under hills/slopes, matching upstream `MotionMaster::MoveCharge`. |
 
+| `omangos/crates/world-core/src/{world.rs,world/loot_state.rs}` | Fix skinnable mob corpses (e.g. Elder Mistvale Gorillas in STV with 300s respawn = 300s corpse decay) vanishing immediately on loot: `respawn_creature`'s in-place respawn path now calls `reset_loot_status` and `clear_loot_rolls` so a respawned mob does not keep its prior life's `CreatureLootStatus::Looted` and get misclassified as `Skinning` → `Skinned` on its next loot release. |
+
+| `omangos/crates/playerbot/src/{engine/bt.rs,engine/bt/{combat_engage.rs,town.rs,travel.rs},behaviours/maintenance/{buy_bag.rs,cash_out.rs,restock_supplies.rs,sell_in_passing.rs,weapon_upgrade.rs}}` | Fix bots stalling outside indoor vendor windows (e.g. Mangorn Flinthammer in Ironforge): (1) `approach_and_interact` only uses the 3.5 yd short-stop (`retreat_dest`) when the bot has line of sight and hasn't stalled for half the stall window (`APPROACH_STALL_MS / 2`), otherwise pathing straight to the NPC's actual position inside the room so the navmesh routes through the doorway; (2) add `npc_blacklisted` (10 yd radius) / `first_reachable_npc` and filter blacklisted NPCs across `approach_and_interact` and vendor/repair maintenance actions so stalled bots actually move on to the next nearest vendor. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)

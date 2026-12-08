@@ -230,13 +230,13 @@ pub fn taxi_flight_move(
 ///
 /// upstream: `MotionMaster::MoveCharge` (`MovebyPath(path.getPath())` + `BASE_CHARGE_SPEED`).
 #[must_use]
-pub fn charge_path(
-    guid: ObjectGuid,
-    points: &[Vector3d],
-) -> ((wire::ServerOpcode, Vec<u8>), u32) {
+pub fn charge_path(guid: ObjectGuid, points: &[Vector3d]) -> ((wire::ServerOpcode, Vec<u8>), u32) {
     /// upstream: Entities/Unit.h `BASE_CHARGE_SPEED` (27 yd/s).
     const BASE_CHARGE_SPEED: f32 = 27.0;
-    let segments = points.windows(2).map(|w| distance(&w[0], &w[1]));
+    let segments = points
+        .iter()
+        .zip(points.iter().skip(1))
+        .map(|(a, b)| distance(a, b));
     let duration = spline_duration_ms(segments, BASE_CHARGE_SPEED);
     let coords: Vec<(f32, f32, f32)> = points.iter().map(|p| (p.x, p.y, p.z)).collect();
     let move_packet = monster_move::linear_body(

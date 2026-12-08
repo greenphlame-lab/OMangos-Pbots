@@ -255,11 +255,40 @@ pub(crate) const NPC_INTERACT_DWELL_MS: u64 = 1_200;
 /// standing in front of the NPC like a real player. Inside `INTERACTION_DISTANCE` (5yd) either way.
 pub(crate) const NPC_INTERACT_STOP: f32 = 3.5;
 
+/// Radius (yards) around a stalled NPC that counts as blacklisted for NPC errand selection.
+/// Tighter than `DEST_BLACKLIST_RADIUS` (40yd) so an unreachable shopkeeper in a crowded city
+/// ring (like Ironforge) does not suppress reachable vendors in neighbouring stalls.
+const NPC_BLACKLIST_RADIUS: f32 = 10.0;
+
+/// True if `npc`'s position was recently blacklisted as unreachable by [`approach_and_interact`].
+pub(crate) fn npc_blacklisted<W: World + 'static>(ctx: &TickContext<'_, W>, npc: u64) -> bool {
+    let p = ctx.interface.unit_position(npc);
+    crate::engine::bt::dest_blacklisted_within(
+        ctx,
+        p.x,
+        p.y,
+        ctx.server_time_ms,
+        NPC_BLACKLIST_RADIUS,
+    )
+}
+
+/// Returns the first NPC from `npcs` whose position is not currently blacklisted as unreachable.
+pub(crate) fn first_reachable_npc<W: World + 'static>(
+    ctx: &TickContext<'_, W>,
+    npcs: &[u64],
+) -> Option<u64> {
+    npcs.iter().copied().find(|&npc| !npc_blacklisted(ctx, npc))
+}
+
 pub(crate) fn approach_and_interact<W: World + 'static>(
     ctx: &mut TickContext<'_, W>,
     npc: u64,
     on_interact: impl FnOnce(&mut TickContext<'_, W>) -> BtResult,
 ) -> BtResult {
+    if npc_blacklisted(ctx, npc) {
+        clear_approach_tracking(ctx);
+        return BtResult::Failure;
+    }
     let dist = ctx.interface.unit_distance(npc);
     if dist > 5.0 {
         // GIVE-UP GUARD. An NPC the bot cannot actually path to wedges this helper forever: it
@@ -280,13 +309,28 @@ pub(crate) fn approach_and_interact<W: World + 'static>(
             clear_approach_tracking(ctx);
             return BtResult::Failure;
         }
-        // Aim a couple of yards SHORT of the NPC, not its centre — `retreat_dest` yields a point
-        // `NPC_INTERACT_STOP` yds out along the NPC→bot line so the bot stops in front of the model
-        // instead of walking onto it. Falls back to the centre only if the geometry degenerates.
-        let (tx, ty, tz) = retreat_dest(ctx, npc, NPC_INTERACT_STOP).unwrap_or_else(|| {
+        // Aim a couple of yards SHORT of the NPC when we have clear line of sight and are making
+        // progress — `retreat_dest` yields a point `NPC_INTERACT_STOP` yds out along the NPC→bot
+        // line so the bot stops in front of the model instead of walking onto it. When a wall sits
+        // between bot and NPC (no LoS) or the bot has stalled for half the stall window (e.g.
+        // through an open Ironforge shop window where LoS still passes but the 3.5yd point lands
+        // outside the wall!), path straight to the NPC's actual position inside the room so the
+        // navmesh routes around through the doorway.
+        let stalled_ms = ctx.server_time_ms.saturating_sub(
+            ctx.blackboard
+                .get_u64(crate::engine::blackboard::Key::ApproachProgressMs)
+                .unwrap_or(ctx.server_time_ms),
+        );
+        let use_short_stop = ctx.interface.has_los(npc) && stalled_ms < APPROACH_STALL_MS / 2;
+        let (tx, ty, tz) = if use_short_stop {
+            retreat_dest(ctx, npc, NPC_INTERACT_STOP).unwrap_or_else(|| {
+                let p = ctx.interface.unit_position(npc);
+                (p.x, p.y, p.z)
+            })
+        } else {
             let p = ctx.interface.unit_position(npc);
             (p.x, p.y, p.z)
-        });
+        };
         if ctx.interface.move_to(tx, ty, tz) {
             return BtResult::Running;
         }

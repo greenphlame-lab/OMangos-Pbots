@@ -121,11 +121,8 @@ fn sell_in_passing<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult
     let full = ctx.interface.bot_bag_space_pct() > FULL_BAGS_PCT;
     let tight = broke || full;
     let range = if tight { TIGHT_RANGE } else { PASSING_RANGE };
-    let Some(&vendor) = ctx
-        .interface
-        .get_nearby_npcs(range, NPC_FLAG_VENDOR)
-        .first()
-    else {
+    let vendors = ctx.interface.get_nearby_npcs(range, NPC_FLAG_VENDOR);
+    let Some(vendor) = crate::engine::bt::first_reachable_npc(ctx, &vendors) else {
         return BtResult::Failure;
     };
     let inventory = ctx.interface.bot_get_inventory();

@@ -163,6 +163,9 @@ fn restock_supplies<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResul
         .copied()
         .collect();
     for vendor in vendors {
+        if crate::engine::bt::npc_blacklisted(ctx, vendor) {
+            continue;
+        }
         let water = if uses_mana {
             ctx.interface.vendor_food_drink(vendor, CATEGORY_DRINK)
         } else {

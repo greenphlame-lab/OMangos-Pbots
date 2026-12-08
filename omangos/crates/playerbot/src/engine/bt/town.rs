@@ -32,7 +32,7 @@ pub(crate) fn tick_check_mail<W: World + 'static>(ctx: &mut TickContext<'_, W>) 
 
 pub(crate) fn tick_vendor<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     let npcs = ctx.interface.get_nearby_npcs(30.0, NPC_FLAG_VENDOR);
-    if let Some(&vendor) = npcs.first() {
+    if let Some(vendor) = super::first_reachable_npc(ctx, &npcs) {
         return approach_and_interact(ctx, vendor, |ctx| {
             ctx.interface.sell_grey_items();
             BtResult::Success
@@ -205,7 +205,7 @@ pub(crate) fn tick_repair<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
         return BtResult::Failure;
     }
     let npcs = ctx.interface.get_nearby_npcs(60.0, NPC_FLAG_REPAIR);
-    if let Some(&vendor) = npcs.first() {
+    if let Some(vendor) = super::first_reachable_npc(ctx, &npcs) {
         return approach_and_interact(ctx, vendor, |ctx| {
             use crate::engine::blackboard::{Key, Value};
             note_repair_visit(ctx);
@@ -388,6 +388,9 @@ pub(crate) fn tick_restock_ammo<W: World + 'static>(ctx: &mut TickContext<'_, W>
     // Only approach a vendor that actually stocks this ammo (and that the bot can afford), so a
     // bot never walks up to a bread/armor vendor and triggers "The item was not found.".
     let stocking_vendor = vendors.into_iter().find_map(|vendor| {
+        if super::npc_blacklisted(ctx, vendor) {
+            return None;
+        }
         ctx.interface
             .vendor_item_price(vendor, ammo_id)
             .and_then(|price| {

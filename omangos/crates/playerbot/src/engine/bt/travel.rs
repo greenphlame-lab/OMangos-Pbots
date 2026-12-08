@@ -428,18 +428,28 @@ pub(crate) fn dest_blacklisted<W: World + 'static>(
     y: f32,
     now: u64,
 ) -> bool {
+    dest_blacklisted_within(ctx, x, y, now, DEST_BLACKLIST_RADIUS)
+}
+
+/// True if `(x,y)` is within `radius` yards of a non-expired blacklisted dest.
+pub(crate) fn dest_blacklisted_within<W: World + 'static>(
+    ctx: &TickContext<'_, W>,
+    x: f32,
+    y: f32,
+    now: u64,
+    radius: f32,
+) -> bool {
     use crate::engine::blackboard::Key;
     const SLOTS: [(Key, Key); 3] = [
         (Key::BlDest0, Key::BlDestMs0),
         (Key::BlDest1, Key::BlDestMs1),
         (Key::BlDest2, Key::BlDestMs2),
     ];
+    let radius_sq = radius * radius;
     SLOTS.iter().any(
         |&(kp, km)| match (ctx.blackboard.get_vec2(kp), ctx.blackboard.get_u64(km)) {
             (Some((bx, by)), Some(until)) => {
-                now < until
-                    && (bx - x).powi(2) + (by - y).powi(2)
-                        < DEST_BLACKLIST_RADIUS * DEST_BLACKLIST_RADIUS
+                now < until && (bx - x).powi(2) + (by - y).powi(2) < radius_sq
             }
             _ => false,
         },

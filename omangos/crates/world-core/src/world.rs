@@ -38883,13 +38883,20 @@ impl MapState {
         // (`if (GetTemporaryFactionFlags() & TEMPFACTION_RESTORE_RESPAWN) ClearTemporaryFaction()`)
         self.restore_temp_faction_on(guid, TEMPFACTION_RESTORE_RESPAWN);
         self.broadcast_health(guid, full, false);
-        // Unclaimed loot despawns with the corpse.
+        // Unclaimed loot despawns with the corpse, and an in-place respawn reuses the same guid
+        // without passing through `place_creature`, so the loot-status ladder and any prior roll
+        // state must reset here too — otherwise a skinnable mob that respawned before decaying
+        // stays `Looted`, and the next kill's loot release mistakes it for `Skinning` and expires
+        // the corpse immediately. upstream: `Creature::Respawn`'s `m_lootStatus =
+        // CREATURE_LOOT_STATUS_NONE`.
         if self.sim.loot_state.loot.remove(&guid).is_some() {
             self.sim
                 .loot_state
                 .looting
                 .retain(|_, corpse| *corpse != guid);
         }
+        self.sim.loot_state.reset_loot_status(guid);
+        self.sim.loot_state.clear_loot_rolls(guid);
         // Unconditional, not folded into the loot arm above: standing back up clears the tapper, and
         // that alone changes every nearby client's word — the grey tint has to come off a creature
         // that never dropped anything just as much as one that did. upstream: `Creature::SetDeathState`
@@ -71047,6 +71054,10 @@ impl MapState {
     /// upstream: `Spell::EffectCharge` → classic/src/game/MotionGenerators/MotionMaster.cpp
     /// `MotionMaster::MoveCharge` (:557) — `target.GetFirstCollisionPosition(pos,
     /// target.GetCombatReach(), target.GetAngle(m_owner))`
+    #[expect(
+        clippy::too_many_lines,
+        reason = "sequential charge-to-victim resolution: collision clamp, navmesh polyline, spline broadcast, and melee handoff"
+    )]
     fn charge_to(&mut self, caster: ObjectGuid, target: ObjectGuid) {
         let (Some(from), Some(victim)) = (
             self.sim.map.get(caster).map(Entity::position),
