@@ -227,9 +227,14 @@ pub(crate) fn tick_take_taxi<W: World + 'static>(ctx: &mut TickContext<'_, W>) -
     // ride the city elevator instead.
     let dest_dist_sq = (pos.x - dx).powi(2) + (pos.y - dy).powi(2);
     if dest_dist_sq < TAXI_MIN_DIST * TAXI_MIN_DIST {
-        let fly_around_block = dest_dist_sq >= TAXI_BLOCKED_MIN_DIST * TAXI_BLOCKED_MIN_DIST
-            && ctx.interface.has_taxi_route_to(pos.map_id, dx, dy, dz)
-            && !ctx.interface.nav_can_pathfind_to(dx, dy, dz);
+        let over_mulgore_wall = pos.map_id == 1
+            && matches!(ctx.interface.bot_zone_id(), 215 | 1_638)
+            && !dest_in_mulgore_bowl(dx, dy);
+        let fly_around_block = (over_mulgore_wall
+            && ctx.interface.has_taxi_route_to(pos.map_id, dx, dy, dz))
+            || (dest_dist_sq >= TAXI_BLOCKED_MIN_DIST * TAXI_BLOCKED_MIN_DIST
+                && ctx.interface.has_taxi_route_to(pos.map_id, dx, dy, dz)
+                && !ctx.interface.nav_can_pathfind_to(dx, dy, dz));
         if !fly_around_block {
             return BtResult::Failure;
         }
@@ -488,8 +493,30 @@ fn try_city_elevator<W: World + 'static>(
             Some(BtResult::Running)
         }
         3 => {
+            /// Maximum time (ms) to wait at a city elevator landing before treating the lift as
+            /// stalled and rescuing/re-picking. Well over one full Thunder Bluff / Undercity lift
+            /// cycle (~30 s), so normal waits never trip it while a wedged wait can't last 30 min.
+            const ELEVATOR_WAIT_TIMEOUT_MS: u64 = 60_000;
             ctx.interface.stop_moving();
-            ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+            let waiting_since = if let Some(t) = ctx.blackboard.get_u64(Key::TravelProgressMs) {
+                t
+            } else {
+                ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+                now
+            };
+            if now.saturating_sub(waiting_since) > ELEVATOR_WAIT_TIMEOUT_MS {
+                clear_travel_tracking(ctx);
+                if try_unstuck_off_mesh(ctx, dx, dy, dz) {
+                    ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+                    ctx.why("unstuck after waiting for city elevator");
+                    return Some(BtResult::Running);
+                }
+                blacklist_dest(ctx, dx, dy, now);
+                ctx.blackboard.clear(Key::TravelDest);
+                return Some(ctx.fail_why(format_args!(
+                    "waited > {ELEVATOR_WAIT_TIMEOUT_MS}ms for city elevator — blacklisted"
+                )));
+            }
             ctx.why("waiting for city elevator");
             Some(BtResult::Running)
         }
@@ -555,11 +582,19 @@ fn try_city_elevator<W: World + 'static>(
     }
 }
 
-/// Mulgore (`zone = 215`, Kalimdor) is a sealed mountain bowl whose only walkable exit is
-/// The Great Gate into The Barrens (`-2384, -1881`). Mid-level Horde bots leaving Thunder Bluff
-/// for Desolace/Stonetalon/Ashenvale otherwise walk straight north into Mulgore's northern
-/// mountain wall (`y ~ 370..630`) and stall forever. Stage them out along verified Mulgore road
-/// waypoints (< 950 yd each, well within Detour's 4-ADT cap) until they cross into The Barrens.
+/// Whether `(dx, dy)` lies inside Mulgore's playable mountain bowl on Kalimdor (map 1).
+fn dest_in_mulgore_bowl(dx: f32, dy: f32) -> bool {
+    (-3_200.0..=-650.0).contains(&dx) && (-1_450.0..=620.0).contains(&dy)
+}
+
+/// Mulgore (`zone = 215`) and the ground-level Thunder Bluff ramps (`zone = 1638`, `z < 100`)
+/// sit inside a sealed mountain bowl whose only walkable exit is The Great Gate into The Barrens
+/// (`-2384, -1881`). Mid-level Horde bots leaving Thunder Bluff for Desolace/Stonetalon/Ashenvale
+/// otherwise walk straight north into Mulgore's northern mountain wall (or oscillate at the base
+/// of the Thunder Bluff ramps where the zone flips between 1638 and 215). Stage them out along
+/// verified road waypoints (< 1,050 yd each) through The Great Gate and north along the Barrens
+/// road toward Crossroads (`-437, -2596`) so their straight line never pulls them back west into
+/// the Mulgore mountain wall.
 fn mulgore_exit_waypoint(
     map_id: u32,
     zone_id: u32,
@@ -569,13 +604,27 @@ fn mulgore_exit_waypoint(
     dx: f32,
     dy: f32,
 ) -> Option<(f32, f32, f32)> {
+    const ZONE_BARRENS: u32 = 17;
     const ZONE_MULGORE: u32 = 215;
-    if map_id != 1 || zone_id != ZONE_MULGORE || z >= 100.0 {
+    const ZONE_THUNDER_BLUFF: u32 = 1_638;
+    if map_id != 1 {
+        return None;
+    }
+    // Already cleared The Great Gate into southern Barrens, heading for Desolace/Stonetalon
+    // across the western mountain wall: follow the Barrens road north to Crossroads so the
+    // straight line doesn't drag the bot back west into The Great Gate.
+    if zone_id == ZONE_BARRENS && x < -500.0 && y < -1_400.0 && dy > 400.0 {
+        return Some(if x < -1_450.0 {
+            (-1_410.0, -2_238.0, 92.0)
+        } else {
+            (-437.1, -2_596.0, 95.9)
+        });
+    }
+    if !matches!(zone_id, ZONE_MULGORE | ZONE_THUNDER_BLUFF) || z >= 100.0 {
         return None;
     }
     // Destinations inside Mulgore's playable bowl walk normally.
-    let dest_in_mulgore = (-3_200.0..=-650.0).contains(&dx) && (-1_450.0..=620.0).contains(&dy);
-    if dest_in_mulgore {
+    if dest_in_mulgore_bowl(dx, dy) {
         return None;
     }
     Some(if y > -100.0 {
@@ -1225,13 +1274,25 @@ mod tests {
             super::mulgore_exit_waypoint(1, 215, -2_410.0, -965.0, -7.4, -1_200.0, 1_200.0),
             Some((-2_384.1, -1_880.9, 95.9))
         );
-        // Destinations inside Mulgore or bots already in The Barrens (zone 17) are unaffected.
+        // Thunder Bluff zone (1638) at ground level (z < 100) also triggers the exit route so the
+        // ramp base doesn't oscillate between Mulgore and Thunder Bluff.
+        assert_eq!(
+            super::mulgore_exit_waypoint(1, 1_638, -1_280.0, 175.0, 69.0, -1_200.0, 1_200.0),
+            Some((-1_777.2, -198.8, -9.3))
+        );
+        // Once in southern Barrens (zone 17) heading for Desolace, stage north to Crossroads
+        // instead of cutting back west into The Great Gate.
+        assert_eq!(
+            super::mulgore_exit_waypoint(1, 17, -2_384.1, -1_880.9, 95.9, -1_200.0, 1_200.0),
+            Some((-1_410.0, -2_238.0, 92.0))
+        );
+        // Destinations inside Mulgore or bots already at Crossroads are unaffected.
         assert_eq!(
             super::mulgore_exit_waypoint(1, 215, -1_088.4, 369.5, 23.4, -2_300.0, -350.0),
             None
         );
         assert_eq!(
-            super::mulgore_exit_waypoint(1, 17, -2_384.1, -1_880.9, 95.9, -1_200.0, 1_200.0),
+            super::mulgore_exit_waypoint(1, 17, -437.1, -2_596.0, 95.9, -1_200.0, 1_200.0),
             None
         );
     }

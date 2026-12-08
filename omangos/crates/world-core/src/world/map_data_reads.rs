@@ -3808,7 +3808,22 @@ impl MapData {
             origin.y,
             origin.z,
         )?;
-        let dest = nearest_taxi_node(&self.dbc, alliance, dest_map, x, y, z)?;
+        let in_mulgore_bowl = |px: f32, py: f32| {
+            (-3_200.0..=-650.0).contains(&px) && (-1_450.0..=620.0).contains(&py)
+        };
+        let over_mulgore_wall = self.map_id == 1
+            && dest_map == 1
+            && in_mulgore_bowl(origin.x, origin.y)
+            && !in_mulgore_bowl(x, y);
+        let dest = nearest_taxi_node_excluding(
+            &self.dbc,
+            alliance,
+            dest_map,
+            x,
+            y,
+            z,
+            over_mulgore_wall.then_some(start),
+        )?;
         let route = taxi_route(&self.dbc, &taximask, start, dest)?;
         // A route of one node means the bot is already at (or has no known flight to) the dest node.
         (route.len() >= 2 && self.can_afford_taxi_route(player, &route)).then_some((master, route))
@@ -3845,7 +3860,24 @@ impl MapData {
         ) else {
             return false;
         };
-        let Some(dest) = nearest_taxi_node(&self.dbc, alliance, dest_map, x, y, z) else {
+        // Eastern Desolace / southern Stonetalon sit just across Mulgore's northern mountain wall,
+        // closer in a straight line to Thunder Bluff than to Shadowprey Village or Sun Rock
+        // Retreat. Exclude `start` so Thunder Bluff bots heading outside Mulgore still fly out
+        // instead of treating Thunder Bluff as the destination node.
+        let in_mulgore_bowl = |px: f32, py: f32| {
+            (-3_200.0..=-650.0).contains(&px) && (-1_450.0..=620.0).contains(&py)
+        };
+        let over_mulgore_wall =
+            self.map_id == 1 && in_mulgore_bowl(origin.x, origin.y) && !in_mulgore_bowl(x, y);
+        let Some(dest) = nearest_taxi_node_excluding(
+            &self.dbc,
+            alliance,
+            dest_map,
+            x,
+            y,
+            z,
+            over_mulgore_wall.then_some(start),
+        ) else {
             return false;
         };
         if start == dest {
@@ -3856,6 +3888,9 @@ impl MapData {
         };
         if route.len() < 2 || !self.can_afford_taxi_route(player, &route) {
             return false;
+        }
+        if over_mulgore_wall {
+            return true;
         }
         // Only fly if the destination flight node actually lands closer to the goal than where we
         // already stand (avoids flying away from a nearby zone like Tirisfal or Mulgore).

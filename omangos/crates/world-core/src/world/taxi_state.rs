@@ -140,8 +140,23 @@ pub(crate) fn nearest_taxi_node(
     y: f32,
     z: f32,
 ) -> Option<u32> {
+    nearest_taxi_node_excluding(dbc, alliance, map, x, y, z, None)
+}
+
+/// Same as [`nearest_taxi_node`], optionally skipping `exclude` (e.g. Thunder Bluff when picking a
+/// destination node across Mulgore's impassable mountain wall).
+pub(crate) fn nearest_taxi_node_excluding(
+    dbc: &Dbc,
+    alliance: bool,
+    map: u32,
+    x: f32,
+    y: f32,
+    z: f32,
+    exclude: Option<u32>,
+) -> Option<u32> {
     dbc.team_taxi_nodes(alliance)
         .into_iter()
+        .filter(|&(node, _)| Some(node) != exclude)
         .filter_map(|(node, _)| dbc.taxi_node_position(node).map(|pos| (node, pos)))
         .filter(|(_, (node_map, ..))| *node_map == map)
         .map(|(node, (_, nx, ny, nz))| {

@@ -221,6 +221,7 @@ pub fn meaningful_activity<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -
     bot.self_in_combat()
         || bot.self_is_casting()
         || bot.self_is_channeling()
+        || bot.self_on_taxi()
         || fresh(Key::RecoverActiveMs)
         || fresh(Key::LootActiveMs)
         || bb.get_u64(Key::GatherApproachSinceMs).is_some()
@@ -408,7 +409,9 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     //    Town only with business there (loot to sell, an errand): an idle walk into town for nothing
     //    is ten minutes of no XP. upstream: greenbots `GoalScorer.cpp` (an idle bot picks its next
     //    best goal; town chores are worth something only when needed).
-    if now_ms.saturating_sub(bot.last_action_ms) > secs(cfg.idle_secs) {
+    if now_ms.saturating_sub(bot.last_action_ms) > secs(cfg.idle_secs)
+        && bot.blackboard.get_vec3(Key::TravelDest).is_none()
+    {
         if town_ok && town_in_reach(bot) && town_business_remaining(bot) {
             return Purpose::Town;
         }
