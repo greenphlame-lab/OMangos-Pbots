@@ -555,6 +555,118 @@ fn try_city_elevator<W: World + 'static>(
     }
 }
 
+/// Mulgore (`zone = 215`, Kalimdor) is a sealed mountain bowl whose only walkable exit is
+/// The Great Gate into The Barrens (`-2384, -1881`). Mid-level Horde bots leaving Thunder Bluff
+/// for Desolace/Stonetalon/Ashenvale otherwise walk straight north into Mulgore's northern
+/// mountain wall (`y ~ 370..630`) and stall forever. Stage them out along verified Mulgore road
+/// waypoints (< 950 yd each, well within Detour's 4-ADT cap) until they cross into The Barrens.
+fn mulgore_exit_waypoint(
+    map_id: u32,
+    zone_id: u32,
+    x: f32,
+    y: f32,
+    z: f32,
+    dx: f32,
+    dy: f32,
+) -> Option<(f32, f32, f32)> {
+    const ZONE_MULGORE: u32 = 215;
+    if map_id != 1 || zone_id != ZONE_MULGORE || z >= 100.0 {
+        return None;
+    }
+    // Destinations inside Mulgore's playable bowl walk normally.
+    let dest_in_mulgore = (-3_200.0..=-650.0).contains(&dx) && (-1_450.0..=620.0).contains(&dy);
+    if dest_in_mulgore {
+        return None;
+    }
+    Some(if y > -100.0 {
+        (-1_777.2, -198.8, -9.3)
+    } else if y > -350.0 && x > -2_200.0 {
+        (-2_351.7, -393.5, -8.0)
+    } else if y > -900.0 {
+        (-2_414.0, -962.1, -7.4)
+    } else {
+        (-2_384.1, -1_880.9, 95.9)
+    })
+}
+
+fn try_mulgore_exit<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    dx: f32,
+    dy: f32,
+    dz: f32,
+    now: u64,
+) -> Option<BtResult> {
+    use crate::engine::blackboard::{Key, Value};
+    let pos = ctx.self_pos();
+    let (wx, wy, wz) = mulgore_exit_waypoint(
+        pos.map_id,
+        ctx.interface.bot_zone_id(),
+        pos.x,
+        pos.y,
+        pos.z,
+        dx,
+        dy,
+    )?;
+    let dist = (pos.x - wx).hypot(pos.y - wy);
+    let dist_sq = dist * dist;
+    let same_wp = matches!(
+        ctx.blackboard.get_vec2(Key::TravelTrack),
+        Some((tx, ty)) if (tx - wx).abs() < 1.0 && (ty - wy).abs() < 1.0
+    );
+    let prev_min = ctx.blackboard.get_f32(Key::TravelMinDistSq);
+    if !same_wp || prev_min.is_none() {
+        ctx.blackboard.set(Key::TravelTrack, Value::Vec2(wx, wy));
+        ctx.blackboard
+            .set(Key::TravelMinDistSq, Value::F32(dist_sq));
+        ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+    } else if prev_min.unwrap_or(f32::MAX).sqrt() - dist > 4.0 {
+        ctx.blackboard
+            .set(Key::TravelMinDistSq, Value::F32(dist_sq));
+        ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+        ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+    } else {
+        let stalled_ms =
+            now.saturating_sub(ctx.blackboard.get_u64(Key::TravelProgressMs).unwrap_or(now));
+        if stalled_ms > FAR_STALL_MS {
+            let streak = ctx
+                .blackboard
+                .get_u32(Key::TravelFailStreak)
+                .unwrap_or(0)
+                .saturating_add(1);
+            ctx.blackboard
+                .set(Key::TravelFailStreak, Value::U32(streak));
+            clear_travel_tracking(ctx);
+            if streak >= 3 && try_unstuck_off_mesh(ctx, dx, dy, dz) {
+                ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+                ctx.why("unstuck while exiting Mulgore");
+                return Some(BtResult::Running);
+            }
+            blacklist_dest(ctx, dx, dy, now);
+            ctx.blackboard.clear(Key::TravelDest);
+            return Some(ctx.fail_why(format_args!(
+                "no progress exiting Mulgore via ({wx:.0}, {wy:.0}) for {stalled_ms}ms — streak {streak}"
+            )));
+        }
+    }
+    let moved = if ctx
+        .settings
+        .strategies
+        .has_any(crate::bot::settings::StrategyFlags::AVOID_MOBS)
+    {
+        ctx.interface.move_to_avoiding_mobs(wx, wy, wz, 0)
+    } else {
+        ctx.interface.move_to(wx, wy, wz)
+    };
+    if moved {
+        ctx.why(format_args!(
+            "exiting Mulgore via Great Gate road ({wx:.0}, {wy:.0})"
+        ));
+        Some(BtResult::Running)
+    } else {
+        None
+    }
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "single straight-line travel execution and stall-unstuck pass"
@@ -605,6 +717,10 @@ pub(crate) fn tick_travel<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> B
     }
 
     if let Some(res) = try_city_elevator(ctx, dx, dy, dz, now) {
+        return res;
+    }
+
+    if let Some(res) = try_mulgore_exit(ctx, dx, dy, dz, now) {
         return res;
     }
 
@@ -1088,6 +1204,35 @@ mod tests {
                 .iter()
                 .any(|ev| matches!(ev, MockEvent::Teleport { map_id: 1, .. })),
             "3rd elevator-walk stall must rescue the wedged bot onto Thunder Bluff's safe square"
+        );
+    }
+
+    #[test]
+    fn mulgore_bot_heading_to_desolace_exits_south_via_great_gate_road() {
+        // Northern Mulgore (Cavol's stuck spot) heading north to Desolace routes south-east first.
+        let wp = super::mulgore_exit_waypoint(1, 215, -1_088.4, 369.5, 23.4, -1_200.0, 1_200.0);
+        assert_eq!(wp, Some((-1_777.2, -198.8, -9.3)));
+        // Past central Mulgore -> Bloodhoof -> East Mulgore -> Camp Taurajo (Great Gate).
+        assert_eq!(
+            super::mulgore_exit_waypoint(1, 215, -1_780.0, -200.0, -9.0, -1_200.0, 1_200.0),
+            Some((-2_351.7, -393.5, -8.0))
+        );
+        assert_eq!(
+            super::mulgore_exit_waypoint(1, 215, -2_350.0, -400.0, -8.0, -1_200.0, 1_200.0),
+            Some((-2_414.0, -962.1, -7.4))
+        );
+        assert_eq!(
+            super::mulgore_exit_waypoint(1, 215, -2_410.0, -965.0, -7.4, -1_200.0, 1_200.0),
+            Some((-2_384.1, -1_880.9, 95.9))
+        );
+        // Destinations inside Mulgore or bots already in The Barrens (zone 17) are unaffected.
+        assert_eq!(
+            super::mulgore_exit_waypoint(1, 215, -1_088.4, 369.5, 23.4, -2_300.0, -350.0),
+            None
+        );
+        assert_eq!(
+            super::mulgore_exit_waypoint(1, 17, -2_384.1, -1_880.9, 95.9, -1_200.0, 1_200.0),
+            None
         );
     }
 
