@@ -4222,37 +4222,14 @@ impl crate::bot_host::MapAccess for MapState {
         match self.sim.city_elevator_step(guid, x, y, z) {
             CityElevatorStep::NotNeeded => (0, None),
             CityElevatorStep::Disembark { exit: (ex, ey, ez) } => {
-                self.track_aboard(bot, None);
-                if let Some(Entity::Player(p)) = self.sim.map.get_mut(bot) {
-                    p.elevator = None;
-                }
-                let gz = self
-                    .nav
-                    .as_mut()
-                    .and_then(|nav| {
-                        nav.ensure_loaded(ex, ey);
-                        nav.height_at(ex, ey, ez)
-                    })
-                    // A floor far from the landing's own height is another level (the ground under
-                    // a mesa-top landing), not this one.
-                    .filter(|gz| (gz - ez).abs() <= 8.0)
-                    .unwrap_or(ez);
-                self.teleport_player(
-                    bot,
-                    Position {
-                        map: self.sim.map_id,
-                        zone: 0,
-                        x: ex,
-                        y: ey,
-                        z: gz,
-                        orientation: 0.0,
-                    },
-                );
+                self.disembark_bot_from_elevator(bot, ex, ey, ez);
                 (1, None)
             }
             CityElevatorStep::Board {
                 elevator,
                 platform: (px, py, pz),
+                exit_z,
+                exit,
             } => {
                 // Over this pass's boarding budget: wait on the landing (`3`, as for a car that has
                 // not arrived) and board on a later pass. See `MapState::elevator_boardings_left`.
@@ -4272,6 +4249,9 @@ impl crate::bot_host::MapAccess for MapState {
                     },
                 );
                 self.track_aboard(bot, Some((elevator.raw(), 0.0, 0.0, 0.5, 0.0)));
+                if let Some(ride) = self.sim.transport.elevator_riders.get_mut(&bot) {
+                    ride.bot_exit = Some((exit_z, exit));
+                }
                 if let Some(Entity::Player(p)) = self.sim.map.get_mut(bot) {
                     p.elevator = Some((elevator, 0.0, 0.0, 0.5, 0.0));
                 }
@@ -5707,6 +5687,44 @@ impl MapState {
     /// upstream: the `GetNPCIfCanInteractWith` interaction-distance + flag check
     /// (`PlayerbotAI`'s own `GetNPCIfCanInteractWith` calls) → classic/src/game/Entities/Relations.cpp
     /// `Unit::CanInteract`
+    /// Steps a bot off a city elevator onto `(ex, ey, ez)` (snapped to the landing's navmesh
+    /// height) and clears its transport attachment. Shared by `bot_city_elevator_travel` and
+    /// `update_elevators`'s auto-disembark safety net.
+    pub(super) fn disembark_bot_from_elevator(
+        &mut self,
+        bot: ObjectGuid,
+        ex: f32,
+        ey: f32,
+        ez: f32,
+    ) {
+        self.track_aboard(bot, None);
+        if let Some(Entity::Player(p)) = self.sim.map.get_mut(bot) {
+            p.elevator = None;
+        }
+        let gz = self
+            .nav
+            .as_mut()
+            .and_then(|nav| {
+                nav.ensure_loaded(ex, ey);
+                nav.height_at(ex, ey, ez)
+            })
+            // A floor far from the landing's own height is another level (the ground under
+            // a mesa-top landing), not this one.
+            .filter(|gz| (gz - ez).abs() <= 8.0)
+            .unwrap_or(ez);
+        self.teleport_player(
+            bot,
+            Position {
+                map: self.sim.map_id,
+                zone: 0,
+                x: ex,
+                y: ey,
+                z: gz,
+                orientation: 0.0,
+            },
+        );
+    }
+
     /// If `guid` is currently riding an elevator/transport and a non-travel behaviour asks it to
     /// walk to `(x, y, z)`, step it through `bot_city_elevator_travel` so it disembarks at the
     /// matching floor instead of failing navmesh pathfinding from mid-air forever. Returns `true`

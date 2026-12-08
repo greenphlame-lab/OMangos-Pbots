@@ -35459,6 +35459,15 @@ impl MapState {
                 .map(|(&rider, &ride)| (rider, ride))
                 .collect();
             for (rider, ride) in riders {
+                // Auto-disembark bots the instant their city elevator reaches the floor they
+                // boarded for, even if their AI brain switched purpose / cleared `TravelDest`
+                // mid-ride.
+                if let Some((target_z, (ex, ey, ez))) = ride.bot_exit
+                    && (at.z - target_z).abs() <= 4.5
+                {
+                    self.disembark_bot_from_elevator(rider, ex, ey, ez);
+                    continue;
+                }
                 // A creature walking a deck-local leg is carried by its motion advance.
                 if self.walks_on_deck(rider) {
                     continue;
@@ -35587,6 +35596,7 @@ impl MapState {
                 y,
                 z,
                 orientation,
+                bot_exit: None,
             })
         });
         match elevator {
@@ -117296,6 +117306,7 @@ impl MapState {
                                 y,
                                 z,
                                 orientation,
+                                bot_exit: None,
                             },
                         );
                         (elevator.0, x, y, z, orientation)

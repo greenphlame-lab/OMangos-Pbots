@@ -495,8 +495,34 @@ fn try_city_elevator<W: World + 'static>(
         }
         4 => {
             let l = landing?;
-            if ctx.interface.move_to(l.x, l.y, l.z) {
+            let pos = ctx.self_pos();
+            let dist_sq = (pos.x - l.x).powi(2) + (pos.y - l.y).powi(2);
+            let same_landing = matches!(
+                ctx.blackboard.get_vec2(Key::TravelTrack),
+                Some((tx, ty)) if (tx - l.x).abs() < 1.0 && (ty - l.y).abs() < 1.0
+            );
+            let prev_min = ctx.blackboard.get_f32(Key::TravelMinDistSq);
+            if !same_landing || prev_min.is_none() {
+                ctx.blackboard.set(Key::TravelTrack, Value::Vec2(l.x, l.y));
+                ctx.blackboard
+                    .set(Key::TravelMinDistSq, Value::F32(dist_sq));
                 ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+            } else if dist_sq + 16.0 < prev_min.unwrap_or(f32::MAX) {
+                ctx.blackboard
+                    .set(Key::TravelMinDistSq, Value::F32(dist_sq));
+                ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+            } else {
+                let stalled_ms = now
+                    .saturating_sub(ctx.blackboard.get_u64(Key::TravelProgressMs).unwrap_or(now));
+                if stalled_ms > FAR_STALL_MS {
+                    // Wedged trying to walk to the elevator landing (e.g. a cliff edge on an outer
+                    // Thunder Bluff rise): clear the landing track and fall back to normal travel
+                    // stall/unstuck instead of resetting the progress timer forever.
+                    clear_travel_tracking(ctx);
+                    return None;
+                }
+            }
+            if ctx.interface.move_to(l.x, l.y, l.z) {
                 ctx.why("walking to city elevator");
                 Some(BtResult::Running)
             } else {

@@ -83,4 +83,8 @@ pub(crate) struct ElevatorRider {
     pub(crate) z: f32,
     /// Platform-local facing (`t_pos.o`).
     pub(crate) orientation: f32,
+    /// Bot auto-disembark target `(target_z, (exit_x, exit_y, exit_z))` recorded when a bot boards
+    /// a city elevator so `update_elevators` steps it off on arrival even if its AI brain switches
+    /// purpose mid-ride. `None` for human riders and pets.
+    pub(crate) bot_exit: Option<(f32, (f32, f32, f32))>,
 }

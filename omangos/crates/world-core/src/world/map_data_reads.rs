@@ -42,6 +42,8 @@ pub(crate) enum CityElevatorStep {
     Board {
         elevator: ObjectGuid,
         platform: (f32, f32, f32),
+        exit_z: f32,
+        exit: (f32, f32, f32),
     },
     /// Bot is already riding an elevator still in transit — stay aboard (state 2).
     Riding,
@@ -3999,6 +4001,17 @@ impl MapData {
             _ => return CityElevatorStep::NotNeeded,
         };
 
+        // 2b. Thunder Bluff Spirit Rise is a separate mesa connected to the central mesa only by
+        //     its western suspension bridge (-1066, 198, 107.7). From Spirit Rise, the South Lift
+        //     landing (-1069, -17) is closer in a straight line across the chasm, so pathing
+        //     directly to it dead-ends on Spirit Rise's southern cliff edge. Route onto the bridge
+        //     first before picking a lift landing.
+        if self.map_id == 1 && !going_up && pos.x > -1060.0 && pos.y > 140.0 {
+            return CityElevatorStep::WalkTo {
+                landing: (-1066.0, 198.0, 107.7),
+            };
+        }
+
         // 3. Pick the closest elevator landing on our current floor.
         let best_landing = CITY_ELEVATOR_SHAFTS
             .iter()
@@ -4040,6 +4053,11 @@ impl MapData {
             };
             let (min_z, max_z) = self.elevator_z_bounds(elev_guid, shaft);
             let board_z = if going_up { min_z } else { max_z };
+            let (exit_z, exit) = if going_up {
+                (max_z, shaft.high_landing)
+            } else {
+                (min_z, shaft.low_landing)
+            };
             if (object.position.z - board_z).abs() <= FLOOR_TOL {
                 return CityElevatorStep::Board {
                     elevator: elev_guid,
@@ -4048,6 +4066,8 @@ impl MapData {
                         object.position.y,
                         object.position.z + 0.5,
                     ),
+                    exit_z,
+                    exit,
                 };
             }
         }
