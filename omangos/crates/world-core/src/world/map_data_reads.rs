@@ -4001,12 +4001,12 @@ impl MapData {
             _ => return CityElevatorStep::NotNeeded,
         };
 
-        // 2b. Thunder Bluff Spirit Rise is a separate mesa connected to the central mesa only by
-        //     its western suspension bridge (-1066, 198, 107.7). From Spirit Rise, the South Lift
-        //     landing (-1069, -17) is closer in a straight line across the chasm, so pathing
-        //     directly to it dead-ends on Spirit Rise's southern cliff edge. Route onto the bridge
-        //     first before picking a lift landing.
-        if self.map_id == 1 && !going_up && pos.x > -1060.0 && pos.y > 140.0 {
+        // 2b. Thunder Bluff Spirit Rise (y > 205, x > -1045) is a separate mesa connected to the
+        //     central mesa only by its western suspension bridge (-1066, 198, 107.7). From Spirit
+        //     Rise, the South Lift landing (-1069, -17) is closer in a straight line across the
+        //     chasm, so pathing directly to it dead-ends on Spirit Rise's southern edge. Route
+        //     onto the bridge first before picking a lift landing.
+        if self.map_id == 1 && !going_up && pos.x > -1045.0 && pos.y > 205.0 {
             return CityElevatorStep::WalkTo {
                 landing: (-1066.0, 198.0, 107.7),
             };

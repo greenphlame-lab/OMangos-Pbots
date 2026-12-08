@@ -496,7 +496,8 @@ fn try_city_elevator<W: World + 'static>(
         4 => {
             let l = landing?;
             let pos = ctx.self_pos();
-            let dist_sq = (pos.x - l.x).powi(2) + (pos.y - l.y).powi(2);
+            let dist = (pos.x - l.x).hypot(pos.y - l.y);
+            let dist_sq = dist * dist;
             let same_landing = matches!(
                 ctx.blackboard.get_vec2(Key::TravelTrack),
                 Some((tx, ty)) if (tx - l.x).abs() < 1.0 && (ty - l.y).abs() < 1.0
@@ -507,19 +508,40 @@ fn try_city_elevator<W: World + 'static>(
                 ctx.blackboard
                     .set(Key::TravelMinDistSq, Value::F32(dist_sq));
                 ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
-            } else if dist_sq + 16.0 < prev_min.unwrap_or(f32::MAX) {
+            } else if prev_min.unwrap_or(f32::MAX).sqrt() - dist > 4.0 {
+                // Got >4 yd closer in linear distance (not squared) — real progress.
                 ctx.blackboard
                     .set(Key::TravelMinDistSq, Value::F32(dist_sq));
                 ctx.blackboard.set(Key::TravelProgressMs, Value::U64(now));
+                ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
             } else {
                 let stalled_ms = now
                     .saturating_sub(ctx.blackboard.get_u64(Key::TravelProgressMs).unwrap_or(now));
                 if stalled_ms > FAR_STALL_MS {
-                    // Wedged trying to walk to the elevator landing (e.g. a cliff edge on an outer
-                    // Thunder Bluff rise): clear the landing track and fall back to normal travel
-                    // stall/unstuck instead of resetting the progress timer forever.
+                    // Wedged trying to walk to the elevator landing (e.g. a cliff ledge on Thunder
+                    // Bluff): escalate `TravelFailStreak` directly and rescue via
+                    // `try_unstuck_off_mesh` once streak >= 3. Returning `Some(Failure)` instead
+                    // of `None` prevents `tick_travel` from overwriting `TravelTrack` and
+                    // resetting the 12 s timer on the next tick.
+                    let streak = ctx
+                        .blackboard
+                        .get_u32(Key::TravelFailStreak)
+                        .unwrap_or(0)
+                        .saturating_add(1);
+                    ctx.blackboard
+                        .set(Key::TravelFailStreak, Value::U32(streak));
                     clear_travel_tracking(ctx);
-                    return None;
+                    if streak >= 3 && try_unstuck_off_mesh(ctx, dx, dy, dz) {
+                        ctx.blackboard.set(Key::TravelFailStreak, Value::U32(0));
+                        ctx.why("unstuck while walking to city elevator");
+                        return Some(BtResult::Running);
+                    }
+                    blacklist_dest(ctx, dx, dy, now);
+                    ctx.blackboard.clear(Key::TravelDest);
+                    return Some(ctx.fail_why(format_args!(
+                        "no progress to city elevator landing ({:.0}, {:.0}) for {stalled_ms}ms — blacklisted (streak {streak})",
+                        l.x, l.y
+                    )));
                 }
             }
             if ctx.interface.move_to(l.x, l.y, l.z) {
@@ -987,6 +1009,85 @@ mod tests {
                 .events()
                 .iter()
                 .any(|ev| matches!(ev, MockEvent::StopMoving))
+        );
+    }
+
+    #[test]
+    fn stalled_walk_to_city_elevator_escalates_streak_and_rescues_to_capital_square() {
+        use crate::engine::blackboard::{Key, Value};
+        use crate::engine::bt_nodes::BtResult;
+        use playerbot_world::{BotPosition, MockEvent};
+
+        let mut owned = TestCtxOwned::new();
+        // Wedged on a Thunder Bluff cliff ledge trying to reach the South Lift landing.
+        owned.snap.self_.pos = BotPosition {
+            map_id: 1,
+            x: -991.1,
+            y: 161.7,
+            z: 120.8,
+            o: 0.0,
+        };
+        owned.interface.with_state(|s| {
+            s.in_capital = true;
+            s.city_elevator = (
+                4,
+                Some(BotPosition {
+                    map_id: 1,
+                    x: -1_069.2,
+                    y: -17.5,
+                    z: 140.5,
+                    o: 0.0,
+                }),
+            );
+        });
+
+        let mut t = 10_000u64;
+        for expected_streak in 1u32..=2 {
+            owned
+                .blackboard
+                .set(Key::TravelDest, Value::Vec3(-2_000.0, 500.0, 60.0));
+            owned.blackboard.set(Key::TravelDestMap, Value::U32(1));
+            owned.time_ms = t;
+            assert_eq!(super::tick_travel(&mut owned.ctx()), BtResult::Running);
+
+            // Advance past FAR_STALL_MS without moving — must fail, clear dest, and bump streak.
+            t += super::FAR_STALL_MS + 1_000;
+            owned.time_ms = t;
+            assert_eq!(super::tick_travel(&mut owned.ctx()), BtResult::Failure);
+            assert_eq!(
+                owned.blackboard.get_u32(Key::TravelFailStreak),
+                Some(expected_streak),
+                "stall #{expected_streak} walking to a lift must raise TravelFailStreak"
+            );
+            assert!(
+                owned.blackboard.get_vec3(Key::TravelDest).is_none(),
+                "stall #{expected_streak} must clear TravelDest instead of ping-ponging"
+            );
+        }
+
+        // 3rd stall hits streak >= 3 and triggers `try_unstuck_off_mesh` -> teleport to TB square.
+        owned
+            .blackboard
+            .set(Key::TravelDest, Value::Vec3(-2_000.0, 500.0, 60.0));
+        owned.blackboard.set(Key::TravelDestMap, Value::U32(1));
+        owned.time_ms = t;
+        assert_eq!(super::tick_travel(&mut owned.ctx()), BtResult::Running);
+
+        t += super::FAR_STALL_MS + 1_000;
+        owned.time_ms = t;
+        assert_eq!(super::tick_travel(&mut owned.ctx()), BtResult::Running);
+        assert_eq!(
+            owned.blackboard.get_u32(Key::TravelFailStreak),
+            Some(0),
+            "successful unstuck rescue resets TravelFailStreak"
+        );
+        assert!(
+            owned
+                .interface
+                .events()
+                .iter()
+                .any(|ev| matches!(ev, MockEvent::Teleport { map_id: 1, .. })),
+            "3rd elevator-walk stall must rescue the wedged bot onto Thunder Bluff's safe square"
         );
     }
 
