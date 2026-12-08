@@ -1456,6 +1456,8 @@ pub struct Creature {
     pub respawn_secs: u32,
     /// Creature rank (`creature_template.rank`): 0 normal, 1+ elite variants.
     pub rank: u8,
+    /// Template melee/ranged damage multiplier (`creature_template.damagemultiplier`).
+    pub damage_multiplier: f32,
     /// Unit class (`creature_template.unitclass`): 1 warrior, 2 paladin, 8 mage.
     pub unit_class: u8,
     /// The `Powers` id this creature advertises in `UNIT_FIELD_BYTES_0`'s byte 3 — 0 mana, 1 rage,
@@ -1918,6 +1920,7 @@ impl Creature {
             leash: 0,
             respawn_secs: 0,
             rank: 0,
+            damage_multiplier: 1.0,
             unit_class: 1,
             power_type: default_power_type(1),
             gender: 0,

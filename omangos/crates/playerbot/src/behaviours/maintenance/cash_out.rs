@@ -51,8 +51,9 @@ const ITEM_CLASS_KEY: u32 = 13;
 const CASH_OUT_FUTILE_MS: u64 = 30 * 60 * 1_000;
 /// `BIND_QUEST_ITEM`.
 const BIND_QUEST: u32 = 4;
-/// `ITEM_QUALITY_RARE`: blue and better gear is never cashed out.
-const QUALITY_RARE: u32 = 3;
+/// `ITEM_QUALITY_EPIC`: epic and better gear is never cashed out; unequippable `BoE` blues
+/// (`ItemUsage::None` / `Ah` / `BadEquip`) may be cashed out when broke with broken gear.
+const QUALITY_EPIC: u32 = 4;
 /// Hearthstone and Soul Shard are never cashed out.
 const ITEM_HEARTHSTONE: u32 = 6948;
 const ITEM_SOUL_SHARD: u32 = 6265;
@@ -61,8 +62,10 @@ const ITEM_SOUL_SHARD: u32 = 6265;
 pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
     Behaviour {
         name: "cash_out",
-        // Just above `repair` (50): sell first, then repair with the proceeds at the same stop.
-        placements: &[(Tree::Maintenance, 51)],
+        // Above `sell_in_passing` (71), `destroy_junk` (65), `rpg_bank` (67) and `post_auctions`
+        // (64): a broke bot with broken gear cashes out for repairs first before other town errands
+        // or junk-destroying can preempt it.
+        placements: &[(Tree::Maintenance, 72)],
         build: |_| {
             Node::new(Bt::Custom(BehaviorLeaf {
                 label: "cash_out",
@@ -100,17 +103,23 @@ pub(crate) fn sellable_for_cash(
         || proto.class_id == ITEM_CLASS_QUIVER
         || proto.class_id == ITEM_CLASS_KEY
         || proto.bonding == BIND_QUEST
-        || proto.quality >= QUALITY_RARE
+        || proto.quality >= QUALITY_EPIC
         || (proto.class_id == ITEM_CLASS_WEAPON && proto.sub_class == SUBCLASS_FISHING_POLE)
         || crate::item_usage::is_item_needed_for_skill(item_id, |_| true)
     {
         return false;
     }
-    // Hoarded white/green trade goods (cloth, meat, herbs, ore, gems) tagged `ItemUsage::Keep`
-    // for future recipes/quests are still cashed out when the bot is broke with broken gear —
-    // repairing broken weapons/armor beats hoarding mats. Active quest items (`ItemUsage::Quest`)
-    // remain protected.
-    if usage == ItemUsage::Keep && proto.class_id == ITEM_CLASS_TRADE_GOODS {
+    // Hoarded white/green trade goods (cloth, meat, herbs, ore, gems), spare non-upgrade bags
+    // (handled by caller's `smallest_bag` check), and vendorable misc junk (e.g. unopened clams)
+    // tagged `ItemUsage::Keep` are still cashed out when broke with broken gear — repairing
+    // broken weapons/armor beats hoarding mats. Active quest items (`ItemUsage::Quest`) remain
+    // protected.
+    if usage == ItemUsage::Keep
+        && matches!(
+            proto.class_id,
+            ITEM_CLASS_TRADE_GOODS | ITEM_CLASS_CONTAINER | ITEM_CLASS_MISC
+        )
+    {
         return true;
     }
     !matches!(
@@ -166,9 +175,8 @@ pub(crate) fn cash_out_bag_value<W: World + ?Sized>(world: &W) -> u32 {
             || proto.class_id == ITEM_CLASS_RECIPE
             || proto.class_id == ITEM_CLASS_QUIVER
             || proto.class_id == ITEM_CLASS_KEY
-            || (proto.class_id == ITEM_CLASS_MISC && proto.quality > 0)
             || proto.bonding == BIND_QUEST
-            || proto.quality >= QUALITY_RARE
+            || proto.quality >= QUALITY_EPIC
             || (proto.class_id == ITEM_CLASS_WEAPON && proto.sub_class == SUBCLASS_FISHING_POLE)
             || (proto.class_id == ITEM_CLASS_CONTAINER && proto.container_slots > smallest_bag)
             || crate::item_usage::is_item_needed_for_skill(item.item_id, |_| true)
@@ -222,11 +230,15 @@ fn cash_out<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     if !cash_out_due(&broken, money, reserve) {
         return BtResult::Failure;
     }
+    let smallest_bag = ctx.interface.bot_smallest_bag_size();
     let inventory = ctx.interface.bot_get_inventory();
     let to_sell: Vec<(u32, u32)> = inventory
         .iter()
         .filter_map(|item| {
             let proto = crate::itempool::host::prototype(item.item_id)?;
+            if proto.class_id == ITEM_CLASS_CONTAINER && proto.container_slots > smallest_bag {
+                return None;
+            }
             let usage = crate::item_usage::query_item_usage(ctx, item.item_id);
             sellable_for_cash(item.item_id, &proto, usage).then(|| {
                 (
@@ -260,6 +272,12 @@ fn cash_out<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
             }
         }
         if value == 0 {
+            ctx.blackboard.set(
+                crate::engine::blackboard::Key::CashOutFutileUntilMs,
+                crate::engine::blackboard::Value::U64(
+                    ctx.server_time_ms.saturating_add(CASH_OUT_FUTILE_MS),
+                ),
+            );
             return BtResult::Failure;
         }
         ctx.monitor(format_args!(
@@ -298,13 +316,16 @@ mod tests {
     }
 
     #[test]
-    fn loot_sells_but_quest_items_tools_and_blues_do_not() {
-        // Trade goods (cloth, meat, gems) sell even when hoarded (`Keep` / `Skill` / `Ah`).
+    fn loot_sells_but_quest_items_tools_and_epics_do_not() {
+        // Trade goods (cloth, meat, gems), unequippable blues, spare bags and clams sell.
         assert!(sellable_for_cash(2589, &proto(7, 1, 13), ItemUsage::None));
         assert!(sellable_for_cash(2589, &proto(7, 1, 13), ItemUsage::Ah));
         assert!(sellable_for_cash(1081, &proto(7, 1, 50), ItemUsage::Keep));
         assert!(sellable_for_cash(1210, &proto(7, 2, 250), ItemUsage::Skill));
-        // Active quest items, blues, mining picks, quivers, keys, unsellables: kept.
+        assert!(sellable_for_cash(12989, &proto(2, 3, 2900), ItemUsage::Ah));
+        assert!(sellable_for_cash(5576, &proto(1, 1, 2500), ItemUsage::Keep));
+        assert!(sellable_for_cash(5524, &proto(15, 1, 30), ItemUsage::Keep));
+        // Active quest items, equippable blues, epics, mining picks, quivers, keys, unsellables: kept.
         assert!(!sellable_for_cash(
             1,
             &proto(ITEM_CLASS_QUEST, 1, 10),
@@ -322,8 +343,13 @@ mod tests {
             ItemUsage::None
         ));
         assert!(!sellable_for_cash(
+            12989,
+            &proto(2, 3, 2900),
+            ItemUsage::Equip
+        ));
+        assert!(!sellable_for_cash(
             1,
-            &proto(4, QUALITY_RARE, 500),
+            &proto(4, QUALITY_EPIC, 500),
             ItemUsage::None
         ));
         assert!(!sellable_for_cash(2901, &proto(2, 1, 20), ItemUsage::None));

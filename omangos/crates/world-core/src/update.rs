@@ -871,6 +871,7 @@ mod tests {
             leash: 0,
             respawn_secs: 60,
             rank: 0,
+            damage_multiplier: 1.0,
             unit_class: 1,
             power_type: crate::entities::default_power_type(1),
             gender: 0,

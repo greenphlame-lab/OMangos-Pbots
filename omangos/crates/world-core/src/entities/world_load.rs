@@ -459,6 +459,7 @@ fn build_spawn_creature(row: &SpawnRow, ctx: &SpawnContext<'_>) -> Result<Creatu
         leash: count_i64(row.leash, "leash")?,
         respawn_secs: count_i64(row.spawntimesecsmin, "spawntimesecsmin")?,
         rank,
+        damage_multiplier: row.damagemultiplier,
         unit_class: byte(row.unitclass, "unitclass")?,
         // The class default; a hunter pet is switched to focus at tame time, as upstream's
         // `Pet::CreateBaseAtCreature` does. upstream: `Creature::CreateFromProto`'s `SetPowerType`.
@@ -937,6 +938,7 @@ pub async fn load_event_creature_variants(
                     leash: count_i64(row.leash, "leash")?,
                     respawn_secs: count_i64(row.spawntimesecsmin, "spawntimesecsmin")?,
                     rank: byte(row.rank, "rank")?,
+                    damage_multiplier: row.damagemultiplier,
                     unit_class: byte(row.unitclass, "unitclass")?,
                     power_type: super::default_power_type(byte(row.unitclass, "unitclass")?),
                     mana,

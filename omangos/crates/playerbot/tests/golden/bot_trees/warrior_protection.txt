@@ -938,14 +938,20 @@ Sel
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(120000ms) T88
+    Throttle(10000ms) T88
+      Custom(BehaviorLeaf { label: "cash_out", display_text: None, .. })
+  Seq
+    Not
+      InCombat
+    SettingEnabled(AutoVendor)
+    Throttle(120000ms) T89
       Custom(BehaviorLeaf { label: "sell_in_passing", display_text: None, .. })
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
     HasSellableItems
-    Throttle(60000ms) T89
+    Throttle(60000ms) T90
       VendorSellGrey
   Seq
     Not
@@ -956,13 +962,13 @@ Sel
       InInstance
     Not
       InBattleground
-    Throttle(60000ms) T90
+    Throttle(60000ms) T91
       Custom(BehaviorLeaf { label: "mail_in_passing", display_text: None, .. })
   Seq
     StrategyEnabled(StrategyFlags(0, 33554432))
     Not
       InCombat
-    Throttle(10000ms) T91
+    Throttle(10000ms) T92
       Custom(BehaviorLeaf { label: "rpg_bank", display_text: None, .. })
   Seq
     Not
@@ -970,13 +976,13 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(120000ms) T92
+    Throttle(120000ms) T93
       Custom(BehaviorLeaf { label: "buy_auctions", display_text: None, .. })
   Seq
     StrategyEnabled(StrategyFlags(81129638414606681695789005144064, 0))
     Not
       InCombat
-    Throttle(10000ms) T93
+    Throttle(10000ms) T94
       SmartDestroyJunk
   Seq
     Not
@@ -984,7 +990,7 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T94
+    Throttle(60000ms) T95
       Custom(BehaviorLeaf { label: "post_auctions", display_text: None, .. })
   Seq
     Not
@@ -992,7 +998,7 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(300000ms) T95
+    Throttle(300000ms) T96
       Custom(BehaviorLeaf { label: "weapon_upgrade", display_text: None, .. })
   Seq
     Not
@@ -1000,26 +1006,20 @@ Sel
     Not
       OnTaxi
     SettingEnabled(AutoVendor)
-    Throttle(300000ms) T96
+    Throttle(300000ms) T97
       Custom(BehaviorLeaf { label: "buy_bag", display_text: None, .. })
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(60000ms) T97
+    Throttle(60000ms) T98
       Custom(BehaviorLeaf { label: "restock_supplies", display_text: None, .. })
   Seq
     Not
       InCombat
     SettingEnabled(AutoVendor)
-    Throttle(5000ms) T98
+    Throttle(5000ms) T99
       RestockAmmo
-  Seq
-    Not
-      InCombat
-    SettingEnabled(AutoVendor)
-    Throttle(10000ms) T99
-      Custom(BehaviorLeaf { label: "cash_out", display_text: None, .. })
   Seq
     Not
       InCombat

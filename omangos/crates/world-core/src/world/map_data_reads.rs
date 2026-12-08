@@ -3404,8 +3404,13 @@ impl MapData {
         0
     }
     pub(crate) fn bot_unit_creature_rank(&self, guid: u64) -> u8 {
+        /// Non-elite mobs with a template `damagemultiplier` this high (e.g. Duskwood's
+        /// `Skeletal Horror` at `2.0`) hit like elites and should not be solo-pulled by wild bots.
+        const OVERTUNED_DAMAGE_MULTIPLIER: f32 = 1.8;
         match self.map.get(ObjectGuid::from_raw(guid)) {
-            Some(Entity::Creature(creature)) => creature.rank,
+            Some(Entity::Creature(creature)) => creature.rank.max(u8::from(
+                creature.damage_multiplier >= OVERTUNED_DAMAGE_MULTIPLIER,
+            )),
             _ => 0,
         }
     }
