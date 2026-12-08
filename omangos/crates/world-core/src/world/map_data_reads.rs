@@ -3949,7 +3949,16 @@ impl MapData {
             };
             let (min_z, max_z) = self.elevator_z_bounds(ride.elevator, shaft);
             let split_z = f32::midpoint(min_z, max_z);
-            let going_up = dz >= split_z;
+            let going_up = match self.map_id {
+                // Undercity: any destination outside the city always exits at the surface (high
+                // landing), even if a distant coastal spot sits below the shaft midpoint.
+                0 if (dx - 1595.0).hypot(dy - 240.0) > 450.0 => true,
+                // Thunder Bluff: any destination outside the mesa always exits at Mulgore ground
+                // (low landing), even if a distant zone (e.g. Ashenvale / Stonetalon) sits above
+                // the shaft midpoint.
+                1 if (dx - (-1200.0)).hypot(dy - 50.0) > 550.0 => false,
+                _ => dz >= split_z,
+            };
             let (target_z, exit) = if going_up {
                 (max_z, shaft.high_landing)
             } else {

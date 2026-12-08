@@ -133,6 +133,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/playerbot/src/{engine/bt.rs,engine/bt/{combat_engage.rs,town.rs,travel.rs},behaviours/maintenance/{buy_bag.rs,cash_out.rs,restock_supplies.rs,sell_in_passing.rs,weapon_upgrade.rs}}` | Fix bots stalling outside indoor vendor windows (e.g. Mangorn Flinthammer in Ironforge): (1) `approach_and_interact` only uses the 3.5 yd short-stop (`retreat_dest`) when the bot has line of sight and hasn't stalled for half the stall window (`APPROACH_STALL_MS / 2`), otherwise pathing straight to the NPC's actual position inside the room so the navmesh routes through the doorway; (2) add `npc_blacklisted` (10 yd radius) / `first_reachable_npc` and filter blacklisted NPCs across `approach_and_interact` and vendor/repair maintenance actions so stalled bots actually move on to the next nearest vendor. |
 
+| `omangos/crates/world-core/src/world/map_data_reads.rs` | Fix Thunder Bluff & Undercity bots looping forever on city elevators when heading to distant zones whose Z matches their starting floor: `city_elevator_step`'s riding arm now matches the boarding arm's outside-city check (`dest_dist_tb > 550` always exits at Mulgore ground; `dest_dist_uc > 450` always exits at Tirisfal surface) instead of comparing raw `dz >= split_z`. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)
