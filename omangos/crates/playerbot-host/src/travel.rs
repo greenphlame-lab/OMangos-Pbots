@@ -168,6 +168,9 @@ struct TravelEntry {
     /// Whose land the destination is on — the `AreaTable` team of its zone, tagged at build
     /// ([`crate::area_team`]). A bot is never routed onto the other side's land, for any purpose.
     zone_team: ZoneTeam,
+    /// For a class trainer (`trainertype == 0`), the class id taught (`creature_template.trainerclass`);
+    /// `0` for non-class trainers (professions, riding, pets) and all other destinations.
+    trainer_class: u8,
     x: f32,
     y: f32,
     z: f32,
@@ -568,6 +571,32 @@ impl TravelIndex {
         bot_level: u8,
         bot_team: u8,
     ) -> Vec<BotTravelDest> {
+        self.find_for_class(
+            purpose_flags,
+            map,
+            cx,
+            cy,
+            max_range,
+            max_results,
+            bot_level,
+            bot_team,
+            0,
+        )
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    fn find_for_class(
+        &self,
+        purpose_flags: u32,
+        map: u32,
+        cx: f32,
+        cy: f32,
+        max_range: f32,
+        max_results: u32,
+        bot_level: u8,
+        bot_team: u8,
+        bot_class: u8,
+    ) -> Vec<BotTravelDest> {
         let level_gated = bot_level > 0 && purpose_flags & (purpose::GRIND | purpose::BOSS) != 0;
         let lvl = i16::from(bot_level);
         self.query(
@@ -648,6 +677,16 @@ impl TravelIndex {
                     if bot_level > 0
                         && entry.zone_level > 0
                         && i16::from(entry.zone_level) > lvl + SERVICE_ZONE_LEVEL_MARGIN
+                    {
+                        return false;
+                    }
+                    // Class trainer gate: a bot seeking its class trainer must only be routed to a
+                    // trainer that actually teaches its own class (never a profession/riding
+                    // trainer or another class's trainer).
+                    if purpose_flags & purpose::TRAINER != 0
+                        && entry.purpose & purpose::TRAINER != 0
+                        && bot_class > 0
+                        && entry.trainer_class != bot_class
                     {
                         return false;
                     }
@@ -767,6 +806,36 @@ fn install(index: TravelIndex) {
     }
 }
 
+/// Same as [`find`], additionally filtering `purpose::TRAINER` matches to class trainers teaching
+/// `bot_class` (when `bot_class > 0`).
+#[expect(clippy::too_many_arguments)]
+#[must_use]
+pub fn find_for_class(
+    purpose_flags: u32,
+    map: u32,
+    cx: f32,
+    cy: f32,
+    max_range: f32,
+    max_results: u32,
+    bot_level: u8,
+    bot_team: u8,
+    bot_class: u8,
+) -> Vec<BotTravelDest> {
+    INDEX.get().map_or_else(Vec::new, |index| {
+        index.find_for_class(
+            purpose_flags,
+            map,
+            cx,
+            cy,
+            max_range,
+            max_results,
+            bot_level,
+            bot_team,
+            bot_class,
+        )
+    })
+}
+
 /// Query the installed index. Returns an empty list when the index isn't loaded (the bot just finds
 /// no destinations, exactly as before this index existed).
 #[must_use]
@@ -849,6 +918,10 @@ struct SpawnRow {
     maxlevel: i16,
     /// `creature_template.faction` — the faction-template id, resolved to Alliance/Horde hostility.
     faction: i32,
+    /// `creature_template.trainertype` (`0` = class trainer, `1` = mount, `2` = tradeskill, `3` = pet).
+    trainertype: i16,
+    /// `creature_template.trainerclass` (class id taught when `trainertype == 0`).
+    trainerclass: i16,
 }
 
 /// The [`ZONE_LEVEL_CELL`] grid cell a world position falls in, for the surrounding-grind-level
@@ -1072,7 +1145,7 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
                 c.position_x::real AS position_x, c.position_y::real AS position_y, \
                 c.position_z::real AS position_z, \
                 t.npcflags, t.unitflags, t.rank, t.creaturetype, t.lootid, t.minlevel, t.maxlevel, \
-                t.faction::int AS faction \
+                t.faction::int AS faction, t.trainertype, t.trainerclass \
          FROM vanilla.creature c JOIN vanilla.creature_template t ON c.id = t.entry",
     )
     .fetch_all(pool)
@@ -1158,6 +1231,16 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
         if friendly_alliance && friendly_horde {
             base &= !(purpose::GRIND | purpose::BOSS);
         }
+        let trainer_class = if npcflags & npcflag::TRAINER != 0 && spawn.trainertype == 0 {
+            u8::try_from(spawn.trainerclass.max(0)).unwrap_or(0)
+        } else {
+            0
+        };
+        // Only class trainers (`trainertype == 0 && trainerclass > 0`) serve `purpose::TRAINER` —
+        // profession, riding, and pet trainers cannot teach class spells.
+        if trainer_class == 0 {
+            base &= !purpose::TRAINER;
+        }
         if base != 0 {
             // Only grind/boss destinations carry a level (the gate target); services are ungated.
             let level = if base & (purpose::GRIND | purpose::BOSS) != 0 {
@@ -1182,6 +1265,7 @@ async fn build(pool: &PgPool, dbc: &dbc::Dbc) -> Result<TravelIndex, sqlx::Error
                 guard_danger_alliance: 0,
                 guard_danger_horde: 0,
                 zone_team: ZoneTeam::Contested, // filled by the zone-team pass below
+                trainer_class,
                 x,
                 y,
                 z,
@@ -2618,5 +2702,50 @@ mod tests {
                 "case {case}: map {map} at ({cx}, {cy}) range {max_range}"
             );
         }
+    }
+
+    #[test]
+    fn class_trainer_query_returns_only_matching_class_trainers() {
+        let mut by_map = HashMap::new();
+        by_map.insert(
+            0,
+            vec![
+                // Closer Warrior trainer (class 1) — must be skipped for a Mage.
+                TravelEntry {
+                    purpose: purpose::TRAINER,
+                    entry: 914,
+                    trainer_class: 1,
+                    x: 10.0,
+                    ..Default::default()
+                },
+                // Closer profession trainer with trainer_class 0 — must be skipped.
+                TravelEntry {
+                    purpose: purpose::TRAINER,
+                    entry: 3001,
+                    trainer_class: 0,
+                    x: 15.0,
+                    ..Default::default()
+                },
+                // Further Mage trainer (class 8) — the only valid match for a Mage.
+                TravelEntry {
+                    purpose: purpose::TRAINER,
+                    entry: 328,
+                    trainer_class: 8,
+                    x: 200.0,
+                    ..Default::default()
+                },
+            ],
+        );
+        let index = TravelIndex {
+            grids: std::sync::OnceLock::new(),
+            by_map,
+            explore: HashMap::new(),
+        };
+        let got: Vec<i32> = index
+            .find_for_class(purpose::TRAINER, 0, 0.0, 0.0, 500.0, 5, 20, 0, 8)
+            .into_iter()
+            .map(|d| d.entry)
+            .collect();
+        assert_eq!(got, vec![328]);
     }
 }

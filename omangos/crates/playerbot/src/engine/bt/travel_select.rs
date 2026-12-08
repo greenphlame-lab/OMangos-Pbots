@@ -135,7 +135,32 @@ fn try_select_travel_dest<W: World + 'static>(
     // forever ("paces Brill" once gear wears down). Suppress in-town services
     // for a cooldown so the chooser falls through to the next need instead of
     // oscillating. (It retries after the cooldown.)
-    if purpose.intersects(TravelPurpose::REPAIR | TravelPurpose::VENDOR | TravelPurpose::TRAINER) {
+    if purpose == TravelPurpose::TRAINER {
+        let p = &ctx.self_pos();
+        let near_unactionable = ctx
+            .interface
+            .find_travel_dests(purpose.bits(), 1000.0, 5)
+            .iter()
+            .any(|d| {
+                d.map_id == p.map_id
+                    && (d.x - p.x).powi(2) + (d.y - p.y).powi(2) <= ERRAND_RANGE * ERRAND_RANGE
+            });
+        if near_unactionable {
+            // Back off training for the 30-minute `train_class` cooldown without setting
+            // `ServiceFutileUntilMs` (which would also block repair and vendor trips).
+            ctx.blackboard.set(
+                Key::TrainedAtLevel,
+                crate::engine::blackboard::Value::U32(u32::from(ctx.self_level())),
+            );
+            ctx.blackboard
+                .set(Key::TrainedAtMs, crate::engine::blackboard::Value::U64(now));
+            qtrace(
+                ctx,
+                "class trainer unactionable at range — backing off training for 30m",
+            );
+            return false;
+        }
+    } else if purpose.intersects(TravelPurpose::REPAIR | TravelPurpose::VENDOR) {
         if ctx
             .blackboard
             .get_u64(Key::ServiceFutileUntilMs)

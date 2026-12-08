@@ -411,7 +411,7 @@ impl World for NativeWorld {
         level: u8,
     ) -> playerbot_world::TravelDestList {
         let pos = self.unit_position(self.bot);
-        crate::travel::find(
+        crate::travel::find_for_class(
             purpose_flags,
             pos.map_id,
             pos.x,
@@ -420,6 +420,7 @@ impl World for NativeWorld {
             max_results,
             level,
             self.unit_team(self.bot),
+            self.unit_class(self.bot),
         )
         .into()
     }
