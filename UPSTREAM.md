@@ -137,6 +137,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/world-core/src/{world.rs,world/{bot_ops.rs,map_data_reads.rs,transport_state.rs}}`, `omangos/crates/playerbot/src/engine/bt/travel.rs` | Fix bots stalling on Thunder Bluff Spirit Rise cliff edge and mid-ride elevator stranding: (1) `city_elevator_step` routes bots on Spirit Rise (`x > -1060 && y > 140`) across the Spirit Rise suspension bridge `(-1066, 198, 107.7)` first before targeting the South/West lifts; (2) `try_city_elevator` arm 4 tracks real distance progress toward the lift landing instead of blindly resetting `TravelProgressMs` every tick; (3) `ElevatorRider::bot_exit` records the bot's destination floor at boarding so `update_elevators` automatically disembarks the bot on arrival even if its AI clears `TravelDest` mid-ride. |
 
+| `omangos/crates/world-core/src/world/bot_ops.rs` | Bots no longer face, greet, or emote at players with the `<GM>` tag (`gm_chat`) or GM mode (`gm.mode`) enabled in `bot_greet_nearby_player`. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)

@@ -1422,7 +1422,12 @@ impl crate::bot_host::MapAccess for MapState {
         let near_humans: Vec<ObjectGuid> = self
             .players_near(bot)
             .into_iter()
-            .filter(|&g| matches!(self.sim.map.get(g), Some(Entity::Player(p)) if !p.is_bot))
+            .filter(|&g| {
+                matches!(
+                    self.sim.map.get(g),
+                    Some(Entity::Player(p)) if !p.is_bot && !p.gm_chat
+                ) && !self.sim.gm.mode.contains(&g)
+            })
             .collect();
         if near_humans.is_empty() {
             // No human in range — forget prior greetings so a human who comes back is greeted afresh.
