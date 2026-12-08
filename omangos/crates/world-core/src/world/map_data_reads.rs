@@ -3895,6 +3895,29 @@ impl MapData {
     }
     /// Read-only step of riding a capital city elevator (Undercity / Thunder Bluff) toward
     /// `(dx, dy, dz)` on this map. Shared between the map thread and parallel decide workers.
+    /// Nearest landing `(x, y, z)` for a city elevator `elevator` (or `None` for non-city
+    /// transports like the Deeprun Tram), chosen by whichever floor is closer to `saved_z`.
+    pub(crate) fn city_elevator_landing_for(
+        &self,
+        elevator: ObjectGuid,
+        saved_z: f32,
+    ) -> Option<(f32, f32, f32)> {
+        let entry = match self.map.get(elevator) {
+            Some(Entity::GameObject(object)) => Some(object.entry),
+            _ => self.spawns.pending_object(elevator).map(|o| o.entry),
+        }?;
+        let shaft = CITY_ELEVATOR_SHAFTS
+            .iter()
+            .find(|s| s.map_id == self.map_id && s.entry == entry)?;
+        let low_d = (saved_z - shaft.low_landing.2).abs();
+        let high_d = (saved_z - shaft.high_landing.2).abs();
+        Some(if high_d <= low_d {
+            shaft.high_landing
+        } else {
+            shaft.low_landing
+        })
+    }
+
     pub(crate) fn city_elevator_step(
         &self,
         guid: u64,

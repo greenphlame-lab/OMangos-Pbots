@@ -113,6 +113,9 @@ impl crate::bot_host::MapAccess for MapState {
     }
 
     fn move_to(&mut self, guid: u64, x: f32, y: f32, z: f32) {
+        if self.bot_step_off_elevator_if_riding(guid, x, y, z) {
+            return;
+        }
         // Drive the bot through its server-side movement generator: nav-route the walk and advance
         // the bot's position along it over time (see `start_bot_move`). NOT `creature_move_point`,
         // which snaps the position to the destination instantly — that made the bot's own AI read
@@ -122,6 +125,9 @@ impl crate::bot_host::MapAccess for MapState {
     }
 
     fn bot_move_avoiding_mobs(&mut self, guid: u64, x: f32, y: f32, z: f32, except: u64) -> bool {
+        if self.bot_step_off_elevator_if_riding(guid, x, y, z) {
+            return true;
+        }
         /// How far around the bot to look for mobs to route around. A bot far below a mob's level
         /// sees that mob's aggro reach grow ~1 yd/level (`aggro_radius_with`), so the scan has to
         /// extend past the *largest* reach a candidate could have, not just the base ring. The leg
@@ -5700,6 +5706,27 @@ impl MapState {
     /// upstream: the `GetNPCIfCanInteractWith` interaction-distance + flag check
     /// (`PlayerbotAI`'s own `GetNPCIfCanInteractWith` calls) → classic/src/game/Entities/Relations.cpp
     /// `Unit::CanInteract`
+    /// If `guid` is currently riding an elevator/transport and a non-travel behaviour asks it to
+    /// walk to `(x, y, z)`, step it through `bot_city_elevator_travel` so it disembarks at the
+    /// matching floor instead of failing navmesh pathfinding from mid-air forever. Returns `true`
+    /// when the elevator step handled this tick (still riding or just stepped off).
+    fn bot_step_off_elevator_if_riding(&mut self, guid: u64, x: f32, y: f32, z: f32) -> bool {
+        let bot = ObjectGuid::from_raw(guid);
+        if !self.sim.transport.elevator_riders.contains_key(&bot) {
+            return false;
+        }
+        let (state, _) = crate::bot_host::MapAccess::bot_city_elevator_travel(self, guid, x, y, z);
+        if state == 0 {
+            // Non-city transport (e.g. Deeprun Tram): detach cleanly so the bot can move on.
+            self.track_aboard(bot, None);
+            if let Some(Entity::Player(p)) = self.sim.map.get_mut(bot) {
+                p.elevator = None;
+            }
+            return false;
+        }
+        true
+    }
+
     pub(super) fn bot_nearest_npc_with_flag(
         &self,
         bot: ObjectGuid,

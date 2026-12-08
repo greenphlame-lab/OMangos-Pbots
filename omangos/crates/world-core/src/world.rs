@@ -117212,33 +117212,52 @@ impl MapState {
         // upstream: Player::LoadFromDB (:14291-14315 — `transport->AddPassenger(this)`,
         // `UpdatePassengerPosition(this)`)
         if let Some((saved, x, y, z, orientation)) = player.elevator {
-            player.elevator = self
-                .resolve_loaded_elevator(saved.counter())
-                .map(|elevator| {
-                    let platform = elevator.1;
-                    let (px, py, pz, po) = transports::passenger_position(
-                        (platform.x, platform.y, platform.z, platform.orientation),
-                        (x, y, z, orientation),
-                    );
+            if player.is_bot {
+                // Bots lose their in-memory travel leg on logout/restart: re-attaching a bot to a
+                // moving elevator or Deeprun Tram car traps it riding back and forth forever. Step
+                // it off onto the nearest city-elevator landing (or clear the tram attachment).
+                if let Some((elev_guid, _)) = self.resolve_loaded_elevator(saved.counter())
+                    && let Some((lx, ly, lz)) = self
+                        .sim
+                        .city_elevator_landing_for(elev_guid, player.position.z)
+                {
                     player.position = Position {
-                        x: px,
-                        y: py,
-                        z: pz,
-                        orientation: po,
+                        x: lx,
+                        y: ly,
+                        z: lz,
                         ..player.position
                     };
-                    self.sim.transport.elevator_riders.insert(
-                        guid,
-                        transport_state::ElevatorRider {
-                            elevator: elevator.0,
-                            x,
-                            y,
-                            z,
-                            orientation,
-                        },
-                    );
-                    (elevator.0, x, y, z, orientation)
-                });
+                }
+                player.elevator = None;
+            } else {
+                player.elevator = self
+                    .resolve_loaded_elevator(saved.counter())
+                    .map(|elevator| {
+                        let platform = elevator.1;
+                        let (px, py, pz, po) = transports::passenger_position(
+                            (platform.x, platform.y, platform.z, platform.orientation),
+                            (x, y, z, orientation),
+                        );
+                        player.position = Position {
+                            x: px,
+                            y: py,
+                            z: pz,
+                            orientation: po,
+                            ..player.position
+                        };
+                        self.sim.transport.elevator_riders.insert(
+                            guid,
+                            transport_state::ElevatorRider {
+                                elevator: elevator.0,
+                                x,
+                                y,
+                                z,
+                                orientation,
+                            },
+                        );
+                        (elevator.0, x, y, z, orientation)
+                    });
+            }
         }
         // A player who just inherited a group's permanent raid lock on this entry is told once, so the
         // client shows the new saved instance. upstream: the SMSG_INSTANCE_SAVE_CREATED on the
