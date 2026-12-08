@@ -262,8 +262,13 @@ pub fn update<W: World + 'static>(bot: &mut BotState<W>, now_ms: u64) {
         next_purpose(bot, now_ms)
     } else {
         bot.wild.started = true;
-        if in_town(bot) {
+        // Only start in `Town` when the bot actually has town business (sell, repair, train,
+        // full bags, AH, or Resurrection Sickness) — never pick `Town` as filler just because it
+        // spawned near an innkeeper or flight master.
+        if in_town(bot) && (town_business_remaining(bot) || sick(bot)) {
             Purpose::Town
+        } else if bot.interface.is_in_capital() {
+            Purpose::Travel
         } else {
             Purpose::QuestHub
         }
@@ -309,6 +314,10 @@ fn broke_gatherer<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
 }
 
 /// The purpose the bot should hold this tick given its current one and the commitment rules.
+#[expect(
+    clippy::too_many_lines,
+    reason = "flat priority-ordered state machine for out-of-combat purpose transitions"
+)]
 fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     let cfg = &crate::config::get().wild;
     let current = bot.purpose;
@@ -324,15 +333,19 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
         // Still on the way in (a travel leg to the capital or a vendor) counts as the visit too, so
         // a long trip does not use up the dwell before the bot arrives.
         let on_the_way = bot.blackboard.get_vec3(Key::TravelDest).is_some();
-        if !town_ok && (on_the_way || repair_errand(bot, now_ms) || cash_out_now(bot, now_ms)) {
+        if !town_ok
+            && (on_the_way
+                || repair_errand(bot, now_ms)
+                || cash_out_now(bot, now_ms)
+                || train_trip_due(bot, now_ms))
+        {
             return Purpose::Town;
         }
+        // Stay in `Town` only while real business remains, still walking in, or waiting out
+        // Resurrection Sickness — never hold `Town` as filler once errands are finished.
         if town_ok
             && (sick(bot)
-                || (held_ms < TOWN_MAX_HOLD_MS
-                    && (town_business_remaining(bot)
-                        || on_the_way
-                        || held_ms < secs(cfg.town_dwell_secs))))
+                || (held_ms < TOWN_MAX_HOLD_MS && (town_business_remaining(bot) || on_the_way)))
         {
             return Purpose::Town;
         }
@@ -354,6 +367,7 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     //    reason to walk in: those visits held 248 of 805 online bots in town on Dec 6.
     if town_ok
         && (crate::bot::policy::has_pressing_town_need(bot)
+            || train_trip_due(bot, now_ms)
             || ah_trip_due(bot, now_ms)
             || cash_out_now(bot, now_ms)
             || (bot.wild.stint_kills >= cfg.kills_before_town.max(1)
@@ -367,12 +381,10 @@ fn next_purpose<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> Purpose {
     }
     // A bot too young for town still goes to have failing gear mended — to the nearest repairer
     // (the travel chooser's REPAIR need, never a capital) — or to cash out bag loot when broke
-    // with broken gear so it can afford that repair. Left alone, every death took another
-    // tenth off its gear until it fought with broken weapons and no armour and died in a loop: the
-    // live capture, a level-7 rogue with all nine equipped items at durability 0 losing to a
-    // Gray Forest Wolf with its energy bar full, every Sinister Strike refused. upstream: the travel
-    // strategy's repair target (`ChooseTravelTargetAction`, `should repair`) knows no level floor.
-    if !town_ok && (repair_errand(bot, now_ms) || cash_out_now(bot, now_ms)) {
+    // with broken gear so it can afford that repair, or to train affordable class spells.
+    if !town_ok
+        && (repair_errand(bot, now_ms) || cash_out_now(bot, now_ms) || train_trip_due(bot, now_ms))
+    {
         return Purpose::Town;
     }
 
@@ -524,6 +536,7 @@ pub(crate) fn stands_in_town<W: World + ?Sized>(world: &W) -> bool {
 /// visit open forever, since selling can never bring the bags down.
 fn town_business_remaining<W: World + 'static>(bot: &BotState<W>) -> bool {
     crate::bot::policy::has_pressing_town_need(bot)
+        || train_trip_due(bot, bot.server_time_ms)
         || cash_out_now(bot, bot.server_time_ms)
         || cash_out(bot, bot.server_time_ms)
         || bot
@@ -531,6 +544,16 @@ fn town_business_remaining<W: World + 'static>(bot: &BotState<W>) -> bool {
             .get_u64(Key::AhTripUntilMs)
             .is_some_and(|until| bot.server_time_ms < until)
         || (bot.interface.bot_bag_space_pct() > BAG_DONE_PCT && bot.interface.has_sellable_items())
+}
+
+/// Whether the bot can afford learnable class spells right now and should visit its class trainer.
+fn train_trip_due<W: World + 'static>(bot: &BotState<W>, now_ms: u64) -> bool {
+    crate::behaviours::maintenance::train_class::training_trip_due(
+        &bot.interface,
+        &bot.blackboard,
+        bot.self_level(),
+        now_ms,
+    )
 }
 
 /// Whether a broke bot with broken gear already carries enough cash-out loot (green `BoE` gear,
@@ -637,7 +660,7 @@ mod tests {
     /// visit there, as a bot logging in does, instead of walking straight back out to quest (the
     /// live town-life run: one counter visit in eight minutes). Walking about does not reset it.
     #[test]
-    fn a_bot_relocated_into_a_town_visits_it() {
+    fn a_bot_relocated_into_a_town_visits_it_only_with_business() {
         let mut bot = bot(40, Purpose::QuestHub, 0, 1_000);
         update(&mut bot, 1_000);
         assert_eq!(bot.purpose, Purpose::QuestHub);
@@ -648,9 +671,12 @@ mod tests {
         });
         update(&mut bot, 2_000);
         assert_eq!(bot.purpose, Purpose::QuestHub, "a walk is no relocation");
-        // Moved 2 000 yards in one tick: relocated into town.
-        bot.interface
-            .with_state(|s| s.world_snap.self_.pos.x = 2_050.0);
+        // Moved 2 000 yards in one tick into a capital with real town business (sellable bags).
+        bot.interface.with_state(|s| {
+            s.world_snap.self_.pos.x = 2_050.0;
+            s.world_snap.bag_space_pct = 70;
+            s.has_sellable_items = true;
+        });
         update(&mut bot, 3_000);
         // It settles one turn of the zone clock before picking (see the next test) ...
         assert_eq!(bot.purpose, Purpose::QuestHub);
@@ -661,7 +687,8 @@ mod tests {
 
     /// The tick a bot lands in a capital it still reads the zone it came from (the zone clock runs
     /// once a second): its purpose is picked once it has settled, from the zone it now stands in,
-    /// not from the stale one on the landing tick.
+    /// not from the stale one on the landing tick. With no town business, it travels out of the
+    /// capital instead of picking `Town` as filler.
     #[test]
     fn a_relocated_bot_picks_its_purpose_once_its_zone_has_caught_up() {
         let mut bot = bot(40, Purpose::QuestHub, 0, 1_000);
@@ -682,8 +709,8 @@ mod tests {
         update(&mut bot, 2_000 + super::SETTLE_MS);
         assert_eq!(
             bot.purpose,
-            Purpose::Town,
-            "picked from where it now stands"
+            Purpose::Travel,
+            "in a capital with no town need, travels out instead of filler Town"
         );
     }
 
@@ -705,11 +732,15 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_bot_by_an_inn_starts_with_a_town_visit_even_when_young() {
+    fn a_fresh_bot_by_an_inn_without_business_starts_questing() {
         let mut bot = bot_with(5, MockWorld::builder().nearby_npcs(vec![77]));
         bot.wild = WildLife::default();
         update(&mut bot, 1_000);
-        assert_eq!(bot.purpose, Purpose::Town);
+        assert_eq!(
+            bot.purpose,
+            Purpose::QuestHub,
+            "no town need means no filler Town visit"
+        );
     }
 
     /// The bug this rework fixes: the idle clock moved only in combat, so a bot looting, walking to
@@ -793,17 +824,21 @@ mod tests {
     }
 
     #[test]
-    fn a_town_visit_lasts_its_dwell_then_the_bot_goes_back_out_to_quest() {
+    fn a_town_visit_ends_immediately_once_no_real_business_remains() {
         let dwell = ms(cfg().town_dwell_secs);
         let now = 10 * dwell;
-        let staying = bot(40, Purpose::Town, now - dwell / 2, now);
-        assert_eq!(next_purpose(&staying, now), Purpose::Town);
-        let leaving = bot(40, Purpose::Town, now - dwell - 1, 0);
+        let idle_in_town = bot(40, Purpose::Town, now - dwell / 2, now);
         assert_eq!(
-            next_purpose(&leaving, now),
+            next_purpose(&idle_in_town, now),
             Purpose::QuestHub,
-            "Town is not absorbing: errands done and the visit over, the bot goes back out"
+            "without real town business, Town is never held as filler"
         );
+        let mut with_business = bot(40, Purpose::Town, now - dwell / 2, now);
+        with_business.interface.with_state(|s| {
+            s.world_snap.bag_space_pct = 70;
+            s.has_sellable_items = true;
+        });
+        assert_eq!(next_purpose(&with_business, now), Purpose::Town);
     }
 
     /// A visit over in a capital takes the bot out to travel, not to quest among the city's givers.

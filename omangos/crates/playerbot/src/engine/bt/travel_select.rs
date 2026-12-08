@@ -417,6 +417,9 @@ fn add_ah_need(
 /// How far the bot looks for a need's destination: an auction house trip's own reach, else the
 /// purpose's.
 fn need_range(purpose: crate::travel::destination::TravelPurpose, ah_range: Option<f32>) -> f32 {
+    if purpose == crate::travel::destination::TravelPurpose::TRAINER {
+        return CONTINENT_TRAVEL_RANGE;
+    }
     match ah_range {
         Some(range) if purpose == crate::travel::destination::TravelPurpose::AH => range,
         _ => travel_range_for(purpose),
@@ -602,6 +605,20 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
         needs.sort_by(|a, b| b.1.total_cmp(&a.1));
     }
 
+    // Affordable class spells ready to train: head to the nearest class trainer on this continent.
+    if crate::behaviours::maintenance::train_class::training_trip_due(
+        &*ctx.interface,
+        ctx.blackboard,
+        level,
+        ctx.server_time_ms,
+    ) && !needs
+        .iter()
+        .any(|(p, _)| *p == crate::travel::destination::TravelPurpose::TRAINER)
+    {
+        needs.push((crate::travel::destination::TravelPurpose::TRAINER, 6.92));
+        needs.sort_by(|a, b| b.1.total_cmp(&a.1));
+    }
+
     // Try each need in priority order — query FFI for destinations.
     if is_self_bot(ctx) {
         let summary: Vec<String> = needs
@@ -669,6 +686,7 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
             && !purpose.intersects(
                 crate::travel::destination::TravelPurpose::REPAIR
                     | crate::travel::destination::TravelPurpose::VENDOR
+                    | crate::travel::destination::TravelPurpose::TRAINER
                     | crate::travel::destination::TravelPurpose::AH,
             )
         {

@@ -40,8 +40,30 @@ const WEAPONS: [(u32, u32, u8); 15] = [
     (2494, 173, 3),
     (2492, 54, 2),
 ];
+/// Plain vendor staves `(item, SKILL_STAVES, required level)`, best first — for casters still
+/// holding starter/plain weapons (e.g. Bent Staff).
+const CASTER_STAVES: [(u32, u32, u8); 6] = [
+    (2527, 136, 31),
+    (928, 136, 20),
+    (2030, 136, 15),
+    (854, 136, 11),
+    (2495, 136, 3),
+    (2132, 136, 1),
+];
+/// Plain vendor wands `(item, SKILL_WANDS, required level)`, best first — for wand-using casters
+/// (`Mage`, `Priest`, `Warlock`) with an empty, broken, or plain wand slot.
+const CASTER_WANDS: [(u32, u32, u8); 6] = [
+    (5347, 228, 30),
+    (5236, 228, 29),
+    (5211, 228, 20),
+    (5210, 228, 20),
+    (5209, 228, 16),
+    (5208, 228, 15),
+];
 /// `EQUIPMENT_SLOT_MAINHAND`.
 const MAIN_HAND: u8 = 15;
+/// `EQUIPMENT_SLOT_RANGED`.
+const RANGED_SLOT: u8 = 17;
 /// `INVTYPE_2HWEAPON`.
 const INVTYPE_2HWEAPON: u32 = 17;
 /// `ITEM_QUALITY_UNCOMMON` (green).
@@ -78,7 +100,7 @@ pub(crate) fn behaviour<W: World + 'static>() -> Behaviour<W> {
     }
 }
 
-/// Whether the class buys vendor weapons. upstream: the class check in `SilvermoonWeaponUpgrade`.
+/// Whether the class buys melee one-handers. upstream: the class check in `SilvermoonWeaponUpgrade`.
 pub(crate) fn buys_weapons(class: PlayerClass) -> bool {
     matches!(
         class,
@@ -87,6 +109,22 @@ pub(crate) fn buys_weapons(class: PlayerClass) -> bool {
             | PlayerClass::Hunter
             | PlayerClass::Paladin
             | PlayerClass::Shaman
+    )
+}
+
+/// Whether the class buys caster staves when still holding a starter/plain weapon.
+pub(crate) fn buys_caster_staves(class: PlayerClass) -> bool {
+    matches!(
+        class,
+        PlayerClass::Mage | PlayerClass::Priest | PlayerClass::Warlock | PlayerClass::Druid
+    )
+}
+
+/// Whether the class buys vendor wands.
+pub(crate) fn buys_caster_wands(class: PlayerClass) -> bool {
+    matches!(
+        class,
+        PlayerClass::Mage | PlayerClass::Priest | PlayerClass::Warlock
     )
 }
 
@@ -112,9 +150,29 @@ pub(crate) fn weapon_budget(money: u32, repair_cost: u32) -> u32 {
     u32::try_from(spendable * u64::from(BUDGET_PCT) / 100).unwrap_or(u32::MAX)
 }
 
-/// The weapon to buy: the first (best) one the bot's level and skills allow that this vendor sells
-/// (`price(item)`, `None` = not sold there) within `budget`, doing at least 1.5 times `current_dps`
-/// (`dps(item)`). `(item, price)`.
+/// The weapon to buy from `catalog`: the first (best) one the bot's level and skills allow that
+/// this vendor sells (`price(item)`, `None` = not sold there) within `budget`, doing at least 1.5
+/// times `current_dps` (`dps(item)`). `(item, price)`.
+pub(crate) fn weapon_wanted_from(
+    catalog: &[(u32, u32, u8)],
+    level: u8,
+    has_skill: impl Fn(u32) -> bool,
+    budget: u32,
+    current_dps: f32,
+    price: impl Fn(u32) -> Option<u32>,
+    dps: impl Fn(u32) -> f32,
+) -> Option<(u32, u32)> {
+    catalog
+        .iter()
+        .filter(|&&(_, skill, req)| req <= level && has_skill(skill))
+        .find_map(|&(item, _, _)| {
+            let p = price(item).filter(|&p| p <= budget)?;
+            (dps(item) >= current_dps * DPS_FACTOR).then_some((item, p))
+        })
+}
+
+/// Melee one-hander upgrade lookup from [`WEAPONS`].
+#[cfg(test)]
 pub(crate) fn weapon_wanted(
     level: u8,
     has_skill: impl Fn(u32) -> bool,
@@ -123,13 +181,7 @@ pub(crate) fn weapon_wanted(
     price: impl Fn(u32) -> Option<u32>,
     dps: impl Fn(u32) -> f32,
 ) -> Option<(u32, u32)> {
-    WEAPONS
-        .iter()
-        .filter(|&&(_, skill, req)| req <= level && has_skill(skill))
-        .find_map(|&(item, _, _)| {
-            let p = price(item).filter(|&p| p <= budget)?;
-            (dps(item) >= current_dps * DPS_FACTOR).then_some((item, p))
-        })
+    weapon_wanted_from(&WEAPONS, level, has_skill, budget, current_dps, price, dps)
 }
 
 /// Damage per second of an item by its prototype, 0 when unknown.
@@ -143,35 +195,63 @@ fn item_dps(item: u32) -> f32 {
     })
 }
 
-/// Buy a better main hand at a vendor in reach.
+/// Check whether `slot` needs a vendor upgrade and return `(current_item_id, current_dps)`, or
+/// `None` if the slot already holds a sound weapon we want to keep.
+fn slot_needing_upgrade<W: World + 'static>(
+    ctx: &TickContext<'_, W>,
+    slot: u8,
+    keep_two_handers: bool,
+) -> Option<(u32, f32)> {
+    let current = ctx.interface.factory_bot_equipped_item_in_slot(slot);
+    if current == 0 {
+        return Some((0, 0.0));
+    }
+    let proto = crate::itempool::host::prototype(current)?;
+    let broken = ctx.interface.factory_bot_equipped_item_broken(slot);
+    let keep = if keep_two_handers {
+        keeps_main_hand(proto.inventory_type, proto.quality, broken)
+    } else {
+        proto.quality >= QUALITY_UNCOMMON && !broken
+    };
+    if keep {
+        return None;
+    }
+    Some((
+        current,
+        weapon_dps(
+            proto.damages[0].damage_min,
+            proto.damages[0].damage_max,
+            proto.delay,
+        ),
+    ))
+}
+
+/// One slot's vendor weapon upgrade plan.
+struct UpgradePlan {
+    label: &'static str,
+    catalog: &'static [(u32, u32, u8)],
+    current: u32,
+    current_dps: f32,
+}
+
+/// Buy a better weapon (melee one-hander, caster staff, or caster wand) at a vendor in reach.
 fn weapon_upgrade<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    if !buys_weapons(ctx.class) || ctx.interface.self_is_owned_character() {
+    let melee = buys_weapons(ctx.class);
+    let caster_staff = buys_caster_staves(ctx.class);
+    let caster_wand = buys_caster_wands(ctx.class);
+    if (!melee && !caster_staff && !caster_wand) || ctx.interface.self_is_owned_character() {
         return BtResult::Failure;
     }
     if ctx.interface.bot_bag_space_pct() > MAX_BAG_FULL_PCT {
         return BtResult::Failure;
     }
-    let current = ctx.interface.factory_bot_equipped_item_in_slot(MAIN_HAND);
-    let current_dps = if current == 0 {
-        0.0
-    } else {
-        let Some(proto) = crate::itempool::host::prototype(current) else {
-            return BtResult::Failure;
-        };
-        let broken = ctx.interface.factory_bot_equipped_item_broken(MAIN_HAND);
-        if keeps_main_hand(proto.inventory_type, proto.quality, broken) {
-            return BtResult::Failure;
-        }
-        weapon_dps(
-            proto.damages[0].damage_min,
-            proto.damages[0].damage_max,
-            proto.delay,
-        )
-    };
     let budget = weapon_budget(
         ctx.interface.bot_get_money(),
         ctx.interface.bot_max_repair_cost(),
     );
+    if budget == 0 {
+        return BtResult::Failure;
+    }
     let level = ctx.self_level();
     let vendors: Vec<u64> = ctx
         .interface
@@ -179,36 +259,77 @@ fn weapon_upgrade<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult 
         .iter()
         .copied()
         .collect();
+
+    // Build the ordered list of upgrades this class needs. Casters check wands first (a huge DPS
+    // leap over a bare slot) then staves.
+    let mut plans: Vec<UpgradePlan> = Vec::new();
+    if caster_wand
+        && let Some((current, current_dps)) = slot_needing_upgrade(ctx, RANGED_SLOT, false)
+    {
+        plans.push(UpgradePlan {
+            label: "wand",
+            catalog: &CASTER_WANDS,
+            current,
+            current_dps,
+        });
+    }
+    if caster_staff
+        && let Some((current, current_dps)) = slot_needing_upgrade(ctx, MAIN_HAND, false)
+    {
+        plans.push(UpgradePlan {
+            label: "staff",
+            catalog: &CASTER_STAVES,
+            current,
+            current_dps,
+        });
+    }
+    if melee && let Some((current, current_dps)) = slot_needing_upgrade(ctx, MAIN_HAND, true) {
+        plans.push(UpgradePlan {
+            label: "main hand",
+            catalog: &WEAPONS,
+            current,
+            current_dps,
+        });
+    }
+    if plans.is_empty() {
+        return BtResult::Failure;
+    }
+
     for vendor in vendors {
         if crate::engine::bt::npc_blacklisted(ctx, vendor) {
             continue;
         }
-        let Some((item, price)) = weapon_wanted(
-            level,
-            |skill| ctx.interface.bot_has_skill(skill),
-            budget,
-            current_dps,
-            |item| ctx.interface.vendor_item_price(vendor, item),
-            item_dps,
-        ) else {
-            continue;
-        };
-        return approach_and_interact(ctx, vendor, move |ctx| {
-            // The old weapon goes to the bags first, so the new one lands in the main hand rather
-            // than a dual-wielder's empty off hand. upstream: `RemoveItem` + `StoreItem`, then
-            // `EquipNewItem(EQUIPMENT_SLOT_MAINHAND)`.
-            if current != 0 && !ctx.interface.unequip_item(ItemId(current)) {
-                return BtResult::Failure;
-            }
-            if !ctx.interface.buy_from_vendor(item, 1) || !ctx.interface.equip_item(ItemId(item)) {
-                return BtResult::Failure;
-            }
-            ctx.monitor(format_args!(
-                "WEAPON: bought a main hand (item {item}) for {price} copper ({current_dps:.1} -> {:.1} dps)",
-                item_dps(item)
-            ));
-            BtResult::Success
-        });
+        for plan in &plans {
+            let (label, current, current_dps) = (plan.label, plan.current, plan.current_dps);
+            let Some((item, price)) = weapon_wanted_from(
+                plan.catalog,
+                level,
+                |skill| ctx.interface.bot_has_skill(skill),
+                budget,
+                current_dps,
+                |item| ctx.interface.vendor_item_price(vendor, item),
+                item_dps,
+            ) else {
+                continue;
+            };
+            return approach_and_interact(ctx, vendor, move |ctx| {
+                // The old weapon goes to the bags first, so the new one lands in the right slot
+                // rather than a dual-wielder's empty off hand.
+                if current != 0 && !ctx.interface.unequip_item(ItemId(current)) {
+                    return BtResult::Failure;
+                }
+                if !ctx.interface.buy_from_vendor(item, 1)
+                    || !ctx.interface.equip_item(ItemId(item))
+                {
+                    return BtResult::Failure;
+                }
+                ctx.monitor(format_args!(
+                    "WEAPON: bought a {label} (item {item}) for {price} copper ({current_dps:.1} -> {:.1} dps)",
+                    item_dps(item)
+                ));
+                BtResult::Success
+            });
+        }
     }
     BtResult::Failure
 }
@@ -218,11 +339,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_melee_and_hunters_buy_weapons() {
+    fn melee_and_caster_classes_have_weapon_upgrade_paths() {
         assert!(buys_weapons(PlayerClass::Rogue));
         assert!(buys_weapons(PlayerClass::Shaman));
         assert!(!buys_weapons(PlayerClass::Mage));
-        assert!(!buys_weapons(PlayerClass::Druid));
+        assert!(buys_caster_staves(PlayerClass::Mage));
+        assert!(buys_caster_staves(PlayerClass::Priest));
+        assert!(buys_caster_staves(PlayerClass::Warlock));
+        assert!(buys_caster_staves(PlayerClass::Druid));
+        assert!(buys_caster_wands(PlayerClass::Mage));
+        assert!(!buys_caster_wands(PlayerClass::Druid));
     }
 
     #[test]

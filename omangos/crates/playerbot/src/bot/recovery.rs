@@ -143,6 +143,18 @@ impl RecoveryState {
         true
     }
 
+    /// Avoid `zone` around `(map, x, y)` for [`AVOID_MS`] (1 hour) after a death-loop rescue so
+    /// the quest/travel picker does not send the bot straight back into the zone it was rescued
+    /// from.
+    pub fn avoid_zone_for_rescue(&mut self, now_ms: u64, zone: u32, map: u32, x: f32, y: f32) {
+        self.avoid = Some(Avoidance {
+            zone,
+            map,
+            spots: vec![(x, y)],
+            until_ms: now_ms.saturating_add(AVOID_MS),
+        });
+    }
+
     /// The zone avoided at `now_ms`, if any. Source: `SilvermoonAvoidedZone`.
     #[must_use]
     pub fn avoided(&self, now_ms: u64) -> Option<&Avoidance> {
@@ -239,6 +251,17 @@ mod tests {
         assert!(!avoid.covers(1, 2000.0, 100.0));
         assert!(!avoid.covers(0, 100.0, 100.0));
         assert!(state.avoided(10 * MINUTE_MS + HOUR_MS).is_none());
+    }
+
+    #[test]
+    fn death_loop_rescue_avoids_the_rescued_zone_for_an_hour() {
+        let mut state = RecoveryState::default();
+        state.avoid_zone_for_rescue(1_000, 33, 0, -13_500.0, -200.0);
+        let avoid = state.avoided(1_000 + MINUTE_MS).expect("avoiding");
+        assert_eq!(avoid.zone, 33);
+        assert!(avoid.covers(0, -13_400.0, -200.0));
+        assert!(!avoid.covers(0, -8_000.0, -200.0));
+        assert!(state.avoided(1_000 + HOUR_MS).is_none());
     }
 
     #[test]

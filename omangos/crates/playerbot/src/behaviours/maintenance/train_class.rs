@@ -56,6 +56,39 @@ pub(crate) fn training_due(
     }
 }
 
+/// Whether a dedicated training trip to a class trainer is due: training is due at this level,
+/// no trainer-futility cooldown is active, there are learnable class spells (`bot_train_cost(0) > 0`),
+/// and the bot can afford them without dipping into its full-repair reserve.
+pub(crate) fn training_trip_due<W: World + ?Sized>(
+    world: &W,
+    bb: &crate::engine::blackboard::Blackboard,
+    level: u8,
+    now: u64,
+) -> bool {
+    if !training_due(
+        u32::from(level),
+        bb.get_u32(Key::TrainedAtLevel),
+        bb.get_u64(Key::TrainedAtMs),
+        now,
+    ) {
+        return false;
+    }
+    if bb
+        .get_u64(Key::ServiceFutileUntilMs)
+        .is_some_and(|until| now < until)
+    {
+        return false;
+    }
+    let cost = world.bot_train_cost(0);
+    if cost == 0 {
+        return false;
+    }
+    let spendable = world
+        .bot_get_money()
+        .saturating_sub(world.bot_max_repair_cost());
+    spendable >= cost
+}
+
 /// Walk to the class trainer in reach and buy what the bot can afford.
 fn train_class<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
     if ctx.self_on_taxi() || ctx.interface.bot_get_money() == 0 {

@@ -139,6 +139,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/world-core/src/world/bot_ops.rs` | Bots no longer face, greet, or emote at players with the `<GM>` tag (`gm_chat`) or GM mode (`gm.mode`) enabled in `bot_greet_nearby_player`. |
 
+| `omangos/crates/playerbot/src/{bot/{purpose.rs,recovery.rs,tick.rs},behaviours/{free_time/quest_hub.rs,maintenance/{train_class.rs,weapon_upgrade.rs}},engine/bt/travel_select.rs}` | Leveling & town quality-of-life pass: (1) `death_loop_rescue` calls `RecoveryState::avoid_zone_for_rescue` (1-hour zone/spot avoidance) and clears stale quest spots, and `quest_hub::wide_turn_in_dests` respects `AvoidMap`/`AvoidSpot*` so rescued bots don't immediately re-pick hubs in the rescued-from zone; (2) `purpose::update` and `next_purpose` no longer pick or hold `Purpose::Town` as filler without real town business (sell, repair, train, full bags, AH, or Resurrection Sickness); (3) `weapon_upgrade` adds vendor staves (`CASTER_STAVES`) and wands (`CASTER_WANDS`) for `Mage`/`Priest`/`Warlock`/`Druid` still holding starter/plain weapons; (4) `train_class::training_trip_due` pulls bots to `Purpose::Town` / `TravelPurpose::TRAINER` (continent-wide search) as soon as they can afford their trainable class spells above repair reserve. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)

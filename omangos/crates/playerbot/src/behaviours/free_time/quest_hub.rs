@@ -296,6 +296,13 @@ fn wide_turn_in_dests<W: World + 'static>(
     let me = ctx.self_pos();
     let last = ctx.blackboard.get_vec3(Key::QuestHubLastSpot);
     let move_on_sq = MOVE_ON_DISTANCE * MOVE_ON_DISTANCE;
+    let avoid_map = ctx.blackboard.get_u32(Key::AvoidMap);
+    let avoid_spots: Vec<(f32, f32)> = [Key::AvoidSpot1, Key::AvoidSpot2]
+        .into_iter()
+        .filter_map(|key| ctx.blackboard.get_vec3(key))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let avoid_radius_sq = crate::bot::recovery::AVOID_RADIUS * crate::bot::recovery::AVOID_RADIUS;
     ctx.interface
         .find_travel_dests(TravelPurpose::QUEST_TAKER.bits(), TURN_IN_SEARCH_RANGE, 60)
         .iter()
@@ -304,6 +311,10 @@ fn wide_turn_in_dests<W: World + 'static>(
                 && completed_ids.contains(&d.quest_id)
                 && !crate::engine::bt::turn_in_on_cooldown(ctx, d.quest_id, now)
                 && !crate::engine::bt::dest_blacklisted(ctx, d.x, d.y, now)
+                && !(avoid_map == Some(d.map_id)
+                    && avoid_spots.iter().any(|&(sx, sy)| {
+                        (d.x - sx).powi(2) + (d.y - sy).powi(2) <= avoid_radius_sq
+                    }))
                 && last
                     .is_none_or(|(lx, ly, _)| (d.x - lx).powi(2) + (d.y - ly).powi(2) > move_on_sq)
         })

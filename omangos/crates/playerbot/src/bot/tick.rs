@@ -1896,10 +1896,13 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
     let Some(dest) = rescue_dest(bot) else {
         return;
     };
+    let from_zone = bot.interface.bot_zone_id();
+    let from_pos = bot.self_pos();
     tracing::info!(
         bot = bot.interface.factory_bot_guid_low(),
         deaths = bot.recovery.deaths_last_hour(),
         level = bot.self_level(),
+        from_zone,
         to_x = dest.x,
         to_y = dest.y,
         "silvermoon recovery: death-loop rescue, moving the bot to an easier area"
@@ -1909,6 +1912,14 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
         .teleport_to(dest.map_id, dest.x, dest.y, dest.z, 0.0)
     {
         bot.recovery.clear_deaths();
+        bot.recovery.avoid_zone_for_rescue(
+            bot.server_time_ms,
+            from_zone,
+            from_pos.map_id,
+            from_pos.x,
+            from_pos.y,
+        );
+        crate::behaviours::free_time::quest_hub::clear_spot_keys(&mut bot.blackboard);
         crate::travel::planner::clear_travel_dest(&mut bot.blackboard);
         bot.travel_target.clear();
     }
