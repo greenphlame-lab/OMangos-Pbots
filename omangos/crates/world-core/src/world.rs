@@ -71072,13 +71072,45 @@ impl MapState {
             z: dest_z,
         };
         // A charger standing on a transport rushes across its deck: the leg in the deck's frame, as
-        // a transport move. upstream: `MotionMaster::MoveCharge` → `MoveSplineInit::Launch` (the
-        // passenger arm).
+        // a transport move. Off a transport, follow the terrain-normalized `PathFinder` polyline so
+        // Charge rides over hills/slopes instead of cutting a straight chord underneath the terrain
+        // mesh and dropping the client through the world.
+        // upstream: `MotionMaster::MoveCharge` → `PathFinder` + `MoveSplineInit::MovebyPath`.
         let deck = self.unit_deck(caster);
-        let (start, to) = deck.map_or((start, to), |(_, deck)| {
-            (deck_point(deck, start), deck_point(deck, to))
-        });
-        let ((opcode, body), duration_ms) = update::charge_move(caster, start, to);
+        let mut waypoints: Vec<Vector3d> = if deck.is_none() {
+            let mut path: Vec<Vector3d> = match self.pathfinder_route(caster, start, to) {
+                PathRoute::Normal(pts) | PathRoute::Incomplete(pts) if !pts.is_empty() => pts
+                    .into_iter()
+                    .map(|(x, y, z)| Vector3d { x, y, z })
+                    .collect(),
+                _ => vec![to],
+            };
+            self.normalize_path_z(caster, &mut path);
+            let mut full = Vec::with_capacity(path.len() + 1);
+            full.push(start);
+            for pt in path {
+                if full
+                    .last()
+                    .is_none_or(|prev| (pt.x - prev.x).hypot(pt.y - prev.y) >= 0.01)
+                {
+                    full.push(pt);
+                }
+            }
+            if full.len() < 2 {
+                full.push(to);
+            }
+            full
+        } else {
+            vec![start, to]
+        };
+        let end_world = waypoints.last().copied().unwrap_or(to);
+        if let Some((_, deck)) = deck {
+            for pt in &mut waypoints {
+                *pt = deck_point(deck, *pt);
+            }
+        }
+        let end_local = waypoints.last().copied().unwrap_or(to);
+        let ((opcode, body), duration_ms) = update::charge_path(caster, &waypoints);
         let Some((opcode, body)) = deck.map_or(Some((opcode, body.clone())), |(transport, _)| {
             monster_move::on_transport(&body, transport.raw())
         }) else {
@@ -71091,7 +71123,7 @@ impl MapState {
         }
         if let Some((_, deck)) = deck {
             let local = crate::motion::move_spline::Location {
-                point: MotionVec3::new(to.x, to.y, to.z),
+                point: MotionVec3::new(end_local.x, end_local.y, end_local.z),
                 orientation: transports::normalize_orientation(
                     (victim.y - from.y).atan2(victim.x - from.x) - deck.orientation,
                 ),
@@ -71102,9 +71134,9 @@ impl MapState {
         self.sim.map.update_position(
             caster,
             Position {
-                x: dest_x,
-                y: dest_y,
-                z: dest_z,
+                x: end_world.x,
+                y: end_world.y,
+                z: end_world.z,
                 orientation,
                 ..from
             },

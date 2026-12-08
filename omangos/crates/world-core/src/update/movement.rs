@@ -225,6 +225,30 @@ pub fn taxi_flight_move(
     (move_packet, duration, arrivals)
 }
 
+/// Builds a multi-waypoint spline rush for `SPELL_EFFECT_CHARGE` along a terrain-following
+/// `PathFinder` polyline at `BASE_CHARGE_SPEED` (27 yd/s).
+///
+/// upstream: `MotionMaster::MoveCharge` (`MovebyPath(path.getPath())` + `BASE_CHARGE_SPEED`).
+#[must_use]
+pub fn charge_path(
+    guid: ObjectGuid,
+    points: &[Vector3d],
+) -> ((wire::ServerOpcode, Vec<u8>), u32) {
+    /// upstream: Entities/Unit.h `BASE_CHARGE_SPEED` (27 yd/s).
+    const BASE_CHARGE_SPEED: f32 = 27.0;
+    let segments = points.windows(2).map(|w| distance(&w[0], &w[1]));
+    let duration = spline_duration_ms(segments, BASE_CHARGE_SPEED);
+    let coords: Vec<(f32, f32, f32)> = points.iter().map(|p| (p.x, p.y, p.z)).collect();
+    let move_packet = monster_move::linear_body(
+        guid.raw(),
+        next_spline_id(),
+        duration,
+        &coords,
+        monster_move::MonsterMoveFacing::None,
+    );
+    (move_packet, duration)
+}
+
 /// Builds the spline rush for `SPELL_EFFECT_CHARGE`: the same point move as
 /// [`create_point_move`] but at the charge velocity, not the walk speed.
 ///
@@ -235,18 +259,7 @@ pub fn charge_move(
     from: Vector3d,
     to: Vector3d,
 ) -> ((wire::ServerOpcode, Vec<u8>), u32) {
-    /// upstream: Entities/Unit.h `BASE_CHARGE_SPEED` (27 yd/s).
-    const BASE_CHARGE_SPEED: f32 = 27.0;
-    // A two-point linear spline: one chord-length segment.
-    let duration = spline_duration_ms([distance(&from, &to)], BASE_CHARGE_SPEED);
-    let move_packet = monster_move::linear_body(
-        guid.raw(),
-        next_spline_id(),
-        duration,
-        &[(from.x, from.y, from.z), (to.x, to.y, to.z)],
-        monster_move::MonsterMoveFacing::None,
-    );
-    (move_packet, duration)
+    charge_path(guid, &[from, to])
 }
 
 /// The spline leg duration in milliseconds: upstream's `CommonInitializer` accumulate run over the

@@ -36,8 +36,8 @@ pub use misc_updates::{
 mod movement;
 pub(crate) use movement::spline_duration_ms;
 pub use movement::{
-    charge_move, create_facing_move, create_point_move, create_run_move, create_run_move_at,
-    create_run_path, mount_display_update, taxi_flight_move, walk_leg_ms,
+    charge_move, charge_path, create_facing_move, create_point_move, create_run_move,
+    create_run_move_at, create_run_path, mount_display_update, taxi_flight_move, walk_leg_ms,
 };
 
 pub mod field_visibility;

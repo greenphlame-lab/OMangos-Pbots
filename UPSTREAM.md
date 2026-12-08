@@ -127,6 +127,8 @@ schema doesn't have. Keep this pin while OMaNGOS stays on 5f73e373; move both to
 
 | `omangos/crates/world-core/src/{world.rs,world/{bot_ops.rs,map_data_reads.rs}}` | Fix bots getting trapped forever riding city elevators (Thunder Bluff / Undercity) or the Deeprun Tram: (1) on bot login with a saved `player.elevator`, step the bot off onto the nearest `CITY_ELEVATOR_SHAFTS` landing (`city_elevator_landing_for`) and clear `player.elevator` instead of re-attaching it with no active travel leg; (2) in `move_to` and `bot_move_avoiding_mobs`, automatically step riding bots through `bot_city_elevator_travel` (or detach non-city transports like the Deeprun Tram) so non-travel behaviours never fail navmesh pathfinding from mid-air. |
 
+| `omangos/crates/world-core/src/{update.rs,update/movement.rs,world.rs}` | Fix Warrior Charge/Intercept dropping players through uneven terrain (e.g. Mistvale Valley in STV): add `update::charge_path` and have `charge_to` send the terrain-normalized `PathFinder` polyline (`pathfinder_route` + `normalize_path_z`) instead of a 2-point straight chord that cuts under hills/slopes, matching upstream `MotionMaster::MoveCharge`. |
+
 Our own code goes in separate crates (`omangos/crates/silvermoon-*`) so upstream merges stay mechanical.
 
 ## Updating upstream (deliberate, reviewed)
