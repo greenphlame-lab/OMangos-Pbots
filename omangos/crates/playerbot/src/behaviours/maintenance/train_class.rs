@@ -113,6 +113,7 @@ fn train_class<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
         ctx.interface.train_at(trainer, reserve);
         ctx.blackboard.set(Key::TrainedAtLevel, Value::U32(level));
         ctx.blackboard.set(Key::TrainedAtMs, Value::U64(now));
+        ctx.blackboard.clear(Key::TrainerWaitSinceMs);
         ctx.monitor(format_args!(
             "TRAINING: at my class trainer (level {level}, {money} copper, keeping {reserve} for repairs)"
         ));

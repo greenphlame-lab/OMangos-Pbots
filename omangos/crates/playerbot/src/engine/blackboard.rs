@@ -173,8 +173,9 @@ pub enum Key {
     // Silvermoon training: the level the bot last trained at and when, so it walks to its class
     // trainer once per level and again only every half hour (to spend money it has since earned).
     // upstream: greenbots playerbot/silvermoon/SilvermoonMgr.cpp [SilvermoonTrainNearby]
-    TrainedAtLevel, // u32
-    TrainedAtMs,    // u64
+    TrainedAtLevel,     // u32
+    TrainedAtMs,        // u64
+    TrainerWaitSinceMs, // u64 — when the bot arrived beside its class trainer waiting for `train_class` to fire
     // Where (and on which map) the current struggle began, and when the struggle hearth was last
     // tried. upstream: greenbots playerbot/silvermoon/Recovery.cpp [SilvermoonMarkStruggling]
     StruggleStartPos,    // vec3
@@ -465,6 +466,7 @@ impl Key {
         Key::StruggleLevelDrop,
         Key::TrainedAtLevel,
         Key::TrainedAtMs,
+        Key::TrainerWaitSinceMs,
         Key::StruggleStartPos,
         Key::StruggleStartMap,
         Key::StruggleHearthTryMs,

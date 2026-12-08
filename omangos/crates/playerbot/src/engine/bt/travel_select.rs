@@ -136,6 +136,42 @@ fn try_select_travel_dest<W: World + 'static>(
     // for a cooldown so the chooser falls through to the next need instead of
     // oscillating. (It retries after the cooldown.)
     if purpose == TravelPurpose::TRAINER {
+        /// How long (ms) a bot waits beside a real class trainer for `train_class` (60 s throttle)
+        /// to run before giving up and backing off for 30 minutes.
+        const TRAINER_WAIT_TIMEOUT_MS: u64 = 90_000;
+        const TRAINER_NEAR_RANGE: f32 = 60.0;
+        if ctx
+            .interface
+            .class_trainer_near(TRAINER_NEAR_RANGE)
+            .is_some()
+        {
+            let since = if let Some(t) = ctx.blackboard.get_u64(Key::TrainerWaitSinceMs) {
+                t
+            } else {
+                ctx.blackboard.set(
+                    Key::TrainerWaitSinceMs,
+                    crate::engine::blackboard::Value::U64(now),
+                );
+                now
+            };
+            if now.saturating_sub(since) < TRAINER_WAIT_TIMEOUT_MS {
+                // Real class trainer is right here — hold in place so `train_class` can fire.
+                return true;
+            }
+            ctx.blackboard.clear(Key::TrainerWaitSinceMs);
+            ctx.blackboard.set(
+                Key::TrainedAtLevel,
+                crate::engine::blackboard::Value::U32(u32::from(ctx.self_level())),
+            );
+            ctx.blackboard
+                .set(Key::TrainedAtMs, crate::engine::blackboard::Value::U64(now));
+            qtrace(
+                ctx,
+                "stood beside class trainer for 90s without training — backing off for 30m",
+            );
+            return false;
+        }
+        ctx.blackboard.clear(Key::TrainerWaitSinceMs);
         let p = &ctx.self_pos();
         let near_unactionable = ctx
             .interface
@@ -146,8 +182,8 @@ fn try_select_travel_dest<W: World + 'static>(
                     && (d.x - p.x).powi(2) + (d.y - p.y).powi(2) <= ERRAND_RANGE * ERRAND_RANGE
             });
         if near_unactionable {
-            // Back off training for the 30-minute `train_class` cooldown without setting
-            // `ServiceFutileUntilMs` (which would also block repair and vendor trips).
+            // Travel index says a class trainer is here, but no living class trainer is within
+            // 60 yd — back off training for 30 minutes without blocking repair or vendor trips.
             ctx.blackboard.set(
                 Key::TrainedAtLevel,
                 crate::engine::blackboard::Value::U32(u32::from(ctx.self_level())),
@@ -156,7 +192,7 @@ fn try_select_travel_dest<W: World + 'static>(
                 .set(Key::TrainedAtMs, crate::engine::blackboard::Value::U64(now));
             qtrace(
                 ctx,
-                "class trainer unactionable at range — backing off training for 30m",
+                "no live class trainer at indexed spot — backing off training for 30m",
             );
             return false;
         }
