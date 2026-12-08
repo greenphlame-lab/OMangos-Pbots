@@ -31,10 +31,20 @@ pub(crate) fn tick_check_mail<W: World + 'static>(ctx: &mut TickContext<'_, W>) 
 }
 
 pub(crate) fn tick_vendor<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    let npcs = ctx.interface.get_nearby_npcs(30.0, NPC_FLAG_VENDOR);
+    use crate::bot::purpose::Purpose;
+    use crate::engine::blackboard::Key;
+    let in_town_purpose =
+        Purpose::from_u32(ctx.blackboard.get_u32(Key::BotPurpose).unwrap_or(0)) == Purpose::Town;
+    let range = if in_town_purpose { 150.0 } else { 30.0 };
+    let npcs = ctx.interface.get_nearby_npcs(range, NPC_FLAG_VENDOR);
     if let Some(vendor) = super::first_reachable_npc(ctx, &npcs) {
-        return approach_and_interact(ctx, vendor, |ctx| {
+        return approach_and_interact(ctx, vendor, move |ctx| {
             ctx.interface.sell_grey_items();
+            // Finish a selling trip right at the village vendor we passed (e.g. Bloodhoof or Camp
+            // Taurajo) instead of keeping a stale capital travel leg alive.
+            if in_town_purpose {
+                crate::travel::planner::clear_travel_dest(ctx.blackboard);
+            }
             BtResult::Success
         });
     }

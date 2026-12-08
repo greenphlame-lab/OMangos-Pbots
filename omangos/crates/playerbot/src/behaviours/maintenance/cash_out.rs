@@ -277,6 +277,9 @@ fn cash_out<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
             );
             return BtResult::Failure;
         }
+        // Finish a selling trip right at the village vendor along the route (e.g. Bloodhoof or
+        // Camp Taurajo) instead of continuing back to Thunder Bluff.
+        crate::travel::planner::clear_travel_dest(ctx.blackboard);
         ctx.monitor(format_args!(
             "CASH OUT: broken gear, {money} copper of {reserve} for repairs; sold loot for ~{value}"
         ));

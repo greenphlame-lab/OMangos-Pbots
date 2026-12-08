@@ -3815,8 +3815,9 @@ impl MapData {
             && dest_map == 1
             && in_mulgore_bowl(origin.x, origin.y)
             && !in_mulgore_bowl(x, y);
-        let dest = nearest_taxi_node_excluding(
+        let dest = nearest_known_taxi_node_excluding(
             &self.dbc,
+            &taximask,
             alliance,
             dest_map,
             x,
@@ -3863,14 +3864,16 @@ impl MapData {
         // Eastern Desolace / southern Stonetalon sit just across Mulgore's northern mountain wall,
         // closer in a straight line to Thunder Bluff than to Shadowprey Village or Sun Rock
         // Retreat. Exclude `start` so Thunder Bluff bots heading outside Mulgore still fly out
-        // instead of treating Thunder Bluff as the destination node.
+        // instead of treating Thunder Bluff as the destination node, and only count flight points
+        // the bot has already discovered so an unknown node doesn't mask a known landing point.
         let in_mulgore_bowl = |px: f32, py: f32| {
             (-3_200.0..=-650.0).contains(&px) && (-1_450.0..=620.0).contains(&py)
         };
         let over_mulgore_wall =
             self.map_id == 1 && in_mulgore_bowl(origin.x, origin.y) && !in_mulgore_bowl(x, y);
-        let Some(dest) = nearest_taxi_node_excluding(
+        let Some(dest) = nearest_known_taxi_node_excluding(
             &self.dbc,
+            &taximask,
             alliance,
             dest_map,
             x,

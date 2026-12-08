@@ -167,6 +167,36 @@ pub(crate) fn nearest_taxi_node_excluding(
         .map(|(_, node)| node)
 }
 
+/// Nearest team taxi node on `map` that the player has *already discovered* (`taxi_known`),
+/// optionally skipping `exclude`. Used when choosing a landing node so an undiscovered node near
+/// the destination never hides a discovered flight point the bot can actually fly to.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "matches nearest_taxi_node_excluding plus the player's taximask"
+)]
+pub(crate) fn nearest_known_taxi_node_excluding(
+    dbc: &Dbc,
+    taximask: &[u32; 8],
+    alliance: bool,
+    map: u32,
+    x: f32,
+    y: f32,
+    z: f32,
+    exclude: Option<u32>,
+) -> Option<u32> {
+    dbc.team_taxi_nodes(alliance)
+        .into_iter()
+        .filter(|&(node, _)| Some(node) != exclude && taxi_known(taximask, node))
+        .filter_map(|(node, _)| dbc.taxi_node_position(node).map(|pos| (node, pos)))
+        .filter(|(_, (node_map, ..))| *node_map == map)
+        .map(|(node, (_, nx, ny, nz))| {
+            let (dx, dy, dz) = (nx - x, ny - y, nz - z);
+            (dx.mul_add(dx, dy.mul_add(dy, dz * dz)), node)
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, node)| node)
+}
+
 /// The cheapest chain of *known* taxi nodes from `start` to `dest` over the flight network, or
 /// `None` when unreachable with the bot's discovered nodes. Dijkstra over `Dbc::taxi_edges`,
 /// restricted to nodes the bot has visited. upstream: `Player::ActivateTaxiPathTo`'s route lookup.

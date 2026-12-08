@@ -305,6 +305,30 @@ fn try_select_travel_dest<W: World + 'static>(
                     .any(|n| (n.x - d.x).powi(2) + (n.y - d.y).powi(2) <= ON_POINT_SQ)
         });
     }
+    // Broke bots in Mulgore/Thunder Bluff cannot afford a flight over the northern mountain wall
+    // to Desolace (y > 620, x < -400). When walkable Barrens / Stonetalon / Thousand Needles
+    // candidates exist, drop unaffordable flight-only Desolace spots so the bot walks to an area
+    // it can actually reach.
+    let broke_in_mulgore = exclude_capitals
+        && current_map == 1
+        && matches!(ctx.interface.bot_zone_id(), 215 | 1_638)
+        && (crate::behaviours::maintenance::sell_in_passing::short_of_money(
+            ctx.interface.bot_get_money(),
+            u32::from(ctx.self_level()),
+        ) || crate::bot::policy::broke_with_broken_gear(&*ctx.interface, ctx.blackboard, now));
+    if broke_in_mulgore {
+        let walkable: Vec<_> = candidates
+            .iter()
+            .copied()
+            .filter(|d| {
+                !(d.y > 620.0 && d.x < -400.0)
+                    || ctx.interface.has_taxi_route_to(d.map_id, d.x, d.y, d.z)
+            })
+            .collect();
+        if !walkable.is_empty() {
+            candidates = walkable;
+        }
+    }
     candidates.sort_by(|a, b| {
         let da = (a.x - pos.x).powi(2) + (a.y - pos.y).powi(2);
         let db = (b.x - pos.x).powi(2) + (b.y - pos.y).powi(2);
@@ -478,11 +502,18 @@ fn add_ah_need(
 /// How far the bot looks for a need's destination: an auction house trip's own reach, else the
 /// purpose's.
 fn need_range(purpose: crate::travel::destination::TravelPurpose, ah_range: Option<f32>) -> f32 {
-    if purpose == crate::travel::destination::TravelPurpose::TRAINER {
+    use crate::travel::destination::TravelPurpose;
+    if purpose == TravelPurpose::TRAINER {
         return CONTINENT_TRAVEL_RANGE;
     }
+    if purpose.intersects(TravelPurpose::VENDOR | TravelPurpose::REPAIR) {
+        // Wider than `TOWN_LOITER_RANGE` (1,500 yd) so a selling/repair trip picks the nearest
+        // village vendor along the route (e.g. Bloodhoof Village, Camp Taurajo) instead of falling
+        // through to the capital loiter and walking back to Thunder Bluff.
+        return 2_500.0;
+    }
     match ah_range {
-        Some(range) if purpose == crate::travel::destination::TravelPurpose::AH => range,
+        Some(range) if purpose == TravelPurpose::AH => range,
         _ => travel_range_for(purpose),
     }
 }
@@ -736,6 +767,18 @@ pub(crate) fn tick_choose_travel_target<W: World + 'static>(
     // live capture: a level-15 paladin crossed Elwynn from quest spot to quest spot for the whole
     // run, died to the Defias there, and still held `town`).
     let visiting_town = purpose_is(ctx, crate::bot::purpose::Purpose::Town);
+    // A Town-purpose selling trip with sellable loot (e.g. bags still above the 65% low-water
+    // mark, even if below the 80% trigger) should route to the nearest village vendor rather than
+    // falling through to `try_select_town_loiter_dest` and marching back to a capital.
+    if visiting_town
+        && has_sellable
+        && !needs
+            .iter()
+            .any(|(p, _)| *p == crate::travel::destination::TravelPurpose::VENDOR)
+    {
+        needs.push((crate::travel::destination::TravelPurpose::VENDOR, 6.94));
+        needs.sort_by(|a, b| b.1.total_cmp(&a.1));
+    }
     if visiting_town && crate::world::wild::is_resurrection_sick(&*ctx.interface, ctx.bot_handle) {
         return try_select_sick_inn_dest(ctx, now);
     }
@@ -1191,16 +1234,30 @@ pub(crate) fn level_fit_travel_dests<W: World + 'static>(
     max_results: u32,
 ) -> playerbot_world::TravelDestList {
     use crate::engine::blackboard::Key;
-    let dests = match ctx.blackboard.get_u32(Key::StruggleLevelDrop) {
-        Some(drop) if drop > 0 => {
-            let drop = u8::try_from(drop).unwrap_or(u8::MAX);
-            let level = ctx.self_level().saturating_sub(drop).max(1);
-            ctx.interface
-                .find_travel_dests_at_level(purpose_flags, max_range, max_results, level)
-        }
-        _ => ctx
-            .interface
-            .find_travel_dests(purpose_flags, max_range, max_results),
+    /// Level drop for bots that are broke with broken gear so they farm easier, walkable zones
+    /// (e.g. L25 Barrens / Stonetalon / Thousand Needles instead of L30+ Desolace) until repaired.
+    const BROKE_BROKEN_LEVEL_DROP: u8 = 4;
+    let struggle_drop = ctx
+        .blackboard
+        .get_u32(Key::StruggleLevelDrop)
+        .map_or(0, |d| u8::try_from(d).unwrap_or(u8::MAX));
+    let broke_drop = if crate::bot::policy::broke_with_broken_gear(
+        &*ctx.interface,
+        ctx.blackboard,
+        ctx.server_time_ms,
+    ) {
+        BROKE_BROKEN_LEVEL_DROP
+    } else {
+        0
+    };
+    let effective_drop = struggle_drop.max(broke_drop);
+    let dests = if effective_drop > 0 {
+        let level = ctx.self_level().saturating_sub(effective_drop).max(1);
+        ctx.interface
+            .find_travel_dests_at_level(purpose_flags, max_range, max_results, level)
+    } else {
+        ctx.interface
+            .find_travel_dests(purpose_flags, max_range, max_results)
     };
     // World PvP avoidance: skip destinations near where players killed the bot in the zone it is
     // avoiding. upstream: greenbots `RelocateGoal.cpp` (`!SilvermoonZoneSafeFor(guid, zoneId)`)
