@@ -2864,6 +2864,19 @@ impl MapData {
     /// The food/drink spell category of item `entry` — the on-use slot's category override, else the
     /// spell's own — or `0` when the item has no on-use spell.
     fn item_food_drink_category(&self, entry: u32) -> u32 {
+        /// `SpellCategory` for food (`11`) and drink (`59`).
+        const CATEGORY_FOOD: u32 = 11;
+        const CATEGORY_DRINK: u32 = 59;
+        /// Aura types that genuinely restore health (food) or mana (drink).
+        /// Excludes alcoholic drinks (`Cherry Grog` / `Strong Alcohol`, `Trogg Ale`,
+        /// `Thunderbrew Lager`, `Watered-down Beer`) that share `CATEGORY_DRINK` (59) with water
+        /// but restore 0 mana and never sit the drinker down, as well as non-healing food items.
+        const AURA_PERIODIC_HEAL: u32 = 8;
+        const AURA_OBS_MOD_HEALTH: u32 = 20;
+        const AURA_OBS_MOD_MANA: u32 = 21;
+        const AURA_PERIODIC_ENERGIZE: u32 = 24;
+        const AURA_MOD_REGEN: u32 = 84;
+        const AURA_MOD_POWER_REGEN: u32 = 85;
         let Some(on_use) = self
             .item_store
             .get(entry)
@@ -2871,12 +2884,34 @@ impl MapData {
         else {
             return 0;
         };
-        if on_use.category != 0 {
-            return on_use.category;
+        let Some(template) = self.spell_store.get(on_use.spell) else {
+            return 0;
+        };
+        let category = if on_use.category != 0 {
+            on_use.category
+        } else {
+            template.category
+        };
+        match category {
+            CATEGORY_DRINK
+                if template.apply_aura.iter().any(|&a| {
+                    matches!(
+                        a,
+                        AURA_MOD_POWER_REGEN | AURA_OBS_MOD_MANA | AURA_PERIODIC_ENERGIZE
+                    )
+                }) =>
+            {
+                CATEGORY_DRINK
+            }
+            CATEGORY_FOOD
+                if template.apply_aura.iter().any(|&a| {
+                    matches!(a, AURA_MOD_REGEN | AURA_OBS_MOD_HEALTH | AURA_PERIODIC_HEAL)
+                }) =>
+            {
+                CATEGORY_FOOD
+            }
+            _ => 0,
         }
-        self.spell_store
-            .get(on_use.spell)
-            .map_or(0, |template| template.category)
     }
     /// How many food (`category == 11`) or drink (`category == 59`) items the bot carries in all.
     /// upstream: greenbots `playerbot/silvermoon/Recovery.cpp` `[SilvermoonSupplies]`
@@ -3091,21 +3126,14 @@ impl MapData {
         let Some(Entity::Player(player)) = self.map.get(ObjectGuid::from_raw(guid)) else {
             return 0;
         };
-        // The item's spell category (the item override, else the spell's own) identifies food/drink;
-        // pick the highest required-level tier the bot carries. The category lives in memory, so
-        // no DB round-trip.
+        // Pick the highest required-level genuine food/drink tier the bot carries (excluding
+        // alcohol that shares `CATEGORY_DRINK` but restores no mana and doesn't sit the drinker).
         player
             .items
             .iter()
             .filter_map(|item| {
-                let on_use = self.item_store.get(item.entry)?.spells.first()?;
-                let template = self.spell_store.get(on_use.spell)?;
-                let item_category = if on_use.category != 0 {
-                    on_use.category
-                } else {
-                    template.category
-                };
-                (item_category == category).then_some((item.required_level, item.entry))
+                (self.item_food_drink_category(item.entry) == category)
+                    .then_some((item.required_level, item.entry))
             })
             .max_by_key(|(required_level, _)| *required_level)
             .map_or(0, |(_, entry)| entry)
