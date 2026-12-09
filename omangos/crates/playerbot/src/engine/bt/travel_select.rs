@@ -305,10 +305,11 @@ fn try_select_travel_dest<W: World + 'static>(
                     .any(|n| (n.x - d.x).powi(2) + (n.y - d.y).powi(2) <= ON_POINT_SQ)
         });
     }
-    // Broke bots in Mulgore/Thunder Bluff cannot afford a flight over the northern mountain wall
-    // to Desolace (y > 620, x < -400). When walkable Barrens / Stonetalon / Thousand Needles
-    // candidates exist, drop unaffordable flight-only Desolace spots so the bot walks to an area
-    // it can actually reach.
+    // Broke bots in Mulgore/Thunder Bluff cannot afford a flight over the northern/western
+    // mountain wall to Desolace or Feralas (y > 620, x < 400 — covers all of Desolace including
+    // eastern Scorpashi spots like (-354, 754)). When walkable Barrens / Stonetalon / Thousand
+    // Needles candidates exist, drop unaffordable flight-only spots behind the wall so the bot
+    // walks to an area it can actually reach.
     let broke_in_mulgore = exclude_capitals
         && current_map == 1
         && matches!(ctx.interface.bot_zone_id(), 215 | 1_638)
@@ -321,8 +322,16 @@ fn try_select_travel_dest<W: World + 'static>(
             .iter()
             .copied()
             .filter(|d| {
-                !(d.y > 620.0 && d.x < -400.0)
-                    || ctx.interface.has_taxi_route_to(d.map_id, d.x, d.y, d.z)
+                let behind_wall = d.y > 620.0 && d.x < 400.0;
+                if !behind_wall {
+                    return true;
+                }
+                if ctx.interface.has_taxi_route_to(d.map_id, d.x, d.y, d.z) {
+                    return true;
+                }
+                let dist_sq = (d.x - pos.x).powi(2) + (d.y - pos.y).powi(2);
+                dist_sq <= PATHFIND_CHECK_RANGE_SQ
+                    && ctx.interface.nav_can_pathfind_to(d.x, d.y, d.z)
             })
             .collect();
         if !walkable.is_empty() {

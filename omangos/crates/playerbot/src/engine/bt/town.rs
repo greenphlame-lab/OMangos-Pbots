@@ -336,6 +336,14 @@ pub(crate) fn ammo_trip_due<W: World + ?Sized>(
     let Some(plan) = ammo_plan_for(world, class_id, level) else {
         return false;
     };
+    // Thrown weapons live in the equipped ranged slot (which `bot_get_inventory()` does not list)
+    // and only disappear from that slot once the last charge is thrown. While a Rogue or Warrior
+    // still has a thrown weapon equipped (e.g. Cavol's 175 Keen Throwing Knives), never pull them
+    // back to town on an emergency ammo trip — `tick_restock_ammo` still tops them up in passing
+    // whenever they stand near a vendor that stocks them.
+    if !plan.load_as_ammo && world.bot_equipped_ranged_subclass() == WEAPON_THROWN {
+        return false;
+    }
     let full = (5 + u32::from(level) / 10) * AMMO_STACK;
     if plan.quantity < full {
         return false; // at least one stack left
@@ -395,6 +403,7 @@ pub(crate) fn tick_restock_ammo<W: World + 'static>(ctx: &mut TickContext<'_, W>
         .iter()
         .copied()
         .collect();
+    let has_vendors = !vendors.is_empty();
     // Only approach a vendor that actually stocks this ammo (and that the bot can afford), so a
     // bot never walks up to a bread/armor vendor and triggers "The item was not found.".
     let stocking_vendor = vendors.into_iter().find_map(|vendor| {
@@ -415,7 +424,7 @@ pub(crate) fn tick_restock_ammo<W: World + 'static>(ctx: &mut TickContext<'_, W>
     });
     let Some((vendor, price, budget)) = stocking_vendor else {
         if trip
-            && crate::behaviours::free_time::rpg_town::in_town(ctx)
+            && (crate::behaviours::free_time::rpg_town::in_town(ctx) || has_vendors)
             && ctx.blackboard.get_vec3(Key::TravelDest).is_none()
         {
             ctx.blackboard.set(
