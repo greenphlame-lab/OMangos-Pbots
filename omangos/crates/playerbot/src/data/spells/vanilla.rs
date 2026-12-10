@@ -258,6 +258,7 @@ pub mod mage {
     pub const ARCANE_INTELLECT: SpellId = SpellId(10157); // rank 5
     pub const ARCANE_BRILLIANCE: SpellId = SpellId(23028);
     pub const FROST_ARMOR: SpellId = SpellId(7301); // rank 3 (downranks to 168)
+    pub const ICE_ARMOR: SpellId = SpellId(10220); // rank 4 (downranks to 7302, learned at 30)
     // Burst cooldowns (BOOST combat order)
     pub const COMBUSTION: SpellId = SpellId(11129);
     pub const ARCANE_POWER: SpellId = SpellId(12042);

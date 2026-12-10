@@ -303,6 +303,12 @@ pub const DEMON_ARMOR_RANKS: &[SpellId] = &[
     SpellId(11735), // rank 5
 ];
 
+/// Ice Armor ranks only (Mage, learned from 30). Ice Armor is its own spell chain, so the
+/// Frost Armor entry never upgrades to it: the buff list casts it first and, when the mage
+/// knows it, it replaces Frost Armor.
+pub const ICE_ARMOR_RANKS: &[SpellId] =
+    &[SpellId(7302), SpellId(7320), SpellId(10219), SpellId(10220)];
+
 /// Mage armor self-buffs — Frost Armor + Ice Armor + Mage Armor ranks. Used to
 /// check whether the mage already has ANY armor up before recasting Frost Armor.
 pub const MAGE_ARMOR_RANKS: &[SpellId] = &[
@@ -349,6 +355,26 @@ pub const BLESSING_OF_MIGHT_RANKS: &[SpellId] = &[
     SpellId(19837),
     SpellId(19838),
     SpellId(25291),
+];
+
+/// Every self-castable paladin blessing a bot keeps up (Might, Wisdom, Kings ranks). A paladin
+/// target holds one blessing per caster, so a fallback blessing entry checks this whole list:
+/// it only fires when the target carries none of them, and never overwrites the preferred one.
+pub const ANY_BLESSING_RANKS: &[SpellId] = &[
+    SpellId(19740),
+    SpellId(19834),
+    SpellId(19835),
+    SpellId(19836),
+    SpellId(19837),
+    SpellId(19838),
+    SpellId(25291),
+    SpellId(19742),
+    SpellId(19850),
+    SpellId(19852),
+    SpellId(19853),
+    SpellId(19854),
+    SpellId(25290),
+    SpellId(20217),
 ];
 
 /// Blessing of Wisdom (Paladin): ranks 1-6

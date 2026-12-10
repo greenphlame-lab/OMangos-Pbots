@@ -51,6 +51,12 @@ fn combat_tree<W: World + 'static>() -> Bt<W> {
                 ),
                 // Execute on low-HP target.
                 Seq!(Cmp(TargetHealthPct, Below(20)), CastOnTarget(EXECUTE)),
+                // Battle Shout upkeep, cast in the fight where the bot has rage (the out-of-combat
+                // upkeep never had any, so 3% of online warriors carried it, Dec 10 2026).
+                Seq!(
+                    Bt::self_missing_any_rank(BATTLE_SHOUT_RANKS),
+                    CastOnSelf(BATTLE_SHOUT)
+                ),
                 // Overpower proc (server gates via can_cast).
                 CastOnTarget(OVERPOWER),
                 // Core damage.

@@ -8,22 +8,26 @@ use crate::{
     bot::settings::StrategyFlags,
     bot::state::PlayerSpec,
     data::spells::vanilla::mage::{
-        ARCANE_BRILLIANCE, ARCANE_POWER, COMBUSTION, FROST_ARMOR, PRESENCE_OF_MIND,
+        ARCANE_INTELLECT, ARCANE_POWER, COMBUSTION, FROST_ARMOR, ICE_ARMOR, PRESENCE_OF_MIND,
     },
     engine::{
-        aura_helpers::{ARCANE_INTELLECT_RANKS, MAGE_ARMOR_RANKS},
+        aura_helpers::{ARCANE_INTELLECT_RANKS, ICE_ARMOR_RANKS, MAGE_ARMOR_RANKS},
         bt::Bt::{self, CastOnSelf, InCombat, StrategyEnabled},
         macro_fsm::ActiveFsm,
     },
     noncombat::GroupBuff,
 };
 
-// Mage upkeep buffs: Arcane Intellect (party, via Arcane Brilliance) AND a
-// self armor (Frost Armor — downranks to the rank the bot knows; skipped if it
-// already has any Frost/Ice/Mage Armor up). Without the armor the mage was
-// running around unbuffed.
+// Mage upkeep buffs: Arcane Intellect on itself and its party's mana users, then a self armor.
+// Arcane Intellect is cast by its own chain (downranked to the bot's rank): the list used to ask
+// for Arcane Brilliance, a level-56 spell of a different chain no leveling mage knows, so the
+// cast always failed and no mage carried Arcane Intellect (0 of 89 online, Dec 10 2026).
+// Ice Armor goes before Frost Armor: it is a separate chain, so a mage that has learned it
+// (level 30) swaps its Frost Armor for it; one that hasn't falls through to Frost Armor, which is
+// skipped while any Frost/Ice/Mage Armor is up.
 const BUFFS: &[GroupBuff] = &[
-    GroupBuff::on_party_aura(ARCANE_BRILLIANCE, ARCANE_INTELLECT_RANKS).mana_only(),
+    GroupBuff::on_party_aura(ARCANE_INTELLECT, ARCANE_INTELLECT_RANKS).mana_only(),
+    GroupBuff::on_self(ICE_ARMOR, ICE_ARMOR_RANKS),
     GroupBuff::on_self(FROST_ARMOR, MAGE_ARMOR_RANKS),
 ];
 

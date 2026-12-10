@@ -24,6 +24,12 @@ use crate::{
 };
 use playerbot_world::World;
 
+/// How far a mage backs off a Frost Nova-rooted mob before it plants and casts again. Frostbolt
+/// reaches 30y; 15y leaves two casts (the second slowed by the chill) before the mob is back.
+const KITE_RANGE: f32 = 15.0;
+/// [`KITE_RANGE`] in whole yards, for the `TargetDistance` comparison.
+const KITE_RANGE_YARDS: u32 = 15;
+
 /// True only when Blink is actually castable right now (learned, off cooldown, enough mana, not
 /// stunned/silenced/on GCD). Checking `KnowsSpell(BLINK)` alone let `FaceAwayFromTarget` spin the
 /// mage 180° away every tick while Blink was on its 15 s cooldown, twitching in place instead of
@@ -90,34 +96,43 @@ pub(super) fn combat_tree<W: World + 'static>() -> Bt<W> {
                 // turn must NOT fire unless the Blink that justifies it is usable.
                 // With neither, this whole arm fails and the bot nukes at
                 // point-blank (CB_CastSpell re-faces the target before casting).
-                Seq!(
-                    Cmp(TargetDistance, Below(5)),
-                    Sel!(
-                        // 1. Root the mob in place (instant; fails if on CD /
-                        //    not learned → fall through).
-                        CastOnTarget(FROST_NOVA),
-                        // 2. Rooted now → ESCAPE, then DPS from range. The IDEAL
-                        //    is Frost Nova → BLINK (instant ~20y teleport) when we
-                        //    have it; otherwise Frost Nova → RUN a short way out of
-                        //    melee (~15y). Either way the root holds the mob while
-                        //    we open distance, and once we're >5y this whole arm
-                        //    fails so the rotation falls through to Frostbolt.
-                        Seq!(
-                            Bt::target_has_any_rank(FROST_NOVA_RANKS),
-                            Sel!(
-                                Seq!(blink_ready(), Bt::FaceAwayFromTarget, CastOnSelf(BLINK),),
-                                Bt::KiteFromTarget(15.0),
-                            ),
-                        ),
-                        // 3. Mob in melee but Frost Nova on CD / not learned —
-                        //    if Blink is ready, blink out anyway; else this arm
-                        //    fails and we nuke at point-blank.
-                        Seq!(blink_ready(), Bt::FaceAwayFromTarget, CastOnSelf(BLINK),),
-                    ),
-                ),
-                // Cone of Cold shines while target is rooted by Nova.
+                // 1. Root the mob in place (instant; fails if on CD / not
+                //    learned → fall through).
+                Seq!(Cmp(TargetDistance, Below(5)), CastOnTarget(FROST_NOVA)),
+                // 2. Rooted → ESCAPE to real casting range, then DPS. The IDEAL
+                //    is BLINK (instant ~20y teleport) when we have it;
+                //    otherwise RUN out to KITE_RANGE. This arm is gated on the
+                //    distance to the rooted mob, NOT on "still in melee": the old
+                //    `< 5y` gate dropped the run the moment the mage crossed 5y,
+                //    so Frostbolt planted it at 5-8y and the mob was back in
+                //    melee as the root broke (live Dec 10: 55% of mage combat
+                //    samples within 5y, mages dying in 28 of 100 fights).
                 Seq!(
                     Bt::target_has_any_rank(FROST_NOVA_RANKS),
+                    Cmp(TargetDistance, Below(KITE_RANGE_YARDS)),
+                    Sel!(
+                        Seq!(
+                            Cmp(TargetDistance, Below(5)),
+                            blink_ready(),
+                            Bt::FaceAwayFromTarget,
+                            CastOnSelf(BLINK),
+                        ),
+                        Bt::KiteFromTarget(KITE_RANGE),
+                    ),
+                ),
+                // 3. Mob in melee but Frost Nova on CD / not learned — if Blink
+                //    is ready, blink out anyway; else nuke at point-blank.
+                Seq!(
+                    Cmp(TargetDistance, Below(5)),
+                    blink_ready(),
+                    Bt::FaceAwayFromTarget,
+                    CastOnSelf(BLINK),
+                ),
+                // Cone of Cold on a rooted mob still in its 10y cone (only when the
+                // kite above could not move us, e.g. no retreat spot).
+                Seq!(
+                    Bt::target_has_any_rank(FROST_NOVA_RANKS),
+                    Cmp(TargetDistance, Below(10)),
                     CastOnSelf(CONE_OF_COLD),
                 ),
                 // AoE: Blizzard when 3+ attackers.

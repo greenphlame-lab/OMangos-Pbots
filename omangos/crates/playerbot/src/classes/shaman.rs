@@ -45,10 +45,10 @@ pub fn boost<W: World + 'static>() -> Bt<W> {
     )
 }
 
-// Only enhancement maintains a persistent self buff; ele/resto rely on
-// situational totems handled inside their rotations.
-const ENH_BUFFS: &[GroupBuff] = &[GroupBuff::on_self(LIGHTNING_SHIELD, LIGHTNING_SHIELD_RANKS)];
-const NONE: &[GroupBuff] = &[];
+// Every spec keeps Lightning Shield up while it levels solo: it is the only persistent shaman
+// self buff in vanilla, and a solo elemental/resto shaman takes melee hits too. Only enhancement
+// used to carry it, so 93% of online shamans fought without it (Dec 10 2026 survey).
+const BUFFS: &[GroupBuff] = &[GroupBuff::on_self(LIGHTNING_SHIELD, LIGHTNING_SHIELD_RANKS)];
 
 #[must_use]
 pub fn build_tree<W: World + 'static>(fsm: ActiveFsm, spec: PlayerSpec) -> Bt<W> {
@@ -62,12 +62,8 @@ pub fn build_tree<W: World + 'static>(fsm: ActiveFsm, spec: PlayerSpec) -> Bt<W>
 }
 
 #[must_use]
-pub fn buffs(spec: PlayerSpec) -> &'static [GroupBuff] {
-    use PlayerSpec::ShamanEnhancement;
-    match spec {
-        ShamanEnhancement => ENH_BUFFS,
-        _ => NONE,
-    }
+pub fn buffs(_spec: PlayerSpec) -> &'static [GroupBuff] {
+    BUFFS
 }
 
 /// Per-spec default combat strategy flags (`PlayerBots` `AiFactory.cpp` shaman branch).

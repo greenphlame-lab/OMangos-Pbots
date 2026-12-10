@@ -6,12 +6,12 @@ use crate::{Sel, Seq};
 ///   Shield Slam (+4) → Revenge (+3) → `AoE` → Sunder Armor (+2) → Heroic Strike (+1) → Bloodrage
 use crate::{
     data::spells::vanilla::warrior::{
-        BLOODRAGE, CHARGE, CLEAVE, DEFENSIVE_STANCE, DEMORALIZING_SHOUT, FORM_BATTLE_STANCE,
-        FORM_DEFENSIVE_STANCE, HEROIC_STRIKE, LAST_STAND, MOCKING_BLOW, REVENGE, SHIELD_BLOCK,
-        SHIELD_SLAM, SHIELD_WALL, SUNDER_ARMOR, TAUNT, THUNDER_CLAP,
+        BATTLE_SHOUT, BLOODRAGE, CHARGE, CLEAVE, DEFENSIVE_STANCE, DEMORALIZING_SHOUT,
+        FORM_BATTLE_STANCE, FORM_DEFENSIVE_STANCE, HEROIC_STRIKE, LAST_STAND, MOCKING_BLOW,
+        REVENGE, SHIELD_BLOCK, SHIELD_SLAM, SHIELD_WALL, SUNDER_ARMOR, TAUNT, THUNDER_CLAP,
     },
     engine::{
-        aura_helpers::DEMORALIZING_SHOUT_RANKS,
+        aura_helpers::{BATTLE_SHOUT_RANKS, DEMORALIZING_SHOUT_RANKS},
         bt::{
             Bt::{self, CastOnSelf, CastOnTarget, Cmp, InCombat, InShapeshift, Not},
             Op::{AtLeast, Below},
@@ -64,6 +64,12 @@ fn combat_tree<W: World + 'static>() -> Bt<W> {
                 Seq!(
                     Bt::target_missing_any_rank(DEMORALIZING_SHOUT_RANKS),
                     CastOnTarget(DEMORALIZING_SHOUT),
+                ),
+                // Battle Shout upkeep, cast in the fight where the bot has rage (the out-of-combat
+                // upkeep never had any, so 3% of online warriors carried it, Dec 10 2026).
+                Seq!(
+                    Bt::self_missing_any_rank(BATTLE_SHOUT_RANKS),
+                    CastOnSelf(BATTLE_SHOUT)
                 ),
                 // Shield Block mitigation.
                 CastOnSelf(SHIELD_BLOCK),

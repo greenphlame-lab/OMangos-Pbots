@@ -14,8 +14,8 @@ use crate::{
     },
     engine::{
         aura_helpers::{
-            BLESSING_OF_KINGS_RANKS, BLESSING_OF_MIGHT_RANKS, BLESSING_OF_WISDOM_RANKS,
-            DEVOTION_AURA_RANKS, RETRIBUTION_AURA_RANKS,
+            ANY_BLESSING_RANKS, BLESSING_OF_KINGS_RANKS, BLESSING_OF_MIGHT_RANKS,
+            BLESSING_OF_WISDOM_RANKS, DEVOTION_AURA_RANKS, RETRIBUTION_AURA_RANKS,
         },
         bt::Bt::{self, CastOnSelf, InCombat, StrategyEnabled},
         macro_fsm::ActiveFsm,
@@ -47,8 +47,11 @@ const HOLY_BUFFS: &[GroupBuff] = &[
     GroupBuff::on_self(DEVOTION_AURA, DEVOTION_AURA_RANKS),
 ];
 
+// Blessing of Kings is a Protection talent, so a protection paladin below it falls back to
+// Blessing of Might (only when the target holds no blessing at all, so Kings is never replaced).
 const PROT_BUFFS: &[GroupBuff] = &[
     GroupBuff::on_party(BLESSING_OF_KINGS, BLESSING_OF_KINGS_RANKS),
+    GroupBuff::on_party(BLESSING_OF_MIGHT, ANY_BLESSING_RANKS),
     GroupBuff::on_self(DEVOTION_AURA, DEVOTION_AURA_RANKS),
 ];
 
