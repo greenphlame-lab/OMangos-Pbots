@@ -1919,6 +1919,17 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
             from_pos.x,
             from_pos.y,
         );
+        // Mend its gear for free: a looping bot is nearly always broke with every piece at zero
+        // durability (Dec 10 2026: 402 broken-gear bots, 633 under 1 silver), so the easier area
+        // alone left it fighting with no armour or weapon damage and it soon looped again. The
+        // player's own call (S, Dec 10: "free repair for death looping bots"); upstream gets the
+        // same from `RandomPlayerbotMgr::Refresh` on its random teleport.
+        let mended = bot.interface.factory_repair_all_free();
+        tracing::info!(
+            bot = bot.interface.factory_bot_guid_low(),
+            mended,
+            "silvermoon recovery: death-loop rescue repaired the bot's gear for free"
+        );
         crate::behaviours::free_time::quest_hub::clear_spot_keys(&mut bot.blackboard);
         crate::travel::planner::clear_travel_dest(&mut bot.blackboard);
         bot.travel_target.clear();

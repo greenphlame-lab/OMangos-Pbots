@@ -158,6 +158,8 @@ impl Default for MockBot {
 pub enum MockEvent {
     /// `bot_use_hearthstone` — the bot started its hearthstone cast.
     UseHearthstone,
+    /// `factory_repair_all_free` — every item the bot carries was mended at no cost.
+    RepairAllFree,
     /// `destroy_item` — the bot destroyed (one stack of) `item`.
     DestroyItem {
         item: ItemId,
@@ -2987,6 +2989,11 @@ impl World for MockWorld {
     fn teleport_to(&mut self, map_id: u32, x: f32, y: f32, z: f32, _o: f32) -> bool {
         record(&mut self.0, MockEvent::Teleport { map_id, x, y, z });
         true
+    }
+
+    fn factory_repair_all_free(&mut self) -> usize {
+        record(&mut self.0, MockEvent::RepairAllFree);
+        0
     }
 
     fn summon_to_player(&mut self, requester_guid: u64) -> bool {

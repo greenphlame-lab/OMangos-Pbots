@@ -265,3 +265,26 @@ fn a_bot_that_outlevelled_its_area_is_moved() {
     outlevelled_move(&mut own);
     assert!(teleports(&own).is_empty(), "not a random bot");
 }
+
+/// A rescued bot is nearly always broke with its gear at zero durability, so the rescue mends it
+/// for free; a bot that is not rescued keeps its gear as it is.
+#[test]
+fn the_death_loop_rescue_repairs_the_bots_gear_for_free() {
+    let repairs = |bot: &BotState<MockWorld>| {
+        bot.interface
+            .events()
+            .into_iter()
+            .filter(|e| matches!(e, MockEvent::RepairAllFree))
+            .count()
+    };
+    let mut bot = bot(25);
+    for t in 0..4 {
+        bot.recovery.note_death(t * 1_000);
+    }
+    death_loop_rescue(&mut bot);
+    assert_eq!(repairs(&bot), 0, "four deaths: no rescue, no free repair");
+    bot.recovery.note_death(4_000);
+    death_loop_rescue(&mut bot);
+    assert_eq!(teleports(&bot).len(), 1);
+    assert_eq!(repairs(&bot), 1, "the rescue mends the gear once");
+}
