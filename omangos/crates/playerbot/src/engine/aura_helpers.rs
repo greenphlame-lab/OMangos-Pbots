@@ -303,11 +303,19 @@ pub const DEMON_ARMOR_RANKS: &[SpellId] = &[
     SpellId(11735), // rank 5
 ];
 
-/// Ice Armor ranks only (Mage, learned from 30). Ice Armor is its own spell chain, so the
-/// Frost Armor entry never upgrades to it: the buff list casts it first and, when the mage
-/// knows it, it replaces Frost Armor.
-pub const ICE_ARMOR_RANKS: &[SpellId] =
-    &[SpellId(7302), SpellId(7320), SpellId(10219), SpellId(10220)];
+/// Ice Armor ranks (Mage, learned from 30) plus Mage Armor ranks. Ice Armor is its own spell
+/// chain, so the Frost Armor entry never upgrades to it: the buff list casts it first and, when the
+/// mage knows it, it replaces Frost Armor. It stands down while Ice or Mage Armor is up, so it
+/// never overwrites a Mage Armor the mage (or its owner) chose.
+pub const ICE_OR_MAGE_ARMOR_RANKS: &[SpellId] = &[
+    SpellId(7302),
+    SpellId(7320),
+    SpellId(10219),
+    SpellId(10220),
+    SpellId(6117),
+    SpellId(22782),
+    SpellId(22783),
+];
 
 /// Mage armor self-buffs — Frost Armor + Ice Armor + Mage Armor ranks. Used to
 /// check whether the mage already has ANY armor up before recasting Frost Armor.

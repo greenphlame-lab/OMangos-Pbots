@@ -65,8 +65,10 @@ fn mid_recovery<W: World + 'static>(ctx: &TickContext<'_, W>, now: u64) -> bool 
 }
 
 pub(crate) fn tick_consumables<W: World + 'static>(ctx: &mut TickContext<'_, W>) -> BtResult {
-    use crate::engine::blackboard::{Key as ConsumeKey, Value as ConsumeVal};
-    const CONSUME_THROTTLE_MS: u64 = 25_000;
+    use crate::engine::blackboard::Key as ConsumeKey;
+    // The least time between two uses: enough for the server to put the eat/drink aura up, so the
+    // bot never re-uses its item tick after tick while the aura is still landing.
+    const CONSUME_MIN_GAP_MS: u64 = 3_000;
     let uses_mana = ctx.self_power_type() == 0;
     let hp_pct = ctx.self_hp_pct();
     let mana_pct = ctx.self_mana_pct();
@@ -177,49 +179,80 @@ pub(crate) fn tick_consumables<W: World + 'static>(ctx: &mut TickContext<'_, W>)
         return BtResult::Running;
     }
 
-    // Already eating/drinking: do NOT re-use the item every tick. Food/drink
-    // applies a sit-and-regen aura (not a channel on this core), and re-casting
-    // it each tick refreshes the aura and RESETS its ~2s periodic regen tick —
-    // so mana/health never actually climbs and the bot sits forever, never
-    // "getting up". Use once, then let the regen run; only re-use after the
-    // aura would have lapsed (throttle), or if it got interrupted.
+    // Already eating/drinking: do NOT re-use the item while its aura runs. Food/drink applies a
+    // sit-and-regen aura (not a channel on this core), and re-using it refreshes the aura and
+    // RESETS its ~2s periodic regen tick, so mana/health never climbs and the bot sits forever.
+    // Re-use only once the aura is gone (it ran out, or the meal was interrupted). A fixed 25 s
+    // timer did that badly: low-tier food and water last ~18 s, so a low-level bot sat ~7 s
+    // gaining nothing before its next bite. The short gap only covers the aura landing.
     let last = ctx
         .blackboard
         .get_u64(ConsumeKey::LastConsumeMs)
         .unwrap_or(0);
-    if now.saturating_sub(last) < CONSUME_THROTTLE_MS {
-        // Mid-regen — hold and keep waiting for hp/mana to fill.
+    if now.saturating_sub(last) < CONSUME_MIN_GAP_MS {
         return BtResult::Running;
     }
-    ctx.blackboard
-        .set(ConsumeKey::LastConsumeMs, ConsumeVal::U64(now));
+    let need_food = !hp_full && !self_has_aura_type(ctx, EAT_AURAS);
+    let need_drink = uses_mana && !mana_full && !self_has_aura_type(ctx, DRINK_AURAS);
+    if !need_food && !need_drink {
+        // Mid-regen: hold and keep waiting for hp/mana to fill.
+        return BtResult::Running;
+    }
 
     // Use the best food/drink resolved above (highest-level consumable in the requested category).
-    // Gated on "not FULL" via the `food`/`drink` handles so we keep topping up to full once started.
-    if !hp_full {
-        if let Some(food) = food {
-            sit_down_to(ctx, food);
-        } else if is_mage {
-            // Mage has no food — try to conjure some.
-            if let Some(spell) = mage_conjure_spell(ctx, true) {
-                ctx.interface.cast_spell(spell, ctx.bot_handle);
-                return BtResult::Running;
-            }
-        }
-    }
-    if uses_mana && !mana_full {
-        if let Some(drink) = drink {
-            sit_down_to(ctx, drink);
-        } else if is_mage {
-            // Mage has no water — try to conjure some.
-            if let Some(spell) = mage_conjure_spell(ctx, false) {
-                ctx.interface.cast_spell(spell, ctx.bot_handle);
-                return BtResult::Running;
-            }
-        }
-    }
+    eat_or_drink(
+        ctx,
+        [(need_food, food, true), (need_drink, drink, false)],
+        is_mage,
+    )
+}
 
+/// Eat and/or drink. Each meal is `(needed now, the item carried, is food)`; with none carried a
+/// mage conjures its own. Only a use stamps `LastConsumeMs`: a mage that conjured its food or water
+/// eats or drinks it as soon as the conjure lands, not a throttle later.
+fn eat_or_drink<W: World + 'static>(
+    ctx: &mut TickContext<'_, W>,
+    meals: [(bool, Option<playerbot_world::ItemId>, bool); 2],
+    is_mage: bool,
+) -> BtResult {
+    use crate::engine::blackboard::{Key, Value};
+    for (needed, item, is_food) in meals {
+        if !needed {
+            continue;
+        }
+        if let Some(item) = item {
+            ctx.blackboard
+                .set(Key::LastConsumeMs, Value::U64(ctx.server_time_ms));
+            sit_down_to(ctx, item);
+        } else if is_mage && let Some(spell) = mage_conjure_spell(ctx, is_food) {
+            ctx.interface.cast_spell(spell, ctx.bot_handle);
+            return BtResult::Running;
+        }
+    }
     BtResult::Running
+}
+
+/// The auras a food item's spell regenerates health with: `SPELL_AURA_MOD_REGEN` (84, most food)
+/// and `SPELL_AURA_OBS_MOD_HEALTH` (20, a few). Live `item_template` x `spell_template`.
+/// upstream: classic/src/game/Spells/SpellAuraDefines.h `AuraType`
+const EAT_AURAS: &[u32] = &[84, 20];
+/// The auras a drink's spell regenerates mana with: `SPELL_AURA_MOD_POWER_REGEN` (85, most
+/// drinks) and `SPELL_AURA_OBS_MOD_MANA` (21, a few).
+/// upstream: classic/src/game/Spells/SpellAuraDefines.h `AuraType`
+const DRINK_AURAS: &[u32] = &[85, 21];
+
+/// Whether any aura on the bot applies one of `types` (`SPELL_AURA_*`).
+fn self_has_aura_type<W: World + 'static>(ctx: &TickContext<'_, W>, types: &[u32]) -> bool {
+    ctx.interface.get_auras(ctx.bot_handle).iter().any(|aura| {
+        ctx.interface
+            .get_spell_info(aura.spell_id)
+            .is_some_and(|spell| {
+                spell
+                    .effect_apply_aura_name
+                    .iter()
+                    .any(|kind| types.contains(kind))
+            })
+    })
 }
 
 /// Eat or drink `item`, and remember the bot sat down for it: whatever ends the meal stands it up

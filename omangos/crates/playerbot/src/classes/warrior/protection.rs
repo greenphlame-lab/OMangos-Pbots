@@ -65,17 +65,18 @@ fn combat_tree<W: World + 'static>() -> Bt<W> {
                     Bt::target_missing_any_rank(DEMORALIZING_SHOUT_RANKS),
                     CastOnTarget(DEMORALIZING_SHOUT),
                 ),
-                // Battle Shout upkeep, cast in the fight where the bot has rage (the out-of-combat
-                // upkeep never had any, so 3% of online warriors carried it, Dec 10 2026).
-                Seq!(
-                    Bt::self_missing_any_rank(BATTLE_SHOUT_RANKS),
-                    CastOnSelf(BATTLE_SHOUT)
-                ),
                 // Shield Block mitigation.
                 CastOnSelf(SHIELD_BLOCK),
                 // Core threat, by upstream relevance: Shield Slam, Revenge, Sunder Armor.
                 CastOnTarget(SHIELD_SLAM),
                 CastOnTarget(REVENGE),
+                // Battle Shout upkeep after the core threat, so the first rage of a pull goes to
+                // Shield Slam / Revenge (cast in the fight: the out-of-combat upkeep never had rage,
+                // so 3% of online warriors carried it, Dec 10 2026).
+                Seq!(
+                    Bt::self_missing_any_rank(BATTLE_SHOUT_RANKS),
+                    CastOnSelf(BATTLE_SHOUT)
+                ),
                 // AoE threat when multiple mobs. Thunder Clap is Battle Stance only (live: 11581,
                 // `stances = 0x1_0000`) and this spec pins Defensive Stance above, so the form
                 // filter drops it and the Sel falls through to Cleave. Kept for the day this spec

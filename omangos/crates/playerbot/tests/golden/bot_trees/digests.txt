@@ -1,6 +1,6 @@
 Warrior WarriorArms 5463aad87eec627c
 Warrior WarriorFury 447b9fc1f058fa08
-Warrior WarriorProtection 0588dbf5db67d5d0
+Warrior WarriorProtection c9db7b4ed04fd350
 Paladin PaladinHoly 412d4dd0c751a83f
 Paladin PaladinProtection f1ea3b6fa6741b56
 Paladin PaladinRetribution 7b69d81cc261477d
@@ -13,9 +13,9 @@ Druid DruidRestoration 902a3095b8712add
 Hunter HunterBeastMastery 68d42d74254c1695
 Hunter HunterMarksmanship b310734b572e7769
 Hunter HunterSurvival 4f6d6980f1df446b
-Mage MageArcane c618a48b6b37e8dc
-Mage MageFire 7dec1c41b05af202
-Mage MageFrost c618a48b6b37e8dc
+Mage MageArcane 6c1ae43c1d9da974
+Mage MageFire d820f2e75c0e8f4a
+Mage MageFrost 6c1ae43c1d9da974
 Rogue RogueAssassination 90f7c6b144b57ee0
 Rogue RogueCombat 85fd8ecba3b4f454
 Rogue RogueSubtlety adb78fed5ae15540

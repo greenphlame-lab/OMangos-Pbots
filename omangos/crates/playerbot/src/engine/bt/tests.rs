@@ -1497,6 +1497,66 @@ fn consumables_recovery() {
     );
 }
 
+/// A bot re-uses its food as soon as the food's aura is gone, not on a fixed timer: low-tier food
+/// lasts ~18 s, and the old 25 s throttle sat a low-level bot ~7 s gaining nothing. While the aura
+/// runs it does not re-use (that resets the regen tick), and it never re-uses within the short
+/// gap that lets the aura land.
+#[test]
+fn a_bot_eats_again_when_its_food_aura_is_gone_not_on_a_timer() {
+    const FOOD_SPELL: u32 = 433;
+    let uses = |owned: &TestCtxOwned| {
+        owned
+            .interface
+            .events()
+            .iter()
+            .filter(|e| matches!(e, MockEvent::UseItem { .. }))
+            .count()
+    };
+    let mut owned = TestCtxOwned::new();
+    owned.interface = MockWorld::builder()
+        .food_drink_in_bags(4540)
+        .spell_info(
+            FOOD_SPELL,
+            playerbot_world::BotSpellInfo {
+                id: FOOD_SPELL,
+                is_valid: true,
+                effect_apply_aura_name: [84, 0, 0],
+                ..playerbot_world::BotSpellInfo::default()
+            },
+        )
+        .build();
+    owned.snap.self_.health = 300;
+    owned.snap.self_.max_health = 1000;
+    owned.snap.self_.power_type = 1;
+    assert_eq!(Bt::Consumables.tick(&mut owned.ctx()), BtResult::Running);
+    assert_eq!(uses(&owned), 1, "sits down to eat");
+    // 1 s later: inside the landing gap, no re-use.
+    owned.time_ms += 1_000;
+    let _ = Bt::Consumables.tick(&mut owned.ctx());
+    assert_eq!(uses(&owned), 1, "no re-use while the aura lands");
+    // The aura is up: hold while it runs, however long.
+    let me = owned.interface.bot_self();
+    owned.interface.with_state(|s| {
+        s.auras.insert(
+            me,
+            vec![playerbot_world::BotAuraInfo {
+                spell_id: FOOD_SPELL,
+                ..playerbot_world::BotAuraInfo::default()
+            }],
+        );
+    });
+    owned.time_ms += 15_000;
+    let _ = Bt::Consumables.tick(&mut owned.ctx());
+    assert_eq!(uses(&owned), 1, "no re-use while the food aura runs");
+    // The aura runs out at ~18 s: eat again at once, well before the old 25 s timer.
+    owned.interface.with_state(|s| {
+        s.auras.remove(&me);
+    });
+    owned.time_ms += 3_000;
+    let _ = Bt::Consumables.tick(&mut owned.ctx());
+    assert_eq!(uses(&owned), 2, "eats again once the aura is gone");
+}
+
 /// The live death: a wild warlock sat down to drink on the Goldshire road and the passing Defias
 /// Bandit took it. A wild solo bot steps out of a mob's aggro reach before it eats or drinks.
 #[test]

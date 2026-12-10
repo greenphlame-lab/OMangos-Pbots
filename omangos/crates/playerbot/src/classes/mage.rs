@@ -11,7 +11,7 @@ use crate::{
         ARCANE_INTELLECT, ARCANE_POWER, COMBUSTION, FROST_ARMOR, ICE_ARMOR, PRESENCE_OF_MIND,
     },
     engine::{
-        aura_helpers::{ARCANE_INTELLECT_RANKS, ICE_ARMOR_RANKS, MAGE_ARMOR_RANKS},
+        aura_helpers::{ARCANE_INTELLECT_RANKS, ICE_OR_MAGE_ARMOR_RANKS, MAGE_ARMOR_RANKS},
         bt::Bt::{self, CastOnSelf, InCombat, StrategyEnabled},
         macro_fsm::ActiveFsm,
     },
@@ -23,11 +23,11 @@ use crate::{
 // for Arcane Brilliance, a level-56 spell of a different chain no leveling mage knows, so the
 // cast always failed and no mage carried Arcane Intellect (0 of 89 online, Dec 10 2026).
 // Ice Armor goes before Frost Armor: it is a separate chain, so a mage that has learned it
-// (level 30) swaps its Frost Armor for it; one that hasn't falls through to Frost Armor, which is
-// skipped while any Frost/Ice/Mage Armor is up.
+// (level 30) swaps its Frost Armor for it, unless it wears Mage Armor; one that hasn't falls
+// through to Frost Armor, which is skipped while any Frost/Ice/Mage Armor is up.
 const BUFFS: &[GroupBuff] = &[
     GroupBuff::on_party_aura(ARCANE_INTELLECT, ARCANE_INTELLECT_RANKS).mana_only(),
-    GroupBuff::on_self(ICE_ARMOR, ICE_ARMOR_RANKS),
+    GroupBuff::on_self(ICE_ARMOR, ICE_OR_MAGE_ARMOR_RANKS),
     GroupBuff::on_self(FROST_ARMOR, MAGE_ARMOR_RANKS),
 ];
 

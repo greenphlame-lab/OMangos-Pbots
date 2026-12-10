@@ -301,12 +301,12 @@ Sel
                   Seq
                     Aura { unit: Target, key: AnyRank([SpellId(1160), SpellId(6190), SpellId(11554), SpellId(11555), SpellId(11556)]), pred: Missing }
                     CastOnTarget(SpellId(11556))
-                  Seq
-                    Aura { unit: Self_, key: AnyRank([SpellId(6673), SpellId(5242), SpellId(6192), SpellId(11549), SpellId(11550), SpellId(11551), SpellId(25289)]), pred: Missing }
-                    CastOnSelf(SpellId(25289))
                   CastOnSelf(SpellId(2565))
                   CastOnTarget(SpellId(23925))
                   CastOnTarget(SpellId(25288))
+                  Seq
+                    Aura { unit: Self_, key: AnyRank([SpellId(6673), SpellId(5242), SpellId(6192), SpellId(11549), SpellId(11550), SpellId(11551), SpellId(25289)]), pred: Missing }
+                    CastOnSelf(SpellId(25289))
                   Seq
                     Cmp(NearbyCount, AtLeast(3))
                     CastOnTarget(SpellId(11581))
@@ -379,12 +379,12 @@ Sel
             Seq
               Aura { unit: Target, key: AnyRank([SpellId(1160), SpellId(6190), SpellId(11554), SpellId(11555), SpellId(11556)]), pred: Missing }
               CastOnTarget(SpellId(11556))
-            Seq
-              Aura { unit: Self_, key: AnyRank([SpellId(6673), SpellId(5242), SpellId(6192), SpellId(11549), SpellId(11550), SpellId(11551), SpellId(25289)]), pred: Missing }
-              CastOnSelf(SpellId(25289))
             CastOnSelf(SpellId(2565))
             CastOnTarget(SpellId(23925))
             CastOnTarget(SpellId(25288))
+            Seq
+              Aura { unit: Self_, key: AnyRank([SpellId(6673), SpellId(5242), SpellId(6192), SpellId(11549), SpellId(11550), SpellId(11551), SpellId(25289)]), pred: Missing }
+              CastOnSelf(SpellId(25289))
             Seq
               Cmp(NearbyCount, AtLeast(3))
               CastOnTarget(SpellId(11581))

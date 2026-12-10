@@ -1882,7 +1882,11 @@ const RESCUE_MIN_YARDS: f32 = crate::bot::recovery::AVOID_RADIUS;
 /// `SilvermoonRecentDeaths(bot, HOUR) >= 5` → `SilvermoonClearDeaths`, `SilvermoonMarkStruggling`,
 /// `SilvermoonHubTeleport` or `RandomTeleportForLevel`)
 fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
-    if bot.recovery.deaths_last_hour() < crate::bot::recovery::DEATH_LOOP_DEATHS
+    // Random bots only, as the too-high and outlevelled moves: a player's own character in auto
+    // mode is never teleported or given free gear.
+    if !bot.interface.factory_is_random_bot()
+        || bot.interface.self_is_owned_character()
+        || bot.recovery.deaths_last_hour() < crate::bot::recovery::DEATH_LOOP_DEATHS
         || bot.self_level() < 6
         || !bot.self_is_alive()
         || bot.self_on_taxi()
@@ -1923,7 +1927,9 @@ fn death_loop_rescue<W: World + 'static>(bot: &mut BotState<W>) {
         // durability (Dec 10 2026: 402 broken-gear bots, 633 under 1 silver), so the easier area
         // alone left it fighting with no armour or weapon damage and it soon looped again. The
         // player's own call (S, Dec 10: "free repair for death looping bots"); upstream gets the
-        // same from `RandomPlayerbotMgr::Refresh` on its random teleport.
+        // same from `RandomPlayerbotMgr::Refresh` on its random teleport. Deliberately not gated on
+        // the `repair` bot cheat like the login repair: the live `RndBotCheats` default
+        // (`taxi,item,breath`) leaves that bit off, which would switch this repair off too.
         let mended = bot.interface.factory_repair_all_free();
         tracing::info!(
             bot = bot.interface.factory_bot_guid_low(),

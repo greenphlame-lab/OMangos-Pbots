@@ -50,6 +50,7 @@ fn bot_in(level: u8, in_combat: bool) -> BotState<MockWorld> {
     );
     bot.interface.with_state(|s| {
         s.world_snap.is_overworld = true;
+        s.is_random_bot = true;
         s.travel_dests = vec![dest(100.0), dest(2_000.0)];
     });
     bot
@@ -205,7 +206,10 @@ fn a_bot_in_an_area_far_above_it_is_moved() {
     assert!(teleports(&fits).is_empty(), "four levels up is fine");
 
     let mut own = bot(20);
-    own.interface.with_state(|s| s.area_level = 30);
+    own.interface.with_state(|s| {
+        s.is_random_bot = false;
+        s.area_level = 30;
+    });
     too_high_rescue(&mut own);
     assert!(teleports(&own).is_empty(), "not a random bot");
 
@@ -258,7 +262,10 @@ fn a_bot_that_outlevelled_its_area_is_moved() {
     assert_eq!(teleports(&over).len(), 1, "then not again for a while");
 
     let mut own = bot(40);
-    own.interface.with_state(|s| s.area_level = 30);
+    own.interface.with_state(|s| {
+        s.is_random_bot = false;
+        s.area_level = 30;
+    });
     own.server_time_ms = 1_000;
     outlevelled_move(&mut own);
     own.server_time_ms += hour;
@@ -287,4 +294,32 @@ fn the_death_loop_rescue_repairs_the_bots_gear_for_free() {
     death_loop_rescue(&mut bot);
     assert_eq!(teleports(&bot).len(), 1);
     assert_eq!(repairs(&bot), 1, "the rescue mends the gear once");
+}
+
+/// A player's own character in auto mode, or a bot that is not a random bot, is never rescued:
+/// no teleport and no free repair, however often it dies.
+#[test]
+fn an_owned_character_or_a_non_random_bot_gets_no_rescue_and_no_free_repair() {
+    for owned in [true, false] {
+        let mut bot = bot(25);
+        bot.interface.with_state(|s| {
+            if owned {
+                s.self_is_owned_character = true;
+            } else {
+                s.is_random_bot = false;
+            }
+        });
+        for t in 0..6 {
+            bot.recovery.note_death(t * 1_000);
+        }
+        death_loop_rescue(&mut bot);
+        assert!(teleports(&bot).is_empty(), "owned={owned}: no rescue");
+        assert!(
+            !bot.interface
+                .events()
+                .into_iter()
+                .any(|e| matches!(e, MockEvent::RepairAllFree)),
+            "owned={owned}: no free repair"
+        );
+    }
 }

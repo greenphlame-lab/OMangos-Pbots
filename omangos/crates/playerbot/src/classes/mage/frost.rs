@@ -27,8 +27,14 @@ use playerbot_world::World;
 /// How far a mage backs off a Frost Nova-rooted mob before it plants and casts again. Frostbolt
 /// reaches 30y; 15y leaves two casts (the second slowed by the chill) before the mob is back.
 const KITE_RANGE: f32 = 15.0;
-/// [`KITE_RANGE`] in whole yards, for the `TargetDistance` comparison.
-const KITE_RANGE_YARDS: u32 = 15;
+/// [`KITE_RANGE`] in whole yards, for the `TargetDistance` comparison, derived so the two never
+/// drift apart.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "KITE_RANGE is a small positive whole number of yards"
+)]
+const KITE_RANGE_YARDS: u32 = KITE_RANGE as u32;
 
 /// True only when Blink is actually castable right now (learned, off cooldown, enough mana, not
 /// stunned/silenced/on GCD). Checking `KnowsSpell(BLINK)` alone let `FaceAwayFromTarget` spin the

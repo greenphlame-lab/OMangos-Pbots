@@ -642,6 +642,8 @@ pub struct MockState {
     /// `factory_is_random_bot` — whether the bot is currently tracked in
     /// the random-bot account list. Default `false`.
     pub is_random_bot: bool,
+    /// `self_is_owned_character` — the bot is a player's own character in auto mode.
+    pub self_is_owned_character: bool,
     /// `factory_has_real_player_master` — whether the bot currently has a
     /// human master assigned. Default `false` (the default "unclaimed"
     /// state).
@@ -976,6 +978,7 @@ impl Default for MockState {
             random_bot_show_helmet: true,
             random_bot_show_cloak: true,
             is_random_bot: false,
+            self_is_owned_character: false,
             has_real_player_master: false,
             group_has_real_player: false,
             is_in_real_guild: false,
@@ -3895,6 +3898,10 @@ impl World for MockWorld {
 
     fn factory_is_random_bot(&self) -> bool {
         self.0.is_random_bot
+    }
+
+    fn self_is_owned_character(&self) -> bool {
+        self.0.self_is_owned_character
     }
 
     fn factory_has_real_player_master(&self) -> bool {
